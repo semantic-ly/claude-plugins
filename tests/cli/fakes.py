@@ -15,6 +15,9 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import NamedTuple
+
+import contract
 
 KEYCHAIN_TOOLS = ("security", "secret-tool")
 
@@ -28,6 +31,7 @@ import sys
 from pathlib import Path
 
 STORE = Path(__file__).resolve().parent / "keychain.json"
+REFUSE_STORE = Path(__file__).resolve().parent / "refuse_store"
 
 
 def load():
@@ -54,6 +58,8 @@ def attribute(args, name):
 
 def security(state, args, stdin):
     if args[:1] == ["-i"]:
+        if REFUSE_STORE.exists():
+            return 1
         for line in stdin.splitlines():
             words = shlex.split(line)
             if words[:1] == ["add-generic-password"]:
@@ -72,6 +78,8 @@ def security(state, args, stdin):
 def secret_tool(state, args, stdin):
     key = (attribute(args, "service") or "") + "\n" + (attribute(args, "account") or "")
     if args[:1] == ["store"]:
+        if REFUSE_STORE.exists():
+            return 1
         state["entries"][key] = stdin
         return 0
     if args[:1] == ["lookup"]:
@@ -103,6 +111,7 @@ class KeychainShim:
     def __init__(self, bin_dir: Path) -> None:
         self.bin = bin_dir
         self.store = bin_dir / "keychain.json"
+        self.refusal = bin_dir / "refuse_store"
 
     def _state(self) -> dict:
         try:
@@ -121,9 +130,28 @@ class KeychainShim:
         return {tuple(key.split("\n", 1)): value
                 for key, value in self._state()["entries"].items()}
 
+    def put(self, service: str, account: str, secret: str) -> None:
+        """Add one secret and keep every entry and call already recorded."""
 
-def keychain_shim(directory: Path, tools: tuple[str, ...] = KEYCHAIN_TOOLS) -> KeychainShim:
+        state = self._state()
+        state["entries"][f"{service}\n{account}"] = secret
+        self.store.write_text(json.dumps(state), encoding="utf-8")
+
+    def refuse_store(self, refuse: bool = True) -> None:
+        """Make every store answer a non-zero exit, or stop doing so."""
+
+        if refuse:
+            self.refusal.write_text("", encoding="utf-8")
+        else:
+            self.refusal.unlink(missing_ok=True)
+
+
+def keychain_shim(directory: Path, tools: tuple[str, ...] = KEYCHAIN_TOOLS,
+                  refuse_store: bool = False) -> KeychainShim:
     """Write fake `security` and `secret-tool` into `directory`.
+
+    With `refuse_store`, every store exits non-zero and keeps nothing. A
+    lookup still answers. `KeychainShim.refuse_store` flips it mid-test.
 
     Put `directory` alone on `PATH`, so the real tools stay out of reach. Each
     script runs under this interpreter by absolute path, so it needs nothing
@@ -137,7 +165,9 @@ def keychain_shim(directory: Path, tools: tuple[str, ...] = KEYCHAIN_TOOLS) -> K
         path = directory / tool
         path.write_text(source, encoding="utf-8")
         path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-    return KeychainShim(directory)
+    shim = KeychainShim(directory)
+    shim.refuse_store(refuse_store)
+    return shim
 
 
 # --- a stand-in for the MCP mount ---------------------------------------------
@@ -160,10 +190,108 @@ def tool_result(text: str, structured: dict | None = None, *, is_error: bool = F
     return {"result": result, "sse": sse, "before": before or []}
 
 
-def http_answer(status: int, body: object = None, headers: dict | None = None) -> dict:
-    """A script entry answering at the HTTP level, ahead of any JSON-RPC."""
+def http_answer(status: int, body: object = None, headers: dict | None = None, *,
+                text: str | None = None, content_type: str | None = None) -> dict:
+    """A script entry answering at the HTTP level, ahead of any JSON-RPC.
 
-    return {"status": status, "body": body, "headers": headers or {}}
+    `body` goes out as JSON. `text` goes out as it is, as `text/plain` unless
+    `content_type` says otherwise, so a route can answer `404 page not found`.
+    With neither, the body is empty, as an empty `405` is.
+    """
+
+    if text is not None and body is not None:
+        raise ValueError("an answer holds a body or a text, never both")
+    entry: dict = {"status": status, "body": body, "headers": headers or {}}
+    if text is not None:
+        entry["text"] = text
+    if content_type is not None:
+        entry["content_type"] = content_type
+    return entry
+
+
+def stalled(entry: dict) -> dict:
+    """`entry`, held back until the mount closes, then dropped unanswered."""
+
+    return {**entry, "stalled": True}
+
+
+# `repos_answer(rows, resolved=ABSENT)` leaves the key out, as an old server does.
+ABSENT = object()
+
+
+def repos_content(rows: list[dict], resolved: object = None) -> tuple[str, dict]:
+    """The text and structured content of `list_repos`, as contract §6 gives them.
+
+    `resolved` is `None` or `{"repo", "repo_basis"}`. A row with no `held` key
+    gets `True`. `ABSENT` plays a server without this round, which sends no
+    `resolved`, no `held` and neither the `current` field nor the trailing line.
+    """
+
+    old = resolved is ABSENT
+    current = resolved["repo"] if isinstance(resolved, dict) else None
+    shown = []
+    for row in rows:
+        row = dict(row)
+        if old:
+            row.pop("held", None)
+        else:
+            row.setdefault("held", True)
+        shown.append(row)
+    lines = [contract.LIST_REPOS_HEADER]
+    for row in shown:
+        parts = [row["repo"], row["level"]]
+        if row["repo"] == current:
+            parts.append("current")
+        if row.get("description"):
+            parts.append(row["description"])
+        lines.append("- " + " · ".join(parts))
+    lines.append(contract.LIST_REPOS_END)
+    structured: dict = {"repos": shown}
+    if not old:
+        structured["resolved"] = resolved
+    if isinstance(resolved, dict):
+        basis = resolved["repo_basis"]
+        phrase = contract.PHRASES[basis][-1 if basis == "named" else 0]
+        lines.append(contract.FIRST_CALL_SHAPE.format(
+            org=resolved["repo"].split("/")[0], slug=resolved["repo"].split("/")[1],
+            basis=basis, phrase=phrase))
+    return "\n".join(lines), structured
+
+
+def repos_answer(rows: list[dict], resolved: object = None) -> dict:
+    """A script entry answering `list_repos`. See `repos_content`."""
+
+    text, structured = repos_content(rows, resolved)
+    return tool_result(text, structured)
+
+
+def refusal(code: str, message: str, inside: dict | None = None,
+            beside: dict | None = None, *, fenced: str | None = None) -> dict:
+    """A script entry answering a tool call with a refusal, as contract §7.1 gives it.
+
+    The structured content is `{"error": {"code", "message", **inside}, **beside}`.
+    The text is `{code}: {message}`, with `fenced` after a newline when given.
+    `inside` holds the fields of `repo_unresolved` and `repo_unconfirmed`, and
+    `beside` holds `retry_after_seconds`.
+    """
+
+    text = f"{code}: {message}" + (f"\n{fenced}" if fenced else "")
+    structured = {"error": {"code": code, "message": message, **(inside or {})}, **(beside or {})}
+    return tool_result(text, structured, is_error=True)
+
+
+class Wire(NamedTuple):
+    """What one request put on the wire, for a byte search."""
+
+    target: str
+    headers: tuple[str, ...]
+    raw: bytes
+
+    def blob(self) -> bytes:
+        """The target, every header value and the raw body, as one byte string."""
+
+        return b"\n".join([self.target.encode("utf-8"),
+                           *(value.encode("utf-8") for value in self.headers), self.raw])
 
 
 class FakeMount:
@@ -174,9 +302,16 @@ class FakeMount:
     script key that names a JSON-RPC method, `"DELETE /mcp"`, or
     `"{METHOD} {path}"` for any other path overrides the default with an
     `http_answer`. A list of entries answers in order, and its last
-    entry answers every call after it. Every request is recorded with its headers, their
-    names lowercased, and its parsed body. `initialize` answers
-    `protocol_version` whatever the client asked for.
+    entry answers every call after it. A script value may be a function of the
+    call's arguments, which returns the entry. For a `tools/call` the argument
+    is its `arguments` object, and for any other request it is the parsed
+    body. `stalled(entry)` holds an answer until the mount closes.
+
+    Every request is recorded with its `target` (the raw request target), its
+    `raw` body bytes, its headers with their names lowercased, and its parsed
+    body, which is `None` when the bytes are no JSON. A body that is no JSON is
+    answered like any other. `connections` counts accepted TCP connections.
+    `initialize` answers `protocol_version` whatever the client asked for.
     """
 
     def __init__(self, script: dict | None = None,
@@ -184,6 +319,9 @@ class FakeMount:
         self.script = dict(script or {})
         self.protocol_version = protocol_version
         self.requests: list[dict] = []
+        self.connections = 0
+        self._count = threading.Lock()
+        self._closed = threading.Event()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -204,7 +342,14 @@ class FakeMount:
             def do_PUT(self):
                 outer._serve(self, "PUT")
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(ThreadingHTTPServer):
+            def get_request(self):
+                accepted = super().get_request()
+                with outer._count:
+                    outer.connections += 1
+                return accepted
+
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -216,9 +361,15 @@ class FakeMount:
         return f"http://{host}:{port}"
 
     def close(self) -> None:
+        self._closed.set()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=5)
+
+    def wire(self) -> list[Wire]:
+        """Per request, in arrival order, its target, header values and raw body."""
+
+        return [Wire(r["target"], tuple(r["header_values"]), r["raw"]) for r in self.requests]
 
     def rpc_methods(self) -> list[str]:
         """Each recorded request as its JSON-RPC method, or `DELETE` for the close."""
@@ -230,12 +381,18 @@ class FakeMount:
         path = urllib.parse.urlsplit(handler.path).path
         length = int(handler.headers.get("Content-Length") or 0)
         raw = handler.rfile.read(length) if length else b""
-        body = json.loads(raw.decode("utf-8")) if raw else None
+        try:
+            body = json.loads(raw.decode("utf-8")) if raw else None
+        except ValueError:
+            body = None
         self.requests.append({
             "method": method,
+            "target": handler.path,
             "path": path,
             "query": dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(handler.path).query)),
             "headers": {k.lower(): v for k, v in handler.headers.items()},
+            "header_values": [v for _, v in handler.headers.items()],
+            "raw": raw,
             "body": body,
         })
         if path == "/mcp" and method == "POST":
@@ -243,14 +400,18 @@ class FakeMount:
         elif path == "/mcp" and method == "DELETE":
             self._send_entry(handler, self.script.get("DELETE /mcp", http_answer(204)))
         else:
-            entry = self._next_entry(f"{method} {path}") or http_answer(
+            entry = self._next_entry(f"{method} {path}", body) or http_answer(
                 404, {"error": {"code": "not_found", "message": "No such route."}})
             self._send_entry(handler, entry)
 
     def _answer_rpc(self, handler: BaseHTTPRequestHandler, body: dict) -> None:
         rpc = body.get("method", "")
         key = (body.get("params") or {}).get("name", "") if rpc == "tools/call" else rpc
-        entry = self._next_entry(key) if "id" in body else self.script.get(key)
+        params = body.get("params") or {}
+        arguments = params.get("arguments") if rpc == "tools/call" else params
+        entry = self._next_entry(key, arguments) if "id" in body else self.script.get(key)
+        if entry is not None and self._hold(entry, handler):
+            return
         if entry is not None and "status" in entry:
             self._send_entry(handler, entry)
         elif rpc == "initialize":
@@ -274,18 +435,39 @@ class FakeMount:
             else:
                 self._send(handler, 200, "application/json", json.dumps(reply))
 
-    def _next_entry(self, key: str) -> dict | None:
-        """The entry answering `key` now, taken from the front of a list."""
+    def _next_entry(self, key: str, arguments: object = None) -> dict | None:
+        """The entry answering `key` now.
+
+        It comes from the front of a list, and a function is called with the
+        request's arguments.
+        """
 
         entry = self.script.get(key)
-        if not isinstance(entry, list):
-            return entry
-        return entry.pop(0) if len(entry) > 1 else entry[0]
+        if isinstance(entry, list):
+            entry = entry.pop(0) if len(entry) > 1 else entry[0]
+        if callable(entry):
+            entry = entry(arguments)
+        return entry
+
+    def _hold(self, entry: dict, handler: BaseHTTPRequestHandler) -> bool:
+        """Wait out a stalled entry. True means the mount closed and nothing is sent."""
+
+        if not entry.get("stalled"):
+            return False
+        self._closed.wait()
+        handler.close_connection = True
+        return True
 
     def _send_entry(self, handler: BaseHTTPRequestHandler, entry: dict) -> None:
+        if self._hold(entry, handler):
+            return
         body = entry.get("body")
-        text = "" if body is None else json.dumps(body)
-        self._send(handler, entry["status"], "application/json", text, entry.get("headers"))
+        if entry.get("text") is not None:
+            text, default_type = entry["text"], "text/plain; charset=utf-8"
+        else:
+            text, default_type = ("" if body is None else json.dumps(body)), "application/json"
+        self._send(handler, entry["status"], entry.get("content_type") or default_type, text,
+                   entry.get("headers"))
 
     @staticmethod
     def _send(handler: BaseHTTPRequestHandler, status: int, content_type: str, text: str,

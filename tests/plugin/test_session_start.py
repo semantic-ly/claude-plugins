@@ -41,6 +41,7 @@ cli = load_cli()
 
 REPO = "acme/support"
 SESSION = "sess-start-1"
+UNSCOPED_TOKEN = "slt_unscoped_test"
 COWORK_PROJECT_DIR = "/private/var/empty"
 UNBOUND = "Semantic.ly isn't bound to this project; run `/semanticly:init`."
 READ_ONLY = f"You hold read on `{REPO}`, so this session's conversation is not captured."
@@ -111,6 +112,34 @@ class SessionStartTestCase(unittest.TestCase):
         state = {"entries": {f"{cli.KEYCHAIN_SERVICE}\n{account}": token}, "calls": []}
         self.keychain.store.write_text(json.dumps(state), encoding="utf-8")
 
+    def sign_in(self, repo_token: bool = False) -> None:
+        """Stores the unscoped token `login` keeps, and the repository's too when asked.
+
+        Each entry joins the ones already in the fake keychain.
+        """
+
+        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(cli.UNSCOPED, self.origin),
+                          UNSCOPED_TOKEN)
+        if repo_token:
+            self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin),
+                              "slt_test")
+
+    def plugin_with(self, replacements: dict[str, str]) -> Path:
+        """A plugin copy whose bundled CLI source has each key replaced by its value.
+
+        Every key must occur in the source, so a probe that production
+        no longer holds fails the test and never passes by doing nothing.
+        """
+
+        copied = self.home / "plugin"
+        shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
+        source = (copied / "bin" / "semanticly").read_text(encoding="utf-8")
+        for probe, replacement in replacements.items():
+            assert probe in source, probe
+            source = source.replace(probe, replacement)
+        (copied / "bin" / "semanticly").write_text(source, encoding="utf-8")
+        return copied
+
     def plugin_that_finds_the_binding_anywhere(self) -> Path:
         """A plugin copy whose CLI looks for `.semanticly` from the project.
 
@@ -120,14 +149,9 @@ class SessionStartTestCase(unittest.TestCase):
         that can stop it.
         """
 
-        copied = self.home / "plugin"
-        shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
-        source = (copied / "bin" / "semanticly").read_text(encoding="utf-8")
-        probe = "    return Path(override) if override else Path.cwd()\n"
-        assert probe in source
-        patched = source.replace(probe, f"    return Path({str(self.project)!r})\n")
-        (copied / "bin" / "semanticly").write_text(patched, encoding="utf-8")
-        return copied
+        return self.plugin_with({
+            "    return Path(override) if override else Path.cwd()\n":
+                f"    return Path({str(self.project)!r})\n"})
 
     def answer(self, body: dict) -> None:
         self.mount.script["recall"] = fakes.tool_result(body.get("text", ""), body)
@@ -156,10 +180,16 @@ class SessionStartTestCase(unittest.TestCase):
             "cwd": str(self.project), "hook_event_name": "SessionStart", "source": "startup",
         })
 
-    def run_hook(self, script: Path = SESSION_START, **env) -> subprocess.CompletedProcess:
+    def run_hook(self, script: Path = SESSION_START, *, env: dict | None = None,
+                 **overrides) -> subprocess.CompletedProcess:
+        """Runs the hook. `env` and the keyword overrides both go into `self.env`.
+
+        A keyword wins over the same key in `env`, and `None` removes a key.
+        """
+
         result = subprocess.run(
-            [str(script)], input=self.payload(), env=self.env(**env), cwd=str(self.home),
-            capture_output=True, text=True, timeout=60)
+            [str(script)], input=self.payload(), env=self.env(**{**(env or {}), **overrides}),
+            cwd=str(self.home), capture_output=True, text=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertLessEqual(len(result.stderr.splitlines()), 1, result.stderr)
         return result

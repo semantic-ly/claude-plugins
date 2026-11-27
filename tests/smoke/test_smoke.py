@@ -16,13 +16,17 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "plugins" / "semanticly"
@@ -53,10 +57,53 @@ def load_cli():
     return module
 
 
+class Listener:
+    """A loopback server that records each request and answers 503.
+
+    It stands where the API's origin would, so the CLI and the hooks never
+    reach a real server, whatever the machine's keychain holds.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def handle_any(self):
+                outer.requests.append(f"{self.command} {self.path}")
+                self.send_response(503)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            do_GET = do_POST = do_PUT = do_DELETE = handle_any
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server.server_address[1]}"
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=5)
+
+
 class SmokeTestCase(unittest.TestCase):
-    """An empty project and config home, so no hook finds a repository or a token."""
+    """An empty project and config home, so no hook finds a repository or a token.
+
+    `SEMANTICLY_API_URL` points at a loopback listener, so no run can reach
+    the real server.
+    """
 
     def setUp(self):
+        self.listener = Listener()
+        self.addCleanup(self.listener.close)
         self._scratch = TemporaryDirectory()
         self.addCleanup(self._scratch.cleanup)
         self.scratch = Path(self._scratch.name)
@@ -67,13 +114,37 @@ class SmokeTestCase(unittest.TestCase):
                     "CLAUDE_PROJECT_DIR": self.project.as_posix(),
                     "CLAUDE_PLUGIN_ROOT": PLUGIN.as_posix(),
                     "PYTHONDONTWRITEBYTECODE": "1"}
-        for name in ("SEMANTICLY_API_URL", "SEMANTICLY_TOKEN", "CLAUDE_PLUGIN_OPTION_API_URL"):
+        for name in ("SEMANTICLY_TOKEN", "CLAUDE_PLUGIN_OPTION_API_URL"):
             self.env.pop(name, None)
+        self.env["SEMANTICLY_API_URL"] = self.listener.url
 
     def run_command(self, argv: list[str], stdin: str = "") -> subprocess.CompletedProcess:
         return subprocess.run(argv, input=stdin, capture_output=True, text=True,
                               encoding="utf-8", timeout=120, env=self.env,
                               cwd=str(self.project))
+
+
+class Origin(SmokeTestCase):
+    """The suite never reaches the real server, so a signed-in machine sends it nothing."""
+
+    def test_the_suite_points_at_a_loopback_origin(self):
+        """Reads the environment a subprocess receives, and the config the CLI would read."""
+
+        probe = ("import json, os; print(json.dumps({k: v for k, v in os.environ.items() "
+                 "if 'API_URL' in k or k == 'SEMANTICLY_TOKEN'}))")
+        done = self.run_command([sys.executable, "-c", probe])
+        received = json.loads(done.stdout)
+        self.assertEqual(received, {"SEMANTICLY_API_URL": self.listener.url})
+        host = urlsplit(received["SEMANTICLY_API_URL"])
+        self.assertIn(host.hostname, ("127.0.0.1", "localhost", "::1"))
+        with socket.create_connection((host.hostname, host.port), timeout=5):
+            pass
+        self.assertFalse((self.scratch / "home" / "config.json").exists())
+
+    def test_the_cli_sends_its_requests_to_the_pinned_listener(self):
+        self.env["SEMANTICLY_TOKEN"] = SECRET
+        self.run_command([sys.executable, str(CLI_PATH), "whoami"])
+        self.assertTrue(self.listener.requests, "the CLI never reached the pinned origin")
 
 
 class Cli(SmokeTestCase):
