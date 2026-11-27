@@ -8,9 +8,13 @@ from __future__ import annotations
 
 import json
 import os
+import time
+import unittest.mock
 
 import fakes
 from test_mcp_client import McpTestCase
+from test_resolve import DefaultTestCase, using_note
+from test_semanticly import cli
 
 REPO = "acme/support"
 REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
@@ -135,3 +139,103 @@ class RememberSurfaceTests(RememberTestCase):
         self.fake.requests.clear()
         self.remember("--surface", "cowork", "A fact.")
         self.assertEqual(self.client_name(), "cowork")
+
+
+PENDING = ("This connection's branch in `acme/support` is still being created, so nothing "
+           "was written. Send the same call again after `retry_after_seconds`.")
+RECORDED = "Recorded 1 fact on agents/dana in acme/support."
+
+
+def pending(seconds: object = 1, *, inside: bool = False) -> dict:
+    """A `branch_pending` refusal, with the interval beside `error` or inside it."""
+
+    where = {"inside": {"retry_after_seconds": seconds}} if inside else {
+        "beside": {"retry_after_seconds": seconds}}
+    return fakes.refusal("branch_pending", PENDING, **where)
+
+
+class ResendTests(RememberTestCase):
+    """`branch_pending` on `remember`. The total is lowered, and no test waits for 20 seconds."""
+
+    def answers(self, *entries: dict) -> None:
+        self.fake.script["remember"] = list(entries)
+
+    def resend_note(self, seconds: object) -> str:
+        return (f"semanticly: the branch on {REPO} is still being created, so the same call "
+                f"goes again in {seconds} seconds.\n")
+
+    def test_branch_pending_is_sent_again_after_the_servers_interval(self):
+        """Drives `cmd_remember`'s resend over a `branch_pending` that clears on the second call."""
+
+        self.answers(pending(1), fakes.tool_result(RECORDED, WRITTEN))
+        started = time.monotonic()
+        code, out, err = self.remember("A fact.")
+        waited = time.monotonic() - started
+        self.assertEqual((code, out, err), (0, RECORDED + "\n", self.resend_note(1)))
+        first, second = self.calls()
+        self.assertEqual(first, second, "the call goes again unchanged")
+        self.assertGreaterEqual(waited, 1.0, "the wait is the server's interval")
+
+    def test_resends_stop_at_the_total_and_the_refusal_is_relayed(self):
+        """Drives the resend total. Three waits of 0.125 fill 0.375 exactly, a fourth does not."""
+
+        self.answers(pending(0.125))
+        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.375):
+            code, out, err = self.remember("A fact.")
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertEqual(len(self.calls()), 4)
+        self.assertEqual(err.splitlines()[-1], f"semanticly: branch_pending — {PENDING}")
+        self.assertEqual(err.count("goes again in"), 3)
+
+    def test_a_missing_or_non_numeric_interval_means_no_resend(self):
+        """Drives the guard on `retry_after_seconds`, which the CLI never defaults."""
+
+        answers = {
+            "absent": fakes.refusal("branch_pending", PENDING),
+            "a string": pending("5"),
+            "null": pending(None),
+            "a list": pending([5]),
+        }
+        for name, answer in answers.items():
+            with self.subTest(interval=name):
+                self.fake.requests.clear()
+                self.answers(answer)
+                code, out, err = self.remember("A fact.")
+                self.assertEqual((code, out), (cli.EXIT_API, ""))
+                self.assertEqual(err, f"semanticly: branch_pending — {PENDING}\n")
+                self.assertEqual(len(self.calls()), 1)
+
+    def test_an_interval_past_the_total_is_not_waited(self):
+        """Drives the wait that would pass the total, which is relayed at once."""
+
+        self.answers(pending(5))
+        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.2):
+            started = time.monotonic()
+            code, out, err = self.remember("A fact.")
+            waited = time.monotonic() - started
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertEqual(err, f"semanticly: branch_pending — {PENDING}\n")
+        self.assertEqual(len(self.calls()), 1)
+        self.assertLess(waited, 2.0)
+
+    def test_the_interval_is_read_beside_error_and_never_inside_it(self):
+        """Drives the read of `retry_after_seconds` over the misplaced shape."""
+
+        self.answers(pending(0.05, inside=True))
+        code, out, err = self.remember("A fact.")
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertEqual(err, f"semanticly: branch_pending — {PENDING}\n")
+        self.assertEqual(len(self.calls()), 1)
+
+
+class RememberDefaultTests(DefaultTestCase):
+    def test_remember_under_a_default_prints_the_note_and_the_recorded_line(self):
+        """Drives `cmd_remember` under a default with the repository's own token stored."""
+
+        mount = self.start_mount({"remember": fakes.tool_result(RECORDED, WRITTEN)})
+        self.announce(mount)
+        code, out, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual((code, out, err), (0, RECORDED + "\n", using_note("org_default")))
+        lookup, write = self.tool_calls(mount)
+        self.assertEqual((lookup["name"], write["name"]), ("list_repos", "remember"))
+        self.assertEqual(write["arguments"]["repo"], REPO)

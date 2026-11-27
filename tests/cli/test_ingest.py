@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 import fakes
@@ -599,6 +600,94 @@ class IngestMemoryTests(IngestTestCase):
         code, out, err = self.ingest_memory()
         self.assertEqual((code, out, err), (0, "", ""))
         self.assertEqual(self.fake.requests, [])
+
+
+PENDING = ("This connection's branch in `acme/support` is still being created, so nothing "
+           "was written. Send the same call again after `retry_after_seconds`.")
+
+
+def pending() -> dict:
+    """A `branch_pending` refusal, the interval beside `error`."""
+
+    return fakes.refusal("branch_pending", PENDING, beside={"retry_after_seconds": 5})
+
+
+class BranchPendingTests(IngestTestCase):
+    """A refusal that holds the cursor. `ingest` relays it at once and never waits."""
+
+    RELAYED = f"semanticly: branch_pending — {PENDING}\n"
+
+    def test_branch_pending_on_the_post_is_relayed_at_once(self):
+        """Drives `transcript_tail`'s post meeting `branch_pending`."""
+
+        self.record_level("write")
+        self.three_messages()
+        self.answers(cursor_answer(None), pending())
+        started = time.monotonic()
+        code, out, err = self.ingest()
+        self.assertEqual((code, out, err), (1, "", self.RELAYED))
+        self.assertLess(time.monotonic() - started, 2.0, "the CLI waited")
+        read, post = self.ingest_calls()
+        self.assertNotIn("slice", read)
+        self.assertIn("slice", post)
+
+    def test_the_next_run_reads_the_same_cursor_and_posts_the_same_slice(self):
+        """Drives two runs against a mount that keeps the cursor, as the server does."""
+
+        self.record_level("write")
+        server = {"cursor": None, "posts": [], "refuse": True}
+
+        def ingest(arguments):
+            if "slice" not in arguments:
+                return cursor_answer(server["cursor"])
+            server["posts"].append(arguments)
+            if server["refuse"]:
+                server["refuse"] = False
+                return pending()
+            server["cursor"] = arguments["slice"][-1]["uuid"]
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        self.fake.script["ingest"] = ingest
+        self.write_transcript(row("u1", "user", "one"), row("u2", "assistant", [text("two")]))
+        code, _, err = self.ingest()
+        self.assertEqual((code, err), (1, self.RELAYED))
+
+        self.write_transcript(row("u1", "user", "one"), row("u2", "assistant", [text("two")]),
+                              row("u3", "user", "three"))
+        code, _, err = self.ingest()
+        self.assertEqual(code, 0, err)
+        refused, accepted = server["posts"]
+        self.assertEqual(accepted["slice"], [*refused["slice"], wire("u3", "user", "three")])
+        for post in (refused, accepted):
+            self.assertNotIn("after", post, "no cursor moved while the post was refused")
+
+    def test_a_memory_post_refused_branch_pending_is_relayed(self):
+        """Drives `ingest_memory`'s post meeting `branch_pending`."""
+
+        self.record_level("write")
+        memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        memory.mkdir(parents=True)
+        (memory / "release.md").write_text(
+            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n",
+            encoding="utf-8")
+        self.answers(pending())
+        code, out, err = self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
+                                       "--memory-dir", str(memory)])
+        self.assertEqual((code, out, err), (1, "", self.RELAYED))
+        self.assertEqual(len(self.ingest_calls()), 1)
+
+    def test_branch_pending_stops_the_sweep_at_the_first_session(self):
+        """Drives `sweep_stops_on`, which stops a sweep on a refusal that holds for every file."""
+
+        sweep = self.home / "transcripts"
+        sweep.mkdir()
+        for session in ("sa", "sb"):
+            (sweep / f"{session}.jsonl").write_text(
+                json.dumps(row(f"{session}1", "user", "one")) + "\n", encoding="utf-8")
+        self.answers(pending())
+        code, out, err = self.run_cli(["ingest", "--repo", REPO, "--sweep", str(sweep)])
+        self.assertEqual((code, out, err), (1, "", self.RELAYED))
+        self.assertEqual([c["session_ref"] for c in self.ingest_calls()], ["sa"])
 
 
 class IngestUsageTests(IngestTestCase):

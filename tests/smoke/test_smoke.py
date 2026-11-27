@@ -58,7 +58,7 @@ def load_cli():
 
 
 class Listener:
-    """A loopback server that records each request and answers 503.
+    """A loopback server that records each request, counts connections and answers 503.
 
     It stands where the API's origin would, so the CLI and the hooks never
     reach a real server, whatever the machine's keychain holds.
@@ -80,7 +80,14 @@ class Listener:
 
             do_GET = do_POST = do_PUT = do_DELETE = handle_any
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        class Server(ThreadingHTTPServer):
+            def get_request(self):
+                accepted = super().get_request()
+                outer.connections += 1
+                return accepted
+
+        self.connections = 0
+        self.server = Server(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -197,10 +204,11 @@ class Cli(SmokeTestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("usage: semanticly", done.stdout)
 
-    def test_an_unnamed_repo_is_refused_before_any_request(self):
+    def test_a_signed_out_call_with_no_repo_says_run_login(self):
         done = self.run_command([sys.executable, str(CLI_PATH), "recall", "refunds"])
         self.assertEqual(done.returncode, 2, done.stderr)
-        self.assertIn("No repo.", done.stderr)
+        self.assertEqual(done.stderr, "semanticly: Not signed in. Run `semanticly login`.\n")
+        self.assertEqual(self.listener.connections, 0, "a signed-out call reached the origin")
 
     def test_a_non_ascii_fact_survives_the_cli_s_streams(self):
         """Drives `use_utf8_streams` through `remember`'s stdin and its refusal on stderr."""

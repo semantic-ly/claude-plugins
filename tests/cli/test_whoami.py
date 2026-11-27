@@ -1,0 +1,135 @@
+"""Tests for what `semanticly whoami` prints about the repository.
+
+Each run drives `main` against `fakes.FakeMount`, which answers `GET /v1/whoami`,
+the branch list and `list_repos` on one origin. The tokens sit in the keychain
+stand-in, so the unscoped token and the repository's token are told apart by
+the bearer each request carries.
+"""
+
+from __future__ import annotations
+
+import json
+
+import contract
+import fakes
+from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET
+from test_resolve import MEMBER_DEFAULT, ORG_DEFAULT, REPO, DefaultTestCase
+
+WHOAMI = {"agent": None, "org": "acme", "scopes": ["read"], "token": "dana-cli"}
+BRANCHES_PATH = "/v1/repos/acme/support/branches"
+BRANCHES = [
+    {"name": "agents/team/shared", "bound_connections": 3, "last_write_at": None,
+     "bound": False},
+    {"name": "agents/dana", "bound_connections": 1, "last_write_at": None, "bound": True},
+]
+NOT_WRITER = {"error": {"code": "insufficient_level",
+                        "message": "This token's holder does not hold the level this "
+                                   "operation needs."}}
+
+
+class WhoamiTestCase(DefaultTestCase):
+    def serve_whoami(self, *, resolved: object = ORG_DEFAULT, branches=None,
+                     repo_token: bool = True) -> fakes.FakeMount:
+        answer = fakes.http_answer(200, {"branches": BRANCHES if branches is None else branches})
+        return self.start_mount({
+            "GET /v1/whoami": fakes.http_answer(200, WHOAMI),
+            f"GET {BRANCHES_PATH}": answer,
+        }, resolved=resolved, repo_token=repo_token)
+
+    @staticmethod
+    def requests_to(mount: fakes.FakeMount, path: str) -> list[dict]:
+        return [r for r in mount.requests if r["path"] == path]
+
+    def snapshot(self) -> dict:
+        return {str(p): p.read_bytes() for root in (self.home, self.project)
+                for p in root.rglob("*") if p.is_file()}
+
+    def stores(self) -> int:
+        """How many times the keychain stand-in was asked to store a secret."""
+
+        return len([c for c in self.shim.calls() if c["argv"][:1] in (["-i"], ["store"])])
+
+    def lines(self, *flags: str) -> list[str]:
+        code, out, err = self.run_cli(["whoami", *flags])
+        self.assertEqual(code, 0, err)
+        return out.splitlines()
+
+
+class WhoamiRepositoryTests(WhoamiTestCase):
+    def test_whoami_prints_the_repository_the_basis_and_the_bound_branch(self):
+        """Drives `cmd_whoami` through the §5.1 order, then the branch list."""
+
+        member = contract.CLIENT_PHRASES["member_default"].format(org="acme")
+        cases = (
+            ("a file", ORG_DEFAULT, True, ".semanticly"),
+            ("an organization default", ORG_DEFAULT, False, contract.CLIENT_PHRASES["org_default"]),
+            ("a member default", MEMBER_DEFAULT, False, member),
+        )
+        for name, resolved, with_file, phrase in cases:
+            with self.subTest(source=name):
+                mount = self.serve_whoami(resolved=resolved)
+                marker = self.project / ".semanticly"
+                marker.unlink(missing_ok=True)
+                if with_file:
+                    marker.write_text(f"{REPO}\n", encoding="utf-8")
+                self.assertEqual(self.lines(), [
+                    "org    acme", "token  dana-cli", "agent  —", "scopes read",
+                    f"repo   {REPO}", f"basis  {phrase}", "branch agents/dana"])
+                (branches,) = self.requests_to(mount, BRANCHES_PATH)
+                self.assertEqual(branches["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+                (who,) = self.requests_to(mount, "/v1/whoami")
+                self.assertEqual(who["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
+
+        with self.subTest(source="neither"):
+            mount = self.serve_whoami(resolved=None)
+            (self.project / ".semanticly").unlink(missing_ok=True)
+            self.assertEqual(self.lines(), [
+                "org    acme", "token  dana-cli", "agent  —", "scopes read",
+                "repo   —", "basis  —", "branch —"])
+            self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
+
+    def test_whoami_prints_a_dash_for_a_reader_with_no_token_and_with_no_bound_row(self):
+        """Drives the branch line's three ways to know nothing."""
+
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+
+        with self.subTest(case="a reader"):
+            mount = self.serve_whoami()
+            mount.script[f"GET {BRANCHES_PATH}"] = fakes.http_answer(403, NOT_WRITER)
+            lines = self.lines()
+            self.assertEqual(lines[-3:], [f"repo   {REPO}", "basis  .semanticly", "branch —"])
+            self.assertEqual(len(self.requests_to(mount, BRANCHES_PATH)), 1)
+
+        with self.subTest(case="no repository token"):
+            mount = self.serve_whoami(repo_token=False)
+            self.assertEqual(self.lines()[-1], "branch —")
+            self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
+
+        with self.subTest(case="no bound row"):
+            self.serve_whoami(branches=[{**row, "bound": False} for row in BRANCHES])
+            self.assertEqual(self.lines()[-1], "branch —")
+
+    def test_whoami_never_provisions_and_writes_nothing(self):
+        """Drives `cmd_whoami` under a default, with every file and keychain store counted."""
+
+        mount = self.serve_whoami()
+        before = self.snapshot()
+        stores = self.stores()
+        self.lines()
+        self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")], [])
+        self.assertEqual(self.snapshot(), before, "a file changed")
+        self.assertEqual(self.stores(), stores, "the keychain was written")
+
+    def test_whoami_json_adds_one_resolution_key_to_the_servers_body(self):
+        """Drives `cmd_whoami --json`, which keeps the server's body and adds `resolution`."""
+
+        self.serve_whoami()
+        code, out, err = self.run_cli(["whoami", "--json"])
+        self.assertEqual(code, 0, err)
+        shown = json.loads(out)
+        self.assertEqual(set(shown) - set(WHOAMI), {"resolution"})
+        for key, value in WHOAMI.items():
+            self.assertEqual(shown[key], value)
+        self.assertEqual(shown["resolution"], {"basis": "org_default", "branch": "agents/dana",
+                                               "level": "write", "repo": REPO})
+

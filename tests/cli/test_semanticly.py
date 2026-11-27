@@ -214,5 +214,81 @@ class SourceTests(unittest.TestCase):
             self.assertNotIn(overclaim, docs)
 
 
+NO_REPO_EXPORT = ("No repo. Neither --repo nor a .semanticly file names one, and `export` "
+                  "does not read an organization default. Run `semanticly init` in a terminal "
+                  "to write a .semanticly file at the project root.")
+REPO_HELP = ("org/slug. Defaults to the nearest .semanticly file, then to the default an "
+             "organization admin set for you, and is never guessed.")
+DESCRIPTION_SENTENCE = ("The repo comes from --repo, the nearest .semanticly file or the "
+                        "default an organization admin set for you, and is never guessed.")
+
+
+class HelpTests(CliTestCase):
+    def help_text(self, *argv: str) -> str:
+        """What `semanticly {argv} --help` prints, with argparse's line wrapping undone."""
+
+        os.environ["COLUMNS"] = "200"
+        self.addCleanup(os.environ.pop, "COLUMNS", None)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stopped:
+            cli.main([*argv, "--help"])
+        self.assertEqual(stopped.exception.code, 0)
+        return " ".join(out.getvalue().split())
+
+    def test_the_help_names_the_default_as_the_third_source(self):
+        """Drives `add_repo_flag` and the parser description, rows 15 and 16 of §5.91."""
+
+        with self.subTest(help="recall --help"):
+            self.assertIn(REPO_HELP, self.help_text("recall"))
+        with self.subTest(help="--help"):
+            self.assertIn(DESCRIPTION_SENTENCE, self.help_text())
+
+
+class ExportReadsNoDefaultTests(CliTestCase):
+    """`export` takes the repository from the flag or a file, and reads no default."""
+
+    def setUp(self):
+        super().setUp()
+        rows = [{"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
+                 "description": ""}]
+        self.mount = fakes.FakeMount({
+            "list_repos": fakes.repos_answer(
+                rows, {"repo": "acme/support", "repo_basis": "org_default"}),
+            "GET /v1/repos/acme%2Fsupport/facts": fakes.http_answer(
+                200, {"repo": "support", "ref": "", "branch": "main", "facts": [],
+                      "has_more": False}),
+        })
+        self.addCleanup(self.mount.close)
+        os.environ["SEMANTICLY_API_URL"] = self.mount.url
+        os.environ["SEMANTICLY_TOKEN"] = "slt_test"
+        host = urllib.parse.urlsplit(self.mount.url).netloc
+        (self.home / "config.json").write_text(json.dumps({"username": "dana"}), encoding="utf-8")
+        entry = {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}
+        (self.home / "announced.json").write_text(
+            json.dumps({"announced": {f"dana@{host}:acme/support": entry}}), encoding="utf-8")
+
+    def test_export_with_no_flag_and_no_file_reads_no_default(self):
+        """Drives `cmd_export` through `local_repo`, which makes no request."""
+
+        code, out, err = self.run_cli(["export"])
+        self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NO_REPO_EXPORT}\n"))
+        self.assertEqual(self.mount.connections, 0)
+
+        facts = [r for r in self.mount.requests if r["path"].endswith("/facts")]
+        self.assertEqual(facts, [])
+
+        with self.subTest(source="the flag"):
+            code, _, err = self.run_cli(["export", "--repo", "acme/support"])
+            self.assertEqual(code, 0, err)
+        with self.subTest(source="the file"):
+            (self.project / ".semanticly").write_text("acme/support\n", encoding="utf-8")
+            code, _, err = self.run_cli(["export"])
+            self.assertEqual(code, 0, err)
+        facts = [r for r in self.mount.requests if r["path"].endswith("/facts")]
+        self.assertEqual(len(facts), 2)
+        self.assertEqual([r["path"] for r in self.mount.requests if r["path"] == "/mcp"], [],
+                         "export opened an MCP session")
+
+
 if __name__ == "__main__":
     unittest.main()

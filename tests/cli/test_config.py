@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 
 import fakes
+from test_resolve import NO_REPO, ROWS
 from test_semanticly import CLI_PATH, CliTestCase, cli
 
 SUBPROCESS_TIMEOUT = 30
@@ -42,16 +43,35 @@ class CliProcessTestCase(CliTestCase):
 # --- configuration and the no-default-repo ruling ----------------------------
 
 
-class ConfigTests(CliTestCase):
-    def test_an_unnamed_repo_is_refused_rather_than_guessed(self):
-        """Drives `resolve_repo` through `cmd_recall`."""
+def lookup_mount(testcase: CliTestCase) -> fakes.FakeMount:
+    """A mount whose `list_repos` reports no default, with the CLI pointed at it."""
 
-        api = self.serve(lambda *a: (200, {}))
-        code, _, err = self.run_cli(["recall", "anything"])
-        self.assertEqual(code, cli.EXIT_USAGE)
-        self.assertIn("--repo", err)
-        self.assertIn("no default repo", err)
-        self.assertEqual(api.requests, [], "a refused destination must not hit the API")
+    mount = fakes.FakeMount({"list_repos": fakes.repos_answer(ROWS, None),
+                             "recall": fakes.tool_result("", {"lines": []})})
+    testcase.addCleanup(mount.close)
+    os.environ["SEMANTICLY_API_URL"] = mount.url
+    os.environ.setdefault("SEMANTICLY_TOKEN", "slt_test")
+    return mount
+
+
+def tool_calls(mount: fakes.FakeMount) -> list[tuple[str, dict]]:
+    """Each `tools/call` the mount received, as `(name, arguments)`."""
+
+    return [(r["body"]["params"]["name"], r["body"]["params"]["arguments"])
+            for r in mount.requests if (r["body"] or {}).get("method") == "tools/call"]
+
+
+class ConfigTests(CliTestCase):
+    def test_a_signed_in_call_with_no_repo_and_no_default_is_refused_after_one_list_repos_read(self):
+        """Drives `resolve_repo` through `cmd_recall`, past the lookup that finds no default."""
+
+        mount = lookup_mount(self)
+        mark = "zq7query_c01"
+        code, out, err = self.run_cli(["recall", mark])
+        self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NO_REPO}\n"))
+        self.assertEqual(tool_calls(mount), [("list_repos", {})])
+        for sent in mount.wire():
+            self.assertNotIn(mark.encode(), sent.blob(), "the query left the machine")
 
     def test_a_missing_token_is_refused_before_any_request(self):
         """Drives `token_for` with no `SEMANTICLY_TOKEN` and an empty keychain."""
@@ -165,12 +185,17 @@ class ConfigTests(CliTestCase):
                 self.assertNotIn("hunter2", err)
 
     def test_a_loopback_base_url_is_silent(self):
-        """The local stack is the ordinary case and must not nag."""
+        """The local stack is the ordinary case and must not nag.
+
+        This stand-in answers `/mcp` with a plain object, so `whoami`'s default
+        lookup cannot be answered. The line it would have filled reads `—`.
+        """
 
         self.serve(lambda *a: (200, {"org": "acme", "token": "t", "scopes": []}))
-        code, _, err = self.run_cli(["whoami"])
+        code, out, err = self.run_cli(["whoami"])
         self.assertEqual(code, 0, err)
         self.assertEqual(err, "")
+        self.assertIn("repo   —\n", out)
 
     def test_an_https_base_url_is_silent(self):
         """Drives `check_cleartext`'s scheme arm."""
@@ -206,9 +231,9 @@ class HostTests(CliProcessTestCase):
             if unset:
                 os.environ.pop(unset)
 
-        self.assertEqual(len(from_env.requests), 1)
-        self.assertEqual(len(from_option.requests), 1)
-        self.assertEqual(len(from_file.requests), 1)
+        for listener in (from_env, from_option, from_file):
+            self.assertEqual([r["path"] for r in listener.requests if r["path"] == "/v1/whoami"],
+                             ["/v1/whoami"], "one whoami request, counted by path")
 
         self.write_config_file({})
         self.assertEqual(cli.load_config().api_url, cli.PUBLIC_API_ORIGIN)
@@ -230,7 +255,8 @@ class HostTests(CliProcessTestCase):
                 os.environ["SEMANTICLY_API_URL"] = configured
                 run = self.run_process(["whoami"])
                 self.assertEqual(run.returncode, 0, run.stderr)
-                self.assertEqual(api.requests[-1]["path"], "/v1/whoami")
+                paths = [r["path"] for r in api.requests if r["path"].endswith("/whoami")]
+                self.assertEqual(paths[-1], "/v1/whoami")
 
     def test_a_source_that_strips_to_empty_falls_through(self):
         """Drives `resolve_host`'s fall-through over a source that is only `/v1`."""
@@ -391,16 +417,19 @@ class RepoTests(CliProcessTestCase):
         self.assertEqual(self.recalled_repo(run, api), "acme/far",
                          "with no CLAUDE_PROJECT_DIR the walk starts at the working directory")
 
-    def test_no_repo_is_refused_and_semanticly_repo_is_ignored(self):
-        """Drives `resolve_repo`'s refusal through `cmd_recall`."""
+    def test_semanticly_repo_names_no_repository(self):
+        """Drives `resolve_repo`'s refusal through `cmd_recall` with the variable set."""
 
-        api = self.serve(lambda *a: (200, {"results": []}))
-        os.environ["SEMANTICLY_REPO"] = "acme/support"
+        mount = lookup_mount(self)
+        mark = "zq7envrepo_c02"
+        os.environ["SEMANTICLY_REPO"] = mark
         run = self.run_process(["recall", "q"])
         self.assertEqual(run.returncode, cli.EXIT_USAGE)
         self.assertIn("--repo", run.stderr)
         self.assertIn(".semanticly", run.stderr)
-        self.assertEqual(api.requests, [], "a refused destination must not hit the API")
+        self.assertEqual(tool_calls(mount), [("list_repos", {})])
+        for sent in mount.wire():
+            self.assertNotIn(mark.encode(), sent.blob(), "the variable's value left the machine")
         self.assertNotIn("SEMANTICLY_REPO", CLI_PATH.read_text(encoding="utf-8"))
 
     def test_a_semanticly_file_holding_a_token_shaped_line_is_refused(self):

@@ -17,6 +17,7 @@ import unittest.mock
 import urllib.parse
 
 import fakes
+from test_resolve import NO_TOKEN_RUN_LOGIN, DefaultTestCase
 from test_semanticly import CLI_PATH, CliTestCase, FakeAPI, cli
 
 SECRET = "slt_0123456789abcdef0123456789abcdef"
@@ -188,6 +189,26 @@ class TokenOrderTests(KeychainTestCase):
                 self.assertIn(NO_REPO_TOKEN, err)
                 self.assertNotIn(UNSCOPED_SECRET, err)
         self.assertEqual(api.requests, [], "the refusal comes before any request")
+
+
+class DefaultWriteTokenTests(DefaultTestCase):
+    def test_a_write_under_a_default_with_no_repository_token_says_run_login(self):
+        """Drives `token_for(write=True)` under a default, with only the unscoped token stored."""
+
+        prepared = self.home / "slice.json"
+        prepared.write_text('[{"uuid": "u1", "role": "user", "content": []}]', encoding="utf-8")
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        for argv in (["remember", "a fact"],
+                     ["ingest", "--session-id", "s", "--file", str(prepared)]):
+            with self.subTest(command=argv[0]):
+                mount.requests.clear()
+                code, out, err = self.run_cli(argv)
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertIn(NO_TOKEN_RUN_LOGIN, err)
+                self.assertNotIn("semanticly init", err)
+                self.assertNotIn(UNSCOPED_SECRET, err)
+                self.assertEqual(self.tool_names(mount), ["list_repos"])
 
 
 # --- the keychain entries ----------------------------------------------------

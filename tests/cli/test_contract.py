@@ -12,6 +12,9 @@ import hashlib
 import unittest
 from pathlib import Path
 
+import contract
+from test_semanticly import cli
+
 TESTDATA = Path(__file__).resolve().parents[1] / "testdata"
 
 SHA256 = {
@@ -27,6 +30,55 @@ class Fixtures(unittest.TestCase):
             with self.subTest(file=name):
                 digest = hashlib.sha256((TESTDATA / name).read_bytes()).hexdigest()
                 self.assertEqual(digest, expected)
+
+
+class FirstCallLine(unittest.TestCase):
+    def lines(self):
+        """Every phrase of every basis, as the six lines of contract §3.1 and §3.2."""
+
+        for basis, phrases in contract.PHRASES.items():
+            for phrase in phrases:
+                yield basis, phrase, contract.FIRST_CALL_SHAPE.format(
+                    org="acme", slug="support", basis=basis, phrase=phrase)
+
+    def test_the_first_call_line_rule_is_the_contracts(self):
+        self.assertEqual(cli.FIRST_CALL_LINE.pattern, contract.FIRST_CALL_LINE)
+
+    def test_the_rule_matches_every_basis_with_each_of_its_phrases(self):
+        lines = list(self.lines())
+        self.assertEqual(len(lines), 6)
+        for basis, phrase, line in lines:
+            with self.subTest(basis=basis, phrase=phrase):
+                match = cli.FIRST_CALL_LINE.fullmatch(line)
+                self.assertIsNotNone(match)
+                self.assertEqual(match.groups(), ("acme/support", basis))
+
+    def test_the_rule_refuses_a_sixth_basis_and_every_near_miss(self):
+        line = contract.FIRST_CALL_SHAPE.format(
+            org="acme", slug="support", basis="named", phrase=contract.PHRASES["named"][0])
+        near = {
+            "a sixth basis": line.replace("basis named", "basis sixth"),
+            "no phrase": "[semanticly · repository acme/support · basis named]",
+            "a bracket in the phrase": line.replace("this call", "this [call]"),
+            "text before": "note " + line,
+            "text after": line + " note",
+            "a trailing space": line + " ",
+            "a trailing newline": line + "\n",
+            "a trailing carriage return": line + "\r",
+            "no slash in the repository": line.replace("acme/support", "acmesupport"),
+        }
+        for name, text in near.items():
+            with self.subTest(near_miss=name):
+                self.assertIsNone(cli.FIRST_CALL_LINE.fullmatch(text))
+
+
+class ContractLists(unittest.TestCase):
+    def test_the_default_bases_are_the_two_the_contract_names(self):
+        self.assertEqual(tuple(cli.DEFAULT_BASES), ("member_default", "org_default"))
+        self.assertLessEqual(set(cli.DEFAULT_BASES), set(contract.BASES))
+
+    def test_the_resendable_list_is_the_contracts(self):
+        self.assertEqual(tuple(cli.RESENDABLE_CODES), contract.RESENDABLE)
 
 
 if __name__ == "__main__":

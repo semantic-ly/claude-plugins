@@ -8,11 +8,17 @@ where the file itself is the input under test.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
+import threading
+import unittest.mock
 
+import contract
 import fakes
-from test_mcp_client import McpTestCase
+from test_mcp_client import UNSCOPED_SECRET, McpTestCase
+from test_resolve import DefaultTestCase
 from test_semanticly import REPO_ROOT, cli
 
 REPO = "acme/support"
@@ -322,3 +328,125 @@ class OldServerOutputTests(RecallTestCase):
         code, out, err = self.recall("--json", "refunds", body=self.BODY)
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(out, self.JSON_BYTES)
+
+
+def first_call_line(basis: str = "named", phrase: str | None = None) -> str:
+    """The server's first-call line, built from contract §3 and §5.1."""
+
+    return contract.FIRST_CALL_SHAPE.format(
+        org="acme", slug="support", basis=basis, phrase=phrase or contract.PHRASES[basis][0])
+
+
+class FirstCallLineTests(RecallTestCase):
+    TEXT = OldServerOutputTests.TEXT
+    BODY = OldServerOutputTests.BODY
+
+    def recall_text(self, text: str, *flags: str, body: dict | None = None):
+        """A `recall` whose tool result holds `text`, and whose structured body holds `body`."""
+
+        self.fake.script["recall"] = fakes.tool_result(text, body or self.BODY)
+        return self.run_cli(["recall", "--repo", REPO, *flags, "refunds"])
+
+    def test_the_first_call_line_is_removed_before_the_block_prints(self):
+        """Drives `cmd_recall`'s strip between `mcp_call` and `print_recall`, for every basis."""
+
+        for basis, phrases in contract.PHRASES.items():
+            for phrase in phrases:
+                with self.subTest(basis=basis, phrase=phrase):
+                    code, out, err = self.recall_text(
+                        first_call_line(basis, phrase) + "\n" + self.TEXT)
+                    self.assertEqual((code, err), (0, ""))
+                    self.assertEqual(out, self.TEXT + "\n")
+
+    def test_a_first_line_that_only_resembles_the_line_is_left_alone(self):
+        """Drives the strip's full-line match with four near misses."""
+
+        line = first_call_line()
+        near = {
+            "a trailing space": line + " ",
+            "an unknown basis": first_call_line("named").replace("basis named", "basis sixth"),
+            "a missing bracket": line.removesuffix("]"),
+            "a trailing carriage return": line + "\r",
+        }
+        for name, first in near.items():
+            with self.subTest(first_line=name):
+                code, out, err = self.recall_text(first + "\n" + self.TEXT)
+                self.assertEqual((code, err), (0, ""))
+                self.assertEqual(out, first + "\n" + self.TEXT + "\n")
+
+    def test_json_prints_the_structured_body_verbatim_with_repo_and_repo_basis(self):
+        """Drives `print_recall`'s `--json` arm over a body that carries both new keys."""
+
+        body = {**self.BODY, "repo": REPO, "repo_basis": "named"}
+        code, out, err = self.recall_text(first_call_line() + "\n" + self.TEXT, "--json",
+                                          body=body)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(json.loads(out), body)
+        self.assertEqual(out, json.dumps(body, indent=2, sort_keys=True) + "\n")
+
+    def test_the_session_file_is_keyed_on_the_repository_sent(self):
+        """Drives `record_recall` over an answer that names the repository differently."""
+
+        renamed = {**context(standing("s1")), "repo": "acme/renamed", "repo_basis": "named"}
+        renamed["lines"] = [{**row, "repo": "acme/renamed"} for row in renamed["lines"]]
+        code, _, err = self.recall("--session", "s1", "--standing", body=renamed)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.session_file()["repo"], REPO)
+
+    def test_a_text_that_is_the_first_call_line_alone_prints_nothing(self):
+        """Drives the strip over a result the server answered for a query that matched nothing.
+
+        The session case carries a new semantic line, so only the strip can
+        keep it silent. The prompt hook's encoder is tested with the hooks.
+        """
+
+        line = first_call_line()
+        with self.subTest(run="plain"):
+            code, out, err = self.recall_text(line, body=context([]))
+            self.assertEqual((code, out, err), (0, "", ""))
+        with self.subTest(run="in a session"):
+            code, out, err = self.recall_text(line, "--session", "s1",
+                                              body=context(semantic("a1")))
+            self.assertEqual((code, out, err), (0, "", ""))
+
+
+class RecallDefaultTests(DefaultTestCase):
+    def test_a_recall_under_a_default_with_no_repository_token_uses_the_unscoped_token(self):
+        """Drives `token_for` for a read under a default, with no token stored for the repository."""
+
+        mount = self.start_mount({"recall": fakes.tool_result("", context([]))},
+                                 repo_token=False)
+        self.announce(mount)
+        code, _, err = self.run_cli(["recall", "refunds"])
+        self.assertEqual(code, 0, err)
+        lookup, recall = self.tool_calls(mount)
+        self.assertEqual((lookup["name"], recall["name"]), ("list_repos", "recall"))
+        self.assertEqual(recall["bearer"], f"Bearer {UNSCOPED_SECRET}")
+
+
+class WriteInjectedTests(RecallTestCase):
+    def test_two_writers_of_one_session_file_share_no_temp_name(self):
+        """Drives `write_injected` from two threads held between writing and renaming."""
+
+        path = cli.injected_path("s1")
+        records = [{"repo": "acme/a", "level": "write", "standing": [], "fact_ids": ["a"]},
+                   {"repo": "acme/b", "level": "write", "standing": [], "fact_ids": ["b"]}]
+        together = threading.Barrier(2, timeout=10)
+        real_replace = os.replace
+
+        def held(source, target, *args, **kwargs):
+            together.wait()
+            return real_replace(source, target, *args, **kwargs)
+
+        said = io.StringIO()
+        writers = [threading.Thread(target=cli.write_injected, args=(path, record))
+                   for record in records]
+        with unittest.mock.patch.object(os, "replace", held), contextlib.redirect_stderr(said):
+            for writer in writers:
+                writer.start()
+            for writer in writers:
+                writer.join(timeout=20)
+        self.assertEqual(said.getvalue(), "")
+        self.assertIn(json.loads(path.read_text(encoding="utf-8")), records)
+        self.assertEqual([p.name for p in path.parent.iterdir()], [path.name],
+                         "a temp file stayed behind")

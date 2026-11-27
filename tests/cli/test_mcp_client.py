@@ -219,12 +219,16 @@ class WhoamiTests(McpTestCase):
     def test_whoami_runs_over_v1_with_the_unscoped_token(self):
         """Drives `cmd_whoami` → `token_for(cfg, None)` → `api` → `GET /v1/whoami`.
 
-        A `.semanticly` and a repository token are both present, and neither
-        is what `whoami` sends. SEMANTICLY_TOKEN wins when set.
+        A `.semanticly` and a repository token are both present. `whoami`
+        sends the unscoped token, and the branch read that follows sends the
+        repository's. SEMANTICLY_TOKEN wins when set, for both.
         """
 
-        mount = self.mount({"GET /v1/whoami": fakes.http_answer(
-            200, {"org": "jordan", "token": "cli", "agent": None, "scopes": ["read"]})})
+        mount = self.mount({
+            "GET /v1/whoami": fakes.http_answer(
+                200, {"org": "jordan", "token": "cli", "agent": None, "scopes": ["read"]}),
+            "GET /v1/repos/acme/support/branches": fakes.http_answer(200, {"branches": []}),
+        })
         os.environ["SEMANTICLY_API_URL"] = mount.url
         os.environ.pop("SEMANTICLY_TOKEN", None)
         (self.project / ".semanticly").write_text("acme/support\n", encoding="utf-8")
@@ -232,19 +236,22 @@ class WhoamiTests(McpTestCase):
         cli.keychain_set("*", UNSCOPED_SECRET)
         cli.keychain_set("acme/support", REPO_SECRET)
 
+        def bearers(path: str) -> list[str]:
+            return [r["headers"]["authorization"] for r in mount.requests if r["path"] == path]
+
         code, out, err = self.run_cli(["whoami"])
         self.assertEqual(code, 0, err)
-        self.assertEqual(mount.requests[-1]["method"], "GET")
-        self.assertEqual(mount.requests[-1]["path"], "/v1/whoami")
-        self.assertEqual(mount.requests[-1]["headers"]["authorization"],
-                         f"Bearer {UNSCOPED_SECRET}")
+        self.assertEqual(bearers("/v1/whoami"), [f"Bearer {UNSCOPED_SECRET}"])
+        self.assertEqual(bearers("/v1/repos/acme/support/branches"), [f"Bearer {REPO_SECRET}"])
         self.assertIn("org    jordan", out)
 
         os.environ["SEMANTICLY_TOKEN"] = "slt_ci"
         code, _, err = self.run_cli(["whoami"])
         self.assertEqual(code, 0, err)
-        self.assertEqual(mount.requests[-1]["headers"]["authorization"], "Bearer slt_ci")
-        self.assertEqual(len(mount.requests), 2, "whoami opens no MCP session")
+        self.assertEqual(bearers("/v1/whoami")[-1], "Bearer slt_ci")
+        self.assertEqual(len(bearers("/v1/whoami")), 2)
+        self.assertEqual({r["path"].split("/")[1] for r in mount.requests}, {"v1"},
+                         "a repository named by a file needs no MCP session")
 
 
 class CheckpointGoneTests(McpTestCase):
