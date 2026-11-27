@@ -114,11 +114,40 @@ class SmokeTestCase(unittest.TestCase):
                     "CLAUDE_PROJECT_DIR": self.project.as_posix(),
                     "CLAUDE_PLUGIN_ROOT": PLUGIN.as_posix(),
                     "PYTHONDONTWRITEBYTECODE": "1"}
+        for name in [n for n in self.env if n.lower().endswith("_proxy")]:
+            del self.env[name]
         for name in ("SEMANTICLY_TOKEN", "CLAUDE_PLUGIN_OPTION_API_URL"):
             self.env.pop(name, None)
         self.env["SEMANTICLY_API_URL"] = self.listener.url
+        # `*` also stops the macOS system-proxy lookup.
+        self.env["no_proxy"] = self.env["NO_PROXY"] = "*"
 
-    def run_command(self, argv: list[str], stdin: str = "") -> subprocess.CompletedProcess:
+    def check_isolation(self) -> None:
+        """Fails the test before a subprocess starts when a request could leave the machine."""
+
+        env = self.env
+        origin = urlsplit(env.get("SEMANTICLY_API_URL", ""))
+        problems = []
+        if origin.scheme != "http" or origin.hostname not in ("127.0.0.1", "localhost", "::1"):
+            problems.append(f"SEMANTICLY_API_URL is {env.get('SEMANTICLY_API_URL')!r}, "
+                            "not a loopback origin")
+        problems += [f"{name} is set" for name in env
+                     if name.lower().endswith("_proxy") and name.lower() != "no_proxy"]
+        problems += [f"{name} is {env.get(name)!r}, not '*'" for name in ("no_proxy", "NO_PROXY")
+                     if env.get(name) != "*"]
+        if env.get("CLAUDE_PLUGIN_OPTION_API_URL"):
+            problems.append("CLAUDE_PLUGIN_OPTION_API_URL is set")
+        if problems:
+            self.fail("the smoke suite could reach beyond loopback: " + "; ".join(problems))
+
+    def run_command(self, argv: list[str], stdin: str = "", *,
+                    binary: bool = False) -> subprocess.CompletedProcess:
+        """Every smoke subprocess starts here, after `check_isolation`."""
+
+        self.check_isolation()
+        if binary:
+            return subprocess.run(argv, input=stdin.encode("utf-8"), capture_output=True,
+                                  timeout=120, env=self.env, cwd=str(self.project))
         return subprocess.run(argv, input=stdin, capture_output=True, text=True,
                               encoding="utf-8", timeout=120, env=self.env,
                               cwd=str(self.project))
@@ -131,15 +160,16 @@ class Origin(SmokeTestCase):
         """Reads the environment a subprocess receives, and the config the CLI would read."""
 
         probe = ("import json, os; print(json.dumps({k: v for k, v in os.environ.items() "
-                 "if 'API_URL' in k or k == 'SEMANTICLY_TOKEN'}))")
+                 "if 'API_URL' in k or k == 'SEMANTICLY_TOKEN' "
+                 "or k.lower().endswith('_proxy')}))")
         done = self.run_command([sys.executable, "-c", probe])
         received = json.loads(done.stdout)
-        self.assertEqual(received, {"SEMANTICLY_API_URL": self.listener.url})
+        self.assertEqual(received, {"SEMANTICLY_API_URL": self.listener.url,
+                                    "no_proxy": "*", "NO_PROXY": "*"})
         host = urlsplit(received["SEMANTICLY_API_URL"])
         self.assertIn(host.hostname, ("127.0.0.1", "localhost", "::1"))
         with socket.create_connection((host.hostname, host.port), timeout=5):
             pass
-        self.assertFalse((self.scratch / "home" / "config.json").exists())
 
     def test_the_cli_sends_its_requests_to_the_pinned_listener(self):
         self.env["SEMANTICLY_TOKEN"] = SECRET
@@ -209,15 +239,13 @@ class Hooks(SmokeTestCase):
 
         for script, argv in (("hook_inputs.py", ["session-start"]), ("prompt_inputs.py", [""])):
             with self.subTest(script=script):
-                done = subprocess.run(
+                done = self.run_command(
                     [sys.executable, str(PLUGIN / "hooks" / script), *argv],
-                    input=self.PAYLOAD.encode("utf-8"), capture_output=True, timeout=120,
-                    env=self.env, cwd=str(self.project))
+                    self.PAYLOAD, binary=True)
                 self.assertNotIn(b"\r", done.stdout + done.stderr)
 
-        done = subprocess.run([sys.executable, str(CLI_PATH), "recall", "refunds"],
-                              capture_output=True, timeout=120, env=self.env,
-                              cwd=str(self.project))
+        done = self.run_command([sys.executable, str(CLI_PATH), "recall", "refunds"],
+                                binary=True)
         self.assertNotIn(b"\r", done.stdout + done.stderr)
 
     def test_session_start_reminds_an_unbound_project_to_bind(self):

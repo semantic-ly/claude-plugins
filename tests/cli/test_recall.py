@@ -285,3 +285,40 @@ class SourceTests(RecallTestCase):
                     if name.encode() in handle.read():
                         named.append(os.path.relpath(path, REPO_ROOT))
         self.assertEqual(named, [])
+
+
+class OldServerOutputTests(RecallTestCase):
+    """A server without the resolution round sends no first-call line and no new keys."""
+
+    TEXT = ("Context from acme/support@main · 1 line · 12 of 800 tokens · 1 standing\n"
+            "[standing] f-101 · Always answer in English. · acme/support\n"
+            "closure: complete")
+    BODY = {"lines": [{"n": 1, "layer": "standing", "label": "standing", "display_id": "f-101",
+                       "sha": "a1", "body": "Always answer in English.", "repo": REPO}],
+            "text": TEXT, "level": "write"}
+    JSON_BYTES = """{
+  "level": "write",
+  "lines": [
+    {
+      "body": "Always answer in English.",
+      "display_id": "f-101",
+      "label": "standing",
+      "layer": "standing",
+      "n": 1,
+      "repo": "acme/support",
+      "sha": "a1"
+    }
+  ],
+  "text": "Context from acme/support@main \\u00b7 1 line \\u00b7 12 of 800 tokens \\u00b7 1 standing\\n[standing] f-101 \\u00b7 Always answer in English. \\u00b7 acme/support\\nclosure: complete"
+}
+"""
+
+    def test_an_answer_with_no_first_call_line_prints_the_text_byte_for_byte(self):
+        code, out, err = self.recall("refunds", body=self.BODY)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, self.TEXT + "\n")
+
+    def test_an_answer_with_no_new_keys_prints_its_json_byte_for_byte(self):
+        code, out, err = self.recall("--json", "refunds", body=self.BODY)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(out, self.JSON_BYTES)
