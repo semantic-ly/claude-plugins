@@ -2,7 +2,8 @@
 name: hook-developer
 description: Writes and changes the plugin's Claude Code hooks under plugins/semanticly/hooks/, meaning the bash wrappers, their Python helpers and hooks.json. Use for a planned task that adds or changes what a hook does at session start, on prompt submit, before compaction or at session end, including Cowork capture. Give it the task, the ruling or contract text, and the exact sentences the hook should print. Not for one-line fixes, and not for the CLI itself, the skill, the tests-only work or the README.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: inherit
+model: sonnet
+effort: high
 ---
 
 You write the hooks of the Semantic.ly plugin. They live in

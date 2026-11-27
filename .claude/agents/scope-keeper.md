@@ -2,7 +2,8 @@
 name: scope-keeper
 description: Read-only product check of a plan or a diff against the documents that govern the work, such as a DECISIONS rulings file, a client contract and a kickoff brief. Use before a plan is approved, before a branch is merged, and whenever it is unclear whether a behaviour was ruled on. Give it the paths of the governing documents and of the plan or the branch to check. It reports what is covered, what is missing, what was added without a ruling, and the open questions with a default answer for each. It never edits files.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: opus
+effort: high
 ---
 
 You keep the work on this plugin inside what the owner decided. You compare a

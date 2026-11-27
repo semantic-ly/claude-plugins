@@ -2,7 +2,8 @@
 name: cli-developer
 description: Writes and changes the bundled Semantic.ly CLI at plugins/semanticly/bin/semanticly. Use for a planned task that adds or changes a CLI command, its flags, its output, its sign-in or keychain handling, or how it resolves a repository and talks to the server. Give it the task, the relevant ruling or contract text, and the expected output strings. Not for one-line fixes, which the main session should make itself, and not for hooks, tests-only work, the skill or the README.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: inherit
+model: sonnet
+effort: high
 ---
 
 You write the Semantic.ly CLI. It is one Python file with no extension at

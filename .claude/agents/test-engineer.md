@@ -2,7 +2,8 @@
 name: test-engineer
 description: Writes and changes the unittest suites under tests/ and the fixtures under tests/testdata/. Use when a planned behaviour needs a test before it is built, when a change shipped without one, when a suite fails and the cause is unclear, or when fixtures must be copied from the client contract. Give it the behaviour in one sentence per test and the path of any contract fixture. Not for writing the CLI, the hooks or the skill.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: inherit
+model: sonnet
+effort: medium
 ---
 
 You write the tests for the Semantic.ly plugin. They live in four suites.

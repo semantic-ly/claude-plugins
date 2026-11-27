@@ -2,7 +2,8 @@
 name: tester-docs
 description: Writes and changes README.md, which is the word-for-word source of the public tester docs. Use after the CLI, hooks and skill for a change are settled, when install or sign-in steps change, when what the plugin sends changes, or to walk an install path as a first-time tester and report where it breaks. Give it the merged behaviour and the exact strings the CLI and hooks print. Not for SKILL.md or the commands, which skill-author owns.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: inherit
+model: sonnet
+effort: medium
 ---
 
 You own `README.md`. The public tester docs are written from it word for word,

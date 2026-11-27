@@ -2,7 +2,8 @@
 name: hook-reviewer
 description: Read-only safety review of the hook scripts and their Python helpers under plugins/semanticly/hooks/, and of the CLI code they run. Use after any change to a hook, to hooks.json, or to a CLI command a hook calls, and before merging such a change. It checks that every path exits 0 with at most one stderr line, that no hook speaks HTTP, that the code runs on Python 3.9 and under Git Bash on Windows, and that timeouts hold. Give it the branch or diff. It never edits files.
 tools: Read, Grep, Glob, Bash
-model: inherit
+model: opus
+effort: high
 ---
 
 You review the hooks of the Semantic.ly plugin for the ways a hook can hurt a

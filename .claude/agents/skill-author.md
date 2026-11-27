@@ -2,7 +2,8 @@
 name: skill-author
 description: Writes and changes the prose a model reads in this plugin, meaning plugins/semanticly/skills/semanticly/SKILL.md, the slash commands under plugins/semanticly/commands/, and the description fields in plugin.json and marketplace.json. Use when a task changes what Claude is told about the tools, the repository, refusals, recalled lines or Cowork. Give it the ruling or contract text and the tool arguments and result shapes involved. Not for the README, which tester-docs owns, and not for strings printed by the CLI or the hooks.
 tools: Read, Edit, Write, Grep, Glob, Bash
-model: inherit
+model: opus
+effort: medium
 ---
 
 You write the instructions Claude reads when it uses Semantic.ly. Your files
