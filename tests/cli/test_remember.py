@@ -218,6 +218,33 @@ class ResendTests(RememberTestCase):
         self.assertEqual(len(self.calls()), 1)
         self.assertLess(waited, 2.0)
 
+    def test_a_tiny_interval_is_resent_a_bounded_number_of_times(self):
+        """Drives the resend count, over a server that always answers `branch_pending`.
+
+        The sum of the waits alone would allow thousands of resends of one
+        fact at this interval, each a full MCP session, so the total is
+        lowered only to let a CLI without a count limit finish.
+        """
+
+        self.answers(pending(0.001))
+        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.05):
+            code, out, err = self.remember("A fact.")
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertGreater(len(self.calls()), 1, "the call was never sent again")
+        self.assertLessEqual(len(self.calls()), 11, "more than ten resends of one fact")
+        self.assertEqual(err.splitlines()[-1], f"semanticly: branch_pending — {PENDING}")
+
+    def test_resends_stop_at_the_deadline_however_small_the_waits(self):
+        """Drives the wall-clock deadline, which counts the time the calls themselves take."""
+
+        self.answers(pending(0.001))
+        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_DEADLINE", 0.0, create=True), \
+                unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.05):
+            code, out, err = self.remember("A fact.")
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertEqual(err, f"semanticly: branch_pending — {PENDING}\n")
+        self.assertEqual(len(self.calls()), 1)
+
     def test_the_interval_is_read_beside_error_and_never_inside_it(self):
         """Drives the read of `retry_after_seconds` over the misplaced shape."""
 

@@ -183,9 +183,14 @@ FIRST_CALL_LINE = re.compile(
 RESENDABLE_CODES = ("daily_cap", "queue_unavailable", "stranded", "extraction_failed",
                     "no_branch", "branch_pending")
 
-# The most seconds `remember` spends waiting on `branch_pending`, summed over
-# its resends. The interval of each wait is the server's.
+# What bounds `remember`'s resends on `branch_pending`, each read at call
+# time. The interval of each wait is the server's. The waits sum to
+# REMEMBER_RESEND_TOTAL seconds at most, the resends number REMEMBER_RESEND_MAX
+# at most however small the interval, and the whole run, calls included, ends
+# REMEMBER_RESEND_DEADLINE seconds after it began.
 REMEMBER_RESEND_TOTAL = 20.0
+REMEMBER_RESEND_MAX = 10
+REMEMBER_RESEND_DEADLINE = 60.0
 
 # The version of the statements `login` shows. An announced entry holding a
 # lower number does not count.
@@ -223,6 +228,14 @@ NO_REPO_EXPORT = (
     "No repo. Neither --repo nor a .semanticly file names one, and `export` does not "
     "read an organization default. Run `semanticly init` in a terminal to write a "
     ".semanticly file at the project root."
+)
+
+# What `ingest --sweep` says under a default. A sweep would upload every
+# transcript in its directory, and the rule that passes over those from other
+# repositories is not in this CLI yet.
+NO_SWEEP = (
+    "`ingest --sweep` is not available under an organization default, so no "
+    "transcript was sent."
 )
 
 # What a call says when a default applies and the statements were never shown
@@ -1640,7 +1653,8 @@ def cmd_remember(args: argparse.Namespace) -> int:
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
-    require_announced(repo, resolution["level"], resolution["basis"])
+    # A fact is uploaded, which only the `write` statements announce.
+    require_announced(repo, "write", resolution["basis"])
     cfg.token = token_for(cfg, repo, write=True)
     statement = statement_from(args)
     text, body = send_remember(cfg, repo, remember_arguments(args, repo, statement),
@@ -1654,19 +1668,25 @@ def send_remember(cfg: Config, repo: str, arguments: dict, surface: str) -> tupl
 
     A `branch_pending` refusal that carries a positive number beside `error`
     in `retry_after_seconds` is waited out, and the identical call goes again.
-    The waits sum to REMEMBER_RESEND_TOTAL at most, and a wait that would pass
-    it is not made, so the refusal is relayed at once. The CLI picks no
-    interval of its own, and it reads the code and never the text.
+    The waits sum to REMEMBER_RESEND_TOTAL at most, there are no more than
+    REMEMBER_RESEND_MAX resends, and none goes out that would end past
+    REMEMBER_RESEND_DEADLINE seconds after the first call began. A resend that
+    would pass any of them is not made, so the refusal is relayed at once. The
+    CLI picks no interval of its own, and it reads the code and never the text.
     """
 
-    waited = 0.0
+    deadline = time.monotonic() + REMEMBER_RESEND_DEADLINE
+    waited, resends = 0.0, 0
     while True:
         try:
             return mcp_call(cfg, repo, "remember", arguments, surface)
         except ApiError as exc:
             pause = resend_interval(exc)
-            if pause is None or waited + pause > REMEMBER_RESEND_TOTAL:
+            if (pause is None or resends >= REMEMBER_RESEND_MAX
+                    or waited + pause > REMEMBER_RESEND_TOTAL
+                    or time.monotonic() + pause > deadline):
                 raise
+            resends += 1
             print(f"semanticly: the branch on {repo} is still being created, so the same "
                   f"call goes again in {pause} seconds.", file=sys.stderr)
             time.sleep(pause)
@@ -1730,7 +1750,10 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
-    require_announced(repo, resolution["level"], resolution["basis"])
+    if args.sweep and cfg.under_default:
+        raise CliError(NO_SWEEP)
+    # Every arm uploads, which only the `write` statements announce.
+    require_announced(repo, "write", resolution["basis"])
     session_id = checked_ingest_flags(args)
     if args.kind == "document":
         return ingest_document(cfg, repo, Path(args.file), args.surface, as_json=args.json)
