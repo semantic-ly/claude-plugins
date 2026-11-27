@@ -35,9 +35,10 @@ dependency tree. Tools are called over the MCP mount at `{api_url}/mcp`, and
     semanticly init --repo acme/support
 
 The host comes from the environment first, `~/.semanticly/config.json`
-second and the public origin last. The destination repo comes from `--repo` or
-the nearest `.semanticly` file and is never guessed — see `resolve_repo`. The
-token comes from `SEMANTICLY_TOKEN` or the OS keychain — see `token_for`.
+second and the public origin last. The destination repo comes from `--repo`, the
+nearest `.semanticly` file or the default an organization admin set for the
+person, and is never guessed — see `resolve`. The token comes from
+`SEMANTICLY_TOKEN` or the OS keychain — see `token_for`.
 """
 
 from __future__ import annotations
@@ -99,7 +100,7 @@ ACCEPTED_STATUSES = ("queued", "extracting", "done")
 # Any other refusal skips its own session and the sweep goes on.
 SWEEP_STOP_STATUSES = (401, 403, 503)
 SWEEP_STOP_CODES = ("invalid_token", "insufficient_level", "no_branch", "ingest_disabled",
-                    "queue_unavailable")
+                    "queue_unavailable", "branch_pending")
 
 # Claude Code's own memory. The kept entry types, the surface
 # and session_ref prefix its posts carry, and the frontmatter delimiter.
@@ -156,6 +157,40 @@ SEMANTICLY_FILE = ".semanticly"
 SEMANTICLY_FILE_MAX_BYTES = 128
 SEMANTICLY_FILE_RULE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*(\r?\n)?")
 
+# The repository name a `list_repos` answer may carry as the default, the
+# contract's `org/slug` rule with its length limits.
+REPO_RULE = re.compile(r"[A-Za-z0-9_-]{1,80}/[A-Za-z0-9_-]{1,120}")
+
+# The two bases under which a default chose the repository, and the phrase
+# each prints. A phrase holding `{org}` takes the repository's org half.
+DEFAULT_BASES = ("member_default", "org_default")
+DEFAULT_PHRASES = {
+    "org_default": "your organization's default",
+    "member_default": "the default an admin of {org} set for you",
+}
+LEVELS = ("read", "write", "admin")
+
+# The line the server opens a recall's text with. It always says `named` here,
+# because the CLI always passes `repo`, so `recall` removes it. The pattern is
+# the contract's, byte for byte, and a line is stripped only on a full match.
+FIRST_CALL_LINE = re.compile(
+    r"^\[semanticly · repository ([A-Za-z0-9_-]+/[A-Za-z0-9_-]+) · basis "
+    r"(named|chosen|member_default|org_default|only_repo) · [^\]]+\]$"
+)
+
+# The refusals on which `ingest` holds its cursor and the same tail is posted
+# later (contract §7.6). `remember` resends on `branch_pending` alone.
+RESENDABLE_CODES = ("daily_cap", "queue_unavailable", "stranded", "extraction_failed",
+                    "no_branch", "branch_pending")
+
+# The most seconds `remember` spends waiting on `branch_pending`, summed over
+# its resends. The interval of each wait is the server's.
+REMEMBER_RESEND_TOTAL = 20.0
+
+# The version of the statements `login` shows. An announced entry holding a
+# lower number does not count.
+STATEMENTS_VERSION = 1
+
 # The keychain entries. The account is `{api host}:{scope}`, and the scope is
 # UNSCOPED for the token `login` stores or `org/slug` for a repository's.
 KEYCHAIN_SERVICE = "semanticly"
@@ -176,6 +211,27 @@ NO_KEYCHAIN = (
 # Credential Manager and no tool is run.
 WINDOWS_CREDENTIALS = "wincred"
 NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
+
+# What a call says when no source names a repository. `export` reads no
+# default, so its sentence leaves the default out.
+NO_REPO = (
+    "No repo. Neither --repo nor a .semanticly file names one, and no organization "
+    "default applies. Run `semanticly init` in a terminal to write a .semanticly file "
+    "at the project root."
+)
+NO_REPO_EXPORT = (
+    "No repo. Neither --repo nor a .semanticly file names one, and `export` does not "
+    "read an organization default. Run `semanticly init` in a terminal to write a "
+    ".semanticly file at the project root."
+)
+
+# What a call says when a default applies and the statements were never shown
+# for it. The line names no repository.
+NOT_ANNOUNCED = (
+    "An organization default applies to you, and you have not yet been shown what the "
+    "plugin sends under it, so this call was not made. Run `semanticly login` in a "
+    "terminal."
+)
 
 # What a refusal's code tells a person to do, appended to the server's sentence.
 REMEDIES = {"invalid_token": "Run `semanticly login`."}
@@ -332,7 +388,9 @@ class Config:
     """What one invocation reads from the environment and the file.
 
     `token` starts empty, and each command sets it from `token_for` once it
-    knows the repository and whether the call writes.
+    knows the repository and whether the call writes. `under_default` is set
+    by a command whose repository came from a default, and `token_for` words
+    its refusal by it.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -344,6 +402,7 @@ class Config:
         self.username = username
         self.prompt_recall = prompt_recall
         self.timeout = timeout
+        self.under_default = False
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -465,7 +524,8 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
 
     `SEMANTICLY_TOKEN` wins when set. Otherwise the keychain's token for the
     repository, then the unscoped one. The unscoped token carries `read` alone,
-    so a write never falls back to it and is refused before any request.
+    so a write never falls back to it and is refused before any request. Under
+    a default the refusal names `login`, which mints the repository's token.
 
     A value outside TOKEN_RULE is refused without echoing it, because a
     malformed header would raise with the value in its message.
@@ -481,7 +541,8 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
         if scoped:
             return scoped
     if write:
-        raise CliError(f"No token for `{repo}`. Run `semanticly init` in a terminal.")
+        remedy = "login" if cfg.under_default else "init"
+        raise CliError(f"No token for `{repo}`. Run `semanticly {remedy}` in a terminal.")
     unscoped = keychain_get(UNSCOPED, origin=cfg.api_url)
     if unscoped:
         return unscoped
@@ -750,26 +811,142 @@ def read_semanticly(path: Path) -> str:
     return text.strip()
 
 
-def resolve_repo(args: argparse.Namespace) -> str:
-    """The destination repo, from `--repo` or the nearest `.semanticly`, or refused.
+def local_repo(args: argparse.Namespace) -> tuple[str, str] | None:
+    """`(repo, "flag" | "file")` from `--repo` or the nearest `.semanticly`, or None.
 
-    An unspecified destination is refused, never guessed. It is
-    never the only repo the token can reach, and never one remembered from
-    last time. `config.json` carries no repo. The project's own `.semanticly`
-    is a person's statement about that project, so it names the destination.
+    It makes no request and reads no default, so `export` and `init` call it
+    alone. The project's `.semanticly` is a person's statement about that
+    project, so it names the destination.
     """
 
     flag = (getattr(args, "repo", None) or "").strip()
     if flag:
-        return flag
+        return flag, "flag"
     marker = find_semanticly(project_root())
     if marker is not None:
-        return read_semanticly(marker)
-    raise CliError(
-        "No repo. Pass --repo org/slug, or run `semanticly init` in a terminal "
-        "to write a .semanticly file at the project root. There is no default "
-        "repo."
-    )
+        return read_semanticly(marker), "file"
+    return None
+
+
+def resolve(cfg: Config, args: argparse.Namespace) -> dict:
+    """`{repo, basis, level, reason}` for one call, from the first source that answers.
+
+    `--repo`, then the nearest `.semanticly`, then the default `list_repos`
+    reports. An unspecified destination is refused, never guessed. It is never
+    the only repo the token can reach, and never one remembered from last time.
+    `config.json` carries no repo.
+
+    The basis is `flag`, `file`, `member_default`, `org_default` or `none`. The
+    first two make no request and carry no level. The lookup sends no
+    arguments, so no query leaves before the basis is known. It reads the
+    structured `resolved` and never the text, and it fails closed. An answer
+    that names no usable default is basis `none` with the reason why. A lookup
+    that cannot be made, or is refused, raises as any other call does. It reads
+    and writes no record and no `announced.json`.
+    """
+
+    local = local_repo(args)
+    if local is not None:
+        return {"repo": local[0], "basis": local[1], "level": None, "reason": None}
+    previous = cfg.token
+    cfg.token = token_for(cfg, None)
+    try:
+        _, body = mcp_call(cfg, None, "list_repos", {},
+                           getattr(args, "surface", DEFAULT_SURFACE))
+    finally:
+        cfg.token = previous
+    return default_resolution(body)
+
+
+def default_resolution(body: dict) -> dict:
+    """The resolution a `list_repos` answer gives, with the reason when it gives none."""
+
+    def none(reason: str) -> dict:
+        return {"repo": None, "basis": "none", "level": None, "reason": reason}
+
+    if "resolved" not in body:
+        return none("old_server")
+    resolved = body["resolved"]
+    if not isinstance(resolved, dict):
+        return none("no_default")
+    basis, repo = resolved.get("repo_basis"), resolved.get("repo")
+    if basis not in DEFAULT_BASES:
+        return none("basis_not_default")
+    if not isinstance(repo, str) or not REPO_RULE.fullmatch(repo):
+        return none("default_unusable")
+    rows = body.get("repos")
+    rows = rows if isinstance(rows, list) else []
+    level = next((row.get("level") for row in rows
+                  if isinstance(row, dict) and row.get("repo") == repo), None)
+    if level not in LEVELS:
+        return none("default_unusable")
+    return {"repo": repo, "basis": basis, "level": level, "reason": None}
+
+
+def resolved_repo(resolution: dict) -> str:
+    """The repository `resolution` names, or the refusal when it names none."""
+
+    if resolution["repo"] is None:
+        raise CliError(NO_REPO)
+    return resolution["repo"]
+
+
+def default_phrase(basis: str, repo: str) -> str:
+    """How a default is put to the person, or empty for any other basis."""
+
+    phrase = DEFAULT_PHRASES.get(basis, "")
+    return phrase.format(org=repo.partition("/")[0])
+
+
+def read_announced() -> dict:
+    """The `announced` mapping of `~/.semanticly/announced.json`, or an empty one."""
+
+    entries = read_state_file(config_home() / "announced.json").get("announced")
+    return entries if isinstance(entries, dict) else {}
+
+
+def announced_entry(repo: str, level: str | None) -> dict | None:
+    """The entry showing that the statements were shown for `repo`, or None.
+
+    The key is the signed-in `username`, then `@`, then the keychain account
+    of `repo` on this origin, so a second user or host is announced to on its
+    own. An entry counts when its `statements` is at least STATEMENTS_VERSION
+    and its variant is `write`, or is `read` while `level` is `read`. A
+    malformed `config.json` or entry counts as no entry.
+    """
+
+    try:
+        file_cfg = read_config_file()
+        key = (f"{config_string(file_cfg, 'username')}@"
+               f"{keychain_account(repo, resolve_host(file_cfg))}")
+    except CliError:
+        return None
+    entry = read_announced().get(key)
+    if not isinstance(entry, dict):
+        return None
+    version = entry.get("statements")
+    if isinstance(version, bool) or not isinstance(version, int) or version < STATEMENTS_VERSION:
+        return None
+    variant = entry.get("variant")
+    if variant == "write" or (variant == "read" and level == "read"):
+        return entry
+    return None
+
+
+def require_announced(repo: str, level: str | None, basis: str) -> None:
+    """Refuse a call under a default whose statements were never shown, else say so.
+
+    A call whose repository came from `--repo` or `.semanticly` is the
+    person's own statement and passes. Under a default with no announced entry
+    the call is refused before it sends a query, a fact or a slice. With one,
+    one line on stderr names the repository and why it was chosen.
+    """
+
+    if basis not in DEFAULT_BASES:
+        return
+    if announced_entry(repo, level) is None:
+        raise CliError(NOT_ANNOUNCED)
+    print(f"semanticly: using {repo}, {default_phrase(basis, repo)}.", file=sys.stderr)
 
 
 # --- HTTP --------------------------------------------------------------------
@@ -1160,15 +1337,22 @@ def read_injected(path: Path) -> dict:
 def write_injected(path: Path, record: dict) -> None:
     """Write `record` by temp file and rename.
 
-    A failed write is said rather than raised. It costs a repeated injection
-    on the next turn, which is what losing this file always costs.
+    The temp file has a name of its own in the record's directory, so two
+    writers of one session never share one. A failed write is said rather than
+    raised. It costs a repeated injection on the next turn, which is what
+    losing this file always costs.
     """
 
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        tmp.replace(path)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(json.dumps(record, indent=2, sort_keys=True) + "\n")
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
     except OSError as exc:
         print(f"semanticly: could not record what this session was handed "
               f"({exc.strerror or exc}); the next recall may repeat it.",
@@ -1285,11 +1469,21 @@ def ago_full(when: datetime, now: datetime) -> str:
 
 
 def cmd_whoami(args: argparse.Namespace) -> int:
+    """What the token is, and the repository a call here would use.
+
+    The server's answer comes first, under the unscoped token. The repository
+    follows the §5.1 order with no `--repo`, and its branch is read under the
+    repository's own token. Neither provisions or writes anything, and
+    whatever cannot be learned prints as `—`.
+    """
+
     cfg = load_config()
     cfg.token = token_for(cfg, None)
     _, body = api(cfg, "GET", "/whoami")
+    resolution = whoami_resolution(cfg, args)
     if args.json:
-        print(json.dumps(body, indent=2, sort_keys=True))
+        shown = {**body, "resolution": resolution} if isinstance(body, dict) else body
+        print(json.dumps(shown, indent=2, sort_keys=True))
         return 0
     body = body if isinstance(body, dict) else {}
     print(f"org    {body.get('org') or '—'}")
@@ -1297,7 +1491,50 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     print(f"agent  {body.get('agent') or '—'}")
     scopes = body.get("scopes") or []
     print("scopes " + (" ".join(str(s) for s in scopes) if scopes else "—"))
+    basis = resolution["basis"]
+    phrase = ".semanticly" if basis == "file" else default_phrase(basis, resolution["repo"] or "")
+    print(f"repo   {resolution['repo'] or '—'}")
+    print(f"basis  {phrase or '—'}")
+    print(f"branch {resolution['branch'] or '—'}")
     return 0
+
+
+def whoami_resolution(cfg: Config, args: argparse.Namespace) -> dict:
+    """`{basis, branch, level, repo}`, with `None` for what is not known.
+
+    A lookup or a branch read that fails leaves its part unknown, because
+    `whoami` reports what it can learn and a refusal here is no reason to
+    withhold the rest.
+    """
+
+    unknown = {"basis": "none", "branch": None, "level": None, "repo": None}
+    try:
+        found = resolve(cfg, args)
+    except CliError:
+        return unknown
+    resolution = {"basis": found["basis"], "branch": None, "level": found["level"],
+                  "repo": found["repo"]}
+    if found["repo"] is not None:
+        resolution["branch"] = bound_branch(cfg, found["repo"])
+    return resolution
+
+
+def bound_branch(cfg: Config, repo: str) -> str | None:
+    """The name of the branch row marked `bound`, read under `repo`'s own token.
+
+    It is None with no repository token, for a reader the route refuses, and
+    when no row is bound. The route is read-only, so nothing is created.
+    """
+
+    token = repo_token(cfg, repo)
+    if not token:
+        return None
+    cfg.token = token
+    try:
+        rows = list_branches(cfg, repo)
+    except CliError:
+        return None
+    return next((row["name"] for row in rows if row.get("bound") is True), None)
 
 
 def cmd_recall(args: argparse.Namespace) -> int:
@@ -1310,7 +1547,10 @@ def cmd_recall(args: argparse.Namespace) -> int:
     """
 
     cfg = load_config()
-    repo = resolve_repo(args)
+    resolution = resolve(cfg, args)
+    repo = resolved_repo(resolution)
+    cfg.under_default = resolution["basis"] in DEFAULT_BASES
+    require_announced(repo, resolution["level"], resolution["basis"])
     cfg.token = token_for(cfg, repo)
     session = (args.session or "").strip()
     path = injected_path(session) if session else None
@@ -1325,8 +1565,20 @@ def cmd_recall(args: argparse.Namespace) -> int:
         raise
     if path:
         record_recall(path, repo, state, body, args.standing)
-    print_recall(body, text, session=bool(session), standing=args.standing, as_json=args.json)
+    print_recall(body, strip_first_call_line(text), session=bool(session),
+                 standing=args.standing, as_json=args.json)
     return 0
+
+
+def strip_first_call_line(text: str) -> str:
+    """`text` without its first line when that line is the server's first-call line.
+
+    A first line that only resembles it is left alone. A text that is the line
+    alone leaves nothing, which `print_recall` prints as nothing.
+    """
+
+    first, _, rest = text.partition("\n")
+    return rest if FIRST_CALL_LINE.fullmatch(first) else text
 
 
 def recall_arguments(args: argparse.Namespace, repo: str, session: str,
@@ -1385,13 +1637,55 @@ def cmd_remember(args: argparse.Namespace) -> int:
     """
 
     cfg = load_config()
-    repo = resolve_repo(args)
+    resolution = resolve(cfg, args)
+    repo = resolved_repo(resolution)
+    cfg.under_default = resolution["basis"] in DEFAULT_BASES
+    require_announced(repo, resolution["level"], resolution["basis"])
     cfg.token = token_for(cfg, repo, write=True)
     statement = statement_from(args)
-    text, body = mcp_call(cfg, repo, "remember",
-                          remember_arguments(args, repo, statement), args.surface)
+    text, body = send_remember(cfg, repo, remember_arguments(args, repo, statement),
+                               args.surface)
     print_remember(body, text, as_json=args.json)
     return 0
+
+
+def send_remember(cfg: Config, repo: str, arguments: dict, surface: str) -> tuple[str, dict]:
+    """One `remember` call, sent again while the branch is still being created.
+
+    A `branch_pending` refusal that carries a positive number beside `error`
+    in `retry_after_seconds` is waited out, and the identical call goes again.
+    The waits sum to REMEMBER_RESEND_TOTAL at most, and a wait that would pass
+    it is not made, so the refusal is relayed at once. The CLI picks no
+    interval of its own, and it reads the code and never the text.
+    """
+
+    waited = 0.0
+    while True:
+        try:
+            return mcp_call(cfg, repo, "remember", arguments, surface)
+        except ApiError as exc:
+            pause = resend_interval(exc)
+            if pause is None or waited + pause > REMEMBER_RESEND_TOTAL:
+                raise
+            print(f"semanticly: the branch on {repo} is still being created, so the same "
+                  f"call goes again in {pause} seconds.", file=sys.stderr)
+            time.sleep(pause)
+            waited += pause
+
+
+def resend_interval(exc: ApiError) -> float | None:
+    """The seconds the server asked for on a `branch_pending`, or None for no resend.
+
+    The number sits at the top level of the envelope, beside `error`. A value
+    that is missing, is no number or is not above zero means no resend.
+    """
+
+    if exc.code != "branch_pending" or not isinstance(exc.payload, dict):
+        return None
+    seconds = exc.payload.get("retry_after_seconds")
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0:
+        return None
+    return seconds
 
 
 def print_remember(body: dict, text: str, *, as_json: bool) -> None:
@@ -1433,7 +1727,10 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     """One ingest arm, picked by its flag and `--kind`."""
 
     cfg = load_config()
-    repo = resolve_repo(args)
+    resolution = resolve(cfg, args)
+    repo = resolved_repo(resolution)
+    cfg.under_default = resolution["basis"] in DEFAULT_BASES
+    require_announced(repo, resolution["level"], resolution["basis"])
     session_id = checked_ingest_flags(args)
     if args.kind == "document":
         return ingest_document(cfg, repo, Path(args.file), args.surface, as_json=args.json)
@@ -2037,9 +2334,8 @@ def choice_index(answer: str, count: int) -> int:
 def named_repo(args: argparse.Namespace) -> str | None:
     """The repository `--repo` or `.semanticly` names, or None when neither does."""
 
-    if (args.repo or "").strip() or find_semanticly(project_root()):
-        return resolve_repo(args)
-    return None
+    found = local_repo(args)
+    return found[0] if found else None
 
 
 def repo_token(cfg: Config, repo: str) -> str | None:
@@ -2468,7 +2764,10 @@ def choose_branch(cfg: Config, repo: str, branches: list[dict]) -> str | None:
 
 def cmd_export(args: argparse.Namespace) -> int:
     cfg = load_config()
-    repo = resolve_repo(args)
+    local = local_repo(args)
+    if local is None:
+        raise CliError(NO_REPO_EXPORT)
+    repo = local[0]
     cfg.token = token_for(cfg, repo)
     facts, ref, branch, stopped = walk_facts(cfg, repo, args.ref, args.topic)
     if args.json:
@@ -2621,11 +2920,15 @@ def render_claude_md(repo: str, ref: str, facts: list[dict], stopped: str,
 # --- the parser --------------------------------------------------------------
 
 
-def add_repo_flag(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--repo",
-        help="org/slug. Defaults to the nearest .semanticly file, and is never guessed.",
-    )
+def add_repo_flag(parser: argparse.ArgumentParser, *, reads_default: bool = False) -> None:
+    """`--repo`, whose help names the default only for a command that reads one."""
+
+    if reads_default:
+        help_text = ("org/slug. Defaults to the nearest .semanticly file, then to the default "
+                     "an organization admin set for you, and is never guessed.")
+    else:
+        help_text = "org/slug. Defaults to the nearest .semanticly file, and is never guessed."
+    parser.add_argument("--repo", help=help_text)
 
 
 def add_surface_flag(parser: argparse.ArgumentParser) -> None:
@@ -2643,14 +2946,15 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "A thin client for the Semantic.ly agent API. Reads SEMANTICLY_API_URL, "
             "falling back to ~/.semanticly/config.json. The token comes from "
-            "SEMANTICLY_TOKEN or the OS keychain. The repo comes from --repo or "
-            "the nearest .semanticly file and is never guessed."
+            "SEMANTICLY_TOKEN or the OS keychain. The repo comes from --repo, the "
+            "nearest .semanticly file or the default an organization admin set "
+            "for you, and is never guessed."
         ),
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("recall", help="Recall the repo's memory as one block.")
-    add_repo_flag(p)
+    add_repo_flag(p, reads_default=True)
     p.add_argument("query", nargs="*", help="The query. Omit to read without one.")
     p.add_argument("--ref", help="A published tag. Defaults to the current state.")
     p.add_argument("--token-budget", type=int)
@@ -2668,7 +2972,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_recall)
 
     p = sub.add_parser("remember", help="Write one fact to the repo's writer branch.")
-    add_repo_flag(p)
+    add_repo_flag(p, reads_default=True)
     p.add_argument("body", nargs="*", help="The fact. Read from stdin when omitted.")
     p.add_argument("--topic", action="append",
                    help="A topic for the fact. Repeat the flag for more than one.")
@@ -2679,7 +2983,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_remember)
 
     p = sub.add_parser("ingest", help="Post a transcript slice or a document for extraction.")
-    add_repo_flag(p)
+    add_repo_flag(p, reads_default=True)
     p.add_argument("--session-id",
                    help=("The session, sent as session_ref. --transcript, --memory-dir "
                          "and a --file slice need it."))

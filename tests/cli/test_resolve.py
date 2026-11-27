@@ -148,12 +148,16 @@ class ResolveOrderTests(DefaultTestCase):
     def test_each_answer_that_is_no_default_is_refused_and_sends_no_query(self):
         """Drives `resolve`'s fail-closed arm for every `list_repos` answer that names no default.
 
-        The two `default_unusable` answers, a malformed name and a name with no
-        row, are added with `resolve-repo` in Task 4.
+        The `default_unusable` answer with a malformed name is held here, through
+        `recall` alone. Its subtests through `resolve-repo`, and the answer
+        naming a repository with no row, are added with `resolve-repo` in Task 4.
         """
 
         text, structured = fakes.repos_content(ROWS, ORG_DEFAULT)
         structured["resolved"] = {"repo": REPO, "repo_basis": "some_new_basis"}
+        malformed = "acme/support!"
+        malformed_rows = [*ROWS, {"repo": malformed, "org": "acme", "slug": "support!",
+                                  "level": "write", "description": ""}]
         answers = {
             "no resolved key": fakes.repos_answer(ROWS, fakes.ABSENT),
             "resolved null": fakes.repos_answer(ROWS, None),
@@ -161,12 +165,15 @@ class ResolveOrderTests(DefaultTestCase):
             "chosen": fakes.repos_answer(ROWS, {"repo": REPO, "repo_basis": "chosen"}),
             "only_repo": fakes.repos_answer(ROWS, {"repo": REPO, "repo_basis": "only_repo"}),
             "an unknown basis": fakes.tool_result(text, structured),
+            "a malformed default name": fakes.repos_answer(
+                malformed_rows, {"repo": malformed, "repo_basis": "org_default"}),
         }
         for name, answer in answers.items():
             with self.subTest(answer=name):
                 mount = self.start_mount({"list_repos": answer,
                                           "recall": fakes.tool_result("", RECALLED)})
-                self.announce(mount)
+                # The malformed name is announced too, so only its shape stands in the way.
+                self.announce(mount, malformed if "malformed" in name else REPO)
                 code, out, err = self.run_cli(["recall", "zq7query_c12"])
                 self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NO_REPO}\n"))
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
