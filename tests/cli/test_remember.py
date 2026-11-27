@@ -238,7 +238,7 @@ class ResendTests(RememberTestCase):
         """Drives the wall-clock deadline, which counts the time the calls themselves take."""
 
         self.answers(pending(0.001))
-        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_DEADLINE", 0.0, create=True), \
+        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_DEADLINE", 0.0), \
                 unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.05):
             code, out, err = self.remember("A fact.")
         self.assertEqual((code, out), (cli.EXIT_API, ""))

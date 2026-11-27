@@ -238,6 +238,10 @@ NO_SWEEP = (
     "transcript was sent."
 )
 
+# What a write says when the default's repository is one the person only
+# reads. It names the repository the default chose, and no remedy.
+READ_ONLY = "You read `{repo}` and do not write there, so nothing was sent."
+
 # What a call says when a default applies and the statements were never shown
 # for it. The line names no repository.
 NOT_ANNOUNCED = (
@@ -944,6 +948,18 @@ def announced_entry(repo: str, level: str | None) -> dict | None:
     if variant == "write" or (variant == "read" and level == "read"):
         return entry
     return None
+
+
+def require_writer(repo: str, resolution: dict) -> None:
+    """Refuse a write whose repository came from a default the person only reads.
+
+    The `read` statements announce no upload, and `login` can show no others
+    to a reader, so such a write is refused with no remedy to offer. A
+    repository named by `--repo` or `.semanticly` is left to the server.
+    """
+
+    if resolution["basis"] in DEFAULT_BASES and resolution["level"] == "read":
+        raise CliError(READ_ONLY.format(repo=repo))
 
 
 def require_announced(repo: str, level: str | None, basis: str) -> None:
@@ -1653,6 +1669,7 @@ def cmd_remember(args: argparse.Namespace) -> int:
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
+    require_writer(repo, resolution)
     # A fact is uploaded, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
     cfg.token = token_for(cfg, repo, write=True)
@@ -1752,6 +1769,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
     if args.sweep and cfg.under_default:
         raise CliError(NO_SWEEP)
+    require_writer(repo, resolution)
     # Every arm uploads, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
     session_id = checked_ingest_flags(args)

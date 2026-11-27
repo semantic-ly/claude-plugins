@@ -47,6 +47,7 @@ NOT_ANNOUNCED = ("An organization default applies to you, and you have not yet b
                  "in a terminal.")
 NO_SWEEP = ("`ingest --sweep` is not available under an organization default, so no "
             "transcript was sent.")
+READ_ONLY = "You read `acme/docs` and do not write there, so nothing was sent."
 NO_TOKEN_RUN_LOGIN = "No token for `acme/support`. Run `semanticly login` in a terminal."
 
 
@@ -302,36 +303,77 @@ class AnnouncedTests(DefaultTestCase):
             self.assertEqual(code, 0, err)
             self.assertIn("ingest", self.tool_names(mount))
 
-    def test_a_write_needs_the_write_statements_and_a_read_entry_does_not_count(self):
-        """Drives `cmd_remember` and `cmd_ingest` with a reader's entry on a repository read here."""
+    def write_calls(self) -> dict:
+        """The writing calls, by name, as the argv each runs."""
 
-        docs = "acme/docs"
         prepared = self.home / "slice.json"
         prepared.write_text('[{"uuid": "u1", "role": "user", "content": []}]', encoding="utf-8")
         document = self.home / "doc.md"
         document.write_text("A document.", encoding="utf-8")
-        mount = self.start_mount({
-            "recall": fakes.tool_result("", RECALLED),
-            "remember": fakes.tool_result("Recorded 1 fact on agents/dana in acme/docs.",
-                                          {"written": []}),
-            "ingest": fakes.tool_result("Accepted.", ACCEPTED),
-        }, resolved={"repo": docs, "repo_basis": "org_default"})
-        cli.keychain_set(docs, REPO_SECRET, origin=mount.url)
-        self.announce(mount, docs, "read")
-        calls = {
+        transcript = self.home / "s1.jsonl"
+        record = {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "one"}}
+        transcript.write_text(json.dumps(record) + "\n", encoding="utf-8")
+        memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        memory.mkdir(parents=True, exist_ok=True)
+        (memory / "release.md").write_text(
+            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n",
+            encoding="utf-8")
+        return {
             "remember": ["remember", "a fact"],
             "ingest --file": ["ingest", "--session-id", "s1", "--file", str(prepared)],
             "ingest --kind document": ["ingest", "--kind", "document", "--file", str(document)],
+            "ingest --transcript": ["ingest", "--session-id", "s1", "--transcript",
+                                    str(transcript)],
+            "ingest --memory-dir": ["ingest", "--session-id", "s1", "--memory-dir", str(memory)],
         }
-        for name, argv in calls.items():
+
+    def test_a_write_needs_the_write_statements_and_a_read_entry_does_not_count(self):
+        """Drives `cmd_remember` and `cmd_ingest` where the level is `write` and the entry is `read`."""
+
+        mount = self.start_mount({
+            "remember": fakes.tool_result("Recorded 1 fact on agents/dana in acme/support.",
+                                          {"written": []}),
+            "ingest": fakes.tool_result("Accepted.", ACCEPTED),
+        })
+        self.announce(mount, REPO, "read")
+        for name, argv in self.write_calls().items():
             with self.subTest(call=name):
                 mount.requests.clear()
                 code, out, err = self.run_cli(argv)
-                self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
+                self.assertEqual((code, out, err),
+                                 (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
+
+    def test_a_reader_is_told_they_do_not_write_there_and_is_sent_to_no_login(self):
+        """Drives `cmd_remember` and `cmd_ingest` where the default's level is `read`.
+
+        The reader holds the `read` entry, which is all `login` writes for a
+        reader, so row 20 and its `login` remedy could never clear.
+        """
+
+        docs = "acme/docs"
+        mount = self.start_mount({
+            "recall": fakes.tool_result("", RECALLED),
+            "remember": fakes.tool_result("Recorded.", {"written": []}),
+            "ingest": fakes.tool_result("Accepted.", ACCEPTED),
+        }, resolved={"repo": docs, "repo_basis": "org_default"})
+        cli.keychain_set(docs, REPO_SECRET, origin=mount.url)
+        for variant in ("read", None):
+            (self.home / "announced.json").unlink(missing_ok=True)
+            if variant:
+                self.announce(mount, docs, variant)
+            for name, argv in self.write_calls().items():
+                with self.subTest(call=name, entry=variant):
+                    mount.requests.clear()
+                    code, out, err = self.run_cli(argv)
+                    self.assertEqual((code, out, err),
+                                     (cli.EXIT_USAGE, "", f"semanticly: {READ_ONLY}\n"))
+                    self.assertNotIn("login", err)
+                    self.assertEqual(self.tool_names(mount), ["list_repos"])
 
         with self.subTest(call="recall"):
             mount.requests.clear()
+            self.announce(mount, docs, "read")
             code, _, err = self.run_cli(["recall", "refunds"])
             self.assertEqual(code, 0, err)
             self.assertEqual(self.tool_names(mount), ["list_repos", "recall"])
