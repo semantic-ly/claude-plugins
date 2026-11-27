@@ -1749,7 +1749,12 @@ The two caps can be lowered through the environment, for tests.
 
 - Each holds seconds as a number. A value that is no number, is not finite, is below 0.1 or is above the built-in value is ignored, so a variable can only lower a cap. `float()` accepts `nan`, `inf` and `-inf`. The check is written as `0.1 <= value <= built_in`, which is false for all three, so each is ignored with no new import (derived).
 - With `SEMANTICLY_START_CAP` below 2.1, the start run's deadline is 0.1 seconds.
-- `hook_inputs.cap_seconds(name, built_in)` applies this rule to the two variables the helper reads. The CLI's `start_deadline()` applies it to `SEMANTICLY_START_CAP`. `session-start.sh` applies it to `SEMANTICLY_HOOK_DEADLINE` through `cap_seconds`, as one call to the helper.
+- One CLI function, `env_cap_seconds(name, built_in)`, holds this rule. No other function repeats it. The name is derived.
+- The CLI's `start_deadline()` calls `env_cap_seconds` for `SEMANTICLY_START_CAP`.
+- `hook_inputs.cap_seconds(name, built_in)` returns `cli.env_cap_seconds(name, built_in)` and holds no part of the rule. The helper calls it for the two variables it reads.
+- `session-start.sh` applies the rule to `SEMANTICLY_HOOK_DEADLINE` through `cap_seconds`, as one call to the helper.
+- `env_cap_seconds` lands in Task 4 with `start_deadline()`. Task 7 adds the `hook_inputs.cap_seconds` wrapper (§13).
+- A wrapper whose helper cannot load the CLI takes the helper's existing loader exit (`test_hook_loader.py`). Question D67 asks the owner to confirm that path (derived).
 - Subprocess tests set them in the hook's environment. No test edits a plugin copy to lower a cap (§9.14).
 
 #### 6.12 The allow-list
@@ -4221,7 +4226,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 |---|---|---|---|---|
 | C-10 | `test_a_default_answers_when_neither_the_flag_nor_a_file_names_a_repository` | `recall` under an `org_default` sends `list_repos`, then `recall` with that repository as `repo`, and prints the `semanticly: using` note on stderr. | §5.1, §5.91 row 3 | new |
 | C-11 | `test_the_flag_and_the_file_each_win_over_a_default_and_make_no_lookup` | A flag or a `.semanticly` sends no `list_repos`. | §5.1 | new |
-| C-12 | `test_each_answer_that_is_no_default_is_refused_and_sends_no_query` | No `resolved` key, `null`, `named`, `chosen`, `only_repo`, an unknown basis, a malformed name and a name with no row each exit 2 and send no `recall`. The last two report the reason `default_unusable` through `resolve-repo`. | §5.13 | new |
+| C-12 | `test_each_answer_that_is_no_default_is_refused_and_sends_no_query` | No `resolved` key, `null`, `named`, `chosen`, `only_repo`, an unknown basis, a malformed name and a name with no row each exit 2 and send no `recall`. The last two report the reason `default_unusable` through `resolve-repo`. Task 2 writes the `recall` subtests. Task 4 adds the two `default_unusable` subtests, because `resolve-repo` lands there (§13). | §5.13 | new |
 | C-13 | `test_a_signed_out_call_with_no_repo_says_run_login_and_makes_no_request` | With no token the run prints the `NOT_SIGNED_IN` line and the mount sees no connection. | §5.1, question D3 | new |
 | C-14 | `test_a_failed_lookup_relays_the_servers_words_and_sends_no_query` | A refused or unreachable `list_repos` is relayed as worded and no `recall` follows. | §5.1 `unavailable` | new |
 | C-15 | `test_resolve_repo_prints_one_json_line_with_every_key_sorted` | `resolve-repo` prints one line holding the eight keys of §5.33 in sorted order, in the read-only run and in the start run. | §5.33 | new |
@@ -4360,7 +4365,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 
 | # | Test | Behaviour | Proves | Status |
 |---|---|---|---|---|
-| C-120 | `test_the_help_names_the_default_as_the_third_source` | `recall --help` carries §5.91 row 15, `--help` row 16, `login --help` row 17 and `resolve-repo --help` row 18. No help output names `--mark-announced` or `--under-default`. | §5.91 rows 15 to 18, §5.31 | new |
+| C-120 | `test_the_help_names_the_default_as_the_third_source` | `recall --help` carries §5.91 row 15, `--help` row 16, `login --help` row 17 and `resolve-repo --help` row 18. No help output names `--mark-announced` or `--under-default`. Task 2 writes the row 15 and row 16 subtests. Task 3 adds the row 17 subtest, and Task 4 the row 18 subtest (§13). | §5.91 rows 15 to 18, §5.31 | new |
 | C-121 | `test_the_default_lookup_runs_under_stock_python` | `/usr/bin/python3` at 3.9 runs `resolve-repo` against the fake mount and prints the JSON line. | §5.92 | new |
 | C-122 | `test_export_with_no_flag_and_no_file_reads_no_default` | `export` under an announced default opens no connection, prints the §5.91 row 1b line and exits 2. With a flag or a file it reads that repository, as today. | §5.14, §5.911, question D52 | new |
 
@@ -4386,9 +4391,9 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 
 | # | Test | Behaviour | Proves | Status |
 |---|---|---|---|---|
-| L-02 | `test_no_hook_script_speaks_http_or_sql_of_its_own` (`:120`) | The scan covers every `hooks/*.sh`, found by glob, so `memory.sh` and any later script are in it. | §6.7, §6.81 | changed |
+| L-02 | `test_no_hook_script_speaks_http_or_sql_of_its_own` (`:120`) | The scan covers every `hooks/*.sh`, found by glob, so `memory.sh` and any later script are in it. | §6.7, §6.81 | changed, guard |
 | L-03 | `test_no_hook_script_reads_the_unconfirmed_input_fields` (`:130`) | The same glob covers `memory.sh`. The word `reason` stays banned in every wrapper. | §6.7, §5.3 | changed |
-| L-04 | `test_no_hook_python_opens_a_connection_of_its_own` | No `hooks/*.py` names `urllib.request`, `http.client`, `socket`, `urlopen`, `mcp_call` or `McpClient`. | kickoff Discipline, §5.3 | new |
+| L-04 | `test_no_hook_python_opens_a_connection_of_its_own` | No `hooks/*.py` names `urllib.request`, `http.client`, `socket`, `urlopen`, `mcp_call` or `McpClient`. | kickoff Discipline, §5.3 | new, guard |
 | L-05 | `test_every_wrapper_passes_the_repository_in_one_word` | Each of the five wrappers holds `--repo="$repo"` and none holds `--repo "$repo"`. | §5.3, §6.1 | new |
 | L-06 | `test_the_description_names_both_sources_of_the_repository` | Both manifests name `.semanticly` and the admin's default. | §4.4 | new |
 | L-07 | `test_every_hook_names_the_bundled_cli_and_no_other` | Each of the five wrappers sets `cli` to `"$root/bin/semanticly"` and runs the CLI through `"$cli"` or the helper alone. No `hooks/*.sh` and no `hooks/*.py` runs a bare `semanticly`, calls `command -v semanticly` or calls `shutil.which("semanticly")`. | §7.44 | new, guard |
@@ -4508,25 +4513,26 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | H-51 | `test_the_sweep_waits_for_a_default_that_was_never_shown` | With no `announced.json` entry nothing is posted. | §6.4 | new |
 | H-52 | `test_the_sweep_never_mints_and_never_provisions` | With a `no_token` record, the sweep, `ingest.sh` and `memory.sh` send no mint and no provision call, start no CLI process and log §6.82 row 27. | §6.41, §5.53 | new |
 | H-53 | `test_a_sweep_and_a_session_start_at_once_never_upload_in_the_announcing_session` | Five concurrent pairs each end with no `ingest` post and one `list_repos` read, and the record is session start's. | §6.4 | new |
-| H-54 | `test_branch_pending_on_a_slice_holds_the_cursor_and_exits_0` | The hook exits 0 with the server's sentence, and the next run posts the same slice (§9.72). | §6.6 | new |
-| H-55 | `test_branch_pending_on_the_memory_post_exits_0_and_the_next_run_posts_the_same_entries` | The memory hook exits 0, and the next run posts the same entries (§9.72). | §6.6 | new |
-| H-56 | `test_branch_pending_stops_the_sweep_and_the_next_sweep_posts_the_same_tails` | The sweep stops at the first refusal and exits 0, and the next sweep posts the same tails (§9.72). | §6.6 | new |
+| H-54 | `test_branch_pending_on_a_slice_holds_the_cursor_and_exits_0` | The hook exits 0 with the server's sentence, and the next run posts the same slice (§9.72). | §6.6 | new, guard |
+| H-55 | `test_branch_pending_on_the_memory_post_exits_0_and_the_next_run_posts_the_same_entries` | The memory hook exits 0, and the next run posts the same entries (§9.72). | §6.6 | new, guard |
+| H-56 | `test_branch_pending_stops_the_sweep_and_the_next_sweep_posts_the_same_tails` | The sweep stops at the first refusal and exits 0, and the next sweep posts the same tails (§9.72). | §6.6 | new, guard |
 | H-57 | `test_the_sweep_waits_while_the_branch_is_pending` | A record whose `provision` reads `pending` ends the sweep before any cursor read. | §6.43 | new |
 | H-99 | `test_the_capture_hooks_send_nothing_while_the_branch_is_pending` | With an announced default record at `write` whose `provision` reads `pending`, `ingest.sh` and `memory.sh` open no connection, start no CLI process and print nothing. After the record turns `bound`, the next `ingest.sh` run posts the tail from the server's cursor, which did not move. | §6.41, §5.53 | new |
 | H-58 | `test_removing_the_file_mid_session_sends_nothing_until_the_next_session_start` | A session starts under `.semanticly` and the file is deleted under a default. With the session's `file` record on disk, the prompt and capture hooks open no connection. A `compact` start for the same session id then sends prompts to the default, and that session's slice and memory run post nothing. | §6.43, §6.41, §8.27 | new |
 | H-59 | `test_a_foreign_session_captures_nothing_under_the_default` | With a default record whose `origin` is another repository, `ingest.sh` and `memory.sh` log §6.82 row 25 and open no connection, and the prompt hook still recalls from the default. | §6.41 | new |
 | H-85 | `test_the_sweep_accepts_a_record_no_older_than_its_start_minus_30_seconds` | A default record whose `written_at` is 60 seconds old is not acted on. With `SEMANTICLY_SWEEP_WAIT` lowered, the sweep logs §6.82 row 23 and opens no connection. A record session start writes during the wait is acted on. | §6.11, §6.43 | new |
 | H-90 | `test_the_sweep_uploads_when_session_start_finished_first` | `session-start.sh` runs to its end under an announced default. `sweep.sh` starts only after it has exited. The sweep finds the record at once, makes no `list_repos` read and posts the earlier transcripts. | §6.43, §6.93 | new |
-| H-91 | `test_capture_off_stops_the_three_capture_hooks_and_leaves_recall_on` | With `"capture": false`, `ingest.sh`, `memory.sh` and `sweep.sh` open no connection, read no record and print nothing, under a file, under a default and under Cowork's directory. `session-start.sh` and `prompt-recall.sh` still recall. The session-start message is variant 2 and the capture-off sentence. | §5.49, §6.41, §6.251, question A1 | new |
-| H-89 | `test_no_hook_runs_a_semanticly_found_on_path` | A decoy named `semanticly` that exits 97 and writes a marker file sits first on `PATH`. All five hooks run under a file, under a default and with neither. Each exits 0 with at most one stderr line, and the marker file is never written. | §7.44 | new, guard |
+| H-91 | `test_capture_off_stops_the_three_capture_hooks_and_leaves_recall_on` | With `"capture": false`, `ingest.sh`, `memory.sh` and `sweep.sh` open no connection, read no record and print nothing, under a file, under a default and under Cowork's directory. `session-start.sh` and `prompt-recall.sh` still recall. The session-start message is variant 2 and the capture-off sentence. Task 8 writes the `ingest.sh` and `memory.sh` subtests and the recall assertions. Task 9 adds the `sweep.sh` subtests (§13). | §5.49, §6.41, §6.251, question A1 | new |
+| H-89 | `test_no_hook_runs_a_semanticly_found_on_path` (`test_ingest_hook.py`) | A decoy named `semanticly` that exits 97 and writes a marker file sits first on `PATH`. All five hooks run under a file, under a default and with neither. Each exits 0 with at most one stderr line, and the marker file is never written. | §7.44 | new, guard |
 | H-86 | `test_a_session_that_ran_under_another_repository_is_never_swept_to_the_default` | The sweep under a default posts nothing for a transcript with a `file` record, one with a record under another default, and one whose only trace is an injected file naming another repository. A transcript with no trace is posted when the directory holds none of those, and passed over when it holds one. | §5.24, §6.43, question A16 | new |
-| H-87 | `test_the_capture_hooks_send_nothing_while_the_branch_failed` | With a default record whose `provision` reads `failed`, `ingest.sh`, `memory.sh` and `sweep.sh` open no connection and log §6.82 row 24. | §6.41, §6.253 | new |
+| H-87 | `test_the_capture_hooks_send_nothing_while_the_branch_failed` | With a default record whose `provision` reads `failed`, `ingest.sh`, `memory.sh` and `sweep.sh` open no connection and log §6.82 row 24. Task 8 writes the `ingest.sh` and `memory.sh` subtests. Task 9 adds the `sweep.sh` subtest (§13). | §6.41, §6.253 | new |
 | H-88 | `test_an_unbound_project_sweeps_nothing` (`test_sweep_hook.py:85`) | The test runs `session-start.sh` first, as the platform does. The sweep reads the `none` record, opens no connection and prints nothing. | §6.43 | changed |
 
 - The two "unbound project" tests for capture (`test_ingest_hook.py:399`, `test_memory_hook.py:210`) stay unchanged. Their keychain holds no unscoped token, so each is a signed-out guard.
 - The unbound sweep test changes (H-88). Run alone, the sweep would wait 20 seconds for a record and then log row 23.
 - The existing sweep tests under `.semanticly` stay unchanged, because the sweep reads no record there.
-- A sweep test under a default needs a fresh record. It starts `session-start.sh` beside the sweep, as H-53 does, or it plants a record whose `written_at` is the current time. H-48, H-50, H-51, H-52, H-56 and H-57 do one or the other.
+- A sweep test under a default needs a fresh record. It starts `session-start.sh` beside the sweep, as H-53 does, or it plants a record whose `written_at` is the current time. H-48, H-50, H-51, H-52 and H-57 do one or the other. H-56 runs under a `.semanticly` file, so its sweep reads no record (§6.6).
+- H-89 lives in `test_ingest_hook.py`, the first file this table's heading names. The choice is derived.
 - H-90 is the reversed order. The earlier rule uploaded nothing there.
 - H-89 is the test for an old downloaded CLI. No test runs the real `v0.1.0` file beside the new hooks, because no hook can start it (§7.44, §9.92).
 
@@ -4574,9 +4580,9 @@ The `SessionRepo` class moves here from `test_ingest_hook.py:345`. §9.73 gives 
 | P-10 | `test_a_file_bound_project_sends_nothing_to_the_default` | With a file and a default, no request names the default's repository and no `list_repos` is sent, across five hooks. After the file is removed and a `compact` start finds the default, no transcript or memory text of that session reaches the default. | §26.10 "nowhere else", §6.41 | new |
 | P-11 | `test_cowork_sends_nothing_before_a_recall` | Signed in under Cowork's directory, five hooks open no connection. | contract §12.1 | new |
 | P-12 | `test_a_failed_session_start_lookup_is_not_overturned_by_an_older_record` | An announced default record is planted for the session id, as an earlier start would leave it. Session start's `list_repos` then fails. The record on disk reads `none`, and the sweep, two prompts, a slice and a memory run send no prompt and no transcript. The test runs once with `source` `startup` and once with `compact`. | §5.35, §6.11 | new |
-| H-100 | `test_a_block_marker_silences_the_session_whatever_the_record_says` | An announced default record at `write` that reads `bound` is planted with a `.repo.block` marker beside it, as a Windows start run leaves them when the delete and the replace both failed. Two prompts, a slice, a memory run and the sweep open no connection. | §5.35, §6.11 | new |
-| H-101 | `test_a_cap_variable_that_is_not_finite_is_ignored` | `hook_inputs.cap_seconds` and the CLI's `start_deadline()` return the built-in value for `nan`, `inf` and `-inf`. `session-start.sh` with `SEMANTICLY_HOOK_DEADLINE=nan` exits 0 with its normal output. | §6.11 | new |
-| H-102 | `test_a_cap_variable_above_its_built_in_value_is_ignored` | The same two functions return the built-in value for a value one above it, and return a lower value unchanged. `session-start.sh` with `SEMANTICLY_HOOK_DEADLINE=1000` exits 0 with its normal output. | §6.11 | new |
+| H-100 | `test_a_block_marker_silences_the_session_whatever_the_record_says` | An announced default record at `write` that reads `bound` is planted with a `.repo.block` marker beside it, as a Windows start run leaves them when the delete and the replace both failed. Two prompts, a slice, a memory run and the sweep open no connection. | §5.35, §6.11 | new, guard |
+| H-101 | `test_a_cap_variable_that_is_not_finite_is_ignored` | The CLI's `env_cap_seconds` and `start_deadline()`, loaded in process from the bundled CLI, return the built-in value for `nan`, `inf` and `-inf`. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=nan`, exits 0 with its normal output. No subtest imports `hook_inputs` in process (§9.811). | §6.11 | new |
+| H-102 | `test_a_cap_variable_above_its_built_in_value_is_ignored` | The same two CLI functions, loaded in process, return the built-in value for a value one above it, and return a lower value unchanged. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=1000`, exits 0 with its normal output. | §6.11 | new |
 | H-80 | `test_every_new_path_exits_0_with_at_most_one_line` | Each failure path in §9.74 ends at exit 0 with at most one stderr line and no traceback. | §6.81 | new |
 | H-81 | `test_the_message_under_a_default_stays_under_2500_characters` | The longest `systemMessage`, with `announce`, the Pending line and sentence B for `acme/support`, is under 2,500 characters, the figure §6.81 states. | §6.81 "Output size" | new |
 
@@ -4848,22 +4854,27 @@ No repository named `` is readable by this connection. Ask the person which repo
 
 ##### 9.712 Tests that prove behaviour and output equal today's
 
-The expected bytes are written as literals and checked against the unchanged tree before any production edit (§9.82, step 0).
+Task 0 writes old-server expectations as literals only for output that equals today's and stays equal after this round. It checks them against the unchanged tree before any production edit (§9.822, step 0).
 
-| Road (§7.2, §7.4) | Test | What is compared |
-|---|---|---|
-| `recall`, `remember`, `ingest`, sweep with a flag or a file | every existing test in `test_recall.py`, `test_remember.py`, `test_ingest.py` | unchanged tests, unchanged results |
-| The same with neither, signed in | C-12, first subtest | exit 2, the `No repo.` line, one `list_repos`, no query |
-| `resolve-repo` with neither | C-22 | `reason` `old_server`, exit 0, empty stderr |
-| `login` with no repository | C-50 | the signed-in line without its host, the unscoped-token mint and no repository mint, no provision call |
-| `login` with a repository | `LoginWithRepoTests`, unchanged | today's list with no first row |
-| `init` with a TTY | `InteractiveInitTests`, unchanged, and C-76 | today's list, zero provision calls |
-| `init` without a TTY | `ReadOnlyInitTests`, unchanged | identical output |
-| `recall` text and `--json` | C-83 | identical bytes |
-| Hooks with `.semanticly` | the existing hook tests | today's `systemMessage`, calls and log lines |
-| Hooks with neither | H-23, P-01, P-08 old-server subtests | the reminder, silent capture hooks, one `list_repos` read per session start and nothing else |
-| Cowork | H-60 | the call's `repo` argument, as today |
-| Mixed deployment, `resolved` present and no provision route | C-62, C-75, C-63 | the old list, the `unsupported` status, no error printed |
+- The existing tests in `test_recall.py`, `test_remember.py`, `test_ingest.py`, `test_login.py` (`LoginWithRepoTests`) and `test_init.py` (`InteractiveInitTests`, `ReadOnlyInitTests`) already hold their literals in their own files. They stay unchanged, and Task 0 runs them on the unchanged tree.
+- C-83 is the one new literal. Task 0 writes it in `tests/cli/test_recall.py`, inside C-83 itself, as bytes captured from the unchanged tree.
+- `tests/cli/contract.py` holds no old-server output. It holds the contract's bytes alone (§9.611).
+- C-12, C-22 and C-50 are not pinned in Task 0. §9.713 says the bytes of C-12 and C-50 change, and C-22's subcommand, `resolve-repo`, does not exist before Task 4. Each is written red-first in its own task.
+
+| Road (§7.2, §7.4) | Test | What is compared | Written in |
+|---|---|---|---|
+| `recall`, `remember`, `ingest`, sweep with a flag or a file | every existing test in `test_recall.py`, `test_remember.py`, `test_ingest.py` | unchanged tests, unchanged results | already in place. Task 0 runs them |
+| The same with neither, signed in | C-12, first subtest | exit 2, the `No repo.` line, one `list_repos`, no query | Task 2, red first |
+| `resolve-repo` with neither | C-22 | `reason` `old_server`, exit 0, empty stderr | Task 4, red first |
+| `login` with no repository | C-50 | the signed-in line without its host, the unscoped-token mint and no repository mint, no provision call | Task 3, red first |
+| `login` with a repository | `LoginWithRepoTests`, unchanged | today's list with no first row | already in place. Task 0 runs them |
+| `init` with a TTY | `InteractiveInitTests`, unchanged, and C-76 | today's list, zero provision calls | the class already in place. C-76 in Task 3, a guard |
+| `init` without a TTY | `ReadOnlyInitTests`, unchanged | identical output | already in place. Task 0 runs them |
+| `recall` text and `--json` | C-83 | identical bytes | Task 0, green, a guard |
+| Hooks with `.semanticly` | the existing hook tests | today's `systemMessage`, calls and log lines | already in place |
+| Hooks with neither | H-23, P-01, P-08 old-server subtests | the reminder, silent capture hooks, one `list_repos` read per session start and nothing else | Tasks 6 and 7 |
+| Cowork | H-60 | the call's `repo` argument, as today | Task 10 |
+| Mixed deployment, `resolved` present and no provision route | C-62, C-75, C-63 | the old list, the `unsupported` status, no error printed | Tasks 3 and 4 |
 
 ##### 9.713 Places where output or behaviour does not equal today's
 
@@ -5000,7 +5011,7 @@ A scripted list would only replay what the test wrote. This server lets the test
 | Tests need Python 3.11 | They use `datetime.UTC` (`test_init.py:16`). CI runs 3.13 and this machine runs 3.15 |
 | Code under test runs on 3.9 | The hooks run under the first Python `find-python.sh` finds, which need not be 3.9. The hook tests therefore do not prove the floor |
 | What proves the floor | The AST scan in `test_python_floor.py:156`, which globs `hooks/*.py` and every heredoc, so new code is covered with no edit. The two stock-Python tests. C-121, which runs the new lookup under `/usr/bin/python3` |
-| No import that hides a 3.9 failure | New tests reach `locate` and `session_repo.py` only through the hook scripts or a subprocess. No new test imports a hook module in process |
+| No import that hides a 3.9 failure | New tests reach `locate` and `session_repo.py` only through the hook scripts or a subprocess. No new test imports a hook module in process. H-101 and H-102 load the CLI in process, as the CLI suite does, and reach `hook_inputs.cap_seconds` only through `session-start.sh` |
 | Standard library only | No new test imports outside it. `contract.py` and `fakes.py` stay standard library |
 
 - `/usr/bin/python3` is 3.9.6 on this machine, so C-121 runs here. The plan assumes the `macos-latest` runner's stock Python is 3.9 as well, and the first CI run confirms it. The test is skipped on Ubuntu, with the existing skip reason.
@@ -5032,8 +5043,8 @@ A scripted list would only replay what the test wrote. This server lets the test
 
 | Step | Tests written | State when written | Then |
 |---|---|---|---|
-| 0 | F1 to F12, `contract.py`, the smoke listener in `setUp`, C-118, and the old-server expectations as literals | green on the unchanged tree | nothing else |
-| 1, the CLI | C-01 to C-136, in the four groups of Tasks 2 to 5 (§13) | red, each for the reason it names, except the guards below | the CLI change, one task at a time |
+| 0 | F1 to F12, `contract.py`, the smoke listener in `setUp`, K-05, C-118, and C-83 with the old-server literals of §9.712. C-12, C-22 and C-50 are not written here | green on the unchanged tree | nothing else |
+| 1, the CLI | C-01 to C-136 but for C-83 and C-118, in the four groups of Tasks 2 to 5 (§13) | red, each for the reason it names, except the guards below | the CLI change, one task at a time |
 | 2, the hooks | P-01 to P-12 first, in Task 6, then H-01 to H-102, L-02 to L-05, L-07 and L-08, in the four groups of Tasks 7 to 10 | red, except the guards below | the hook change, one task at a time |
 | 3, the skill and commands | S-01 to S-24, L-06 | red, except S-13 | the text change |
 | 4, the kickoff's "tests" step | no new test | all four suites green | the mutation checks, the 3.9 run, the validator's printed output |
@@ -5048,7 +5059,13 @@ A scripted list would only replay what the test wrote. This server lets the test
 
 A guard passes before and after the change, so it cannot fail first. Each is checked once in a temporary copy of the tree by a deliberate break. No break is committed.
 
-The table holds every test marked "guard", and every test marked "new" that passes on the unchanged tree because today's code sends nothing without a `.semanticly` file.
+The table holds these tests:
+
+- every test marked "guard"
+- every test marked "new" that passes on the unchanged tree because today's code sends nothing without a `.semanticly` file
+- H-54, H-55 and H-56, which pass when written because today's lines already handle `branch_pending` under a `.semanticly` file (§6.6)
+- H-100, which passes when written because Task 4 puts the block marker inside `read_session_repo` (§5.35)
+- L-02 and L-04, which Task 6 writes as guards
 
 | Guard | Break applied in the temporary copy | Must fail |
 |---|---|---|
@@ -5067,6 +5084,15 @@ The table holds every test marked "guard", and every test marked "new" that pass
 | H-71 | the parser ignores `is_error` | H-71 |
 | C-76, C-83, S-13, C-118 | a provision call on an old server, an unconditional strip, one changed word, one reformatted fixture | each named guard |
 | The unchanged old-server tests | the first row printed without the `resolved` check | `LoginWithRepoTests`, `InteractiveInitTests` |
+| H-54 | `ingest.sh` propagates exit 1 on the CLI's `branch_pending` relay | H-54 |
+| H-55 | `memory.sh` propagates exit 1 on the CLI's `branch_pending` relay | H-55 |
+| H-56 | `sweep.sh` propagates exit 1 on the CLI's `branch_pending` relay | H-56 |
+| H-100 | `read_session_repo` ignores the `.repo.block` marker | H-100, C-127 |
+| L-02 | one `.sh` hook file runs `curl` | L-02 |
+| L-04 | one `hooks/*.py` file holds `import urllib.request` | L-04 |
+
+- The table holds 21 rows.
+- Each of H-54 to H-56 runs its own break, one wrapper at a time.
 
 ### 9.9 Findings, gaps and counts
 
@@ -6148,6 +6174,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D64 | May `login` print the statements right after the mint, before the provision calls and the poll? Contract §10.1 lists the print as step 6, after the poll. The printed bytes and their order are unchanged. | Yes. A person reads the statements while `login` waits, and the announced entry is written at that moment. | §5.42, tests C-51 and C-60. |
 | D65 | Does `"capture": false` cover a project under a `.semanticly` file and a Cowork task as well as a default, and does any value that is neither `true` nor missing turn capture off? Does a hand-run `semanticly ingest` stay ungated? | Yes to all three. The switch fails toward sending less, and a person's explicit post is the person's own. | §5.49, §6.41, tests C-130 and H-91. |
 | D66 | What is the README's definition of a branch for a tester? No governing document words one. | "A branch is your own line of a repository, where the facts you and Claude write land. Nobody else reads them until they are reviewed, and everyone reads `main`." It is drafted from rulings §26.8 and §26.9 and needs the owner's wording. | Two sentences in §8.22 and §8.27. |
+| D67 | `hook_inputs.cap_seconds` now calls the CLI's `env_cap_seconds` (§6.11). When the bundled CLI does not load, `session-start.sh` cannot read its deadline through the helper. Does the wrapper then take the helper's existing loader exit, with one log line and exit 0? | Yes. The loader exit sends nothing and needs no deadline. | §6.11, §6.22. Another answer gives the wrapper a built-in 25 seconds of its own when the helper call prints no number, and adds one H-80 subtest. |
 
 ### 12.5 Questions for the server project
 
@@ -6203,28 +6230,29 @@ The server is in a private repository, so the contract is the one source for wha
 
 | Key | Value |
 |---|---|
-| Files | `tests/cli/fakes.py`, `tests/cli/contract.py` (new), `tests/cli/test_contract.py` (new, C-118 only), `tests/plugin/test_session_start.py` (base class only), `tests/smoke/test_smoke.py` (`setUp` only) |
-| Implements | §9.13 (F1 to F12), §9.61, §9.62, §9.82 step 0, §9.91 finding 1 |
-| Tests | C-118, K-05, and the old-server expectations as literals. Everything is green on the unchanged tree. K-05 asserts that the loopback pin stays in place |
+| Files | `tests/cli/fakes.py`, `tests/cli/contract.py` (new), `tests/cli/test_contract.py` (new, C-118 only), `tests/cli/test_recall.py` (C-83 only), `tests/plugin/test_session_start.py` (base class only), `tests/smoke/test_smoke.py` (the `setUp` change, and K-05 as a new test beside it) |
+| Implements | §9.13 (F1 to F12), §9.61, §9.62, §9.712, §9.82 step 0, §9.91 finding 1 |
+| Tests | C-83, C-118 and K-05. Everything is green on the unchanged tree. C-83 holds the one new old-server literal, in `tests/cli/test_recall.py` (§9.712). The existing recall, remember and ingest tests, `LoginWithRepoTests`, `InteractiveInitTests` and `ReadOnlyInitTests` keep their own literals and run unchanged. K-05 asserts that the loopback pin stays in place |
 | Agent | test-engineer |
 | Waits on | nothing |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | The four suites pass on the unchanged production tree with no production file in the diff. `SmokeTestCase.setUp` points `SEMANTICLY_API_URL` at a loopback listener. Every literal in `contract.py` equals the contract's bytes |
+| Done-check | The four suites pass on the unchanged production tree with no production file in the diff. `SmokeTestCase.setUp` points `SEMANTICLY_API_URL` at a loopback listener. Every literal in `contract.py` equals the contract's bytes. C-83's literal equals the unchanged tree's output |
 
 Checklist for the builder.
 
+- [ ] Task 0 writes no old-server literal whose bytes this round changes. Tasks 2, 3 and 4 write those tests red first (§9.712).
 - [ ] `contract.py` names the contract §11.4 context sentence `CONTEXT_SENTENCE` (§9.612). "Memory sentence" names the §6.255 `systemMessage` sentence alone. H-12, H-13, H-18 and §6.253 use the new name.
 
 ### Task 1: Gate G1, the owner's probe hook
 
-The owner runs one throwaway hook and reports what it recorded. No file in this repository changes. The gate comes before Task 3, whose provision calls wait on result 5, and before Tasks 4 to 6, which build the session record, the announcement and the sweep.
+The owner runs one throwaway hook and reports what it recorded. The one repository file that changes is this plan, whose §6.93 takes the results. The gate comes before Task 3, whose provision calls wait on result 5, and before Tasks 4 to 6, which build the session record, the announcement and the sweep.
 
 | Key | Value |
 |---|---|
-| Files | none in the repository. Two throwaway files under `~/semanticly-probe/` and one settings file in a scratch project |
+| Files | §6.93 of this plan, `docs/plans/2026-11-24-repo-resolution.md`, which the done-check writes the results into. Outside the repository, two throwaway files under `~/semanticly-probe/` and one settings file in a scratch project |
 | Implements | §6.93, the three unconfirmed points. §5.82, the owner's check of the connector's client id |
 | Tests | none |
-| Agent | the owner runs it. `claude-platform-expert` reads the log and states each result with its source |
+| Agent | the owner runs it. `claude-platform-expert` reads the log and states each result with its source. `spec-writer` writes the results into §6.93 |
 | Waits on | nothing |
 | Reviews after | scope-keeper |
 | Done-check | The owner has reported the five results below. Each result is written into §6.93 with its date. The print-mode branch is chosen and recorded (below). A result that breaks a design rule sends the plan back to this agent before Task 3 starts |
@@ -6321,11 +6349,11 @@ The owner then takes these steps and sends back `~/semanticly-probe/log.tsv` wit
 |---|---|
 | Files | `plugins/semanticly/bin/semanticly`. Tests in `tests/cli/test_config.py`, `test_resolve.py` (new), `test_whoami.py` (new), `test_mcp_client.py`, `test_recall.py`, `test_remember.py`, `test_keychain.py`, `test_ingest.py`, `test_contract.py`, `test_refusals.py` (new), `test_semanticly.py`, and `tests/smoke/test_smoke.py` |
 | Implements | §5.1, §5.2 but for §5.24, §5.62, §5.7, §5.81, the rows of §5.91 that these sections name, `write_injected`'s `mkstemp` (§5.92) |
-| Tests | C-01 to C-05, C-10 to C-14, C-37, C-39, C-40 to C-44, C-80 to C-87, C-90 to C-96, C-100 to C-103, C-110 to C-117, C-120, C-122 and K-01, written first and shown red except the guards (§9.2, §9.4, §9.823) |
+| Tests | C-01 to C-05, C-10, C-11, C-12 through `recall` alone, C-13, C-14, C-37, C-39, C-40 to C-44, C-80 to C-82, C-84 to C-87, C-90 to C-96, C-100 to C-103, C-110 to C-117, C-120's subtests for §5.91 rows 15 and 16, C-122 and K-01, written first and shown red except the guards (§9.2, §9.4, §9.823). Tasks 3 and 4 add the rest of the split subtests (§9.2) |
 | Agent | test-engineer for the tests, then cli-developer for the code |
 | Waits on | Task 0 |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | `tests/cli` and `tests/smoke` pass. `announced_entry`, `read_announced` and `require_announced` land in this task, so no commit on the branch sends a direct call under a default that was never announced. `export` reads no default (C-122). C-120's subtests for §5.91 rows 15 and 16 pass here, and its subtests for rows 17 and 18 pass with Tasks 3 and 4. The file compiles under `/usr/local/bin/python3.9`. `VERSION` at line 206 is unchanged |
+| Done-check | `tests/cli` and `tests/smoke` pass. `announced_entry`, `read_announced` and `require_announced` land in this task, so no commit on the branch sends a direct call under a default that was never announced. `export` reads no default (C-122). C-120 holds its row 15 and row 16 subtests alone, and both pass. C-12 holds its `recall` subtests alone, and they pass. The file compiles under `/usr/local/bin/python3.9`. The `VERSION = ` assignment in `plugins/semanticly/bin/semanticly` is unchanged |
 
 ### Task 3: The CLI, `login`, `init` and provision
 
@@ -6333,7 +6361,7 @@ The owner then takes these steps and sends back `~/semanticly-probe/log.tsv` wit
 |---|---|
 | Files | `plugins/semanticly/bin/semanticly`. Tests in `tests/cli/test_login.py`, `test_init.py` and `test_session_record.py` (new, C-130 only) |
 | Implements | §5.4, §5.61, §5.82, §7.1 to §7.3 for `login` and `init`, the capture setting of §5.49 |
-| Tests | C-50 to C-62, C-64, C-70 to C-76, C-130 and C-132, written first and shown red except the guards |
+| Tests | C-50 to C-62, C-64, C-70 to C-76, C-130, C-132 and C-120's row 17 (`login --help`) subtest, written first and shown red except the guards. C-50 is written red first here, and Task 0 pins none of its bytes (§9.712) |
 | Agent | test-engineer for the tests, then cli-developer for the code |
 | Waits on | Task 2, and gate G1 (Task 1), whose result 5 must come before this task ships its provision calls |
 | Reviews after | privacy-auditor, scope-keeper |
@@ -6349,8 +6377,8 @@ Checklist for the builder.
 | Key | Value |
 |---|---|
 | Files | `plugins/semanticly/bin/semanticly`. Tests in `tests/cli/test_resolve.py`, `test_session_record.py`, `test_python_floor.py`, and `tests/smoke/test_smoke.py` |
-| Implements | §5.3, §5.5, §7.3 for the start run, the rows 18, 23 and 25 of §5.91 |
-| Tests | C-15 to C-36, C-38, C-63, C-65, C-66, C-121, C-123 to C-129, C-131, C-134, C-136 and K-04, written first and shown red except the guards. C-133 too when gate G1 found a print-mode marker |
+| Implements | §5.3, §5.5, §7.3 for the start run, the rows 18, 23 and 25 of §5.91, the cap rule of §6.11 in `env_cap_seconds` |
+| Tests | C-15 to C-36, C-38, C-63, C-65, C-66, C-121, C-123 to C-129, C-131, C-134, C-136, K-04, C-12's two `default_unusable` subtests reported through `resolve-repo`, and C-120's row 18 (`resolve-repo --help`) subtest, written first and shown red except the guards. C-133 too when gate G1 found a print-mode marker. C-22 is written red first here, and Task 0 pins none of its bytes (§9.712) |
 | Agent | test-engineer for the tests, then cli-developer for the code |
 | Waits on | Task 3, and gate G1 (Task 1) |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6363,6 +6391,7 @@ Checklist for the builder.
 - [ ] `--mark-announced` writes only for a record with `announced_now` true and a `written_at` inside the hook deadline, and, on the G1 branch with a marker, only without the marker (§5.52, C-36, C-133).
 - [ ] The start run keeps one deadline, `SEMANTICLY_START_CAP` less 2 seconds, for every request (§5.52, C-136). Session start can delay Claude's first reply by up to the hook deadline and never fails the session (§6.22).
 - [ ] The block marker and the 60-second future rule land with `read_session_repo` (§5.35, C-127, C-134). `clear_session_repo` lands here for Task 7 (§5.38).
+- [ ] `env_cap_seconds(name, built_in)` holds the cap rule of §6.11, and `start_deadline()` calls it. No other CLI function repeats the rule. Task 7's `hook_inputs.cap_seconds` calls it too.
 
 ### Task 5: The CLI, the sweep's rule for foreign transcripts
 
@@ -6385,9 +6414,9 @@ Checklist for the builder.
 
 | Key | Value |
 |---|---|
-| Files | Tests alone. `tests/plugin/test_privacy.py` (new), `tests/plugin/test_hook_exits.py` (new, H-80 alone), `tests/plugin/test_layout.py` (L-02, L-04, L-07), `tests/smoke/test_smoke.py` (K-02, K-03), and the proof harness of §9.5 in the plugin suite's base class |
+| Files | Tests alone. `tests/plugin/test_privacy.py` (new), `tests/plugin/test_hook_exits.py` (new, H-80 alone), `tests/plugin/test_ingest_hook.py` (H-89 alone), `tests/plugin/test_layout.py` (L-02, L-04, L-07), `tests/smoke/test_smoke.py` (K-02, K-03), and the proof harness of §9.5 in the plugin suite's base class |
 | Implements | §9.5, §9.74, §6.9 |
-| Tests | P-01 to P-12, H-80, H-89, L-02, L-04, L-07, K-02 and K-03, written first. Each proof and H-80 is shown red for its stated reason. H-89, L-02, L-04 and L-07 are guards and pass (§9.823) |
+| Tests | P-01 to P-12, H-80, H-89, L-02, L-04, L-07, K-02 and K-03, written first. H-89 lives in `tests/plugin/test_ingest_hook.py`. Each proof and H-80 is shown red for its stated reason, except P-09, P-10 and P-11. P-09, P-10, P-11 and K-03 pass on the unchanged tree, as §9.2 says, and §9.823 shows each one bites. H-89, L-02, L-04 and L-07 are guards and pass (§9.823) |
 | Agent | test-engineer |
 | Waits on | Task 5, and gate G1 (Task 1) |
 | Reviews after | privacy-auditor, scope-keeper |
@@ -6397,9 +6426,9 @@ Checklist for the builder.
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/hooks/hook_inputs.py` (`locate`, the allow-list, `start` mode, `cap_seconds`, the kill handling), `session_message.py` (new), `session-start.sh`. `hooks.json` is not touched (§6.7). Tests in `tests/plugin/test_session_start.py`, `test_sweep_hook.py` (H-42 alone), `test_hook_exits.py` and `test_layout.py` |
+| Files | `plugins/semanticly/hooks/hook_inputs.py` (`locate` and its `start` mode, the allow-list, `cap_seconds` as a call to the CLI's `env_cap_seconds`, the kill handling), `session_message.py` (new), `session-start.sh`. `hooks.json` is not touched (§6.7). Tests in `tests/plugin/test_session_start.py`, `test_sweep_hook.py` (H-42 alone), `test_hook_exits.py` and `test_layout.py` |
 | Implements | §6.1, §6.2, §7.4 for session start |
-| Tests | H-01 to H-29, H-42, H-81 to H-84, H-92 to H-94, H-96, H-98, H-101, H-102 and L-08, written first and shown red except the guards |
+| Tests | H-01 to H-29, H-42, H-81 to H-84, H-92 to H-94, H-96, H-98, H-101, H-102 and L-08, written first and shown red except the guards. H-101 and H-102 load the CLI in process and run `session-start.sh` as a subprocess (§9.811). Their CLI subtests pass when written, because Task 4 lands `env_cap_seconds`. Each is shown red through its `session-start.sh` subtest (derived) |
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 6 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6411,15 +6440,16 @@ Checklist for the builder.
 - [ ] H-14 asserts the argument-less `list_repos` first, then the mint, the two provision calls and the standing recall, and no other request.
 - [ ] H-81 pins the `systemMessage` under 2,500 characters, the figure of §6.81.
 - [ ] After a kill the helper calls `clear_session_repo` and reads no JSON line (§6.11, P-06).
+- [ ] `hook_inputs.cap_seconds` returns `cli.env_cap_seconds(name, built_in)` and repeats no part of the cap rule (§6.11).
 - [ ] Session start can delay Claude's first reply by up to the hook deadline and never fails the session (§6.22, H-94).
 
 ### Task 8: The hooks, the prompt and capture readers
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/hooks/hook_inputs.py` (the `prompt`, `ingest` and `memory` readers), `prompt_inputs.py`, `prompt-recall.sh`, `ingest.sh`, `memory.sh`. Tests in `tests/plugin/test_prompt_recall.py`, `test_ingest_hook.py`, `test_memory_hook.py` and `test_layout.py` |
+| Files | `plugins/semanticly/hooks/hook_inputs.py` (the `prompt`, `ingest` and `memory` readers, and `locate`'s `prompt` and `capture` modes), `prompt_inputs.py`, `prompt-recall.sh`, `ingest.sh`, `memory.sh`. Tests in `tests/plugin/test_prompt_recall.py`, `test_ingest_hook.py`, `test_memory_hook.py` and `test_layout.py` |
 | Implements | §6.3, §6.41, §6.42 for `ingest.sh` and `memory.sh`, §6.6 |
-| Tests | H-30, H-33 to H-37, H-39, H-43 to H-47, H-54, H-55, H-58, H-59, H-95, H-99 and L-03, written first and shown red except the guards |
+| Tests | H-30, H-33 to H-37, H-39, H-43 to H-47, H-54, H-55, H-58, H-59, H-95, H-99, L-03, and the `ingest.sh` and `memory.sh` subtests of H-87 and H-91, written first and shown red except the guards. H-54 and H-55 are guards (§9.823). H-87's subtests prove the failed-branch gate, H-91's the capture-off gate, and H-99 the pending gate, all three §6.41 rows this task builds |
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 7 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6428,15 +6458,15 @@ Checklist for the builder.
 Checklist for the builder.
 
 - [ ] Under a default, `ingest.sh` and `memory.sh` exit 0 in silence when the record's `provision` is `pending` (§6.41, H-99).
-- [ ] H-54 to H-56 run under a `.semanticly` file (§6.6).
+- [ ] H-54 and H-55 run under a `.semanticly` file (§6.6).
 
 ### Task 9: The hooks, the sweep
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/hooks/hook_inputs.py` (the `sweep` reader), `sweep.sh`. Tests in `tests/plugin/test_sweep_hook.py`, `test_ingest_hook.py`, `test_memory_hook.py`, `test_hook_exits.py` (H-100) and `test_layout.py` (L-05) |
+| Files | `plugins/semanticly/hooks/hook_inputs.py` (the `sweep` reader, and `locate`'s `sweep` mode), `sweep.sh`. Tests in `tests/plugin/test_sweep_hook.py`, `test_ingest_hook.py`, `test_memory_hook.py`, `test_hook_exits.py` (H-100) and `test_layout.py` (L-05) |
 | Implements | §6.42 for `sweep.sh`, §6.43, §6.44 |
-| Tests | H-48 to H-53, H-56, H-57, H-85 to H-88, H-90, H-91, H-100 and L-05, written first and shown red except the guards |
+| Tests | H-48 to H-53, H-56, H-57, H-85, H-86, H-88, H-90, H-100, L-05, and the `sweep.sh` subtests of H-87 and H-91, written first and shown red except the guards. H-56 and H-100 are guards (§9.823) |
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 8 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6446,6 +6476,7 @@ Checklist for the builder.
 
 - [ ] The H-86 row and the H-89 row are two rows of §9.3.
 - [ ] A block marker silences the prompt, capture and sweep hooks (§5.35, H-100).
+- [ ] H-56 runs under a `.semanticly` file (§6.6).
 
 ### Task 10: The hooks, the Cowork parser
 
@@ -6518,7 +6549,7 @@ The owner tries one install of the plugin in Claude.ai or Cowork. Documentation 
 | Agent | the owner makes the attempt. tester-docs changes the README after it |
 | Waits on | nothing for the attempt. Task 13 for the README change |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | The owner has reported what the install did, with the error text if it was refused. The README's Cowork section then matches one row of the table below |
+| Done-check | The owner has reported what the install did, with the error text if it was refused. The README's Cowork section then matches one row of the table below. A README change made after Task 15 has had Task 15's README audit rows re-run and the docs handoff repeated for the changed text |
 
 | The owner's result | README Cowork section | Manifest sentence "Installs in Claude Code and in Cowork" (§4.4) |
 |---|---|---|
@@ -6530,6 +6561,9 @@ The owner tries one install of the plugin in Claude.ai or Cowork. Documentation 
 - The gate holds back the README's gated Cowork text and nothing else. Tasks 13 and 15 can finish with "No attempt yet", and Task 16 does not wait on the gate.
 - Cowork detection on Windows must be settled before the gated text publishes. The hooks detect Cowork by the literal `/private/var/empty`, which is a macOS path (§14.3, question B7). A worked install on Windows therefore returns to the owner before the gated text ships.
 - A worked install also opens the Cowork points of question B7, which the experiment in §6.93 settles.
+- This task can change the README after Task 15 has run. A change made then re-runs Task 15's README audit rows, the `rd-` rows of §11, against the changed text.
+- The same change repeats Task 15's docs handoff. tester-docs hands the changed README to the docs agent, with the note to publish after the Release run.
+- The README and the tester docs stay word for word.
 
 ### Task 15: The string re-audit, the closing summary and the handoff
 
@@ -6554,7 +6588,7 @@ Checklist for the builder.
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/.claude-plugin/plugin.json` line 3, and `VERSION` at `plugins/semanticly/bin/semanticly` line 206 |
+| Files | `plugins/semanticly/.claude-plugin/plugin.json` line 3, and the `VERSION = ` assignment in `plugins/semanticly/bin/semanticly` |
 | Implements | §10.2 |
 | Tests | No new test. `tests/plugin/test_layout.py:165-168` compares the two values |
 | Agent | release-engineer, on the owner's explicit instruction for this task (question D57) |
