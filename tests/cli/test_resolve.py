@@ -1095,6 +1095,26 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
             self.assertNotIn(REPO_SECRET.encode(), content, path)
 
 
+class ClosedPortTests(ResolveRepoTestCase):
+    def test_a_closed_port_on_the_empty_provision_call_reports_unanswered(self):
+        """Drives the start run through a front that stops listening once the lookup is done."""
+
+        mount = self.start_mount()
+        front = ResettingFront(mount, resets=0, refuse_after=4)
+        self.addCleanup(front.close)
+        os.environ["SEMANTICLY_API_URL"] = front.url
+        cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=front.url)
+        cli.keychain_set(REPO, REPO_SECRET, origin=front.url)
+        self.announce(SimpleNamespace(url=front.url))
+        line, err = self.start("c27-closed")
+        self.assertEqual(self.tool_names(mount), ["list_repos"], "the lookup went through")
+        self.assertEqual(line["provision"], {"branch": None, "message": None,
+                                             "status": "unanswered"})
+        self.assertEqual(self.record("c27-closed")["provision"], "unanswered")
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertEqual(self.provisions(mount), [])
+
+
 class StartRunKillTests(ResolveRepoTestCase):
     def test_the_start_run_deletes_the_earlier_record_before_it_looks_anything_up(self):
         """Drives the start run with its lookup stalled, then killed, then timed out."""
@@ -1190,7 +1210,8 @@ class LookupRetryTests(ResolveRepoTestCase):
 class ResettingFront:
     """A TCP front for a mount that resets its first `resets` connections and relays the rest."""
 
-    def __init__(self, mount: fakes.FakeMount, resets: int) -> None:
+    def __init__(self, mount: fakes.FakeMount, resets: int, refuse_after: int = 0) -> None:
+        self.refuse_after = refuse_after
         self.upstream = urllib.parse.urlsplit(mount.url).port
         self.resets, self.accepted = resets, 0
         self.listener = socket.socket()
@@ -1219,6 +1240,9 @@ class ResettingFront:
             server = socket.create_connection(("127.0.0.1", self.upstream))
             for source, sink in ((client, server), (server, client)):
                 threading.Thread(target=self._pipe, args=(source, sink), daemon=True).start()
+            if self.refuse_after and self.accepted >= self.refuse_after:
+                self.listener.close()
+                return
 
     @staticmethod
     def _pipe(source: socket.socket, sink: socket.socket) -> None:

@@ -830,6 +830,31 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                          "the keychain holds no repository token")
         self.assertIsNone(self.announced())
 
+    def test_no_login_deletes_an_announced_entry(self):
+        """Drives `login` in a terminal over another entry, no default and a repeat."""
+
+        old = {"at": "2026-11-20T10:00:00Z", "statements": 1, "variant": "write"}
+        path = self.home / "announced.json"
+        for name, resolved in (("another default", ORG_DEFAULT), ("no default", None),
+                               ("a repeat", ORG_DEFAULT)):
+            with self.subTest(case=name):
+                self.default_mount(resolved=resolved)
+                other = f"jordan@{self.host()}:acme/old"
+                entries = {other: old}
+                if name == "a repeat":
+                    entries[self.key()] = {**old, "at": "2026-11-21T10:00:00Z"}
+                path.write_text(json.dumps({"announced": entries}), encoding="utf-8")
+                before = path.read_bytes()
+                code, _, err = self.run_tty(["login"])
+                self.assertEqual(code, 0, err)
+                after = json.loads(path.read_text(encoding="utf-8"))["announced"]
+                self.assertEqual(after[other], old, "the other entry stays")
+                if resolved is None:
+                    self.assertEqual(path.read_bytes(), before)
+                else:
+                    self.assertIn(self.key(), after)
+                    self.assertEqual(set(entries) - set(after), set())
+
     def test_a_login_that_stores_a_token_clears_the_mint_stop(self):
         """Drives a start run the keychain refuses, then `login` in a terminal."""
 
