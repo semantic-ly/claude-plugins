@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 246 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 252 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -935,7 +935,7 @@ Under a default with no announced entry the line reads as follows.
 - A Python helper parses this line. No `.sh` wrapper reads it, so the key `reason` never appears in a wrapper, which `tests/plugin/test_layout.py:135` bans.
 - In the start run, `announced` is `false` exactly when `provision.status` is `unannounced`. It turns `true` at the first start run after a `login` in a terminal wrote the entry (§5.42). The read-only run prints `provision` `null`, so its `announced` stands alone.
 - It never exits 1. A server refusal becomes `reason: "unavailable"` and one stderr line carrying the server's own sentence.
-- A start run writes at most one stderr line (controller ruling of 2026-11-29, test C-145). When the run has a lookup or a provision failure to report, that line is the cause. A cleanup note or an oversized-file note gives way to it. The session-start helper keeps one child line, so a second line would hide the cause.
+- A start run writes at most one stderr line on every exit path, exit 0 and exit 2 alike (controller rulings of 2026-11-29, tests C-145 and C-155). On an exit-2 path that line is the refusal, and no earlier note prints beside it. When the run has a lookup or a provision failure to report, that line is the cause. A cleanup note or an oversized-file note gives way to it. The session-start helper keeps one child line, so a second line would hide the cause.
 - A transport failure that reaches `say_failure` as a raw `OSError` is worded as the §5.91 row 37 line. Every other failure prints as `semanticly: ` and then the error's own sentence.
 - Exit 2 writes no record. In the start run it also leaves none, because that run deletes the earlier record first. The Windows case of §5.35 is the one exception.
 
@@ -979,7 +979,7 @@ Under a default with no announced entry the line reads as follows.
 
 - The record has no `announced_now` key. Earlier revisions used it to hold back the sweep in the session that showed the statements. No session start shows them now (question A10).
 - `read_session_repo` builds the same string from the current `config.json` and environment and compares the two strings whole. A default record whose `account` differs counts as absent. A sign-in as another person mid-session, or a changed host, therefore silences the session until its next session start (controller ruling of 2026-11-28, §12.0).
-- When `config.json` does not parse, `read_session_repo` treats the record as absent and raises nothing, as `announced_entry` returns `None` there.
+- When `config.json` does not parse, `read_session_repo` treats every session record as absent, a `file` record included, and raises nothing, as `announced_entry` returns `None` there (test C-146).
 - Test H-103 pins all three cases and the empty username.
 
 Which session id a later session start carries is the platform's doing (§6.93).
@@ -1284,8 +1284,17 @@ The run is the start run, `resolve-repo --session=ID`. Under a default it takes 
 - An empty or blank `--session=` is a usage error, exit 2, with the §5.91 row 34 line, and the run deletes and writes nothing.
 - The run has one deadline for all its work, 13 seconds from its start, measured with `time.monotonic`. That is the helper's 15-second kill cap less 2 seconds for the write and the print. The run reads the cap from `SEMANTICLY_START_CAP`, which it inherits from the helper, so a test that lowers the cap lowers the deadline too.
 - Without the deadline the worst case is long. A lookup is one MCP session of four HTTP requests (§5.15), so one try can take 20 seconds, and the retry another 22. The mint, the `{}` call and the `client_id` call add 15 more.
-- With the deadline, the run sends no request once the deadline has passed, and no request outlives it. `http_open` bounds each read of a response by the time left, so a server that sends its answer one byte at a time is cut off at the deadline (controller ruling of 2026-11-29, test C-142). A hook review's probe, a `200` header and then one byte per second with `SEMANTICLY_START_CAP=6`, ran 64.7 seconds before this rule.
-- Each keychain call in the start run waits the smaller of `KEYCHAIN_TIMEOUT`, 30 seconds, and the time left before the deadline (controller ruling of 2026-11-29, test C-142).
+- With the deadline, the run sends no request once the deadline has passed, and no request outlives it (controller rulings of 2026-11-29, Task 4 fix rounds 1 to 3).
+  - The deadline bounds every step of every request, DNS and connect, the status line, the headers and every body byte.
+  - Each blocking step runs in a daemon worker that the run waits on for the time left. A server that sends its answer one byte at a time is cut off at the deadline (tests C-142, C-153).
+  - A connection that completes past the deadline sends no request byte. The connection class checks the deadline right after the socket connects, and for HTTPS again after the TLS handshake. An HTTPS connection may still have sent its ClientHello (test C-158).
+  - Only an error the cutoff itself causes becomes a transport error. A complete refusal that arrives as the cutoff fires keeps its status, so a `401` still reads `no_token`, a `422` still reads `failed`, and a refused lookup is not sent again (test C-154).
+  - Reading a refusal's body past the deadline gets a floor of 50 ms, so a buffered `401` or `422` keeps its status. No test pins the floor, because no server timing lands the race the same way twice.
+  - A hook review's probe, a `200` header and then one byte per second with `SEMANTICLY_START_CAP=6`, ran 64.7 seconds before these rules. After them every drip ends 0.2 to 0.4 seconds past the deadline, on Python 3.9 and 3.15, HTTP and HTTPS.
+- Each keychain call in the start run waits the smaller of `KEYCHAIN_TIMEOUT`, 30 seconds, and the time left before the deadline (test C-142).
+  - A repository-token call that does not finish, a read or a write, reads `provision.status` `unanswered` at any time. The run sends no mint and writes no mint stop (tests C-156, C-157). Only a keychain tool that ran and failed writes a stop.
+  - A read of the unscoped token that does not finish makes the lookup `unavailable`.
+  - `unanswered` lets the prompt and capture hooks send under an announced default, because each reads the keychain in its own run. A keychain that hangs once does not silence the session, and the next session start tries again.
 - A step it did not finish reports its own failure. A lookup reports `reason` `unavailable`, a mint not made reports `no_token`, and a `{}` call not answered reports `unanswered`. The run then writes the record and prints its line.
 - The real worst case is therefore about 13 seconds for the run. The helper's kill at 15 seconds stays as the backstop for a run that hangs outside a request (derived, question D63).
 - The record is written last because it carries `provision`, and step 4 is where the run learns it.
@@ -1330,7 +1339,7 @@ A mint whose token the keychain refuses is not repeated at every session start.
 | `pending` | the `{}` call answered `202` | `null` | `null` |
 | `failed` | the `{}` call answered `422 no_branch` or any other 4xx refusal but `401`. The Windows record failure of §5.35 reports it too | `null` | the refusal's `error.message`, as the server worded it. The row 23 line of §5.91 in the Windows case. `null` when the answer carried none |
 | `unsupported` | the `{}` call answered `404` or `405` with no envelope, so the route is missing (§7) | `null` | `null` |
-| `unanswered` | the `{}` call met a 5xx answer, a transport error or a timeout, or it answered `200` with no `branch` or any other success status but `202` | `null` | `null` |
+| `unanswered` | the `{}` call met a 5xx answer, a transport error or a timeout, or it answered `200` with no `branch` or any other success status but `202`. Also a keychain call for the repository token that did not finish, at any time, with no mint sent and no mint stop written (§5.52) | `null` | `null` |
 | `no_token` | level is `write` or above and the run holds no repository token it may use, because the mint failed, the keychain did not store it, or a mint stop applies. The `{}` call was not made, or it answered `401` | `null` | `null` |
 | `reader` | level is `read`, so nothing was provisioned, whether or not a token was minted | `null` | `null` |
 | `unannounced` | no `announced.json` entry covers the level, so the run minted nothing and made no provision call (§5.52 step 2a). It takes precedence over every other row | `null` | `null` |
@@ -1745,7 +1754,11 @@ An organization default applies to you, and you have not yet been shown what the
 | `VERSION` | Line 206 changes only in Task 16 (§10.2) |
 | Floor check in Phase B | `compile(source, path, "exec")` under `/usr/local/bin/python3.9`, then the `tests/cli` suite and `--help` |
 
-- `http_open` closes an `HTTPError` after it read its body. Under the start run's deadline it bounds the whole request, every read of the body included, by the time left, so no response outlives the deadline (§5.52, test C-142).
+- `http_open` closes an `HTTPError` after it read its body.
+- Under the start run's deadline, every step of a request runs in a daemon worker for the time left, DNS and connect through the last body byte (§5.52, tests C-142, C-153). The standard library has no timeout that covers DNS or a whole response, which is why a worker holds each step.
+- `OPENER`'s connection classes, HTTP and HTTPS, check the deadline right after the socket connects and after the TLS handshake, and raise before any request byte is sent (test C-158).
+- The cutoff keeps the socket object it shuts down and never a bare descriptor number, so it cannot reach a socket that later reused the number.
+- Only an error the cutoff causes becomes a transport error, and a refusal body read past the deadline gets a 50 ms floor (§5.52, test C-154).
 
 ##### 5.921 New names Phase B adds
 
@@ -4346,7 +4359,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 246 tests and changes 31. It deletes none (§9.93).
+- The plan adds 252 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4600,11 +4613,17 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-129 | `test_the_start_lookup_is_sent_again_once_after_a_transport_error` | A first `list_repos` attempt that meets a reset connection is followed, after the wait, by one more attempt whose answer the run uses. A refusal with a status is not retried. Two transport errors end in `reason` `unavailable` after two attempts. | §5.52 step 2 | new |
 | C-136 | `test_the_start_run_keeps_one_deadline_for_all_its_requests` | With `SEMANTICLY_START_CAP` at 4, the run's deadline is 2 seconds. A stalled `list_repos` ends in a `none` record with `reason` `unavailable` inside 3 seconds. A quick lookup and a quick mint followed by a stalled `{}` answer end in `provision.status` `unanswered` inside 3 seconds, and the record is written. No request starts after the deadline. | §5.52 | new |
 | C-141 | `test_the_start_lookup_retries_on_transport_errors_alone` | A reset connection, an unreachable host and a timeout each get one more lookup. A refused redirect, a malformed body and an unusable URL each end the lookup after one attempt, with `reason` `unavailable`. | §5.52, controller ruling of 2026-11-29 | new |
-| C-142 | `test_no_request_or_keychain_call_outlives_the_start_deadline` | With `SEMANTICLY_START_CAP` at 4, a fake that sends a `200` header and then one body byte every 0.5 seconds is cut off near the 2-second deadline, and the run exits 0 inside 3 seconds with `reason` `unavailable`. A keychain stand-in that sleeps past the deadline is cut off at the time left, and the run reports `no_token`. | §5.52, §5.92, controller ruling of 2026-11-29 | new |
+| C-142 | `test_no_request_or_keychain_call_outlives_the_start_deadline` | With `SEMANTICLY_START_CAP` at 4, a fake that sends a `200` header and then one body byte every 0.5 seconds is cut off near the 2-second deadline, and the run exits 0 inside 3 seconds with `reason` `unavailable`. A keychain stand-in that sleeps past the deadline is cut off at the time left, and the run reports `unanswered`, sends no mint and writes no mint stop. | §5.52, §5.92, controller ruling of 2026-11-29 | new |
 | C-143 | `test_a_record_with_a_written_at_that_is_not_finite_counts_as_absent` | `read_session_repo` and `stored_session_repo` return nothing for a record whose `written_at` is `NaN`, `Infinity` or `-Infinity`. | §5.35, controller ruling of 2026-11-29 | new |
 | C-144 | `test_the_cleanup_is_skipped_past_the_deadline` | With the lookup stalled past a lowered deadline, a 31-day-old record that the cleanup would delete is still on disk after the run. With a quick run the same record is deleted. | §5.35, controller ruling of 2026-11-29 | new |
 | C-145 | `test_a_start_run_writes_at_most_one_stderr_line` | A refused lookup together with a cleanup that meets an unreadable file and an oversized `announced.json` ends in one stderr line, the lookup's cause. A run with no failure and an oversized file writes at most that file's one line. | §5.34, controller ruling of 2026-11-29 | new |
-| C-146 | `test_a_record_from_another_account_or_a_broken_config_reads_as_absent` | `read_session_repo`, called in process, returns nothing for a default record written for `dana` while `config.json` names `lee`, and nothing for any record while `config.json` does not parse. Neither call raises. | §5.35, §6.12 | new |
+| C-146 | `test_a_record_from_another_account_or_a_broken_config_reads_as_absent` | `read_session_repo`, called in process, returns nothing for a default record written for `dana` while `config.json` names `lee`, and nothing for any record while `config.json` does not parse, a `file` record included. Neither call raises. | §5.35, §6.12 | new |
+| C-153 | `test_a_server_that_drips_its_status_line_is_cut_off_at_the_deadline` (`test_resolve.StartRunBoundTests`) | With `SEMANTICLY_START_CAP` at 4, a fake that sends `HTTP/1.1 200 OK\r\n\r\n` one byte every 0.3 seconds is cut off near the 2-second deadline, and the run ends inside 3.5 seconds. HTTPS is not covered, because the harness has no certificate. Fix round 2, D1. | §5.52, §5.92 | new |
+| C-154 | `test_a_refusal_that_arrives_as_the_cutoff_fires_keeps_its_status` (`test_resolve.StartRunBoundTests`) | With the cutoff marked as fired once the answer is in, a `401` on the `{}` call still reads `no_token`, a `422` still reads `failed` with its message, and a `403` on the lookup is sent once. Fix round 2, D2. | §5.52 | new |
+| C-155 | `test_a_start_run_that_exits_2_writes_one_stderr_line` (`test_resolve.StartRunBoundTests`) | An oversized earlier record that would give a note, then a malformed `.semanticly`, ends in exit 2 with one stderr line, the refusal. Fix round 2, D3. | §5.34 | new |
+| C-156 | `test_a_keychain_write_cut_short_by_the_deadline_writes_no_mint_stop` (`test_resolve.StartRunBoundTests`) | A keychain store that hangs past the deadline leaves no `mint-stop.json` entry. A store that ran and failed still writes one, as C-66 asserts. Fix round 2, D4. | §5.52 | new |
+| C-157 | `test_a_keychain_read_that_times_out_is_not_an_empty_keychain` (`test_resolve.StartRunBoundTests`) | A repository-token read that hangs past `KEYCHAIN_TIMEOUT`, with time left before the deadline, sends no mint and reports `unanswered`. Fix round 2, D5. | §5.52, §5.53 | new |
+| C-158 | `test_no_request_leaves_after_the_deadline_when_a_connection_completes_late` (`test_resolve.StartRunBoundTests`) | With `SEMANTICLY_START_CAP` at 2.6, a stand-in for slow DNS lets an abandoned worker connect after the 0.6-second deadline. A raw listener records nothing of the request, and the run ends `unavailable`. Fix round 3, E1. | §5.52, §5.92 | new |
 | C-147 | `test_clear_session_repo_deletes_the_record_and_marks_one_it_cannot_delete` | `clear_session_repo` deletes the record and returns true. With the delete patched to fail it writes the block marker, prints the §5.91 row 31 line and returns true, and false when the marker cannot be written either. Written in Task 4, given its id in Task 12. | §5.35, §5.38 | new |
 | C-148 | `CapRuleTests` (`test_session_record.py:278`) | `env_cap_seconds` keeps a value from 0.1 up to the built-in and ignores any other value, a non-number and a non-finite one included. Written in Task 4, given its id in Task 12. | §6.11 | new |
 | C-149 | `test_a_login_that_stores_a_token_clears_the_mint_stop` (`test_login.py:858`) | A `login` in a terminal whose store succeeds removes the account's entry from `mint-stop.json` and leaves other entries. Written in Task 4, given its id in Task 12. | §5.52, §5.55 | new |
@@ -5384,13 +5403,13 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 246 |
+| New | 252 |
 | Changed | 31 |
 | Deleted | 0 |
 
 | Suite letter | New | Changed |
 |---|---|---|
-| C | 118 | 7 |
+| C | 124 | 7 |
 | L | 5 | 2 |
 | S | 22 | 3 |
 | H | 84 | 17 |
@@ -5399,11 +5418,12 @@ The table holds these tests:
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 277 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 283 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
 - The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
 - The Task 4 fix round of 2026-11-29 added C-141 to C-152 and C-24's `SEMANTICLY_TOKEN` subtest. C-147 to C-150 give ids to tests Task 4 wrote with no row. C-151 and C-152 are written in Task 12.
+- Task 4's fix rounds 2 and 3 added C-153 to C-158, the tests the report names D1 to D5 and E1. No test was written for E2's 50 ms floor or E3's kept socket, because neither can be made deterministic from outside the process.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -6674,7 +6694,7 @@ Checklist for the builder.
 |---|---|
 | Files | `plugins/semanticly/bin/semanticly`. Tests in `tests/cli/test_resolve.py`, `test_session_record.py`, `test_python_floor.py`, and `tests/smoke/test_smoke.py` |
 | Implements | §5.3, §5.5, §7.3 for the start run, the rows 18, 23 and 25 of §5.91, the cap rule of §6.11 in `env_cap_seconds` |
-| Tests | C-15 to C-36, C-38, C-63, C-65, C-66, C-121, C-123 to C-129, C-134, C-136, K-04, C-12's two `default_unusable` subtests reported through `resolve-repo`, and C-120's row 18 (`resolve-repo --help`) subtest, written first and shown red except the guards. C-22 is written red first here, and Task 0 pins none of its bytes (§9.712). The fix round of 2026-11-29 adds C-141 to C-146 and C-24's `SEMANTICLY_TOKEN` subtest |
+| Tests | C-15 to C-36, C-38, C-63, C-65, C-66, C-121, C-123 to C-129, C-134, C-136, K-04, C-12's two `default_unusable` subtests reported through `resolve-repo`, and C-120's row 18 (`resolve-repo --help`) subtest, written first and shown red except the guards. C-22 is written red first here, and Task 0 pins none of its bytes (§9.712). The fix round of 2026-11-29 adds C-141 to C-146 and C-24's `SEMANTICLY_TOKEN` subtest, and fix rounds 2 and 3 add C-153 to C-158 |
 | Agent | test-engineer for the tests, then cli-developer for the code |
 | Waits on | Task 3 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6842,6 +6862,9 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [ ] The test writer's Task 4 additions take the ids of §9.2. The `clear_session_repo` test is C-147, `CapRuleTests` is C-148, the login mint-stop clear test is C-149, and C-38's login half is C-150.
 - [ ] C-151 tests the 13-second deadline and the 5-second lookup timeout at their real values, by reading them, with no wait.
 - [ ] C-152 tests the row 32 path, where the delete succeeds and the write fails.
+- [ ] The connection's `send()` repeats the deadline check, so a connect that finishes a few milliseconds late still sends no request byte (§5.92).
+- [ ] When `socket.socket(fileno=…)` raises, the code closes the duplicated descriptor it made.
+- [ ] C-142 runs on a Windows CI runner, because the cutoff and the keychain bound are unverified there. That job becomes a required check with the others of question D49 (§10.6).
 
 ### Task 13: The README
 
