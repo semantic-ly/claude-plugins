@@ -223,6 +223,11 @@ MIN_CAP = 0.1
 # the session's earlier record.
 RECORD_REPLACE_FAILED = "Semantic.ly could not replace this session's record on this machine."
 
+# The least a refusal's body may be waited for past the deadline, in seconds.
+# A complete `401` or `422` that arrives just before the deadline keeps its
+# status, and a body that does not arrive is still cut off.
+ERROR_BODY_FLOOR = 0.05
+
 # What a keychain tool run past the start run's deadline says, and what the
 # start run says on stderr when it comes to that. `{repo}` is `org/slug`.
 KEYCHAIN_SLOW = "The OS keychain did not answer in time."
@@ -1289,9 +1294,6 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-OPENER = urllib.request.build_opener(NoRedirects)
-
-
 def nested_repo_path(repo: str, suffix: str) -> str:
     """`/repos/{org}/{slug}{suffix}`, for the routes registered nested only."""
 
@@ -1341,6 +1343,56 @@ def public_json(cfg: Config, method: str, url: str, *, json_body: dict | None = 
         return resp.status, decode_json(resp.read())
 
 
+# The deadline of the request a worker thread is making, or unset.
+ACTIVE = threading.local()
+
+
+def refuse_past_deadline(connection: http.client.HTTPConnection) -> None:
+    """Close `connection` and raise when its worker's deadline has passed.
+
+    It runs once a connection is made, before a byte of the request is sent,
+    so a request a late DNS answer or connect would let through never leaves.
+    """
+
+    deadline = getattr(ACTIVE, "deadline", None)
+    if deadline is not None and time.monotonic() >= deadline:
+        connection.close()
+        raise TransportError("The connection completed after the deadline.")
+
+
+class DeadlineHTTPConnection(http.client.HTTPConnection):
+    def connect(self) -> None:
+        super().connect()
+        refuse_past_deadline(self)
+
+
+class DeadlineHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(DeadlineHTTPConnection, req)
+
+
+HTTPS_HANDLERS: list = []
+if hasattr(http.client, "HTTPSConnection"):
+
+    class DeadlineHTTPSConnection(http.client.HTTPSConnection):
+        """Its `connect` covers the TLS handshake too, so the check follows both."""
+
+        def connect(self) -> None:
+            super().connect()
+            refuse_past_deadline(self)
+
+    class DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            kwargs = {"context": self._context}
+            if hasattr(self, "_check_hostname"):
+                kwargs["check_hostname"] = self._check_hostname
+            return self.do_open(DeadlineHTTPSConnection, req, **kwargs)
+
+    HTTPS_HANDLERS.append(DeadlineHTTPSHandler())
+
+OPENER = urllib.request.build_opener(NoRedirects, DeadlineHTTPHandler, *HTTPS_HANDLERS)
+
+
 class Cutoff:
     """Ends a request at `deadline`, DNS, connect, status line, headers and body included.
 
@@ -1357,40 +1409,54 @@ class Cutoff:
         self.where = where
         self.fired = False
         self.abandoned = False
-        self.fd: int | None = None
+        self.sock: socket.socket | None = None
 
     def start(self, response) -> None:
-        """Note the response's descriptor, which `release` shuts down."""
+        """Hold a duplicate of the response's socket, which `release` shuts down.
 
+        The duplicate is a descriptor of its own, so it stays this
+        connection's after the response closes and its number is reused.
+        """
+
+        self.finish()
+        if self.deadline is None:
+            return
         try:
-            self.fd = response.fileno()
+            self.sock = socket.socket(fileno=socket.dup(response.fileno()))
         except (AttributeError, OSError, ValueError):
-            self.fd = None
+            self.sock = None
 
     def release(self) -> None:
-        """Shut the noted connection down, for both directions. A failure is ignored."""
+        """Shut the held connection down, for both directions. A failure is ignored."""
 
-        if self.fd is None:
+        if self.sock is None:
             return
         try:
-            sock = socket.socket(fileno=self.fd)
-        except (OSError, ValueError):
-            return
-        try:
-            sock.shutdown(socket.SHUT_RDWR)
+            self.sock.shutdown(socket.SHUT_RDWR)
         except OSError:
             pass
-        finally:
-            sock.detach()
+        self.finish()
 
-    def bound(self, call, *args):
-        """`call(*args)`, or a `TransportError` when it is still running at the deadline."""
+    def finish(self) -> None:
+        """Close the held duplicate. The connection itself stays as it is."""
+
+        sock, self.sock = self.sock, None
+        if sock is not None:
+            sock.close()
+
+    def bound(self, call, *args, floor: float = 0.0):
+        """`call(*args)`, or a `TransportError` when it is still running at the deadline.
+
+        The wait is at least `floor` seconds, for a call that must get a
+        complete answer a moment past the deadline.
+        """
 
         if self.deadline is None:
             return call(*args)
         box: dict = {}
 
         def run() -> None:
+            ACTIVE.deadline = self.deadline
             try:
                 box["value"] = call(*args)
             except BaseException as exc:  # handed to the caller's thread
@@ -1402,7 +1468,7 @@ class Cutoff:
 
         worker = threading.Thread(target=run, daemon=True)
         worker.start()
-        worker.join(max(self.deadline - time.monotonic(), 0))
+        worker.join(max(self.deadline - time.monotonic(), floor))
         if worker.is_alive():
             self.fired = self.abandoned = True
             self.release()
@@ -1450,6 +1516,16 @@ def http_open(cfg: Config, req: urllib.request.Request):
         timeout = min(timeout, left)
     cutoff = Cutoff(cfg.deadline, where)
     try:
+        yield from open_within(cfg, req, timeout, cutoff, where)
+    finally:
+        cutoff.finish()
+
+
+def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff: Cutoff,
+                where: str):
+    """The body of `http_open`: open `req` under `cutoff` and yield its response."""
+
+    try:
         resp = cutoff.bound(lambda: OPENER.open(req, timeout=timeout))
         cutoff.start(resp)
         try:
@@ -1468,7 +1544,7 @@ def http_open(cfg: Config, req: urllib.request.Request):
                 "to whatever answered. Point SEMANTICLY_API_URL at the API "
                 "directly."
             ) from exc
-        payload = decode_json(cutoff.bound(exc.read))
+        payload = decode_json(cutoff.bound(exc.read, floor=ERROR_BODY_FLOOR))
         exc.close()
         raise ApiError(exc.code, payload) from exc
     except urllib.error.URLError as exc:
