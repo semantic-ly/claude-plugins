@@ -906,6 +906,13 @@ class SweepUnderDefaultTests(ResolveRepoTestCase):
             "a default record for another repository": lambda: self.plant(
                 MAIN, repo=OTHER, origin=OTHER),
             "a pending record": lambda: self.plant(MAIN, provision="pending"),
+            "a failed record": lambda: self.plant(MAIN, provision="failed"),
+            "a no_token record": lambda: self.plant(MAIN, provision="no_token"),
+            "an unannounced record": lambda: self.plant(MAIN, provision="unannounced"),
+            "a read level": lambda: self.plant(MAIN, level="read"),
+            "a file basis": lambda: self.plant(MAIN, basis="file", level=None, provision=None),
+            "a file record for another repository": lambda: self.plant(
+                MAIN, basis="file", level=None, provision=None, repo=OTHER, origin=OTHER),
         }
         for name, change in changes.items():
             with self.subTest(change=name):
