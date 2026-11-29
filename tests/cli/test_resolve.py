@@ -1378,7 +1378,8 @@ class StartRunBoundTests(ResolveRepoTestCase):
         with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 0.5):
             line, _ = self.start("d5")
         self.assertEqual(self.mints(mount), [], "no mint after a read that never answered")
-        self.assertEqual(line["provision"]["status"], "no_token")
+        self.assertEqual(line["provision"]["status"], "unanswered",
+                         "a transient fault does not send the person to `semanticly login`")
 
     def test_the_cleanup_is_skipped_past_the_deadline(self):
         """Drives the start run with its lookup stalled past a 0.3 s deadline, then a quick run."""
