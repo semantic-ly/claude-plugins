@@ -849,7 +849,7 @@ These names are the interface every other section builds on.
 |---|---|---|
 | 1 | `<session>.repo.json` names an `origin` other than the sweep's repository | passed over |
 | 2 | the record is absent or names no `origin`, and `<session>.injected.json` names a `repo` other than the sweep's repository | passed over |
-| 3 | neither file names a repository | passed over when rule 1 or rule 2 passed over any transcript in the same directory. Uploaded otherwise |
+| 3 | neither file names a repository | passed over when rule 1 or rule 2 passed over any other transcript in the same directory. Uploaded otherwise |
 | 4 | the record's `origin` is the sweep's repository, or the record names none and the injected file's `repo` is the sweep's repository | uploaded past the server's cursor, as today |
 
 - This plan calls a session whose `origin` is another repository a foreign session, and its transcript a foreign transcript.
@@ -863,6 +863,15 @@ These names are the interface every other section builds on.
 - A passed-over transcript costs no request. It prints nothing and does not change the exit status.
 - The comparison is on the repository alone. A `.semanticly` file that named the default's own repository makes no transcript foreign, because the upload goes where the file sent it.
 - With neither the flag nor a default basis the sweep is unchanged. Under a `.semanticly` file it uploads every transcript in the directory to the file's repository, as today.
+
+The Task 5 fix round of 2026-11-29 settled these points. Each sends less or records what was built at `bbb2e11`.
+
+- A session record file that exists and does not parse counts as foreign. Its transcript is passed over under rule 1, and rule 3 then passes over every untraced transcript in the same directory (controller ruling, C-104 subtest).
+- `--under-default` with no `--session-id`, or with an empty `--session-id=`, posts nothing. The sweep stops before its first cursor read and writes no stderr line that names the hidden flag (controller ruling, C-135 subtest).
+- A record whose `provision` reads `reader` counts as changed, so the re-read stops the sweep (builder's choice).
+- `--under-default` on an `ingest` arm other than `--sweep` has no effect (builder's choice).
+- The re-read of §6.43 also stops the sweep when `capture_setting()` answers off, so a person who sets `"capture": false` mid-sweep gets no further upload (controller ruling, C-135 subtest).
+- The stop with the §5.91 row 26 line exits 0, even when an earlier transcript in the same sweep was skipped with exit 1. The hooks ignore the exit status (§6.43).
 
 ### 5.3 How a hook learns `{repo, basis, level}`
 
@@ -2559,6 +2568,9 @@ The sweep's freshness rule works whichever hook the platform starts first.
 - A failed or killed start run leaves no record, so it silences the sweep too.
 - Two session starts of one session id inside 30 seconds can let the second sweep read the first start's record before the second start deletes it. When the second start's lookup then fails, that sweep would act on a record its own session start no longer holds.
 - The sweep therefore re-reads the record just before each upload. The sweep call carries `--session-id ID` beside `--under-default`, and `ingest_sweep` reads `read_session_repo(ID)` before each transcript's cursor read. It stops, with the §5.91 row 26 line on stderr and exit 0, when the record is absent or changed. Changed means its `basis` is no longer a default, its `repo` is not the sweep's repository, or a row of the skip table below now applies.
+- The CLI's re-read checks the record's rows of the skip table, `provision` and `level`, and `"capture"` through `capture_setting()` (§5.24). The `announced_entry` row stays with the hook, which checks it before the sweep starts (Task 9).
+- The row 26 stop exits 0 and wins over any earlier skip in the same sweep. The hooks ignore the exit status, so the code reports what the run did and changes nothing that sends.
+- `--under-default` with no `--session-id` posts nothing (§5.24).
 - One post can still go when the second start deletes the record between the re-read and the post. That post goes to the repository the first start looked up less than 30 seconds earlier (derived).
 - If the platform starts the `async` hook more than 30 seconds after session start wrote its record, the sweep uploads nothing in that session. Gate G1 observed a gap of 4 ms at most (§6.93).
 - An `async` hook has no enforced timeout, and a `claude -p` run kills `async` hooks still running at teardown (§6.93). A headless run can therefore end the sweep mid-way. The server's cursor has moved only for the posts it accepted, so the next sweep goes on from there.
@@ -4573,9 +4585,9 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-101 | `test_the_next_run_reads_the_same_cursor_and_posts_the_same_slice` | Against a mount that keeps a real cursor, the post after the gap equals the refused one. | §5.81, contract §7.6 | new |
 | C-102 | `test_branch_pending_stops_the_sweep_at_the_first_session` | The second session is never read and the run exits 1 with one line. | §5.81 | new |
 | C-103 | `test_a_memory_post_refused_branch_pending_is_relayed` | `--memory-dir` exits 1 with the server's sentence. | §5.81 | new |
-| C-104 | `test_a_sweep_under_a_default_passes_over_transcripts_that_belong_elsewhere` | With `--under-default`, a transcript whose record holds another `origin`, and one whose injected file names another repository, get no cursor read and no post. A transcript with no trace is passed over when either of those sits in the directory, and uploaded when neither does. A hand-run `ingest --sweep` with no flag, no `--repo` and no `.semanticly` file, under an announced default, passes over the same transcripts. With `--repo` or a `.semanticly` file and no flag, every transcript is posted, as today. | §5.24 | new |
-| C-135 | `test_the_sweep_re_reads_the_record_before_each_upload` | `ingest --sweep --under-default --session-id ID` over two earlier transcripts posts the first. The fake deletes the record when it receives that post, and the run makes no cursor read for the second, writes the §5.91 row 26 line and exits 0. The same holds when the record is replaced by a `none` record, by a default record for another repository, and by one whose `provision` reads `pending`. | §6.43, §5.24 | new |
-| C-105 | `test_the_folder_rule_row_by_row` | One table drives the test. Each row gives a transcript's record, its injected file and what else the directory holds, and names the outcome of §5.24, passed over or uploaded. The rows cover rules 1 to 4, a record older than 7 days and older than 30 days, and a `.semanticly` file that named the default's own repository. Each row runs twice, once with `--under-default` and once as a hand-run sweep that resolved the default at §5.1 step 3, and the outcomes match. | §5.24, question A16 | new |
+| C-104 | `test_a_sweep_under_a_default_passes_over_transcripts_that_belong_elsewhere` | With `--under-default`, a transcript whose record holds another `origin`, and one whose injected file names another repository, get no cursor read and no post. A transcript with no trace is passed over when either of those sits in the directory, and uploaded when neither does. A hand-run `ingest --sweep` with no flag, no `--repo` and no `.semanticly` file, under an announced default, passes over the same transcripts. With `--repo` or a `.semanticly` file and no flag, every transcript is posted, as today. A `.semanticly` file that names the default's own repository runs here as a hand run, because the hook passes no flag under a file. A subtest plants a record file that does not parse for one transcript. That transcript is passed over, and so is an untraced transcript in the same directory. | §5.24 | new |
+| C-135 | `test_the_sweep_re_reads_the_record_before_each_upload` | `ingest --sweep --under-default --session-id ID` over two earlier transcripts posts the first. The fake deletes the record when it receives that post, and the run makes no cursor read for the second, writes the §5.91 row 26 line and exits 0. The same holds when the record is replaced by a `none` record, by a default record for another repository, and by one whose `provision` reads `pending` or `reader`. Two subtests follow. When `"capture"` turns false after the first post, the second transcript gets no cursor read. With `--under-default` and no `--session-id`, and with `--session-id=`, the run posts nothing, makes no cursor read and names no hidden flag on stderr. | §6.43, §5.24 | new |
+| C-105 | `test_the_folder_rule_row_by_row` | One table drives the test. Each row gives a transcript's record, its injected file and what else the directory holds, and names the outcome of §5.24, passed over or uploaded. The rows cover rules 1 to 4, and a record older than 7 days and older than 30 days. Each row runs twice, once with `--under-default` and once as a hand-run sweep that resolved the default at §5.1 step 3, and the outcomes match. The row for a `.semanticly` file that named the default's own repository lives in C-104 as a hand run, because the hook passes no flag under a file. | §5.24, question A16 | new |
 
 #### `tests/cli/test_contract.py` and `tests/cli/test_refusals.py` (new files)
 
@@ -6811,6 +6823,7 @@ Checklist for the builder.
 - [ ] The H-86 row and the H-89 row are two rows of §9.3.
 - [ ] A block marker silences the prompt, capture and sweep hooks (§5.35, H-100).
 - [ ] H-56 runs under a `.semanticly` file (§6.6).
+- [ ] The sweep hook checks `cli.announced_entry` before it starts the CLI's sweep, because the CLI's re-read checks the record's rows and `"capture"` and not the `announced.json` entry (§6.43, H-51).
 
 ### Task 10: The hooks, the Cowork parser
 
