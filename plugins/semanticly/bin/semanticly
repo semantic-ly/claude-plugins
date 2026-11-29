@@ -263,6 +263,70 @@ TERMINAL_SENTENCE = (
     "The branch list needs `semanticly init` or `semanticly login` in a terminal."
 )
 
+# The first row of a branch list on a server that provisions. Picking it
+# creates the person's branch from the template.
+OWN_BRANCH_ROW = "A branch of your own, created now from the template"
+
+# What `whoami` prints as the basis of a default the person was never shown
+# the statements for. It names a step for the person.
+UNCONFIRMED_BASIS = (
+    "a default not yet confirmed on this machine; run `semanticly login` in a terminal"
+)
+
+# What `login` prints under a default. `{repo}` is `org/slug` and `{org}` its
+# org half. Everything up to the capture line is shown before any provision
+# call goes out.
+STATEMENT_USING = "Semantic.ly will use {repo}, {phrase}, on this machine."
+STATEMENT_PROMPTS = (
+    '- Every prompt in every project on this machine is sent as a search query to '
+    '{repo}, including projects that have nothing to do with {org}. Set '
+    '"prompt_recall": false in ~/.semanticly/config.json to turn this off.'
+)
+STATEMENT_SESSIONS = (
+    "- Every session in every project is uploaded to {repo} for extraction. The first "
+    "session in a project uploads that project's earlier transcripts, including ones "
+    "from before this install."
+)
+STATEMENT_FILE = (
+    "- A project with a .semanticly file sends its recall and capture to the repository "
+    "that file names, and nowhere else."
+)
+STATEMENT_MEMORY = (
+    "- The project and feedback entries in Claude Code's own memory directory are "
+    "uploaded to {repo} too, from every project in which a session runs."
+)
+STATEMENT_CAPTURE = (
+    '- Set "capture": false in ~/.semanticly/config.json to stop these uploads. '
+    "Recall keeps running."
+)
+
+# What `login` says on stderr when SEMANTICLY_TOKEN keeps it from recording a
+# default. It names the variable and never its value.
+TOKEN_SET_LINE = (
+    "semanticly: SEMANTICLY_TOKEN is set, so `login` recorded nothing for this default. "
+    "The person can run `semanticly login` in a terminal with SEMANTICLY_TOKEN unset."
+)
+
+# The one line `login` and `init` print after provisioning. `{repo}` is `org/slug`.
+BRANCH_BOUND = "Your branch on {repo} is {branch}."
+BRANCH_PENDING = (
+    "Your branch on {repo} is still being created. Recall reads main until it exists, "
+    "and capture waits."
+)
+BRANCH_FAILED = (
+    "No branch could be created for you on {repo}. Recall and capture are refused until "
+    "this connection has a branch. Choose one at {url}."
+)
+BRANCH_READER = (
+    "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
+)
+
+# How long `login` and `init` poll `…/provision`, in seconds, read at call
+# time. The pause between calls is the server's `retry_after_seconds`, or
+# PROVISION_RETRY when it names none.
+PROVISION_WAIT = 60.0
+PROVISION_RETRY = 2.0
+
 # `login`'s routes on the agent API, and what it reads from AuthKit.
 MOUNT_PATH = "/mcp"
 CLI_TOKEN_PATH = MOUNT_PATH + "/cli-token"
@@ -487,6 +551,36 @@ def prompt_recall_setting() -> tuple[bool, str]:
     except CliError:
         return True, ""
     return prompt_recall_from(file_cfg)
+
+
+def capture_from(file_cfg: dict) -> tuple[bool, str]:
+    """Whether background capture runs, and why a malformed value turns it off.
+
+    A missing key or a literal JSON `true` leaves it on. A literal `false`
+    turns it off silently. Any other value turns it off and returns a line
+    saying so, because the switch fails toward sending less.
+    """
+
+    if "capture" not in file_cfg or file_cfg["capture"] is True:
+        return True, ""
+    if file_cfg["capture"] is False:
+        return False, ""
+    return False, (f"`capture` in {config_path()} is not true or false, "
+                   "so background capture is off")
+
+
+def capture_setting() -> tuple[bool, str]:
+    """`capture_from` over the config file, for the capture hooks.
+
+    A malformed file turns capture off and returns no line, because every
+    command refuses that file in its own words.
+    """
+
+    try:
+        file_cfg = read_config_file()
+    except CliError:
+        return False, ""
+    return capture_from(file_cfg)
 
 
 def check_cleartext(api_url: str) -> None:
@@ -948,6 +1042,13 @@ def announced_entry(repo: str, level: str | None) -> dict | None:
     if variant == "write" or (variant == "read" and level == "read"):
         return entry
     return None
+
+
+def unannounced(repo: str | None, basis: str, level: str | None) -> bool:
+    """Whether `repo` came from a default whose statements were never shown."""
+
+    return (repo is not None and basis in DEFAULT_BASES
+            and announced_entry(repo, level) is None)
 
 
 def require_writer(repo: str, resolution: dict) -> None:
@@ -1503,7 +1604,8 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     The server's answer comes first, under the unscoped token. The repository
     follows the §5.1 order with no `--repo`, and its branch is read under the
     repository's own token. Neither provisions or writes anything, and
-    whatever cannot be learned prints as `—`.
+    whatever cannot be learned prints as `—`. A default the person was never
+    shown the statements for names no repository and reads no branch.
     """
 
     cfg = load_config()
@@ -1521,7 +1623,12 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     scopes = body.get("scopes") or []
     print("scopes " + (" ".join(str(s) for s in scopes) if scopes else "—"))
     basis = resolution["basis"]
-    phrase = ".semanticly" if basis == "file" else default_phrase(basis, resolution["repo"] or "")
+    if basis == "file":
+        phrase = ".semanticly"
+    elif basis == "unannounced":
+        phrase = UNCONFIRMED_BASIS
+    else:
+        phrase = default_phrase(basis, resolution["repo"] or "")
     print(f"repo   {resolution['repo'] or '—'}")
     print(f"basis  {phrase or '—'}")
     print(f"branch {resolution['branch'] or '—'}")
@@ -1541,6 +1648,8 @@ def whoami_resolution(cfg: Config, args: argparse.Namespace) -> dict:
         found = resolve(cfg, args)
     except CliError:
         return unknown
+    if unannounced(found["repo"], found["basis"], found["level"]):
+        return {**unknown, "basis": "unannounced"}
     resolution = {"basis": found["basis"], "branch": None, "level": found["level"],
                   "repo": found["repo"]}
     if found["repo"] is not None:
@@ -2278,19 +2387,33 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
 
     `.semanticly` is written once the repository is picked. The repository's
     token is minted only when the keychain holds none, and every call after
-    the listing goes under it.
+    the listing goes under it. On a server with this round the list opens
+    with a row that provisions the person's own branch.
     """
 
     cfg.token = token_for(cfg, None)
-    repo = choose_repo(writable_repos(cfg), (args.repo or "").strip())
+    body = repos_body(cfg)
+    repo = choose_repo(writable_repos(body), (args.repo or "").strip())
     write_semanticly(repo)
     cfg.token = keychain_get(repo, origin=cfg.api_url) or mint_repo_token(cfg, repo)
     branches = list_branches(cfg, repo)
-    print_branch_list(branches, now=datetime.now(UTC))
+    own_row = "resolved" in body
+    print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
     print_create_hint(cfg, repo)
-    if not branches:
+    if not branches and not own_row:
         return 0
-    branch = branches[read_choice("Branch", len(branches))]["name"]
+    pick = read_choice("Branch", len(branches) + own_row)
+    if own_row and pick == 0:
+        line = provision_both(cfg, repo)
+        if line is not None:
+            print(line)
+            return 0
+        if not branches:
+            print_nothing_bound(cfg, repo)
+            return 0
+        print_branch_list(branches, now=datetime.now(UTC))
+        pick = read_choice("Branch", len(branches)) + own_row
+    branch = branches[pick - own_row]["name"]
     bind_both(cfg, repo, branch)
     print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
     return 0
@@ -2300,15 +2423,20 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     """Print the repositories and the named one's branches. Writes nothing.
 
     The branch list needs the repository's own token, because this run mints
-    none. Without it the run says where the list can be read.
+    none. Without it the run says where the list can be read. A `--repo` that
+    names a default the person was never shown the statements for reads no
+    list either.
     """
 
     cfg.token = token_for(cfg, None)
-    print_repo_rows(writable_repos(cfg))
-    repo = named_repo(args)
-    if repo is None:
+    body = repos_body(cfg)
+    print_repo_rows(writable_repos(body))
+    local = local_repo(args)
+    if local is None:
         return 0
-    token = repo_token(cfg, repo)
+    repo, source = local
+    skip = source == "flag" and unannounced_default(body, repo)
+    token = None if skip else repo_token(cfg, repo)
     if token:
         cfg.token = token
         print_branch_list(list_branches(cfg, repo), now=datetime.now(UTC))
@@ -2318,10 +2446,23 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     return 0
 
 
-def writable_repos(cfg: Config) -> list[dict]:
-    """The `list_repos` rows held at `write` or above, in the tool's order."""
+def repos_body(cfg: Config) -> dict:
+    """The structured `list_repos` answer, read under `cfg.token`."""
 
     _, body = mcp_call(cfg, None, "list_repos", {}, DEFAULT_SURFACE)
+    return body
+
+
+def unannounced_default(body: dict, repo: str) -> bool:
+    """Whether `repo` is the default `body` reports and its statements were never shown."""
+
+    found = default_resolution(body)
+    return found["repo"] == repo and unannounced(repo, found["basis"], found["level"])
+
+
+def writable_repos(body: dict) -> list[dict]:
+    """The `list_repos` rows held at `write` or above, in the tool's order."""
+
     rows = body.get("repos")
     return [row for row in rows or [] if isinstance(row, dict)
             and row.get("level") in CAPTURE_LEVELS and isinstance(row.get("repo"), str)]
@@ -2417,11 +2558,17 @@ def list_branches(cfg: Config, repo: str) -> list[dict]:
     return [row for row in rows or [] if isinstance(row, dict) and isinstance(row.get("name"), str)]
 
 
-def print_branch_list(rows: list[dict], *, now: datetime) -> None:
-    """GUIDANCE, then one numbered row per branch with its mono line."""
+def print_branch_list(rows: list[dict], *, now: datetime, own_row: bool = False) -> None:
+    """GUIDANCE, then one numbered row per branch with its mono line.
+
+    `own_row` puts the row that provisions a branch first. It has no mono
+    line, and the branches are numbered after it.
+    """
 
     print(GUIDANCE)
-    for n, row in enumerate(rows, 1):
+    if own_row:
+        print(f"  1. {OWN_BRANCH_ROW}")
+    for n, row in enumerate(rows, 2 if own_row else 1):
         print(f"  {n}. {row['name']}")
         print(f"     {mono_line(row, now)}")
 
@@ -2504,10 +2651,13 @@ def console_link(cfg: Config, repo: str, page: str) -> str:
 
 
 def cmd_login(args: argparse.Namespace) -> int:
-    """Sign in through AuthKit, keep the unscoped token, and bind a named repo.
+    """Sign in through AuthKit, keep the unscoped token, and prepare a repository.
 
     No keychain refuses before the browser opens, and a bad `.semanticly`
-    refuses before it too.
+    refuses before it too. One `list_repos` follows the sign-in. A repository
+    named by `--repo` or `.semanticly` is bound as it always was, and the
+    default plays no part. With none named, a default is announced, minted
+    and provisioned by `login_default`, and no default ends the run.
     """
 
     cfg = load_config()
@@ -2516,10 +2666,179 @@ def cmd_login(args: argparse.Namespace) -> int:
     repo = named_repo(args)
     answer = exchange(cfg, authkit_sign_in(cfg))
     store_login(cfg, answer)
-    print_signed_in(cfg)
-    if repo is None:
+    try:
+        body = repos_body(cfg)
+    except CliError:
+        if repo is None:
+            raise
+        body = {}
+    if repo is not None:
+        print_signed_in(cfg)
+        return login_repo(cfg, repo, body)
+    found = default_resolution(body)
+    if found["repo"] is None:
+        print_signed_in(cfg)
         return 0
-    return login_repo(cfg, repo)
+    return login_default(cfg, found)
+
+
+def login_default(cfg: Config, found: dict) -> int:
+    """Show what a default sends, then mint its token and provision its branch.
+
+    Without a terminal the run ends after the statements. It mints nothing,
+    records nothing and sends no provision call, and under SEMANTICLY_TOKEN
+    it says why on stderr. In a terminal the repository's token is minted
+    first. The statements print, the entry is recorded and then both
+    connections are provisioned. A reader gets the statements and no branch.
+    """
+
+    repo, level = found["repo"], found["level"]
+    if not in_terminal():
+        print_statements(cfg, repo, found["basis"], level)
+        if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+            print(TOKEN_SET_LINE, file=sys.stderr)
+        return 0
+    cfg.token = mint_repo_token(cfg, repo)
+    print_statements(cfg, repo, found["basis"], level)
+    record_announced(cfg, repo, level)
+    if level == "read":
+        print(BRANCH_READER.format(repo=repo))
+        return 0
+    line = provision_both(cfg, repo)
+    if line is None:
+        return login_choose(cfg, repo, own_row=False)
+    print(line)
+    return 0
+
+
+def print_statements(cfg: Config, repo: str, basis: str, level: str) -> None:
+    """The lines `login` shows under a default. A reader is shown no upload."""
+
+    org = repo.partition("/")[0]
+    fields = {"repo": repo, "org": org, "phrase": default_phrase(basis, repo)}
+    print_signed_in(cfg)
+    print(STATEMENT_USING.format(**fields))
+    print(STATEMENT_PROMPTS.format(**fields))
+    if level != "read":
+        print(STATEMENT_SESSIONS.format(**fields))
+    print(STATEMENT_FILE)
+    if level != "read":
+        print(STATEMENT_MEMORY.format(**fields))
+        print(STATEMENT_CAPTURE)
+    sys.stdout.flush()
+
+
+def record_announced(cfg: Config, repo: str, level: str) -> None:
+    """Add the entry that says the statements were shown for `repo`.
+
+    This is the only writer of `announced.json`, and `login` calls it from a
+    terminal only. Entries for other keys stay as they are.
+    """
+
+    path = config_home() / "announced.json"
+    state = read_state_file(path)
+    entries = state.get("announced")
+    entries = entries if isinstance(entries, dict) else {}
+    key = f"{cfg.username.strip()}@{keychain_account(repo, cfg.api_url)}"
+    entries[key] = {"at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    "statements": STATEMENTS_VERSION,
+                    "variant": "read" if level == "read" else "write"}
+    body = json.dumps({**state, "announced": entries}, indent=2, sort_keys=True) + "\n"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".announced.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(body)
+            os.replace(tmp, path)
+        except BaseException:
+            Path(tmp).unlink(missing_ok=True)
+            raise
+    except OSError as exc:
+        raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+
+
+def provision_both(cfg: Config, repo: str) -> str | None:
+    """Provision the CLI's connection and the connector's, and answer with one line.
+
+    Both calls go under `cfg.token`, the repository's. The `{}` call is the
+    CLI's own and the `{"client_id": …}` call is the connector's. Each is
+    sent again at the server's interval while it answers `202`, inside one
+    PROVISION_WAIT window. The line reports the `{}` call, as Bound, Pending
+    or Failed. The connector's refusal goes to stderr and ends only its own
+    calls. A `404` or `405` with no envelope on the `{}` call answers None, so
+    the caller falls back to the existing branches. Any other refusal of it
+    raises.
+    """
+
+    path = nested_repo_path(repo, "/provision")
+    deadline = time.monotonic() + PROVISION_WAIT
+    branch, connector = None, True
+    while True:
+        pause = PROVISION_RETRY
+        if branch is None:
+            try:
+                branch, pause = provision_call(cfg, path, {})
+            except ApiError as exc:
+                return provision_refusal(repo, exc)
+        if connector:
+            try:
+                answered, wait = provision_call(cfg, path, {"client_id": CLAUDE_CODE_CLIENT_ID})
+            except CliError as exc:
+                print(f"semanticly: {exc}", file=sys.stderr)
+                connector = False
+            else:
+                connector = answered is None
+                if branch is not None and connector:
+                    pause = wait
+        remaining = deadline - time.monotonic()
+        if (branch is not None and not connector) or remaining <= 0:
+            break
+        time.sleep(min(pause, remaining))
+    if branch is None:
+        return BRANCH_PENDING.format(repo=repo)
+    return BRANCH_BOUND.format(repo=repo, branch=branch)
+
+
+def provision_call(cfg: Config, path: str, body: dict) -> tuple[str | None, float]:
+    """One provision call, as `(branch, pause)`.
+
+    The branch is set once the call answers `200` with one. Any other success
+    leaves it None, and the pause is the `202`'s `retry_after_seconds`, or
+    PROVISION_RETRY when that is missing or no positive number.
+    """
+
+    _, answer = api(cfg, "POST", path, body)
+    answer = answer if isinstance(answer, dict) else {}
+    branch = answer.get("branch")
+    if isinstance(branch, str) and branch:
+        return branch, PROVISION_RETRY
+    seconds = answer.get("retry_after_seconds")
+    if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0:
+        return None, PROVISION_RETRY
+    return None, float(seconds)
+
+
+def provision_refusal(repo: str, exc: ApiError) -> str | None:
+    """The line for a refused `{}` call, None when provisioning is unavailable.
+
+    A `no_branch` is Failed. With a `console_url` in the answer the line is
+    the contract's, and without one it is the server's own sentence. The CLI
+    builds no URL. A `404` or `405` with no envelope is the unavailable
+    route. Any other refusal is raised as the server worded it.
+    """
+
+    error = exc.payload.get("error") if isinstance(exc.payload, dict) else None
+    if exc.code == "no_branch" and isinstance(error, dict):
+        url = error.get("console_url")
+        if isinstance(url, str) and url:
+            return BRANCH_FAILED.format(repo=repo, url=url)
+        message = error.get("message")
+        if isinstance(message, str) and message:
+            return message
+    if exc.status in (404, 405) and not isinstance(error, dict):
+        return None
+    raise exc
 
 
 def authkit_sign_in(cfg: Config) -> str:
@@ -2753,10 +3072,22 @@ def store_login(cfg: Config, answer: dict) -> None:
     cfg.username = username
 
 
-def login_repo(cfg: Config, repo: str) -> int:
-    """Mint `repo`'s token, offer its branches, and bind the CLI to the choice."""
+def login_repo(cfg: Config, repo: str, body: dict) -> int:
+    """Mint `repo`'s token, offer its branches, and bind the choice.
+
+    `body` is the `list_repos` answer. A server with this round gets the row
+    that provisions a branch, and an existing branch binds both connections.
+    An older server gets the list as it was, and the CLI's connection alone is
+    bound.
+    """
 
     cfg.token = mint_repo_token(cfg, repo)
+    return login_choose(cfg, repo, own_row="resolved" in body)
+
+
+def login_choose(cfg: Config, repo: str, *, own_row: bool) -> int:
+    """List `repo`'s branches and act on the person's pick."""
+
     try:
         branches = list_branches(cfg, repo)
     except ApiError as exc:
@@ -2764,17 +3095,28 @@ def login_repo(cfg: Config, repo: str) -> int:
             raise
         print_read_only(repo)
         return 0
-    branch = choose_branch(cfg, repo, branches)
-    if branch is None:
+    pick = choose_branch(cfg, repo, branches, own_row=own_row)
+    if pick is None:
         print_nothing_bound(cfg, repo)
         return 0
-    bind_cli(cfg, repo, branch)
-    print_bound(repo, branch)
+    if own_row and pick == 0:
+        line = provision_both(cfg, repo)
+        if line is not None:
+            print(line)
+            return 0
+        return login_choose(cfg, repo, own_row=False)
+    branch = branches[pick - own_row]["name"]
+    if own_row:
+        bind_both(cfg, repo, branch)
+        print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
+    else:
+        bind_cli(cfg, repo, branch)
+        print_bound(repo, branch)
     return 0
 
 
 def print_signed_in(cfg: Config) -> None:
-    print(f"Signed in to {safe_url(cfg.api_url)} as {cfg.username or 'you'}.")
+    print(f"Signed in as {cfg.username or 'you'}.")
 
 
 def print_read_only(repo: str) -> None:
@@ -2790,17 +3132,23 @@ def print_bound(repo: str, branch: str) -> None:
     print(f"Bound the CLI to {branch} on {repo}.")
 
 
-def choose_branch(cfg: Config, repo: str, branches: list[dict]) -> str | None:
-    """The branch the person picks from the list, or None for no branch or Enter."""
+def choose_branch(cfg: Config, repo: str, branches: list[dict], *,
+                  own_row: bool = False) -> int | None:
+    """The index of the row the person picks, or None for no row or Enter.
 
-    print_branch_list(branches, now=datetime.now(UTC))
+    With `own_row` the row that provisions a branch is index 0 and the
+    branches follow it.
+    """
+
+    print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
     print_create_hint(cfg, repo)
-    if not branches:
+    count = len(branches) + own_row
+    if not count:
         return None
-    answer = prompt_choice(f"Branch [1-{len(branches)}, Enter to skip]: ")
+    answer = prompt_choice(f"Branch [1-{count}, Enter to skip]: ")
     if not answer:
         return None
-    return branches[choice_index(answer, len(branches))]["name"]
+    return choice_index(answer, count)
 
 
 def cmd_export(args: argparse.Namespace) -> int:
@@ -2961,15 +3309,19 @@ def render_claude_md(repo: str, ref: str, facts: list[dict], stopped: str,
 # --- the parser --------------------------------------------------------------
 
 
-def add_repo_flag(parser: argparse.ArgumentParser, *, reads_default: bool = False) -> None:
-    """`--repo`, whose help names the default only for a command that reads one."""
+def add_repo_flag(parser: argparse.ArgumentParser, *, reads_default: bool = False,
+                  note: str = "") -> None:
+    """`--repo`, whose help names the default only for a command that reads one.
+
+    `note` follows the help for a command with more to say about it.
+    """
 
     if reads_default:
         help_text = ("org/slug. Defaults to the nearest .semanticly file, then to the default "
                      "an organization admin set for you, and is never guessed.")
     else:
         help_text = "org/slug. Defaults to the nearest .semanticly file, and is never guessed."
-    parser.add_argument("--repo", help=help_text)
+    parser.add_argument("--repo", help=f"{help_text} {note}" if note else help_text)
 
 
 def add_surface_flag(parser: argparse.ArgumentParser) -> None:
@@ -3081,10 +3433,13 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "Runs AuthKit's PKCE flow with a loopback redirect and stores the "
             "unscoped token in the OS keychain. With a repository named by --repo "
-            "or .semanticly, also mints its token and binds the CLI to a branch."
+            "or .semanticly, also mints its token and binds the CLI to a branch. "
+            "With neither, under an organization default, mints that repository's "
+            "token, creates your branch and prints what the plugin will send."
         ),
     )
-    add_repo_flag(p)
+    add_repo_flag(p, reads_default=True,
+                  note="With no repository named, `login` reads that default.")
     p.set_defaults(func=cmd_login)
 
     p = sub.add_parser("whoami", help="Show what the token is.")
