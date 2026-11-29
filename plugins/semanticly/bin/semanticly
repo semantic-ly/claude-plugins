@@ -2813,7 +2813,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         under_default = cfg.under_default or args.under_default
         return ingest_sweep(cfg, repo, Path(args.sweep), args.surface, as_json=args.json,
                             under_default=under_default,
-                            record_session=session_id if args.under_default else "")
+                            record_session=session_id if args.under_default else None)
     if args.transcript:
         return ingest_transcript(cfg, repo, session_id, Path(args.transcript),
                                  args.surface, as_json=args.json)
@@ -2899,7 +2899,7 @@ def memory_session_ref(memory_dir: Path) -> str:
 
 def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
                  as_json: bool = False, under_default: bool = False,
-                 record_session: str = "") -> int:
+                 record_session: str | None = None) -> int:
     """Post each `directory/*.jsonl` past its cursor, the file's stem its session.
 
     The server's cursor read is the gate. It refuses below `write` and
@@ -2913,11 +2913,15 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     repository is passed over with no request and no output. With
     `record_session` the session's record is read again before each cursor
     read, and a record that is absent or changed ends the sweep with one
-    stderr line and exit 0, with nothing posted after it.
+    stderr line and exit 0, with nothing posted after it. An empty
+    `record_session`, which a hook run without a session id gives, ends the
+    sweep at once and says nothing.
     """
 
     if not directory.is_dir():
         raise CliError(f"{directory} is not a directory.")
+    if record_session == "":
+        return 0
     transcripts = sorted(directory.glob("*.jsonl"))
     if not transcripts:
         return 0
@@ -2928,7 +2932,7 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
         session = transcript.stem
         if session in foreign:
             continue
-        if record_session and sweep_record_changed(record_session, repo):
+        if record_session is not None and sweep_record_changed(record_session, repo):
             print(SWEEP_RECORD_CHANGED, file=sys.stderr)
             return 0
         try:
@@ -2951,15 +2955,18 @@ def foreign_transcripts(transcripts: list[Path], repo: str) -> set[str]:
     """The sessions among `transcripts` that a sweep of `repo` passes over.
 
     A session whose record names another `origin`, or with no `origin` whose
-    injected file names another `repo`, is foreign, at any record age. A
-    session with no trace of either is passed over too when any session in
-    the list is foreign.
+    injected file names another `repo`, is foreign, at any record age. So is
+    one whose record file exists and cannot be used. A session with no trace
+    of either is passed over too when any session in the list is foreign.
     """
 
     foreign, untraced = set(), set()
     for transcript in transcripts:
         session = transcript.stem
         record = stored_session_repo(session)
+        if record is None and session_repo_path(session).exists():
+            foreign.add(session)
+            continue
         named = (record or {}).get("origin") or injected_repo(session)
         if named is None:
             untraced.add(session)
@@ -2973,11 +2980,12 @@ def sweep_record_changed(session_id: str, repo: str) -> bool:
 
     It has changed when it is absent, its basis is no default, its `repo` is
     another repository, its `provision` or its `level` is one the capture
-    hooks send nothing under.
+    hooks send nothing under, or the person has turned capture off.
     """
 
     record = read_session_repo(session_id)
-    return (record is None or record.get("basis") not in DEFAULT_BASES
+    return (record is None or not capture_setting()[0]
+            or record.get("basis") not in DEFAULT_BASES
             or record.get("repo") != repo or record.get("level") == "read"
             or record.get("provision") in NO_SWEEP_PROVISIONS)
 
