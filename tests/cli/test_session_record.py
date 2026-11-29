@@ -78,6 +78,30 @@ class RecordReadTests(ResolveRepoTestCase):
                 path.write_text(text, encoding="utf-8")
                 self.assertIsNone(self.read())
 
+    def test_a_record_with_a_written_at_that_is_not_finite_counts_as_absent(self):
+        """Drives `read_session_repo` and `stored_session_repo` over `NaN` and both infinities."""
+
+        self.start_mount()
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(written_at=value):
+                self.plant(written_at=value)
+                self.assertIsNone(self.read())
+                self.assertIsNone(cli.stored_session_repo(self.SESSION))
+
+    def test_a_record_from_another_account_or_a_broken_config_reads_as_absent(self):
+        """Drives `read_session_repo` in process over a record for `dana` and a config naming `lee`."""
+
+        self.start_mount()
+        self.plant()
+        self.assertIsNotNone(self.read(), "the control record reads")
+        (self.home / "config.json").write_text(json.dumps({"username": "lee"}), encoding="utf-8")
+        self.assertIsNone(self.read(), "a record written for another account")
+        (self.home / "config.json").write_text("{not json", encoding="utf-8")
+        self.assertIsNone(self.read(), "a config.json that does not parse")
+        self.plant(basis="file", level=None, provision=None, origin="acme/checkout",
+                   repo="acme/checkout")
+        self.assertIsNone(self.read(), "a file record counts as absent under it too")
+
     def test_a_record_older_than_7_days_counts_as_absent(self):
         """Drives `read_session_repo` and `stored_session_repo` over three ages and a lowered limit."""
 

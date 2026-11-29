@@ -775,6 +775,25 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
         self.assertTrue(any("mint-stop" in path for path in self.files_under_home()),
                         "the refused store left a mint stop to read")
 
+        with self.subTest(token="SEMANTICLY_TOKEN"):
+            sentinel = "slt_sentinel_c24_0123456789abcdef"
+            mount = self.start_mount(signed_in=False)
+            self.announce(mount)
+            os.environ["SEMANTICLY_TOKEN"] = sentinel
+            self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+            seen = []
+            for session, script in (("c24-ok", None),
+                                    ("c24-refused", fakes.refusal("missing_scope", "No."))):
+                if script:
+                    mount.script["list_repos"] = script
+                code, out, err = self.run_resolve(f"--session={session}")
+                self.assertEqual(code, 0, err)
+                seen += [out, err]
+            for path, content in self.files_under_home().items():
+                seen.append(content.decode("utf-8", "replace"))
+            self.assertNotIn(sentinel, "\n".join(seen))
+            self.assertTrue(self.record_path("c24-ok").exists())
+
 
 class ResolveRepoProvisionTests(ResolveRepoTestCase):
     def test_the_start_run_mints_once_and_provisions_both_connections_without_polling(self):
@@ -1113,6 +1132,192 @@ class ClosedPortTests(ResolveRepoTestCase):
         self.assertEqual(self.record("c27-closed")["provision"], "unanswered")
         self.assertEqual(len(self.said(err)), 1, err)
         self.assertEqual(self.provisions(mount), [])
+
+
+class DripServer:
+    """A server that sends a `200` header and then one body byte every `pause` seconds."""
+
+    def __init__(self, pause: float, length: int = 8) -> None:
+        self.pause, self.length = pause, length
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen()
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.listener.getsockname()[1]}"
+
+    def close(self) -> None:
+        self.listener.close()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                client, _ = self.listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=self._serve, args=(client,), daemon=True).start()
+
+    def _serve(self, client: socket.socket) -> None:
+        try:
+            seen = b""
+            while b"\r\n\r\n" not in seen:
+                chunk = client.recv(65536)
+                if not chunk:
+                    return
+                seen += chunk
+            client.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                           b"Connection: close\r\nContent-Length: %d\r\n\r\n" % self.length)
+            for _ in range(self.length):
+                time.sleep(self.pause)
+                client.sendall(b" ")
+        except OSError:
+            pass
+        finally:
+            client.close()
+
+
+class StartRunBoundTests(ResolveRepoTestCase):
+    def count_lookups(self):
+        """A context manager that records each `list_repos` call and shortens the retry wait."""
+
+        calls, real = [], cli.mcp_call
+
+        def spy(cfg, repo, tool, *args, **kwargs):
+            if tool == "list_repos":
+                calls.append(tool)
+            return real(cfg, repo, tool, *args, **kwargs)
+
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(cli, "mcp_call", spy))
+        stack.enter_context(mock.patch.object(cli, "START_LOOKUP_RETRY_WAIT", 0.01))
+        stack.calls = calls
+        return stack
+
+    def test_the_start_lookup_retries_on_transport_errors_alone(self):
+        """Drives the start run over three transport errors and three errors that are none."""
+
+        cases = {
+            "a reset connection": 2,
+            "an unreachable host": 2,
+            "a timeout": 2,
+            "a refused redirect": 1,
+            "a malformed body": 1,
+            "an unusable URL": 1,
+        }
+        for name, expected in cases.items():
+            with self.subTest(failure=name), self.count_lookups() as spy:
+                session = "c141-" + name.replace(" ", "-")
+                if name == "a reset connection":
+                    mount = self.start_mount()
+                    front = ResettingFront(mount, resets=2)
+                    self.addCleanup(front.close)
+                    origin = front.url
+                elif name == "an unreachable host":
+                    mount = self.start_mount()
+                    mount.close()
+                    origin = mount.url
+                elif name == "a timeout":
+                    mount = self.start_mount({"list_repos": fakes.stalled(
+                        fakes.repos_answer(ROWS, ORG_DEFAULT))})
+                    origin = mount.url
+                    self.enterContext(mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3))
+                elif name == "a refused redirect":
+                    mount = self.start_mount({"initialize": fakes.http_answer(
+                        302, None, {"Location": "http://elsewhere.invalid/mcp"})})
+                    origin = mount.url
+                elif name == "a malformed body":
+                    mount = self.start_mount({"initialize": fakes.http_answer(
+                        200, text="<html>not json</html>")})
+                    origin = mount.url
+                else:
+                    mount = self.start_mount()
+                    origin = "http://127.0.0.1:notaport"
+                if origin != mount.url:
+                    os.environ["SEMANTICLY_API_URL"] = origin
+                    if name == "an unusable URL":
+                        os.environ["SEMANTICLY_TOKEN"] = "slt_c141_0123456789"
+                        self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+                    else:
+                        cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=origin)
+                line, err = self.start(session)
+                self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+                self.assertEqual(len(spy.calls), expected, f"{name}: {len(spy.calls)} lookups")
+
+    def test_no_request_or_keychain_call_outlives_the_start_deadline(self):
+        """Drives the start run with a 2 s deadline, a dripping answer and a hanging keychain."""
+
+        self.cap("4")
+        with self.subTest(stall="a dripping answer"):
+            drip = DripServer(pause=0.5, length=8)
+            self.addCleanup(drip.close)
+            mount = self.start_mount()
+            os.environ["SEMANTICLY_API_URL"] = drip.url
+            cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=drip.url)
+            started = time.monotonic()
+            line, err = self.start("c142-drip")
+            self.assertLess(time.monotonic() - started, 3.0)
+            self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+
+        with self.subTest(stall="a keychain that hangs"):
+            mount = self.start_mount(repo_token=False)
+            self.announce(mount)
+            snippet = (
+                "import sys, time\n"
+                "_a = sys.argv[1:]\n"
+                "if ('find-generic-password' in _a or 'lookup' in _a) and any("
+                "x.endswith(':acme/support') for x in _a):\n"
+                "    time.sleep(20)\n")
+            for tool in fakes.KEYCHAIN_TOOLS:
+                path = self.tools / tool
+                head, _, rest = path.read_text(encoding="utf-8").partition("\n")
+                path.write_text(head + "\n" + snippet + rest, encoding="utf-8")
+            started = time.monotonic()
+            with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 6.0):
+                line, err = self.start("c142-keychain")
+            self.assertLess(time.monotonic() - started, 3.5)
+            self.assertEqual(line["provision"]["status"], "no_token")
+
+    def test_the_cleanup_is_skipped_past_the_deadline(self):
+        """Drives the start run with its lookup stalled past a 0.3 s deadline, then a quick run."""
+
+        self.cap("2.3")
+        mount = self.start_mount({"list_repos": fakes.stalled(
+            fakes.repos_answer(ROWS, ORG_DEFAULT))})
+        self.announce(mount)
+        old = 31 * 86400
+        self.plant("c144-old", age=old)
+        with mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.4):
+            line, _ = self.start("c144-slow")
+        self.assertEqual(line["reason"], "unavailable")
+        self.assertTrue(self.record_path("c144-old").exists(), "the cleanup waited")
+
+        mount.script["list_repos"] = fakes.repos_answer(ROWS, ORG_DEFAULT)
+        os.environ.pop("SEMANTICLY_START_CAP")
+        self.start("c144-quick")
+        self.assertFalse(self.record_path("c144-old").exists(), "a quick run cleans up")
+
+    def test_a_start_run_writes_at_most_one_stderr_line(self):
+        """Drives the start run over a refusal with an oversized file in each directory it reads."""
+
+        cap = cli.STATE_FILE_MAX_BYTES
+        mount = self.start_mount({"list_repos": fakes.refusal("missing_scope", "No.")})
+        self.checkpoints().mkdir(parents=True, exist_ok=True)
+        junk = self.checkpoints() / "junk.repo.json"
+        junk.write_text(" " * (cap + 10), encoding="utf-8")
+        old = time.time() - 31 * 86400
+        os.utime(junk, (old, old))
+        (self.home / "announced.json").write_text(" " * (cap + 10), encoding="utf-8")
+        line, err = self.start("c145-failed")
+        self.assertEqual(line["reason"], "unavailable")
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertIn("missing_scope", err, "the line is the lookup's cause")
+
+        with self.subTest(run="no failure"):
+            mount.script["list_repos"] = fakes.repos_answer(ROWS, ORG_DEFAULT)
+            line, err = self.start("c145-ok")
+            self.assertLessEqual(len(self.said(err)), 1, err)
 
 
 class StartRunKillTests(ResolveRepoTestCase):
