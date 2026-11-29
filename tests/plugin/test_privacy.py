@@ -477,7 +477,7 @@ class UnannouncedTests(ProofTestCase):
         self.serve(ORG_DEFAULT)
         self.session()
         lookups = [n for n in self.tool_names() if n == "list_repos"]
-        self.assertLessEqual(len(lookups), 1, "at most one read")
+        self.assertEqual(len(lookups), 1, f"exactly one read: {LOOKUP_WAIT}")
         self.assertEqual(self.tool_names(), lookups, "nothing else was sent")
         self.assert_lookup_only()
         self.assert_absent(*CONTENT_MARKS)

@@ -15,6 +15,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from strings import SENTENCE_12A, fill
 from test_session_start import PLUGIN, SESSION_START, SessionStartTestCase, context, fakes, line
 
 SWEEP = PLUGIN / "hooks" / "sweep.sh"
@@ -179,14 +180,18 @@ class FallbackLog(SweepTestCase):
 class EmptyNoBranchMessage(SweepTestCase):
     """Folded Minor B. A `no_branch` with no message makes the encoder emit nothing."""
 
-    def test_session_start_emits_nothing_for_a_message_less_no_branch(self):
+    def test_session_start_emits_the_file_sentence_for_a_message_less_no_branch(self):
+        """There is no `systemMessage` key and the context is row 12a alone."""
+
         self.bind()
         self.store_token()
         self.mount.script["recall"] = fakes.tool_result(
             "no_branch", {"error": {"code": "no_branch"}}, is_error=True)
         result = self.run_hook(SESSION_START)
-        self.assertNotIn('"systemMessage": ""', result.stdout)
-        self.assertEqual(result.stdout, "")
+        self.assertNotIn('"systemMessage"', result.stdout)
+        self.assertNotEqual(result.stdout, "", "the context is row 12a alone, not nothing")
+        self.assertEqual(json.loads(result.stdout), {"hookSpecificOutput": {
+            "hookEventName": "SessionStart", "additionalContext": fill(SENTENCE_12A, "acme/support")}})
 
 
 if __name__ == "__main__":

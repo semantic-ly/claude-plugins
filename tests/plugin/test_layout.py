@@ -166,6 +166,30 @@ class PluginLayout(unittest.TestCase):
             self.assertNotIn("shutil.which('semanticly')", code, script.name)
             self.assertIsNone(bare.search(code), f"{script.name} runs a bare `semanticly`")
 
+    def test_the_session_start_wrapper_holds_no_sentence(self):
+        """`session-start.sh` has no encoder heredoc and no sentence. `session_message.py` holds each once."""
+
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import strings
+        wrapper = SESSION_START.read_text(encoding="utf-8")
+        code = "\n".join(l for l in wrapper.splitlines() if not l.lstrip().startswith("#"))
+        self.assertNotIn("<<'PY'", code, "the wrapper holds an encoder heredoc")
+        for banned in strings.WRAPPER_BANNED:
+            self.assertNotIn(banned, code, f"session-start.sh holds a sentence: {banned!r}")
+        encoder = PLUGIN / "hooks" / "session_message.py"
+        self.assertTrue(encoder.exists(), "there is no message module (Task 7)")
+        module = encoder.read_text(encoding="utf-8")
+        sentences = (
+            strings.REMINDER, strings.LOOKUP_SENTENCE, strings.UNANNOUNCED_LINE,
+            strings.SENTENCE_12D, strings.VARIANT_2, strings.VARIANT_3, strings.VARIANT_4,
+            strings.VARIANT_5, strings.MEMORY_SENTENCE, strings.CAPTURE_OFF, strings.FOREIGN,
+            strings.NO_TOKEN, strings.SENTENCE_A, strings.SENTENCE_B, strings.SENTENCE_12A,
+            strings.SENTENCE_12B, strings.SENTENCE_12C, strings.PENDING_LINE)
+        for sentence in sentences:
+            literal = max(re.split(r"\{[^}]*\}", sentence), key=len)
+            self.assertEqual(module.count(literal), 1, f"{literal[:60]!r} is not held once")
+
     def test_no_hook_script_reads_the_unconfirmed_input_fields(self):
         for script in (SESSION_START, SWEEP, INGEST, PROMPT_RECALL):
             body = "\n".join(

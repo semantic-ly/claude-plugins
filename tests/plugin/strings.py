@@ -1,0 +1,135 @@
+"""Every string the session-start hook prints, as the plan pins it (§6.82, §6.24 to §6.255).
+
+The name does not start with `test`, so discovery never runs this module. The
+contract's own sentences come from `tests/cli/contract.py`. The rest are the
+plan's client-owned bytes, copied from the sections named beside each one. A
+test compares what a hook printed against these, and never against the code
+under test.
+
+Placeholders are `{org}`, `{slug}`, `{repo}`, `{phrase}` and `{n}`. `fill`
+gives the phrase for a basis, so no test repeats the phrase table.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
+import contract  # noqa: E402
+
+REMINDER = contract.REMINDER
+
+# §6.24
+LOOKUP_SENTENCE = (
+    "Semantic.ly could not check which repository this project uses, so no prompt is sent and "
+    "nothing is recalled or uploaded in this session. The next session start checks again.")
+
+# §6.251, variants 1 to 5. Variant 1 is the contract's §11.4 sentence.
+VARIANT_1 = contract.DEFAULT_SENTENCE
+VARIANT_2 = (
+    "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to "
+    "it as search queries. A .semanticly file in this project would send them elsewhere.")
+VARIANT_3 = (
+    "Semantic.ly is recalling from {org}/{slug}, {phrase}. This session is uploaded to it for "
+    'extraction. Prompts are not sent as search queries, because "prompt_recall" is false in '
+    "~/.semanticly/config.json. Claude can still search Semantic.ly itself through the "
+    "connector. A .semanticly file in this project would send the session elsewhere.")
+VARIANT_4 = (
+    "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts are not sent as search "
+    'queries, because "prompt_recall" is false in ~/.semanticly/config.json. Claude can still '
+    "search Semantic.ly itself through the connector. A .semanticly file in this project would "
+    "recall from the repository it names.")
+VARIANT_5 = (
+    "Semantic.ly sends nothing from this session, because it could not confirm a branch for you "
+    "on {org}/{slug}, {phrase}. No prompt is sent and nothing is recalled or uploaded until "
+    "this connection has a branch. Each session start checks again.")
+
+# §6.252
+UNANNOUNCED_LINE = (
+    "The Semantic.ly plugin's hooks and commands recall nothing from {org}/{slug}, {phrase}, "
+    "and send nothing to it unless you name the repository. You can turn the default on by "
+    "running `semanticly login` in a terminal.")
+SENTENCE_12D = (
+    "The person's organization set a default Semantic.ly repository that is not confirmed on "
+    "this machine at the person's current access level. The plugin's hooks and its "
+    "`semanticly` commands recall nothing from it and send nothing to it unless the person "
+    "names the repository, and the person can turn the default on by running `semanticly "
+    "login` in a terminal.")
+
+# §6.253, contract §10.4
+PENDING_LINE = contract.BRANCH_LINES["pending"]
+
+# §6.254
+SENTENCE_A = (
+    "Earlier sessions of this project on this machine ({n}), including any from before this "
+    "install, are uploaded to {org}/{slug} in the background, starting at this session start "
+    "or a later one. Left out are what it already holds and any session that ran, or may have "
+    "run, under another repository.")
+SENTENCE_B = (
+    "Earlier sessions of this project on this machine ({n}), including any from before this "
+    "install, will be uploaded to {org}/{slug} when a later session starts in this project. "
+    "Left out are any that ran, or may have run, under another repository.")
+
+# §6.255
+MEMORY_SENTENCE = (
+    "The project and feedback entries in Claude Code's memory directory for this project are "
+    "uploaded to {org}/{slug} too.")
+CAPTURE_OFF = ('Nothing is uploaded from this session, because "capture" is false in '
+               "~/.semanticly/config.json.")
+FOREIGN = "This session is not uploaded to {org}/{slug}, because it started under another repository."
+NO_TOKEN = ("Nothing is uploaded from this session, because this machine holds no token for "
+            "{org}/{slug}. Run `semanticly login` in a terminal.")
+
+# §6.262 to §6.265
+HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
+          "fact on this connection's bound branch that nobody has reviewed.")
+SENTENCE_12A = "This project's .semanticly file names `{repo}` as its Semantic.ly repository."
+SENTENCE_12B = ("This project has no Semantic.ly repository. No .semanticly file names one, and "
+                "no organization default applies.")
+SENTENCE_12C = ("This project has no Semantic.ly repository the plugin can use. No .semanticly "
+                "file names one, and the plugin could not learn whether an organization default "
+                "applies.")
+CONTEXT_SENTENCE = contract.CONTEXT_SENTENCE
+
+# §6.82 log rows
+ROW_14 = "no .semanticly at or above the project and no organization default; nothing recalled"
+ROW_15 = ("no .semanticly at or above the project, and no sign-in to look up a default; "
+          "nothing recalled")
+ROW_16 = "the organization default could not be looked up ({detail}); nothing recalled"
+ROW_17 = ("the organization default waits for `semanticly login` in a terminal on this machine; "
+          "nothing recalled")
+ROW_24 = "no branch could be confirmed for this connection on `{repo}`; nothing recalled"
+
+# Every sentence the wrapper must no longer hold (L-08). Each is a distinctive part of its row.
+WRAPPER_BANNED = (
+    "recalling from", "could not check which repository", "recall nothing from",
+    "not confirmed on this machine", "sends nothing from this session",
+    "still being created", "Earlier sessions of this project", "memory directory for this project",
+    "is false in ~/.semanticly/config.json", "started under another repository",
+    "holds no token for", "has no Semantic.ly repository", "Semantic.ly memory from",
+    "isn't bound to this project",
+)
+
+
+def parts(repo: str = "acme/support", basis: str = "org_default") -> dict:
+    org, slug = repo.split("/")
+    return {"org": org, "slug": slug, "repo": repo,
+            "phrase": contract.CLIENT_PHRASES[basis].format(org=org)}
+
+
+def fill(template: str, repo: str = "acme/support", basis: str = "org_default", **more) -> str:
+    """`template` with its placeholders filled for `repo` under `basis`.
+
+    The contract's variant 1 and context sentence spell the phrase `{basis phrase}`.
+    """
+
+    values = {**parts(repo, basis), **more}
+    values["basis phrase"] = values["phrase"]
+    return template.format(**values)
+
+
+def default_header(repo: str = "acme/support", basis: str = "org_default") -> str:
+    """Contract §11.4's sentence, then today's header after one space."""
+
+    return fill(CONTEXT_SENTENCE, repo, basis) + " " + fill(HEADER, repo, basis)

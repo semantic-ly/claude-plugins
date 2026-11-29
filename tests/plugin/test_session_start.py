@@ -27,7 +27,9 @@ SESSION_START = PLUGIN / "hooks" / "session-start.sh"
 CLI_PATH = PLUGIN / "bin" / "semanticly"
 
 sys.path.insert(0, str(REPO_ROOT / "tests" / "cli"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fakes  # noqa: E402
+from strings import SENTENCE_12A, SENTENCE_12C, fill  # noqa: E402
 
 
 def load_cli():
@@ -205,10 +207,15 @@ class SessionStartTestCase(unittest.TestCase):
 class Unbound(SessionStartTestCase):
     """Production path: the hook's `.semanticly` lookup from `CLAUDE_PROJECT_DIR`."""
 
-    def test_an_unbound_project_gets_one_system_message_and_no_context(self):
+    def test_a_signed_out_unbound_project_gets_the_reminder_and_sends_nothing(self):
+        """With no unscoped token the message is the reminder, the context is row 12c, nothing is sent."""
+
         self.store_token()
         result = self.run_hook()
-        self.assertEqual(self.output(result), {"systemMessage": UNBOUND})
+        self.assertEqual(self.output(result), {
+            "systemMessage": UNBOUND,
+            "hookSpecificOutput": {"hookEventName": "SessionStart",
+                                   "additionalContext": SENTENCE_12C}})
         self.assertEqual(self.mount.requests, [])
 
     def test_cowork_gets_no_reminder(self):
@@ -288,6 +295,8 @@ class Output(SessionStartTestCase):
         inner = out["hookSpecificOutput"]
         self.assertEqual(inner["hookEventName"], "SessionStart")
         header, text = inner["additionalContext"].split("\n\n", 1)
+        self.assertTrue(header.startswith(fill(SENTENCE_12A, REPO) + " "),
+                        "the header opens with the .semanticly sentence (row 12a)")
         self.assertIn(f"`{REPO}`", header)
         self.assertIn("UNREVIEWED marks a fact on this connection's bound branch that "
                       "nobody has reviewed", header)
@@ -303,10 +312,15 @@ class Output(SessionStartTestCase):
                          "1 fact on `team/support` awaits review · 1 slice waiting on quota"
                          f" · 2 open proposals — {WRITES_URL}")
 
-    def test_a_block_with_no_lines_adds_no_context(self):
+    def test_a_block_with_no_lines_carries_the_file_sentence_alone(self):
+        """With no standing line the context is row 12a alone."""
+
         self.answer(context([], recent_writes=writes(quota=2)))
         out = self.output(self.run_hook())
-        self.assertEqual(out, {"systemMessage": f"2 slices waiting on quota — {WRITES_URL}"})
+        self.assertEqual(out, {
+            "systemMessage": f"2 slices waiting on quota — {WRITES_URL}",
+            "hookSpecificOutput": {"hookEventName": "SessionStart",
+                                   "additionalContext": fill(SENTENCE_12A, REPO)}})
 
     def test_a_zero_receipt_says_nothing(self):
         self.answer(context([line("a1", "one")], recent_writes=writes()))
@@ -314,14 +328,21 @@ class Output(SessionStartTestCase):
         self.assertEqual(list(out), ["hookSpecificOutput"])
 
         self.answer(context([], recent_writes=writes()))
-        self.assertEqual(self.run_hook().stdout, "")
+        result = self.run_hook()
+        self.assertNotEqual(result.stdout, "", "the context is row 12a alone, not nothing")
+        out = self.output(result)
+        self.assertEqual(out, {"hookSpecificOutput": {
+            "hookEventName": "SessionStart", "additionalContext": fill(SENTENCE_12A, REPO)}})
 
-    def test_no_branch_is_relayed_verbatim_and_nothing_injected(self):
+    def test_no_branch_is_relayed_verbatim_and_no_fact_is_injected(self):
         envelope = {"error": {"code": "no_branch", "message": CLI_NO_BRANCH}}
         self.mount.script["recall"] = fakes.tool_result(
             f"no_branch: {CLI_NO_BRANCH}", envelope, is_error=True)
         result = self.run_hook()
-        self.assertEqual(self.output(result), {"systemMessage": CLI_NO_BRANCH})
+        self.assertEqual(self.output(result), {
+            "systemMessage": CLI_NO_BRANCH,
+            "hookSpecificOutput": {"hookEventName": "SessionStart",
+                                   "additionalContext": fill(SENTENCE_12A, REPO)}})
         self.assertFalse((self.home / "semanticly" / "checkpoints").exists())
 
     def test_a_read_level_session_says_capture_is_off(self):
