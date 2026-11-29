@@ -226,7 +226,7 @@ DESCRIPTION_SENTENCE = ("The repo comes from --repo, the nearest .semanticly fil
 LOGIN_DESCRIPTION = (
     "Runs AuthKit's PKCE flow with a loopback redirect and stores the unscoped token in the OS "
     "keychain. In a terminal, with a repository named by --repo or .semanticly, also mints its token and "
-    "binds the CLI to a branch. With neither, under an organization default, it mints that "
+    "binds the CLI to a branch. In a terminal with neither, under an organization default, it mints that "
     "repository's token, creates your branch and prints what the plugin will send.")
 LOGIN_REPO_HELP = REPO_HELP + " With no repository named, `login` reads that default."
 

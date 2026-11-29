@@ -760,6 +760,18 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                 accounts = {account for _, account in self.shim.entries()}
                 self.assertEqual([a for a in accounts if not a.endswith(":*")], [])
 
+    def test_login_with_a_repo_under_claude_code_binds_nothing(self):
+        """Drives `in_terminal` through `login --repo` on a pseudo-terminal with CLAUDECODE set."""
+
+        mount = self.default_mount()
+        os.environ["CLAUDECODE"] = "1"
+        self.addCleanup(os.environ.pop, "CLAUDECODE", None)
+        code, out, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(err, NO_BIND_LINE.format(repo="acme/support") + "\n")
+        self.assertEqual(sequence(mount), ["mint unscoped"])
+        self.assertEqual(self.puts(mount), [])
+
     def test_every_200_from_provision_is_final(self):
         """Drives `provision_both`'s read of a `200` with no branch, and its send counts."""
 
@@ -774,6 +786,15 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
             self.assertEqual(code, 0, err)
             self.assertEqual(out.splitlines().count(branch_line("pending")), 1)
             self.assertEqual(sends(mount, False), 1)
+        for status, answer in ((201, fakes.http_answer(201, {"repo": "acme/support"})),
+                               (204, fakes.http_answer(204))):
+            with self.subTest(case=f"a {status} on the {{}} call"):
+                mount = self.default_mount(plain=[answer])
+                with mock.patch.object(cli, "PROVISION_WAIT", 1.0):
+                    code, out, err = self.run_tty(["login"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(out.splitlines().count(branch_line("pending")), 1)
+                self.assertEqual(sends(mount, False), 1)
         with self.subTest(case="a 200 with a branch on the connector's call"):
             mount = self.default_mount(connector=[provision_bound("agents/jordan")])
             self.run_tty(["login"])
