@@ -118,14 +118,53 @@ class PluginLayout(unittest.TestCase):
         self.assertIn("description:", front)
 
     def test_no_hook_script_speaks_http_or_sql_of_its_own(self):
-        """The one dependency is the bundled CLI. A curl here is the defect."""
+        """The one dependency is the bundled CLI. A curl here is the defect.
 
-        for script in (SESSION_START, SWEEP, INGEST, PROMPT_RECALL):
+        The scan covers every `hooks/*.sh`, found by glob, so `memory.sh` and
+        any later script are in it.
+        """
+
+        scripts = sorted((PLUGIN / "hooks").glob("*.sh"))
+        self.assertGreaterEqual(len(scripts), 6, scripts)
+        for script in scripts:
             body = "\n".join(
                 line for line in script.read_text(encoding="utf-8").splitlines()
                 if not line.lstrip().startswith("#"))
             for banned in ("curl", "wget", "psql", "urllib.request", "http.client", "nc "):
                 self.assertNotIn(banned, body, f"{script.name} uses {banned}")
+
+    def test_no_hook_python_opens_a_connection_of_its_own(self):
+        """Only the bundled CLI speaks HTTP, so no `hooks/*.py` names a way to do it."""
+
+        modules = sorted((PLUGIN / "hooks").glob("*.py"))
+        self.assertGreaterEqual(len(modules), 3, modules)
+        for module in modules:
+            body = "\n".join(
+                line for line in module.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#"))
+            for banned in ("urllib.request", "http.client", "socket", "urlopen", "mcp_call",
+                           "McpClient"):
+                self.assertNotIn(banned, body, f"{module.name} names {banned}")
+
+    def test_every_hook_names_the_bundled_cli_and_no_other(self):
+        """Each wrapper runs `"$root/bin/semanticly"`, and nothing looks for one on PATH."""
+
+        wrappers = [PLUGIN / "hooks" / name for name in (
+            "session-start.sh", "prompt-recall.sh", "ingest.sh", "memory.sh", "sweep.sh")]
+        for script in wrappers:
+            text = script.read_text(encoding="utf-8")
+            self.assertIn('cli="$root/bin/semanticly"', text, script.name)
+        bare = re.compile(r'(^|[\s|;&(`])semanticly\s+(recall|remember|ingest|resolve-repo|'
+                          r'export|init|login|whoami)\b')
+        scripts = [*wrappers, *sorted((PLUGIN / "hooks").glob("*.sh")),
+                   *sorted((PLUGIN / "hooks").glob("*.py"))]
+        for script in scripts:
+            code = "\n".join(line for line in script.read_text(encoding="utf-8").splitlines()
+                             if not line.lstrip().startswith("#"))
+            self.assertNotIn("command -v semanticly", code, script.name)
+            self.assertNotIn('shutil.which("semanticly")', code, script.name)
+            self.assertNotIn("shutil.which('semanticly')", code, script.name)
+            self.assertIsNone(bare.search(code), f"{script.name} runs a bare `semanticly`")
 
     def test_no_hook_script_reads_the_unconfirmed_input_fields(self):
         for script in (SESSION_START, SWEEP, INGEST, PROMPT_RECALL):

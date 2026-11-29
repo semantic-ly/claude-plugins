@@ -25,6 +25,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from proof import ORG_DEFAULT, ProofTestCase
 from test_session_start import (
     CLI_NO_BRANCH,
     CLI_PATH,
@@ -484,6 +485,35 @@ class ExitsZero(IngestHookTestCase):
         self.run_ingest(PATH=f"{shims}{os.pathsep}{self.env()['PATH']}")
         self.assertEqual(len(self.ingest_calls()), 2)
         self.assertNotIn("/dev/null", log.read_text(encoding="utf-8") if log.exists() else "")
+
+
+class DecoyOnPath(ProofTestCase):
+    """A `semanticly` found on PATH is never run by a hook (§7.44)."""
+
+    def test_no_hook_runs_a_semanticly_found_on_path(self):
+        """Drives all five hooks, with a decoy first on PATH under each source of the repository."""
+
+        for state in ("a file", "an announced default", "neither"):
+            with self.subTest(state=state):
+                self.reset()
+                decoy = self.home / "decoy"
+                decoy.mkdir()
+                marker = self.home / "decoy-ran"
+                script = decoy / "semanticly"
+                script.write_text(f"#!/bin/sh\ntouch {str(marker)!r}\nexit 97\n",
+                                  encoding="utf-8")
+                script.chmod(0o755)
+                self.sign_in(repo_token=True)
+                self.serve(ORG_DEFAULT if state != "neither" else None)
+                if state == "a file":
+                    self.bind()
+                if state == "an announced default":
+                    self.announce()
+                path = os.pathsep.join(
+                    [str(decoy), str(self.keychain.bin), os.environ.get("PATH", "/usr/bin:/bin")])
+                for hook in ("session-start", "sweep", "prompt", "ingest", "memory"):
+                    self.fire(hook, PATH=path)
+                self.assertFalse(marker.exists(), "a hook ran the decoy `semanticly`")
 
 
 if __name__ == "__main__":

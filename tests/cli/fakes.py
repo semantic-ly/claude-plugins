@@ -308,8 +308,9 @@ class FakeMount:
     body. `stalled(entry)` holds an answer until the mount closes.
 
     Every request is recorded with its `target` (the raw request target), its
-    `raw` body bytes, its headers with their names lowercased, and its parsed
-    body, which is `None` when the bytes are no JSON. A body that is no JSON is
+    `raw` body bytes (a chunked body decoded), its headers with their names
+    lowercased, and its parsed body, which is `None` when the bytes are no JSON.
+    Every method is recorded, `HEAD`, `PATCH` and `OPTIONS` included. A body that is no JSON is
     answered like any other. `connections` counts accepted TCP connections.
     `initialize` answers `protocol_version` whatever the client asked for.
     """
@@ -341,6 +342,15 @@ class FakeMount:
 
             def do_PUT(self):
                 outer._serve(self, "PUT")
+
+            def do_PATCH(self):
+                outer._serve(self, "PATCH")
+
+            def do_HEAD(self):
+                outer._serve(self, "HEAD")
+
+            def do_OPTIONS(self):
+                outer._serve(self, "OPTIONS")
 
         class Server(ThreadingHTTPServer):
             def get_request(self):
@@ -379,8 +389,7 @@ class FakeMount:
 
     def _serve(self, handler: BaseHTTPRequestHandler, method: str) -> None:
         path = urllib.parse.urlsplit(handler.path).path
-        length = int(handler.headers.get("Content-Length") or 0)
-        raw = handler.rfile.read(length) if length else b""
+        raw = self._read_body(handler)
         try:
             body = json.loads(raw.decode("utf-8")) if raw else None
         except ValueError:
@@ -403,6 +412,23 @@ class FakeMount:
             entry = self._next_entry(f"{method} {path}", body) or http_answer(
                 404, {"error": {"code": "not_found", "message": "No such route."}})
             self._send_entry(handler, entry)
+
+    @staticmethod
+    def _read_body(handler: BaseHTTPRequestHandler) -> bytes:
+        """The request body, from a `Content-Length` or from `Transfer-Encoding: chunked`."""
+
+        if "chunked" in (handler.headers.get("Transfer-Encoding") or "").lower():
+            chunks = []
+            while True:
+                size = int((handler.rfile.readline().split(b";")[0].strip() or b"0"), 16)
+                if size == 0:
+                    while handler.rfile.readline().strip():
+                        pass
+                    return b"".join(chunks)
+                chunks.append(handler.rfile.read(size))
+                handler.rfile.readline()
+        length = int(handler.headers.get("Content-Length") or 0)
+        return handler.rfile.read(length) if length else b""
 
     def _answer_rpc(self, handler: BaseHTTPRequestHandler, body: dict) -> None:
         rpc = body.get("method", "")
@@ -485,7 +511,8 @@ class FakeMount:
         for name, value in (headers or {}).items():
             handler.send_header(name, value)
         handler.end_headers()
-        handler.wfile.write(encoded)
+        if handler.command != "HEAD":
+            handler.wfile.write(encoded)
 
 
 # --- a stand-in for AuthKit and the person's browser ---------------------------

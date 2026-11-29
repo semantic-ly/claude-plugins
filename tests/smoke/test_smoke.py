@@ -66,6 +66,7 @@ class Listener:
 
     def __init__(self) -> None:
         self.requests: list[str] = []
+        self.records: list[dict] = []
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -73,7 +74,11 @@ class Listener:
                 pass
 
             def handle_any(self):
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else b""
                 outer.requests.append(f"{self.command} {self.path}")
+                outer.records.append({"method": self.command, "target": self.path,
+                                      "headers": dict(self.headers.items()), "body": body})
                 self.send_response(503)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -123,7 +128,10 @@ class SmokeTestCase(unittest.TestCase):
                     "PYTHONDONTWRITEBYTECODE": "1"}
         for name in [n for n in self.env if n.lower().endswith("_proxy")]:
             del self.env[name]
-        for name in ("SEMANTICLY_TOKEN", "CLAUDE_PLUGIN_OPTION_API_URL"):
+        # A run inside Claude Code would otherwise read no terminal and change what a
+        # command does, so neither marker reaches a child.
+        for name in ("SEMANTICLY_TOKEN", "CLAUDE_PLUGIN_OPTION_API_URL", "CLAUDECODE",
+                     "CLAUDE_CODE_CHILD_SESSION"):
             self.env.pop(name, None)
         self.env["SEMANTICLY_API_URL"] = self.listener.url
         # `*` also stops the macOS system-proxy lookup.
@@ -243,11 +251,23 @@ class Hooks(SmokeTestCase):
                                  (PLUGIN / "hooks" / "find-python.sh").as_posix()])
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "1"), done.stderr)
 
+    def test_no_hook_opens_a_connection_on_a_signed_out_machine(self):
+        """Five hooks, the real OS keychain and a listener that must see no connection."""
+
+        for name in HOOKS:
+            with self.subTest(hook=name):
+                done = self.run_hook(name)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertLessEqual(len(done.stderr.splitlines()), 1, done.stderr)
+        self.assertEqual(self.listener.connections, 0, "a hook opened a connection")
+        self.assertEqual((self.listener.requests, self.listener.records), ([], []))
+
     def test_every_hook_exits_zero_in_an_unbound_project(self):
         for name in HOOKS:
             with self.subTest(hook=name):
                 done = self.run_hook(name)
                 self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertLessEqual(len(done.stderr.strip().splitlines()), 1, done.stderr)
                 self.assertNotIn("Traceback", done.stderr)
                 self.assertNotIn("no Python", done.stderr)
                 self.assertNotIn("no runnable CLI", done.stderr)

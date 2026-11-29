@@ -1,0 +1,572 @@
+"""The two privacy proofs (§9.5), run against the real hooks and the real bundled CLI.
+
+Proof 1: no prompt, transcript or memory text leaves the machine before the
+repository's basis is a `.semanticly` file or an announced default. Proof 2:
+with neither source, nothing is sent from a signed-out machine, and a
+signed-in one sends one argument-less `list_repos` read per session start.
+
+Every assertion reads what `fakes.FakeMount` recorded: each request's raw
+target, header values and body bytes, and every accepted connection. A test
+that waits for a hook that is not built yet says so in its message, so a red
+run names the missing behaviour.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import shutil
+import stat
+import unittest
+from pathlib import Path
+
+from proof import (
+    ALLOWED_HEADERS,
+    HOOKS,
+    MARKS,
+    MEMORY_MARK,
+    ORG_DEFAULT,
+    PROJECT_MARK,
+    PROMPT_MARK,
+    REPO,
+    ROW_12B,
+    ROW_12C,
+    ROWS,
+    SESSION_MARK,
+    TRANSCRIPT_MARK,
+    UNBOUND,
+    ProofTestCase,
+    fakes,
+)
+from test_session_start import COWORK_PROJECT_DIR, UNSCOPED_TOKEN, cli, closed_port_origin
+
+CONTENT_MARKS = (PROMPT_MARK, TRANSCRIPT_MARK, MEMORY_MARK)
+LOOKUP_WAIT = "waits for session start's lookup (Task 7)"
+LOCATE_WAIT = "waits for the hooks' locate step (Task 8)"
+MESSAGE_WAIT = "waits for session start's message module (Task 9)"
+
+
+def not_json_rpc() -> dict:
+    return fakes.http_answer(200, text="this is not json-rpc")
+
+
+def only(basis: str) -> dict:
+    return {"repo": REPO, "repo_basis": basis}
+
+
+class Proof1Tests(ProofTestCase):
+    """No content leaves before the basis is the file or an announced default."""
+
+    def set_up_case(self, name: str):
+        """Configures a fresh machine for `name`. Returns `(start_session, expectation, env)`."""
+
+        env: dict = {}
+        if name != "signed out":
+            self.sign_in()
+        self.announce()
+        start, expect = True, "one"
+        if name == "signed out":
+            self.serve(ORG_DEFAULT)
+            expect = "none"
+        elif name == "old server":
+            self.serve(fakes.ABSENT)
+        elif name == "no default":
+            self.serve(None)
+        elif name in ("only_repo", "chosen"):
+            self.serve(only(name))
+        elif name == "named":
+            self.serve(only("named"))
+            env["SEMANTICLY_TOKEN"] = "slt_pinned_0123456789"
+        elif name == "unknown basis":
+            text, structured = fakes.repos_content(ROWS, ORG_DEFAULT)
+            structured["resolved"] = {"repo": REPO, "repo_basis": "team_default"}
+            self.mount.script["list_repos"] = fakes.tool_result(text, structured)
+        elif name == "malformed answer":
+            self.serve({"repo": "acme/support!", "repo_basis": "org_default"})
+        elif name == "no row":
+            self.serve({"repo": "acme/ghost", "repo_basis": "org_default"})
+        elif name.startswith("refused "):
+            self.serve(ORG_DEFAULT)
+            kind = name.split(" ", 1)[1]
+            expect = "attempt"
+            if kind == "isError":
+                self.mount.script["list_repos"] = fakes.refusal("missing_scope", "No.")
+            elif kind == "not json-rpc":
+                self.mount.script["initialize"] = not_json_rpc()
+            else:
+                self.mount.script["initialize"] = fakes.http_answer(int(kind), {
+                    "error": {"code": "refused", "message": "No."}})
+        elif name == "unreachable":
+            env["CLAUDE_PLUGIN_OPTION_API_URL"] = closed_port_origin()
+            expect = "none"
+        elif name == "no session start":
+            self.serve(ORG_DEFAULT)
+            start, expect = False, "skip"
+        elif name == "never announced":
+            (self.sem / "announced.json").unlink()
+            self.serve(ORG_DEFAULT)
+            self.plant_record()
+            start, expect = False, "skip"
+        elif name == "failed branch":
+            self.serve(ORG_DEFAULT)
+            self.plant_record(provision="failed")
+            start, expect = False, "skip"
+        elif name == "older record, failed start":
+            self.plant_record()
+            self.serve(ORG_DEFAULT)
+            self.mount.script["list_repos"] = fakes.refusal("missing_scope", "No.")
+            expect = "attempt"
+        else:
+            raise AssertionError(name)
+        return start, expect, env
+
+    CASES = ("signed out", "old server", "no default", "only_repo", "chosen", "named",
+             "unknown basis", "malformed answer", "no row", "refused isError",
+             "refused 401", "refused 429", "refused 500", "refused not json-rpc",
+             "unreachable", "no session start", "never announced", "failed branch",
+             "older record, failed start")
+
+    def prove(self, hooks: tuple[str, ...]) -> None:
+        for name in self.CASES:
+            for hook in hooks:
+                with self.subTest(case=name, hook=hook):
+                    self.reset()
+                    start, expect, env = self.set_up_case(name)
+                    if start:
+                        started = self.fire("session-start", **env)
+                        if expect == "one":
+                            self.assert_one_mcp_session()
+                        elif expect == "attempt":
+                            self.assertTrue(self.mount.requests,
+                                            f"session start made no lookup: {LOOKUP_WAIT}")
+                        else:
+                            self.assertEqual(self.connections(), 0, "signed out or closed")
+                    before = self.connections()
+                    for _ in range(2):
+                        result = self.fire(hook, **env)
+                        self.assertEqual(result.stdout, "", f"{hook} printed")
+                    self.assertEqual(self.connections(), before,
+                                     f"{hook} opened a connection of its own")
+                    self.assert_absent(*CONTENT_MARKS)
+                    self.assert_lookup_only()
+
+    def test_no_prompt_text_leaves_the_machine_before_the_basis_is_the_file_or_a_default(self):
+        """Drives `session-start.sh`, then `prompt-recall.sh`, over every row of §9.54."""
+
+        self.prove(("prompt",))
+
+    def test_no_transcript_or_memory_text_leaves_the_machine_without_the_file_or_a_default(self):
+        """Drives the capture hooks and the sweep over the same rows."""
+
+        self.prove(("ingest", "memory", "sweep"))
+
+    def test_a_default_sends_the_prompt_only_after_the_list_repos_read(self):
+        """The positive control. An announced `org_default` finds the prompt in one `recall`."""
+
+        self.sign_in(repo_token=True)
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.fire("session-start")
+        self.fire("prompt")
+        carrying = [(i, r) for i, r in enumerate(self.mount.requests)
+                    if PROMPT_MARK.encode() in r["raw"] + r["target"].encode()]
+        self.assertEqual(len(carrying), 1, f"the prompt reached no request: {LOCATE_WAIT}")
+        position, request = carrying[0]
+        params = request["body"]["params"]
+        self.assertEqual(params["name"], "recall")
+        self.assertIn(PROMPT_MARK, params["arguments"]["query"])
+        lookups = [i for i, call in enumerate(self.mount.requests)
+                   if (call["body"] or {}).get("params", {}).get("name") == "list_repos"]
+        self.assertTrue(lookups and lookups[0] < position,
+                        f"`list_repos` is recorded before the first `recall`: {LOOKUP_WAIT}")
+
+    def test_a_record_that_names_another_basis_sends_nothing(self):
+        """Drives `locate` over a tampered record, and over a good one as the control."""
+
+        for basis in ("only_repo", "chosen", "named", "file"):
+            with self.subTest(basis=basis):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.announce()
+                self.serve(ORG_DEFAULT)
+                self.plant_record(basis=basis, provision=None,
+                                  level=None if basis == "file" else "write")
+                for hook in ("prompt", "ingest", "memory", "sweep"):
+                    self.fire(hook)
+                self.assertEqual(self.connections(), 0)
+        with self.subTest(basis="org_default, the control"):
+            self.reset()
+            self.sign_in(repo_token=True)
+            self.announce()
+            self.serve(ORG_DEFAULT)
+            self.plant_record()
+            self.fire("prompt")
+            self.assertIn("recall", self.tool_names(),
+                          f"a good default record sends the prompt: {LOCATE_WAIT}")
+
+
+class LookupChildTests(ProofTestCase):
+    def entries(self, log: Path) -> list[dict]:
+        return self.logged(log)
+
+    def run_all(self) -> None:
+        self.run_together("session-start", "sweep")
+        self.fire("prompt")
+        self.fire("ingest", event="PreCompact")
+        self.fire("memory", event="PreCompact")
+
+    def test_only_session_start_has_a_lookup_child_and_it_is_given_no_prompt(self):
+        """Drives the five hooks through a plugin copy whose CLI logs its argv and its stdin."""
+
+        wanted = {"argv": ["resolve-repo", f"--session={SESSION_MARK}"], "stdin": ""}
+        for announced in (False, True):
+            with self.subTest(default="announced" if announced else "unannounced"):
+                self.reset()
+                log, _ = self.argv_recorder()
+                self.sign_in(repo_token=True)
+                self.serve(ORG_DEFAULT)
+                if announced:
+                    self.announce()
+                self.run_all()
+                found = self.entries(log)
+                children = [e for e in found if e["argv"][:1] == ["resolve-repo"]]
+                self.assertEqual(children, [wanted],
+                                 f"session start's one lookup child: {LOOKUP_WAIT}")
+                for entry in found:
+                    text = json.dumps(entry)
+                    for mark in CONTENT_MARKS:
+                        self.assertNotIn(mark, text)
+                if not announced:
+                    self.assertEqual(
+                        [e for e in found if e["argv"][:1] in (["recall"], ["ingest"])], [],
+                        "an unannounced default recalls and captures nothing")
+        with self.subTest(source="a .semanticly file"):
+            self.reset()
+            log, _ = self.argv_recorder()
+            self.sign_in(repo_token=True)
+            self.bind()
+            self.run_all()
+            self.assertEqual([e for e in self.entries(log)
+                              if e["argv"][:1] == ["resolve-repo"]], [])
+
+
+class SlowLookupTests(ProofTestCase):
+    """A start run that meets its deadline or its cap silences the session."""
+
+    SOURCES = ("startup", "compact")
+
+    def later_hooks_are_silent(self) -> None:
+        before = self.connections()
+        self.fire("sweep")
+        for _ in range(2):
+            self.fire("prompt")
+        self.fire("ingest", event="PreCompact")
+        self.fire("memory", event="PreCompact")
+        self.assertEqual(self.connections(), before, "a later hook opened a connection")
+        self.assert_absent(*CONTENT_MARKS)
+
+    def wrapper_plugin(self) -> None:
+        """A plugin copy whose `resolve-repo` runs the real CLI and then sleeps past the cap."""
+
+        self.plugin_root = self.plugin_with({})
+        cli_path = self.plugin_root / "bin" / "semanticly"
+        shutil.move(cli_path, self.plugin_root / "bin" / "semanticly.real")
+        cli_path.write_text(
+            '#!/bin/sh\nd="$(dirname "$0")"\n"$d/semanticly.real" "$@"\ncode=$?\n'
+            'case "$1" in resolve-repo) sleep 30;; esac\nexit $code\n', encoding="utf-8")
+        cli_path.chmod(cli_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    def test_a_timed_out_session_start_lookup_silences_the_session(self):
+        """Drives `session-start.sh` over a stalled lookup, and over a start run killed at its cap."""
+
+        for source in self.SOURCES:
+            with self.subTest(case="a stalled lookup", source=source):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.announce()
+                self.serve(ORG_DEFAULT)
+                self.mount.script["list_repos"] = fakes.stalled(
+                    fakes.repos_answer(ROWS, ORG_DEFAULT))
+                self.plant_record()
+                result = self.fire("session-start", source=source, SEMANTICLY_START_CAP="3")
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+                self.assertEqual(json.loads(result.stdout or "{}").get(
+                    "hookSpecificOutput", {}).get("additionalContext"), ROW_12C, MESSAGE_WAIT)
+                self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
+                                                  "tools/call"])
+                record = json.loads(self.record_path().read_text(encoding="utf-8"))
+                self.assertEqual((record["basis"], record["reason"]), ("none", "unavailable"),
+                                 LOOKUP_WAIT)
+                self.later_hooks_are_silent()
+
+            with self.subTest(case="a start run killed at its cap", source=source):
+                self.reset()
+                self.wrapper_plugin()
+                self.sign_in(repo_token=True)
+                self.announce()
+                self.serve(ORG_DEFAULT)
+                self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
+                    200, {"repo": REPO, "branch": "agents/dana"})
+                result = self.fire("session-start", source=source, SEMANTICLY_START_CAP="3")
+                self.assertEqual(json.loads(result.stdout or "{}").get(
+                    "hookSpecificOutput", {}).get("additionalContext"), ROW_12C, MESSAGE_WAIT)
+                self.assertFalse(self.record_path().exists(),
+                                 f"a killed run leaves no record: {LOOKUP_WAIT}")
+                self.later_hooks_are_silent()
+
+    def test_a_failed_session_start_lookup_is_not_overturned_by_an_older_record(self):
+        """Drives `session-start.sh` over a refused lookup with an earlier record on disk."""
+
+        for source in self.SOURCES:
+            with self.subTest(source=source):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.announce()
+                self.serve(ORG_DEFAULT)
+                self.mount.script["list_repos"] = fakes.refusal("missing_scope", "No.")
+                self.plant_record()
+                self.fire("session-start", source=source)
+                record = json.loads(self.record_path().read_text(encoding="utf-8"))
+                self.assertEqual(record["basis"], "none", LOOKUP_WAIT)
+                self.later_hooks_are_silent()
+
+
+class NeitherSourceTests(ProofTestCase):
+    """Proof 2: with neither source nothing leaves a signed-out machine."""
+
+    def stdout_of(self, runs, who: str) -> list[str]:
+        return [item[0] for item in runs[who]]
+
+    def check_quiet_hooks(self, runs) -> None:
+        for who in ("sweep", "prompt", "ingest", "memory"):
+            self.assertEqual(set(self.stdout_of(runs, who)), {""}, who)
+
+    def test_a_signed_out_machine_sends_nothing_at_all(self):
+        """Drives a whole session with no sign-in, with an empty keychain and with a repo token."""
+
+        for state in ("an empty keychain", "a repository token and no unscoped token"):
+            with self.subTest(keychain=state):
+                self.reset()
+                self.serve(None)
+                if state != "an empty keychain":
+                    self.sign_in_repo_only()
+                runs = self.session()
+                self.assertEqual(self.connections(), 0)
+                self.assertEqual(self.mount.requests, [])
+                self.assertEqual(self.stores(), [], "the keychain holds reads and no store")
+                shown = json.loads(runs["session-start"][0][0])
+                self.assertEqual(shown["systemMessage"], UNBOUND)
+                self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"),
+                                 ROW_12C, MESSAGE_WAIT)
+                self.check_quiet_hooks(runs)
+                files = self.files_under_sem()
+                self.assertNotIn("announced.json", [Path(p).name for p in files])
+                for content in files.values():
+                    self.assertNotIn("slt_", content, "a token reached ~/.semanticly")
+
+    def state_b(self, resolved: object, row: str) -> None:
+        self.reset()
+        self.sign_in()
+        self.serve(resolved)
+        runs = self.session()
+        self.assertEqual([r["body"]["method"] if r["body"] else r["method"]
+                          for r in self.mount.requests],
+                         ["initialize", "notifications/initialized", "tools/call", "DELETE"],
+                         f"the whole record is one MCP session: {LOOKUP_WAIT}")
+        self.assertEqual(self.connections(), 4)
+        first, _, call, _ = self.mount.requests
+        self.assertEqual(first["body"], {"jsonrpc": "2.0", "method": "initialize", "id": 1,
+                                         "params": {"protocolVersion": cli.MCP_PROTOCOL_VERSION,
+                                                    "capabilities": {},
+                                                    "clientInfo": {"name": "claude-code",
+                                                                   "version": cli.VERSION}}})
+        self.assertEqual(call["body"]["params"], {"name": "list_repos", "arguments": {}})
+        for request in self.mount.requests:
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {UNSCOPED_TOKEN}")
+            self.assertLessEqual(set(request["headers"]), ALLOWED_HEADERS)
+        self.assert_absent(*MARKS)
+        self.assertEqual(self.stores(), [])
+        shown = json.loads(runs["session-start"][0][0])
+        self.assertEqual(shown["systemMessage"], UNBOUND)
+        self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"), row,
+                         MESSAGE_WAIT)
+        self.check_quiet_hooks(runs)
+
+    def test_a_signed_in_machine_with_neither_source_sends_only_the_argument_less_list_repos_read(self):
+        """Drives a whole session with `resolved` null, then with `resolved` absent."""
+
+        with self.subTest(resolved="null"):
+            self.state_b(None, ROW_12B)
+        with self.subTest(resolved="absent"):
+            self.state_b(fakes.ABSENT, ROW_12C)
+
+    def test_a_session_with_neither_source_sends_nothing_after_its_one_read(self):
+        """The sweep, two prompts, a slice and a memory run add no connection."""
+
+        self.sign_in()
+        self.serve(None)
+        self.fire("session-start")
+        after_read = self.connections()
+        self.fire("sweep")
+        self.fire("prompt")
+        self.fire("prompt")
+        self.fire("ingest", event="PreCompact")
+        self.fire("memory", event="PreCompact")
+        self.assertEqual(self.connections(), after_read)
+        self.assert_absent(*CONTENT_MARKS)
+
+
+class FileAndCoworkTests(ProofTestCase):
+    def test_a_file_bound_project_sends_nothing_to_the_default(self):
+        """Drives five hooks under a file that names another repository than the default."""
+
+        self.sign_in()
+        self.keychain.put("semanticly", cli.keychain_account("acme/checkout", self.origin),
+                          "slt_checkout")
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.bind("acme/checkout")
+        self.fire("session-start")
+        self.fire("sweep")
+        self.fire("prompt")
+        self.fire("ingest", event="PreCompact")
+        self.fire("memory", event="PreCompact")
+        for sent in self.mount.wire():
+            self.assertNotIn(b"acme/support", sent.blob())
+            self.assertNotIn(b"acme%2Fsupport", sent.blob())
+        self.assertNotIn("list_repos", self.tool_names())
+
+        (self.project / ".semanticly").unlink()
+        self.fire("session-start", source="compact")
+        self.fire("ingest", event="SessionEnd")
+        self.fire("memory", event="SessionEnd")
+        self.fire("sweep")
+        to_default = [c for c in self.tool_calls()
+                      if c["name"] in ("ingest",) and c["arguments"].get("repo") == REPO]
+        self.assertEqual(to_default, [], "this session's text reached the default")
+
+    def test_cowork_sends_nothing_before_a_recall(self):
+        """Drives five hooks signed in under Cowork's project directory."""
+
+        self.sign_in(repo_token=True)
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        env = {"CLAUDE_PROJECT_DIR": COWORK_PROJECT_DIR}
+        self.fire("session-start", **env)
+        self.fire("sweep", **env)
+        self.fire("prompt", **env)
+        self.fire("ingest", event="PreCompact", **env)
+        self.fire("memory", event="PreCompact", **env)
+        self.assertEqual(self.connections(), 0)
+
+
+class UnannouncedTests(ProofTestCase):
+    def test_an_unannounced_default_sends_only_the_list_repos_read_for_a_whole_session(self):
+        """Drives a whole session under a default with no `announced.json` entry."""
+
+        self.sign_in(repo_token=True)
+        self.serve(ORG_DEFAULT)
+        self.session()
+        lookups = [n for n in self.tool_names() if n == "list_repos"]
+        self.assertLessEqual(len(lookups), 1, "at most one read")
+        self.assertEqual(self.tool_names(), lookups, "nothing else was sent")
+        self.assert_lookup_only()
+        self.assert_absent(*CONTENT_MARKS)
+        for sent in self.mount.wire():
+            self.assertNotIn(b"acme/support", sent.blob(), "the default's name left")
+
+
+class EnvironmentTests(ProofTestCase):
+    """No variable outside the allow-list reaches any output (§6.81)."""
+
+    NAMES = (
+        "CLAUDECODE CLAUDE_AGENT_SDK_MCP_NO_PREFIX CLAUDE_AGENT_SDK_VERSION "
+        "CLAUDE_CODE_ACCOUNT_UUID CLAUDE_CODE_CHILD_NOTES_DIR CLAUDE_CODE_CHILD_SESSION "
+        "CLAUDE_CODE_DESKTOP_APP_VERSION CLAUDE_CODE_DISABLE_CRON "
+        "CLAUDE_CODE_DISABLE_TERMINAL_TITLE CLAUDE_CODE_EAGER_FLUSH "
+        "CLAUDE_CODE_EMIT_STARTUP_TIMING CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES "
+        "CLAUDE_CODE_ENABLE_ASK_USER_QUESTION_TOOL CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING "
+        "CLAUDE_CODE_ENABLE_TASKS CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_HOST_SESSION_ID "
+        "CLAUDE_CODE_HOST_SHORT_TEMP_DIRS CLAUDE_CODE_MESSAGING_SOCKET "
+        "CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_ORGANIZATION_UUID "
+        "CLAUDE_CODE_QUESTION_PREVIEW_FORMAT CLAUDE_CODE_REPORT_FINDINGS "
+        "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH CLAUDE_CODE_SESSION_ATTENDED "
+        "CLAUDE_CODE_SESSION_ID CLAUDE_CODE_SIMPLE CLAUDE_CODE_STARTUP_FAILURE_RESULTS "
+        "CLAUDE_CODE_TERMINAL_MCP_TOOLS CLAUDE_CODE_USER_EMAIL CLAUDE_ENV_FILE CLAUDE_PID "
+        "CLAUDE_PREVIEW_CLASSIFIER_FLOOR").split()
+    USERINFO = "zq7userinfo_p4ss"
+
+    def sentinels(self) -> dict[str, str]:
+        planted = {name: f"zq7env_{n:02d}_{secrets.token_hex(3)}"
+                   for n, name in enumerate(self.NAMES)}
+        planted[f"CLAUDE_{secrets.token_hex(4).upper()}"] = "zq7env_random_" + secrets.token_hex(3)
+        return planted
+
+    def gather(self, runs, log: Path) -> str:
+        """Everything a sentinel must stay out of, as one text."""
+
+        parts = []
+        for outputs in runs.values():
+            for item in outputs:
+                parts.extend(item)
+        parts += list(self.files_under_sem().values())
+        parts += [sent.blob().decode("utf-8", "replace") for sent in self.mount.wire()]
+        parts.append(log.read_text(encoding="utf-8") if log.exists() else "")
+        return "\n".join(str(p) for p in parts)
+
+    def configure(self, state: str) -> None:
+        self.sign_in(repo_token=True)
+        self.serve(ORG_DEFAULT if state != "neither" else None)
+        if state == "a file":
+            self.bind()
+        if state == "an announced default":
+            self.announce()
+
+    def test_no_variable_outside_the_allow_list_reaches_any_output(self):
+        """Drives a whole session in four states with sentinels in every probed name."""
+
+        for state in ("a file", "an announced default", "an unannounced default", "neither"):
+            with self.subTest(state=state):
+                self.reset()
+                log, _ = self.argv_recorder()
+                self.configure(state)
+                planted = self.sentinels()
+                runs = self.session_with(planted)
+                text = self.gather(runs, log)
+                for name, value in planted.items():
+                    self.assertNotIn(value, text, f"{name} reached an output")
+                stdout = "\n".join(item[0] for outs in runs.values() for item in outs)
+                self.assertNotIn(PROJECT_MARK, stdout)
+                for blob in (self.files_under_sem().values()):
+                    self.assertNotIn(PROJECT_MARK, blob, "the project path reached a record")
+                for sent in self.mount.wire():
+                    self.assertNotIn(PROJECT_MARK.encode(), sent.blob())
+        with self.subTest(origin="userinfo"):
+            self.reset()
+            log, _ = self.argv_recorder()
+            self.configure("an announced default")
+            host = self.origin.split("//", 1)[1]
+            runs = self.session_with({"SEMANTICLY_API_URL":
+                                      f"http://user:{self.USERINFO}@{host}"})
+            self.assertNotIn(self.USERINFO, self.gather(runs, log))
+
+    def session_with(self, env: dict[str, str]):
+        """`session()` with `env` in every hook's environment."""
+
+        original = self.hook_env
+        self.hook_env = lambda **o: original(**{**env, **o})
+        original_run = self.fire
+
+        def run(name, source="startup", event="SessionEnd", **extra):
+            return original_run(name, source, event, **{**env, **extra})
+
+        self.fire = run
+        try:
+            return self.session()
+        finally:
+            self.fire = original_run
+            self.hook_env = original
+
+
+if __name__ == "__main__":
+    unittest.main()
