@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 231 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 234 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -1109,19 +1109,23 @@ The module offers these further names to a helper. None of them makes a request.
 |---|---|---|
 | 1 | PKCE with the loopback redirect. Store the unscoped token | `authkit_sign_in`, `exchange`, `store_login`, unchanged |
 | 2 | Call `list_repos` under the unscoped token. With no default, print `Signed in as {username}.`, stop and exit 0 | `print_signed_in`, line 2439, for the line. The lookup is new |
-| 2a | When `in_terminal()` is false, print the statements of step 3a, then stop and exit 0. Write no entry, mint no token and send no provision call. Under `SEMANTICLY_TOKEN` add the §5.91 row 27 line on stderr | new |
+| 2a | When `in_terminal()` is false, print the statements of step 3a, then stop and exit 0. Write no entry, mint no token and send no provision call. Under `SEMANTICLY_TOKEN` add the §5.91 row 27 line on stderr. Without it add the row 28 line | new |
 | 3 | `POST /mcp/cli-token` with `{"repo": "<org/slug>"}`. Store the token under the repository's keychain account | `mint_repo_token`, lines 2064 to 2072 |
 | 3a | Print statement lines 1 to 5, or 1 to 4 at `read`. At `write` or above print the memory line (§5.48) and the capture line (§5.49). Then record the default in `announced.json` (§5.55) | new |
 | 4 | At `write` or above, `POST …/provision` with `{}`, then with `{"client_id": CLAUDE_CODE_CLIENT_ID}` | new |
-| 5 | Poll both calls inside one 60-second window, at each `202`'s top-level `retry_after_seconds` | new |
-| 6 | Print one branch line. Exit 0 | new |
+| 5 | Poll each call that answered `202`, inside one 60-second window, at its top-level `retry_after_seconds`. Stop polling the connector's call once the `{}` call settles. Every `200` is final, so a call that answered `200` is not sent again | `provision_both`, `provision_call` (`bin/semanticly:2761-2820` at `adf72fe`) |
+| 6 | Print one branch line as soon as the `{}` call settles, or when the window ends. Exit 0 | the same |
 
 - The step numbers are those of contract §10.1. Steps 2a and 3a are this plan's.
+- The `{}` call settles when it answers `200` or is refused. A refusal settles it as §5.46 says. The connector's call then gets no further poll, and its last answer stands (owner's ruling of 2026-11-29, question D68). The connector's connection provisions itself on its next call that names no repository (contract §7.5).
+- Step 5 departs from contract §10.1 step 5, "Poll each call at the `202`'s `retry_after_seconds` for up to 60 seconds." It sends fewer requests (§12.4, D68).
+- When the `{}` call is refused, the connector's call is not sent in that round (`provision_both` at `adf72fe`). Only a `{}` call that answered `200` or `202` is followed by the connector's call.
 - Step 2a is the controller's ruling of 2026-11-28 (§12.0). A `login` with no TTY under a default reaches no step that sends. It shows the statements and makes the repository token and the branch wait for a `login` in a terminal. The cost is that a scripted `login` under a default prints and does nothing else.
 - The statements print right after the mint and before the provision calls and the poll. A person reads them while `login` waits for the branch.
 - The printed bytes and their order are the contract's, the statements and then one branch line (contract §10.1 step 6). The moment of the first print is a client rule (derived, question D64).
 - The announced entry is written right after the statements print. A `login` that later fails at a provision call has still shown them.
-- `login` writes the entry only when `in_terminal()` is true, the check `init` already uses (lines 1926 to 1935, §5.613). Without a TTY `login` prints the statements and stops at step 2a. A model that runs `login` through its Bash tool has no TTY, so it cannot mark a default as announced, mint its token or create its branch (§5.912). `SEMANTICLY_TOKEN` makes `in_terminal()` false, so a `login` under that variable stops at step 2a too and says why on stderr (§5.91 row 27).
+- `login` writes the entry only when `in_terminal()` is true, the check `init` already uses (lines 1926 to 1935, §5.613). Without a TTY `login` prints the statements and stops at step 2a. A model that runs `login` through its Bash tool has no TTY, so it cannot mark a default as announced, mint its token or create its branch (§5.912). `SEMANTICLY_TOKEN` makes `in_terminal()` false, so a `login` under that variable stops at step 2a too and says why on stderr (§5.91 row 27). Any other run that stops at step 2a prints the §5.91 row 28 line (controller ruling of 2026-11-29).
+- `in_terminal()` is also false when `CLAUDECODE` or `CLAUDE_CODE_CHILD_SESSION` is set, so a model cannot pass the check by faking a TTY with `script` (§5.613). A `login` typed as `! semanticly login` inside Claude Code therefore records nothing too. The README tells the person to run `login` in their own terminal, outside Claude Code (§8.22).
 - Git Bash's mintty window gives Python no TTY, so `login` run there stops at step 2a as well. The README sends a Windows reader to PowerShell, Command Prompt or Windows Terminal (§8.22, controller ruling of 2026-11-28).
 - `login` in a terminal is the one writer of `announced.json`. No hook and no other command writes an entry (question A10, answered 2026-11-28).
 - `login` in a terminal therefore also does the work a default needs before its first session. It mints the repository token and, at `write` or above, provisions both connections. The first session start after it finds the entry, the token and the branch, and goes on as §5.52 describes.
@@ -1130,10 +1134,11 @@ The module offers these further names to a helper. None of them makes a request.
 - At `read`, steps 4 and 5 are skipped and the Reader line prints.
 - The provision body is `{}` and never empty. `send_json` (line 853) already sends `{}` for an empty dict.
 - The `200` is read for `branch` only. It carries no `bound_by`.
-- The poll interval is the `202`'s `retry_after_seconds`. A missing or non-numeric value falls back to 2, the contract's stated figure.
+- Every `200` is final. A `200` with a `branch` gives the Bound line. A `200` with no `branch` gives the Pending line once, and that call is not sent again (controller ruling of 2026-11-29, §5.46). `provision_call` therefore tells a `200` from a `202` by status, and it does not read a missing `branch` as a reason to poll.
+- Only a `202` polls. The poll interval is the `202`'s `retry_after_seconds`. A missing or non-numeric value falls back to 2, the contract's stated figure (`PROVISION_RETRY`).
 - The branch line reports the CLI token's own connection, the `{}` call (question D4).
 - Any other refusal of the `{}` call is relayed as the server worded it and `login` exits 1. The sign-in, the unscoped token and the repository token stand, and so do the statements and the announced entry.
-- The connector's `{"client_id"}` call is non-fatal. `login` relays its refusal on stderr, stops polling that call, prints the branch line of the `{}` call and exits 0.
+- The connector's `{"client_id"}` call is non-fatal. `login` relays its refusal on stderr, stops polling that call, prints the branch line of the `{}` call and exits 0. A connector call still at `202` when the `{}` call settles is not polled again, and no line reports it.
 - `login` drops no `announced.json` entry (§5.55).
 
 #### 5.43 Statements at `write` or above (contract §10.3, byte for byte)
@@ -1169,11 +1174,12 @@ Semantic.ly will use {org}/{slug}, {basis phrase}, on this machine.
 
 | Outcome | Trigger | Line |
 |---|---|---|
-| Bound | `200` inside the window | `Your branch on {org}/{slug} is {branch}.` |
-| Pending | still `202` at 60 seconds | `Your branch on {org}/{slug} is still being created. Recall reads main until it exists, and capture waits.` |
+| Bound | `200` with a `branch`, inside the window | `Your branch on {org}/{slug} is {branch}.` |
+| Pending | still `202` at 60 seconds, or a `200` with no `branch` | `Your branch on {org}/{slug} is still being created. Recall reads main until it exists, and capture waits.` |
 | Failed | `422 no_branch` | `No branch could be created for you on {org}/{slug}. Recall and capture are refused until this connection has a branch. Choose one at {url}.` when the answer carries the URL as a field. Otherwise the server's own sentence |
 | Reader | level is `read` | `You read {org}/{slug} and do not write there, so you have no branch and nothing is uploaded.` |
 
+- Every `200` from `…/provision` is final, and only a `202` polls (controller ruling of 2026-11-29, §8.7 row 2). A `200` with no `branch` prints the Pending line once and that call stops. Test C-139 counts the calls.
 - `{url}` is the URL in the `no_branch` answer, as contract §10.4 says. The CLI builds none itself (contract §21, "A client never builds a console URL from a refusal's parts").
 - Contract §9.2 gives the `422` body as "the `no_branch` envelope with the CLI variant and the bare connections page". The envelope of contract §7.1 holds `code` and `message`, so the URL arrives inside the message alone.
 - The CLI reads no URL out of a message. In place of the Failed line it therefore relays the server's sentence, which carries the link (question D5, answered).
@@ -1187,7 +1193,9 @@ This connection has no branch for `acme/support`. Choose one at https://app.sema
 #### 5.47 `login` with `--repo` or a `.semanticly` (contract §10.2)
 
 - The default plays no part.
-- `login` makes one `list_repos` call after sign-in, only to learn whether the server has this round (§7).
+- `login` binds only in a terminal (owner's ruling of 2026-11-29). When `in_terminal()` is false it signs in, prints `Signed in as {username}.`, prints the §5.91 row 29 line on stderr and exits 0. It sends no `list_repos`, mints no repository token, reads no branches, binds nothing and provisions nothing. The rule covers a repository named by `--repo` and one named by a `.semanticly` file (derived).
+- Before this ruling, piped stdin could drive the chooser and bind. The cost is that scripted binding through piped input stops working, and such a binding moves to the console (§12.4, D69).
+- In a terminal, `login` makes one `list_repos` call after sign-in, only to learn whether the server has this round (§7).
 - `login_repo`'s list gains `init`'s first row (§5.61) on a server with this round.
 - Picking an existing branch binds both connections, as `init`'s chooser does (contract §10.2, question A13). Today's `login_repo` binds the CLI alone.
 
@@ -1398,7 +1406,7 @@ Branch [1-3]:
 
 | Pick | Calls | Prints |
 |---|---|---|
-| row 1 | `POST …/provision` with `{}` and with `{"client_id": …}`, polled in one 60-second window | one branch line from §5.4 (Bound, Pending or Failed) |
+| row 1 | `POST …/provision` with `{}` and with `{"client_id": …}`, polled in one 60-second window as §5.42 step 5 gives it. The connector's call is not polled once the `{}` call settles, and a `200` is final | one branch line from §5.4 (Bound, Pending or Failed), printed once the `{}` call settles |
 | an existing branch | `PUT …/binding` and `PUT …/client-binding`, as `bind_both` does today (lines 2146 to 2151) | `Bound the CLI and Claude Code to {branch} on {repo}.`, unchanged |
 
 - Row 1 carries no name and no mono line, because only the server renders the template.
@@ -1412,7 +1420,12 @@ Branch [1-3]:
 
 - `init_read_only` is unchanged. It writes nothing, mints nothing and provisions nothing.
 - It does not print row 1, because nothing can be picked there.
-- `in_terminal` (lines 1926 to 1935) is unchanged, so `SEMANTICLY_TOKEN` still forces the read-only run.
+- `in_terminal()` (lines 1926 to 1935 at `046ddd5`, `bin/semanticly:2373` at `adf72fe`) gains one rule. It returns false when `CLAUDECODE` or `CLAUDE_CODE_CHILD_SESSION` is set, as well as under `SEMANTICLY_TOKEN` (controller ruling of 2026-11-29).
+- Claude Code sets both variables in every shell it spawns (§6.93). A model can give Python a TTY with `script`, and the variables still mark the run, so no model-started `init` or `login` binds, mints, provisions or records an announcement.
+- The rule covers every caller of `in_terminal()`, which are `init`, `login` under a default (§5.42 step 2a) and `login` with a named repository (§5.47).
+- `in_terminal()` reads the two variables for their presence alone and never prints their values (§6.81).
+- The cost is that `! semanticly login` or `! semanticly init` typed inside Claude Code takes the no-terminal path. The person runs both in their own terminal, outside Claude Code (§8.22).
+- This revises §5.912's note that the plan depends on neither variable. The CLI still cannot tell a slash command from the model's own Bash call, and it now treats both as no terminal.
 - `/semanticly:init` runs through the model's Bash and stays read-only.
 
 #### 5.62 `whoami`
@@ -1454,7 +1467,7 @@ branch agents/dana
 
 - `branch` is `—` with no repository token in the keychain, for a reader (`insufficient_level`, as line 2426 handles), and when no row is bound.
 - Under a default with no announced entry, `whoami` prints `repo   —` and `branch —` and sends no `GET …/branches`. Its one request after `GET /v1/whoami` is the `list_repos` lookup (controller ruling of 2026-11-28, §12.0). `--json` gives `repo` and `branch` as `null` and `basis` as `unannounced`.
-- The read-only `init`, run with no TTY as `/semanticly:init` runs it, follows the same rule. It sends no `GET …/branches` for a repository equal to the unannounced default, whether `--repo` named it or nothing did. A `--repo` basis of `flag` does not exempt it. A `.semanticly` file that names the repository is the person's own statement, and the rule does not apply to it (derived).
+- The read-only `init`, run with no TTY as `/semanticly:init` runs it, follows the same rule. It sends no `GET …/branches` for a repository equal to the unannounced default, whether `--repo` named it or nothing did. In place of the branch list it prints `TERMINAL_SENTENCE` (`bin/semanticly:262` at `adf72fe`), unchanged, ``The branch list needs `semanticly init` or `semanticly login` in a terminal.`` A `--repo` basis of `flag` does not exempt it. A `.semanticly` file that names the repository is the person's own statement, and the rule does not apply to it (derived).
 - The unconfirmed `basis` line is client-owned (question D62). Its step is the person's, and a model's own `login` run has no TTY (§5.42).
 - `whoami` never calls `…/provision`, because that call creates a branch.
 - `whoami` writes nothing.
@@ -1625,7 +1638,7 @@ The platform facts behind the constant were read on 2026-11-26 and 2026-11-27.
 | 14 | `recall` text | starts with the server's first-call line on a server with this round | the line is removed | person, model | no | none |
 | 15 | `--repo` help, lines 2625 to 2628 | `org/slug. Defaults to the nearest .semanticly file, and is never guessed.` | `org/slug. Defaults to the nearest .semanticly file, then to the default an organization admin set for you, and is never guessed.` | person, model | no | none |
 | 16 | parser description, lines 2643 to 2648, last sentence | `The repo comes from --repo or the nearest .semanticly file and is never guessed.` | `The repo comes from --repo, the nearest .semanticly file or the default an organization admin set for you, and is never guessed.` | person, model | no | none |
-| 17 | `login` description, lines 2736 to 2740 | ends `… also mints its token and binds the CLI to a branch.` | adds `With neither, under an organization default, mints that repository's token, creates your branch and prints what the plugin will send.` | person | no | none |
+| 17 | `login` description, lines 2736 to 2740 | ends `With a repository named by --repo or .semanticly, also mints its token and binds the CLI to a branch.` | its last part reads ``In a terminal, with a repository named by --repo or .semanticly, also mints its token and binds the CLI to a branch. With neither, under an organization default, it mints that repository's token, creates your branch and prints what the plugin will send.`` The first sentence, ``Runs AuthKit's PKCE flow with a loopback redirect and stores the unscoped token in the OS keychain.``, is unchanged | person | no | none |
 | 18 | `resolve-repo` help | none | `Print the repository a call would use, its basis and your level, as one JSON line.` | person, model | no | none |
 | 19 | module docstring, lines 37 to 40 | `The destination repo comes from --repo or the nearest .semanticly file and is never guessed` | names the default as the third source | developer | no | none |
 | 20 | `require_announced`, step 3 answered a default with no announced entry | none | see §5.912 | person, model | yes, run `semanticly login` in a terminal | the person's |
@@ -1636,11 +1649,15 @@ The platform facts behind the constant were read on 2026-11-26 and 2026-11-27.
 | 25 | stderr, the keychain did not store a minted token in the start run | none | ``semanticly: the keychain did not store the token for `{org}/{slug}`, so no new one is minted at session start until `semanticly login` stores one.`` | log | yes, run `semanticly login` | the person's |
 | 26 | stderr, `ingest --sweep --under-default` found the session record gone or changed before an upload (§6.43) | none | `semanticly: the session record changed during the sweep, so the sweep stopped.` | log | no | none |
 | 27 | stderr, `login` under a default with `SEMANTICLY_TOKEN` set (§5.42 step 2a) | none | ``semanticly: SEMANTICLY_TOKEN is set, so `login` recorded nothing for this default. The person can run `semanticly login` in a terminal with SEMANTICLY_TOKEN unset.`` | person, model | yes, run `semanticly login` in a terminal | the person's |
+| 28 | stderr, `login` under a default with no terminal and `SEMANTICLY_TOKEN` unset (§5.42 step 2a) | none | ``semanticly: this run has no terminal, so `login` recorded nothing for this default, and the default stays off. The person can run `semanticly login` in their own terminal, outside Claude Code.`` | person, model | yes, run `semanticly login` in their own terminal | the person's |
+| 29 | stderr, `login` with `--repo` or a `.semanticly` file and no terminal (§5.47) | none | ``semanticly: this run has no terminal, so `login` bound nothing for {org}/{slug}. The person can run `semanticly login --repo {org}/{slug}` in their own terminal, outside Claude Code.`` | person, model | yes, run `semanticly login --repo {org}/{slug}` in their own terminal | the person's |
+| 30 | `login --repo` help | row 15's before-text | ``org/slug. Defaults to the nearest .semanticly file, then to the default an organization admin set for you, and is never guessed. With no repository named, `login` reads that default.`` | person, model | no | none |
 
 - `--under-default` carries no help text. It is hidden from `--help`, so it adds no string a person or a model reads.
 - Row 23 reaches the person through the session-start `systemMessage` (§6.253). Row 25 reaches the hook log. Row 22 is withdrawn, and its number is kept.
 - Row 27 names the variable and never its value (§6.81). A model that ran `login` through Bash would read it. It addresses the person, as sentence 12d does, so its step is the person's, and a model's own run would still have no TTY.
-
+- Rows 28 and 29 address the person in the same way, and each says "outside Claude Code", because `in_terminal()` is false in every shell Claude Code spawns (§5.613). Row 28 prints when row 27 does not. Row 29 names the repository the run was given, and no other.
+- Row 30 is row 15's text with one sentence added, `add_repo_flag(..., note=...)` at `adf72fe`. It stays true after the owner's ruling on `login --repo` (§5.47), because the sentence speaks of the run with no repository named.
 ##### 5.911 Row 1 in full
 
 The refusal reads as follows today.
@@ -1681,7 +1698,7 @@ An organization default applies to you, and you have not yet been shown what the
 - `login` writes the entry only when it runs in a terminal (§5.42). A model that runs `semanticly login` through Bash gets the statements printed and no entry, so the refusal stands.
 - `login` in a terminal is the one step that clears the refusal. No session start writes an entry (question A10). The README names the step for the person (§8.22).
 - A tester whose downloaded `semanticly` is still `0.1.0` follows the README's second step. That `login` prints no statements and writes no entry (§7.44).
-- `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDECODE=1` are set in Bash-tool, hook and status-line subprocesses alike (§6.93). They tell a Claude-spawned call from a person's terminal, and they do not tell a slash command from the model's own Bash call. The plan does not depend on either variable.
+- `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDECODE=1` are set in Bash-tool, hook and status-line subprocesses alike (§6.93). They tell a Claude-spawned call from a person's terminal, and they do not tell a slash command from the model's own Bash call. The row 20 rule does not depend on either variable. `in_terminal()` reads both, so no Claude-spawned `login` writes the entry that clears the refusal (§5.613).
 - The line and its rule are this plan's own (question A17).
 
 #### 5.92 Constraints
@@ -2681,6 +2698,7 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | `SEMANTICLY_TOKEN` | the CLI (`bin/semanticly:551`, `2271`, `2385`) | the bearer of a request's `Authorization` header. It reaches no other place |
 | `SEMANTICLY_HOME` | the CLI (`bin/semanticly:338`) | the folder of the CLI's own state files. It may reach stderr, and so the hook log, as part of a path in an error line |
 | `SEMANTICLY_ALLOW_HTTP` | the CLI (`bin/semanticly:512`) | compared with `1`. Its value goes nowhere |
+| `CLAUDECODE`, `CLAUDE_CODE_CHILD_SESSION` | the CLI's `in_terminal()` (§5.613) | read for presence alone. Either one set makes `in_terminal()` false. Its value goes nowhere |
 | `SEMANTICLY_START_CAP`, `SEMANTICLY_SWEEP_WAIT`, `SEMANTICLY_HOOK_DEADLINE` | the helper and the CLI (§6.11) | a number of seconds. Its value goes nowhere |
 | `HOME`, `USERPROFILE`, `PATH` | Python and the shell | the home folder and the command search. The plugin reads neither value itself |
 - **Output size.** The longest `systemMessage`, with the Pending line and sentence B, is under 2,500 characters. `additionalContext` is capped at 10,000 characters per field (§6.93). This round adds one sentence of under 200 characters ahead of today's header, and today's standing block is what can approach the cap.
@@ -2821,7 +2839,7 @@ This point stays unconfirmed.
 |---|---|---|
 | What the platform does with `additionalContext` over 10,000 characters | unconfirmed | Today's standing block, which this round lengthens by one sentence (§6.81). Question B15 |
 
-The two environment variables let the CLI tell a Claude-spawned call from a person's terminal. They do not let it tell a slash command from the model's own Bash call, because both run through the Bash tool. The plan depends on neither variable (§5.912, question A17).
+The two environment variables let the CLI tell a Claude-spawned call from a person's terminal. They do not let it tell a slash command from the model's own Bash call, because both run through the Bash tool. The row 20 rule depends on neither variable (§5.912, question A17). `in_terminal()` reads both and returns false when either is set, so every Claude-spawned run takes the no-terminal path (§5.613, controller ruling of 2026-11-29).
 
 Cowork facts come from https://claude.com/docs/plugins/platform-support, https://claude.com/docs/plugins/overview and https://code.claude.com/docs/en/managed-settings.
 
@@ -3091,7 +3109,8 @@ repository before it finishes. The plugin's hooks and its `semanticly`
 commands send nothing under a default until `login` has shown you its
 statements in a terminal on this machine. Run without a terminal, `login`
 prints the statements and stops there. It records nothing, requests no token
-for the default and creates no branch.
+for the default and creates no branch. A shell that Claude Code starts counts
+as no terminal, so run `login` in your own terminal, outside Claude Code.
 
 An admin can set a default after you signed in. The plugin's hooks and
 commands then send nothing under it. Each session start asks only which
@@ -3189,7 +3208,7 @@ name.
 | When | What is sent | Needs |
 |---|---|---|
 | `semanticly login` | Your sign-in. Then a request for the list of repositories you can read. When a default applies, a request for a token for the default repository, and two requests to create your branch when you can write there. In a project with a `.semanticly` file, `login` does what the next row says. | Nothing |
-| `semanticly login --repo`, `semanticly login` in a project with a `.semanticly` file, and `semanticly init` in a terminal | A request for the list of repositories you can read, and a request for a token for the repository you name or pick. Then a request for its branches, and two requests that either bind the CLI and Claude Code to the branch you pick or create a branch of your own. They carry the repository's name, the branch's name and the id of Claude Code's connector. | Your sign-in |
+| `semanticly login --repo`, `semanticly login` in a project with a `.semanticly` file, and `semanticly init`, each in your own terminal | A request for the list of repositories you can read, and a request for a token for the repository you name or pick. Then a request for its branches, and two requests that either bind the CLI and Claude Code to the branch you pick or create a branch of your own. They carry the repository's name, the branch's name and the id of Claude Code's connector. Run without a terminal, `login` sends nothing after your sign-in and binds nothing. | Your sign-in |
 | Each session start in a project with no `.semanticly` file, while you are signed in | A request for the list of repositories you can read, which also says whether a default applies. It has no arguments, so no session id is in it either. It is sent once at each session start, and a second time only when the first got no answer. The plugin sends it before anything else, so it knows the repository before a prompt or a transcript leaves the machine. | No `.semanticly` file |
 | The same moments, under a default that `semanticly login` showed you | A request for a token for the default repository, at any session start where this machine holds none, whether you read the repository or write to it. When you can write to it, a request to create your branch or to report it, at every session start. With each new token, a second branch request for Claude Code's connector. Under a default that `login` has not shown you, a session start sends the list request alone. When the server refuses the token, or your keychain would not store one, no new token is requested until you run `semanticly login`. | A default |
 
@@ -3311,11 +3330,13 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
 
    Use `~/.bashrc` in place of `~/.zshrc` when your shell is bash.
 
-3. Sign in. A browser window opens, and the token is stored in your OS
-   keychain.
+3. Sign in. Run this in your own terminal, outside Claude Code. A browser
+   window opens, and the token is stored in your OS keychain. Run inside
+   Claude Code, even as `! semanticly login`, `login` signs you in and sets
+   up nothing else.
 
-   When your organization has a default, running this command in a terminal
-   starts uploads from every project on this machine at your next session
+   When your organization has a default, running this command in your own
+   terminal starts uploads from every project on this machine at your next session
    start. Two things stop
    uploads. `"capture": false` in `~/.semanticly/config.json` stops them
    everywhere and leaves recall on, and "Turning off per-prompt recall and
@@ -3370,7 +3391,8 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
 4. Bind a project to a repository of its own. With a default, skip this step
    unless the project belongs in another repository. With no default, a
    project needs this step before anything is recalled or uploaded. Run it in
-   a terminal, inside the project. You need write access to the repository.
+   your own terminal, outside Claude Code, inside the project. You need write
+   access to the repository.
 
    ```bash
    semanticly init --repo <org>/<repo>
@@ -3435,7 +3457,8 @@ names no repository can still reach the default. Until you run `login`, the
 plugin tells Claude to make such a call only when you ask, and to tell you
 first that it goes to your organization's default.
 
-Run `semanticly login` in a terminal and read what it prints. On Windows,
+Run `semanticly login` in your own terminal, outside Claude Code, and read
+what it prints. On Windows,
 run `python semanticly login` in PowerShell, Command Prompt or Windows
 Terminal. Git Bash's own window gives Python no terminal, so `login` there
 records nothing. If you set `SEMANTICLY_TOKEN`, unset it for this run. The
@@ -3478,6 +3501,7 @@ These notes are for Phase B.
 - The API host sentence in step 1 follows `plugin.json` lines 19 to 24, which declare `userConfig.api_url` with the title "Semantic.ly API host" and the default. Whether the install asks is untested, so the sentence opens with "If" (§8.51).
 - Step 2 names a folder and gives the commands, which closes W-2. `~/.local/bin` is this plan's choice of folder.
 - The paragraph before the `login` command says what stops uploads, as the owner asked on 2026-11-27 (question A1).
+- Steps 3 and 4 say "your own terminal, outside Claude Code", because `in_terminal()` is false in every shell Claude Code spawns, `! semanticly login` included (§5.613, controller ruling of 2026-11-29). §8.21 and "If a command says to run `semanticly login`" say the same.
 - The `login` block is the contract's §10.3 statements, the memory line of §5.48, the capture line of §5.49 and the contract §10.4 Bound line, rendered with `dana` and `acme/support` as §6.2 renders them.
 - `Signed in as dana.` replaces today's `Signed in to https://api.semantic.ly as dana.` (`bin/semanticly:2440`). It depends on question D2.
 - The 60-second wait is §5.42 step 5. The statements print before it (§5.42 step 3a).
@@ -4255,8 +4279,8 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | # | Trigger | Route or tool | Credential | What it carries | What must hold first |
 |---|---|---|---|---|---|
 | 1 | `semanticly login` | the mount's metadata, AuthKit's metadata, a client registration, the token exchange, `POST /mcp/cli-token` | none, then the AuthKit JWT | the client name, the loopback redirect URI, the code | the person runs it |
-| 2 | `login` with no repository | `list_repos`. Under a default, `POST /mcp/cli-token` with `{"repo"}`. At `write`, `POST …/provision` with `{}` and with `{"client_id"}`, polled for 60 seconds | the unscoped token, then the repository token | the repository name, the connector's client id | a default resolved, and `login` run in a terminal. The statements print after the mint and before the provision calls. Without a terminal `login` sends `list_repos` alone, prints the statements and stops (§5.42 step 2a) |
-| 3 | `login --repo`, `init` on a TTY | `list_repos`, the mint, `GET …/branches`, then `PUT …/binding` and `PUT …/client-binding`, or the two provision calls | the unscoped token, then the repository token | the repository, the branch, the client id | the person picks |
+| 2 | `login` with no repository | `list_repos`. Under a default, `POST /mcp/cli-token` with `{"repo"}`. At `write`, `POST …/provision` with `{}` and with `{"client_id"}`. Only a call that answered `202` is sent again, at its `retry_after_seconds`, inside 60 seconds. Every `200` is final. The connector's call is not sent again once the `{}` call settles, and it is not sent at all after a refused `{}` call | the unscoped token, then the repository token | the repository name, the connector's client id | a default resolved, and `login` run in a terminal. The statements print after the mint and before the provision calls. Without a terminal `login` sends `list_repos` alone, prints the statements and stops (§5.42 step 2a) |
+| 3 | `login --repo`, `login` under a `.semanticly` file, and `init`, each on a TTY | `list_repos`, the mint, `GET …/branches`, then `PUT …/binding` and `PUT …/client-binding`, or the two provision calls polled as row 2 gives it | the unscoped token, then the repository token | the repository, the branch, the client id | the person picks, and `in_terminal()` is true. Without a terminal `login` with a named repository sends nothing after the sign-in (§5.47), and `init` follows row 4 |
 | 4 | `/semanticly:init` | One `GET /v1/whoami`. Two `list_repos` reads with `{}` when there is no `.semanticly`, and one when there is. `GET …/branches` when the repository token is held, one under an announced default and two under a file. None for a repository equal to an unannounced default, whether `--repo` named it or nothing did (§4.3, §5.622) | the unscoped token, the repository token | nothing local | signed in |
 | 5 | `SessionStart`, `session-start.sh` | `list_repos` with `{}`, once per session start. A transport error repeats it once after 2 seconds | the unscoped token, or `SEMANTICLY_TOKEN` | nothing | no `.semanticly`, signed in, not Cowork |
 | 6 | The same, under a default | the mint when no repository token is held and no mint stop applies, at any level. `POST …/provision` with `{}` in every session at `write`. `{"client_id"}` in the run that minted. A `401` on the `{}` call gets no new mint and no second call, and the run reports `no_token` | the unscoped token, then the repository token | the repository name, the client id | a default resolved, with an `announced.json` entry that covers the level. `login` in a terminal wrote that entry after it showed the statements (§5.52 step 2a) |
@@ -4290,7 +4314,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 231 tests and changes 31. It deletes none (§9.93).
+- The plan adds 234 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4420,7 +4444,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 |---|---|---|---|---|
 | C-40 | `test_whoami_prints_the_repository_the_basis_and_the_bound_branch` | Under a file, an org default, a member default and neither, the three lines read as §5.62 gives them. | §5.62 | new |
 | C-41 | `test_whoami_prints_a_dash_for_a_reader_with_no_token_and_with_no_bound_row` | `branch` is `—` in each of the three cases. | §5.62 | new |
-| C-137 | `test_whoami_and_the_read_only_init_read_no_branches_of_an_unannounced_default` | With the default's token in the keychain and no announced entry, `whoami` prints `repo   —`, the unconfirmed `basis` line and `branch —`, and sends no `GET …/branches`. `init` with no TTY sends none for the default either, with no `--repo` and with `--repo` naming the default's repository. With the entry planted, both read the branches as C-40 and C-74 expect. | §5.622, §4.3, controller ruling of 2026-11-28 | new |
+| C-137 | `test_whoami_and_the_read_only_init_read_no_branches_of_an_unannounced_default` | With the default's token in the keychain and no announced entry, `whoami` prints `repo   —`, the unconfirmed `basis` line and `branch —`, and sends no `GET …/branches`. `init` with no TTY sends none for the default either, with no `--repo` and with `--repo` naming the default's repository. The read-only `init` prints `TERMINAL_SENTENCE` in place of the branch list. With the entry planted, `whoami` and `init --repo` read the branches. | §5.622, §4.3, controller ruling of 2026-11-28 | new |
 | C-42 | `test_whoami_never_provisions_and_writes_nothing` | No `…/provision` request, no keychain write and no file change. | §5.62 | new |
 | C-43 | `test_whoami_json_adds_one_resolution_key_to_the_servers_body` | The server's keys are verbatim and `resolution` is the only addition. | §5.62 | new |
 | C-44 | `test_whoami_runs_over_v1_with_the_unscoped_token` (`test_mcp_client.py:219`) | The `/v1/whoami` request, found by path, goes out under the unscoped token. The request count changes because the branch read follows. | §5.62 | changed |
@@ -4433,14 +4457,17 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-51 | `test_login_under_an_org_default_mints_provisions_both_and_prints_the_statements` | `login` sends the mint, `{}` and the `client_id` call in that order under the right bearers and stores the token. While the `{}` answer is stalled, stdout already holds the five statement lines, the memory line and the capture line, and `announced.json` already holds the entry. After the poll the Bound line follows. The whole stdout equals the pinned bytes in that order. | §5.42, §5.48, §5.49, §5.82, contract §10.1, contract §10.3 | new |
 | C-52 | `test_a_member_default_prints_the_admin_of_org_phrase` | The basis phrase reads `the default an admin of acme set for you`. | §5.4 | new |
 | C-53 | `test_a_reader_gets_the_read_statements_the_reader_line_and_no_provision` | At `read` the "Every session" bullet, the memory line and the capture line are absent and no provision call is made. | §5.4, §5.48, §5.49, contract §10.3 | new |
-| C-54 | `test_a_branch_still_pending_at_the_end_of_the_window_prints_the_pending_line` | With the window lowered, an endless `202` ends in the Pending line and exit 0. | §5.4, contract §10.4 | new |
+| C-54 | `test_a_branch_still_pending_at_the_end_of_the_window_prints_the_pending_line` | With the window lowered, an endless `202` ends in the Pending line and exit 0. A subtest answers the `{}` call `200` with a branch on its second call while the connector's call keeps answering `202`. The Bound line prints right after that `200`, and the fake records no connector call after it. | §5.42 steps 5 and 6, contract §10.4, question D68 | new |
 | C-55 | `test_the_poll_waits_the_interval_the_server_names` | Three `202` answers with a 0.1-second interval finish well inside 2 seconds. | §5.42 step 5 | new |
+| C-138 | `test_login_with_a_repo_and_no_terminal_binds_nothing` | `login --repo acme/support` with piped stdin and no TTY, and `login` under a `.semanticly` file the same way, each sign in and print `Signed in as {username}.`. After the sign-in the fake records no `list_repos`, no repository mint, no `GET …/branches`, no `PUT …/binding`, no `PUT …/client-binding` and no `…/provision`. Stderr holds the §5.91 row 29 line for the repository, and the run exits 0. | §5.47, §5.91 row 29, question D69 | new |
+| C-140 | `test_the_poll_falls_back_to_two_seconds` | A `202` with no `retry_after_seconds`, and one whose value is `0`, a string or `true`, each make the next send wait `PROVISION_RETRY`, 2 seconds, lowered in the test. Task 12 writes it (§13). | §5.42, `PROVISION_RETRY` | new |
+| C-139 | `test_every_200_from_provision_is_final` | The `{}` call answers `200` with no `branch`. `login` prints the Pending line once and sends that call once. A `200` with a branch on the connector's call ends that call after one send. A `202` and then a `200` gives two sends. The fake counts each call's sends. | §5.42 step 5, §5.46, §8.7 row 2 | new |
 | C-56 | `test_a_failed_provisioning_relays_the_servers_sentence_with_its_link` | `422 no_branch` with the URL inside the message alone prints the server's sentence as the last line. With an `error.console_url` field it prints the contract's Failed line with that URL. No run prints a locally built URL. | §5.46, contract §9.2, contract §10.4, question D5 | new |
 | C-57 | `test_any_other_refusal_of_the_empty_provision_call_is_relayed_and_the_sign_in_stands` | The run exits 1, relays the server's sentence, and keeps the unscoped token and the repository token. The statements printed before the call, and the `announced.json` entry stands. | §5.42 | new |
 | C-58 | `test_login_with_no_default_prints_the_signed_in_line_and_stops` | `resolved` null ends `login` after line 1. The run made the unscoped-token mint, `POST /mcp/cli-token` under the AuthKit JWT, and no repository mint. | §5.42 step 2 | new |
-| C-59 | `test_login_with_a_repo_ignores_the_default` | `--repo` and a `.semanticly` each take the chooser for the named repository, and the default's repository is never minted. Picking an existing branch sends both `PUT` calls. | §5.47, contract §10.2, question A13 | new |
+| C-59 | `test_login_with_a_repo_ignores_the_default` | On a TTY, `--repo` and a `.semanticly` each take the chooser for the named repository, and the default's repository is never minted. Picking an existing branch sends both `PUT` calls. | §5.47, contract §10.2, question A13 | new |
 | C-60 | `test_login_records_the_default_as_announced_right_after_the_statements` | `announced.json` gains the entry under the user's key, with `at`, `statements` and `variant` and no other key, after the statements printed and before the first provision call. | §5.42, §5.55 | new |
-| C-132 | `test_login_without_a_terminal_prints_the_statements_and_records_nothing` | With stdin and stdout not a TTY, `login` under a default prints the same statements as C-60's run, prints no branch line, exits 0 and leaves `announced.json` absent or byte-identical. After the sign-in the mount saw `list_repos` alone, with no `POST /mcp/cli-token` for the repository and no `…/provision`, and the keychain holds no repository token. A later `recall` under the default still prints the §5.91 row 20 line. A subtest with `SEMANTICLY_TOKEN` set and a TTY gives the same requests and adds the §5.91 row 27 line on stderr, which holds the variable's name and not its value. | §5.42 step 2a, §5.912, §5.91 row 27 | new |
+| C-132 | `test_login_without_a_terminal_prints_the_statements_and_records_nothing` | With stdin and stdout not a TTY, `login` under a default prints the same statements as C-60's run, prints no branch line, exits 0 and leaves `announced.json` absent or byte-identical. After the sign-in the mount saw `list_repos` alone, with no `POST /mcp/cli-token` for the repository and no `…/provision`, and the keychain holds no repository token. A later `recall` under the default still prints the §5.91 row 20 line. A subtest with `SEMANTICLY_TOKEN` set and a TTY gives the same requests and adds the §5.91 row 27 line on stderr, which holds the variable's name and not its value. The run without a TTY and without `SEMANTICLY_TOKEN` prints the §5.91 row 28 line on stderr instead. Two more subtests run `login` on a pseudo-terminal, one with `CLAUDECODE=1` and one with `CLAUDE_CODE_CHILD_SESSION=1`. Each writes no entry, mints nothing, provisions nothing and prints the row 28 line. | §5.42 step 2a, §5.613, §5.912, §5.91 rows 27 and 28 | new |
 | C-61 | `test_the_provision_body_is_an_empty_object_and_never_empty` | The raw body of the first provision call is the two bytes `{}`. | §5.4, contract §9.3 row 6 | new |
 | C-62 | `test_provisioning_unavailable_falls_back_to_the_branch_list` | A `404` or `405` with no envelope leads to `choose_branch` and today's closing line. | §7.3 | new |
 | C-63 | `test_a_bare_404_from_provision_reads_as_unsupported` (`test_resolve.py`) | The fake answers `POST …/provision` with an explicit `404` whose body is the plain text `404 page not found`, and then with an empty `405`. The start run reports `provision.status` `unsupported` each time, prints nothing on stderr and exits 0. A `404` with an `error` envelope reports `failed`. | §5.53, §7.3, contract §16 | new |
@@ -4523,7 +4550,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 
 | # | Test | Behaviour | Proves | Status |
 |---|---|---|---|---|
-| C-120 | `test_the_help_names_the_default_as_the_third_source` | `recall --help` carries §5.91 row 15, `--help` row 16, `login --help` row 17 and `resolve-repo --help` row 18. No help output names `--under-default`. Task 2 writes the row 15 and row 16 subtests. Task 3 adds the row 17 subtest, and Task 4 the row 18 subtest (§13). | §5.91 rows 15 to 18, §5.31 | new |
+| C-120 | `test_the_help_names_the_default_as_the_third_source` | `recall --help` carries §5.91 row 15, `--help` row 16, `login --help` row 17 and the row 30 `--repo` help, and `resolve-repo --help` row 18. No help output names `--under-default`. Task 2 writes the row 15 and row 16 subtests. Task 3 adds the row 17 and row 30 subtests, and Task 4 the row 18 subtest (§13). | §5.91 rows 15 to 18 and 30, §5.31 | new |
 | C-121 | `test_the_default_lookup_runs_under_stock_python` | `/usr/bin/python3` at 3.9 runs `resolve-repo` against the fake mount and prints the JSON line. | §5.92 | new |
 | C-122 | `test_export_with_no_flag_and_no_file_reads_no_default` | `export` under an announced default opens no connection, prints the §5.91 row 1b line and exits 2. With a flag or a file it reads that repository, as today. | §5.14, §5.911, question D52 | new |
 
@@ -5313,13 +5340,13 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 231 |
+| New | 234 |
 | Changed | 31 |
 | Deleted | 0 |
 
 | Suite letter | New | Changed |
 |---|---|---|
-| C | 103 | 7 |
+| C | 106 | 7 |
 | L | 5 | 2 |
 | S | 22 | 3 |
 | H | 84 | 17 |
@@ -5328,9 +5355,10 @@ The table holds these tests:
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 262 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 265 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
+- The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -5560,7 +5588,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | cli-14 | `recall` text | both | the line is removed | no | none | allowed |
 | cli-15 | `--repo` help, lines 2625 to 2628 | both | `org/slug. Defaults to the nearest .semanticly file, then to the default an organization admin set for you, and is never guessed.` | no | none | allowed |
 | cli-16 | parser description, lines 2643 to 2648, last sentence | both | `The repo comes from --repo, the nearest .semanticly file or the default an organization admin set for you, and is never guessed.` | no | none | allowed |
-| cli-17 | `login` description, lines 2736 to 2740 | person | adds `With neither, under an organization default, mints that repository's token, creates your branch and prints what the plugin will send.` | no | none | allowed |
+| cli-17 | `login` description, lines 2736 to 2740 | person | ``In a terminal, with a repository named by --repo or .semanticly, also mints its token and binds the CLI to a branch. With neither, under an organization default, it mints that repository's token, creates your branch and prints what the plugin will send.`` | no | none | allowed. It says where the binding happens and names no step for a model |
 | cli-18 | `resolve-repo` help | both | `Print the repository a call would use, its basis and your level, as one JSON line.` | no | none | allowed |
 | cli-19 | module docstring, lines 37 to 40 | person, a developer | names the default as the third source | no | none | allowed |
 | cli-20 | `require_announced`, a default with no announced entry | both | the line in §5.912, "An organization default applies to you … Run `semanticly login` in a terminal." | yes, run `semanticly login` in a terminal | the person's | allowed. The line names no repository and no new session, and §4.1 and §4.2 tell the model to relay it and not to take the step. A `login` with no TTY writes no entry, so a model's run of it does not clear the refusal (§5.42, §5.912). Rests on question A17 |
@@ -5571,6 +5599,9 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | cli-25 | stderr, the keychain did not store a minted token | person, in the hook log | the row 25 line of §5.91, "… no new one is minted at session start until `semanticly login` stores one." | yes, run `semanticly login` | the person's | allowed |
 | cli-26 | stderr, the sweep's record changed before an upload | person, in the hook log | the row 26 line of §5.91, "semanticly: the session record changed during the sweep, so the sweep stopped." | no | none | allowed. Rests on question D62 |
 | cli-27 | stderr, `login` under a default with `SEMANTICLY_TOKEN` set | both | the row 27 line of §5.91, "semanticly: SEMANTICLY_TOKEN is set, so `login` recorded nothing for this default. The person can run `semanticly login` in a terminal with SEMANTICLY_TOKEN unset." | yes, run `semanticly login` in a terminal | the person's | allowed. The line addresses the person, as sentence 12d does, so the step is the person's. A model's own run has no TTY and stops at step 2a, so the step cannot widen its reach. It names the variable and no value. Rests on question D62 |
+| cli-28 | stderr, `login` under a default with no terminal and `SEMANTICLY_TOKEN` unset | both | the row 28 line of §5.91, "semanticly: this run has no terminal, so `login` recorded nothing for this default, and the default stays off. The person can run `semanticly login` in their own terminal, outside Claude Code." | yes, run `semanticly login` in their own terminal | the person's | allowed. It addresses the person, and a model's own run takes the same no-terminal path, so the step cannot widen its reach. Rests on question D62 |
+| cli-29 | stderr, `login` with a named repository and no terminal | both | the row 29 line of §5.91, "semanticly: this run has no terminal, so `login` bound nothing for {org}/{slug}. The person can run `semanticly login --repo {org}/{slug}` in their own terminal, outside Claude Code." | yes, run `semanticly login --repo {org}/{slug}` in their own terminal | the person's | allowed. It names only the repository the run was given, addresses the person, and a model's own run binds nothing. Rests on questions D62 and D69 |
+| cli-30 | `login --repo` help | both | the row 30 text of §5.91, row 15's text plus "With no repository named, `login` reads that default." | no | none | allowed. It describes the default as a source and names no step |
 | hk-1 | `systemMessage`, neither, the lookup answered, an old server or signed out | person | unchanged | yes, run `/semanticly:init` | the person's | allowed |
 | hk-1a | `systemMessage`, neither, the lookup failed, was killed or named an unusable default | person | the lookup sentence of §6.24, "Semantic.ly could not check which repository this project uses, so no prompt is sent and nothing is recalled or uploaded in this session. The next session start checks again." | no | none | allowed. Rests on question D62 |
 | hk-2 | `systemMessage`, default, `write`, recall on | person | §6.251 variant 1 | no. It says what a `.semanticly` file would do | none | allowed |
@@ -5711,7 +5742,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 - `sk-12c` and `cm-49b` are new restraints. The first keeps a recalled line from setting `repo`, and the second keeps the model from writing a `.semanticly` file.
 - The strings "another repository" and "any other repository" appear only inside prohibitions.
 - Every step that changes a destination or a setting is the person's, an Owner's or an admin's. Those rows are `sk-20`, `sk-25`, `cm-39`, `cm-47`, `cli-1`, `cli-2`, `cli-4`, `cli-6`, `cli-9`, `cli-20`, `hk-1`, `hk-5a`, `hk-5f`, `hk-11`, `hk-12d`, `hk-17` and every `rd-` row that names a step.
-- `cli-20`, `cli-27` and `hk-12d` are the lines a model can read that name a step toward sending under a default. None names a repository. Both commands tell the model to relay the `cli-20` line and to leave its step to the person, `hk-12d` names the step as the person's, and `sk-12d` has the model pass `hk-12d` on and leave its step alone.
+- `cli-20`, `cli-27`, `cli-28` and `hk-12d` are the lines a model can read that name a step toward sending under a default. None names a repository. `cli-29` names a step toward binding, and it names only the repository the run was given. Both commands tell the model to relay the `cli-20` line and to leave its step to the person, `hk-12d` names the step as the person's, and `sk-12d` has the model pass `hk-12d` on and leave its step alone.
 - Neither names a new session. A `login` run through a model's Bash has no TTY. It stops at step 2a of §5.42, so it writes no entry, mints no token and sends no provision call, and no session start writes an entry (question A10). No model-read string therefore offers a route to an announcement or to a branch. The privacy audit of Tasks 3 and 4 reads `login`'s step 2a and the start run's step 2a of §5.52 against the merged code.
 - `sk-12d` restrains the one road that can still reach an unconfirmed default, the model's own connector calls (contract §7.5). The model calls a tool there only when the person asks, after saying where the call goes.
 - The README names no new session either, since question A10 (`rd-84`).
@@ -5738,6 +5769,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 - Rows `cli-21`, `hk-3` to `hk-5c`, `hk-9`, `hk-10`, `hk-12a`, `hk-12b` and `hk-12c` are client-owned strings whose wording the owner accepted with the defaults on 2026-11-27.
 - Rows `cli-1b`, `cli-20`, `cli-23` to `cli-26`, `hk-1a`, `hk-5d`, `hk-5e`, `hk-26` and `hk-27` are client-owned strings this revision wrote or reworded. They need the owner's wording (questions C9 and D62).
 - Rows `sk-12d`, `cli-27`, `hk-5f`, `hk-12d` and `hk-17` are client-owned strings the revision of 2026-11-28 wrote. They need the owner's wording too (question D62).
+- Rows `cli-17`, `cli-28`, `cli-29` and `cli-30` are client-owned strings of the Task 3 fix round of 2026-11-29. They need the owner's wording too (question D62).
 - Rows `rd-1`, `rd-10`, `rd-11`, `rd-12`, `rd-21`, `rd-27`, `rd-60`, `rd-62` to `rd-66`, `rd-68`, `rd-72` and `rd-76` to `rd-92` match no ruling line.
 - Each of rows `rd-10` and `rd-62` to `rd-66` says the plugin sends less than the pinned statements. None softens a statement of what is sent, and `rd-76` tells the reader not to rely on them.
 - No client string holds a console address. `rd-50`, `rd-55` and `rd-89` name `https://app.semantic.ly` in the README, which contract §21 calls "the one place that names the console's address itself".
@@ -5773,7 +5805,7 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 | A | A1 to A17 | 17 | all answered on 2026-11-27. A10 answered again on 2026-11-28 |
 | B | B1 to B15 | 15 | B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point |
 | C | C1, C3, C4, C6, C7, C8, C9 | 7 | C1 to C8 answered. C9 is a new note for the server project |
-| D | D1 to D52 and D55 to D66, less the unused D6, D8 and D24 | 61 | D1 to D56 answered. D57 to D66 are new and carry defaults |
+| D | D1 to D52 and D55 to D69, less the unused D6, D8 and D24 | 64 | D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults |
 | S | S1 to S3 | 3 | open, for the server project |
 
 ### 12.0 The owner's answers and the review of 2026-11-27
@@ -5800,6 +5832,12 @@ These points are decided. Each line states its cost.
 | The unannounced `systemMessage` names `{org}/{slug}` and the basis phrase, as rulings §26.10 have the session-start message name the repository. Sentence 12d, which the model reads, names none (§6.252). It sends nothing more | the controller's ruling of 2026-11-28 | the line varies by repository and basis, so it needs its own test literal |
 | Under `SEMANTICLY_TOKEN`, `login` says on stderr that it recorded nothing (§5.91 row 27). It sends nothing more | the controller's ruling of 2026-11-28 | one more client-owned line |
 | The README sends Windows readers to PowerShell, Command Prompt or Windows Terminal for `login`, because mintty gives Python no TTY (§8.22). It sends nothing more | the controller's ruling of 2026-11-28 | a Git Bash user must run `login` in PowerShell, Command Prompt or Windows Terminal |
+| `login` stops polling the connector's provision call once the `{}` call settles (§5.42 step 5, D68). It sends less | the owner's ruling of 2026-11-29 | `login` never reports a connector call still at `202` |
+| `login` with `--repo` or a `.semanticly` file binds only in a terminal (§5.47, D69). It sends less | the owner's ruling of 2026-11-29 | scripted binding through piped input stops working, and such a binding moves to the console |
+| `in_terminal()` is false when `CLAUDECODE` or `CLAUDE_CODE_CHILD_SESSION` is set (§5.613). It sends less | the controller's ruling of 2026-11-29 | `! semanticly login` typed inside Claude Code records nothing |
+| `login` under a default with no terminal and no `SEMANTICLY_TOKEN` says on stderr that it recorded nothing (§5.91 row 28). It sends nothing more | the controller's ruling of 2026-11-29 | one more client-owned line |
+| Every `200` from `…/provision` is final, and only a `202` polls (§5.46). It sends less | the controller's ruling of 2026-11-29 | a `200` with no `branch` prints the Pending line, and `login` does not wait for the branch |
+| `login`'s description in `--help` says the binding and the default's set-up happen in a terminal (§5.91 row 17). It sends nothing more | the controller's ruling of 2026-11-29 | none |
 | A `401` on the repository token gets no new mint (§5.52) | the controller's ruling of 2026-11-27. It sends less | a token that merely expired silences capture under the default until the person runs `semanticly login` |
 | No model-read string names a new Claude Code session as a step (§4.1, §4.2, §5.912) | the controller's ruling of 2026-11-27. It sends less | none since question A10's answer of 2026-11-28. `login` is the one step, and no new session clears the refusal |
 | The session-start lookup is sent once more after a transport error (§5.52 step 2). It sends more | the review of 2026-11-27 | one more argument-less `list_repos` read at a session start whose first read got no answer |
@@ -6079,7 +6117,7 @@ An organization default applies to you, and you have not yet been shown what the
 ```
 
 - `CLAUDE_CODE_CHILD_SESSION=1` and `CLAUDECODE=1` are set in Bash-tool, hook and status-line subprocesses (§6.93). The CLI can therefore tell a Claude-spawned call from a person's terminal. It cannot tell a slash command from the model's own Bash call, because both run through the Bash tool.
-- The rule therefore holds for every caller, and the plan depends on neither variable. The one `list_repos` read still goes, because the CLI needs it to learn that a default applies.
+- The rule therefore holds for every caller, and it depends on neither variable. `in_terminal()` reads both since 2026-11-29, so no Claude-spawned `login` can write the entry that clears the refusal (§5.613). The one `list_repos` read still goes, because the CLI needs it to learn that a default applies.
 - `login` in a terminal is the one step that clears the refusal (question A10). The README names it in "If a command says to run `semanticly login`" (§8.22).
 - `login` writes the entry only on a TTY (§5.42). A model's direct Bash call therefore cannot mark a default. No session start writes an entry, so a `claude -p` session the model starts cannot mark one either (question A10).
 - A call with `--repo`, a call under a `.semanticly` file, `export` and `whoami` never meet the rule.
@@ -6372,12 +6410,14 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D59 | After a mint whose token the keychain refused, or a `401` on the repository token, does session start stop minting for that repository until `login` or `init` stores a token? While the stop stands, does `token_for` skip the keychain token for that account? | Yes to both, through `~/.semanticly/mint-stop.json`, which holds no token. The stop has no expiry. A transient `401` then silences capture under the default until the person runs `login`. | §5.52, §5.55, tests C-65 and C-66. An expiry would add one field and one comparison. A "no" to the skip lets the hooks send with a refused token. |
 | D60 | Are `unsupported`, `unanswered` and `no_token` the right names and meanings for the three new `provision` statuses? | Yes. Under `no_token` recall proceeds, the capture hooks send nothing, and the message says why. | §5.53, §6.41, §6.255. |
 | D61 | When Windows refuses the delete of the session's earlier record, does the session send nothing? The fifth session-start variant then says "until this connection has a branch", which is loose in that state. | Yes. The run reports `failed` with the row 23 line, and the fifth variant keeps its accepted bytes. | §5.35, §6.253, test C-127. A stricter answer adds a sixth variant for the local cause. |
-| D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 23, 25, 26 and 27 lines of §5.91, the two new log lines, row 17's log line, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
+| D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 17, 23, 25 to 30 lines of §5.91, the two new log lines, §6.82 row 17's log line, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
 | D63 | Are the hook's figures right? They are a 25-second deadline for the whole session-start hook, a 5-second timeout and one retry after 2 seconds for the start run's lookup, and a 30-second freshness window for the sweep. | Yes. The three hook caps can be lowered through the environment and never raised. | §5.52, §6.11, §6.22, §6.43. |
 | D64 | May `login` print the statements right after the mint, before the provision calls and the poll? Contract §10.1 lists the print as step 6, after the poll. The printed bytes and their order are unchanged. | Yes. A person reads the statements while `login` waits, and the announced entry is written at that moment. | §5.42, tests C-51 and C-60. |
 | D65 | Does `"capture": false` cover a project under a `.semanticly` file and a Cowork task as well as a default, and does any value that is neither `true` nor missing turn capture off? Does a hand-run `semanticly ingest` stay ungated? | Yes to all three. The switch fails toward sending less, and a person's explicit post is the person's own. | §5.49, §6.41, tests C-130 and H-91. |
 | D66 | What is the README's definition of a branch for a tester? No governing document words one. | "A branch is your own line of a repository, where the facts you and Claude write land. Nobody else reads them until they are reviewed, and everyone reads `main`." It is drafted from rulings §26.8 and §26.9 and needs the owner's wording. | Two sentences in §8.22 and §8.27. |
 | D67 | `hook_inputs.cap_seconds` now calls the CLI's `env_cap_seconds` (§6.11). When the bundled CLI does not load, `session-start.sh` cannot read its deadline through the helper. Does the wrapper then take the helper's existing loader exit, with one log line and exit 0? | Yes. The loader exit sends nothing and needs no deadline. | §6.11, §6.22. Another answer gives the wrapper a built-in 25 seconds of its own when the helper call prints no number, and adds one H-80 subtest. |
+| D68 | Does `login` keep polling the connector's provision call after the CLI's own `{}` call settles? Contract §10.1 step 5 says "Poll each call at the `202`'s `retry_after_seconds` for up to 60 seconds." | **Answered by the owner on 2026-11-29. No.** `login` stops polling the connector's call once the `{}` call settles and prints the branch line then. It departs from contract §10.1 step 5 and sends fewer requests. The cost is that `login` never reports a connector call still at `202`. That connection provisions itself on its next call that names no repository (contract §7.5). | §5.42 steps 5 and 6, §5.612, §8.7 row 2, test C-54. |
+| D69 | Does `login` with `--repo` or a `.semanticly` file bind without a terminal? Today piped stdin can drive the chooser and bind. | **Answered by the owner on 2026-11-29. No.** Without `in_terminal()` it signs in, prints the §5.91 row 29 line and stops. It mints no repository token, reads no branches, binds nothing and provisions nothing. It sends less. The cost is that scripted binding through piped input stops working, and such a binding moves to the console. | §5.47, §5.91 row 29, §8.7 row 3, test C-138. |
 
 ### 12.5 Questions for the server project
 
@@ -6557,8 +6597,8 @@ The owner then takes these steps and sends back `~/semanticly-probe/log.tsv` wit
 | Key | Value |
 |---|---|
 | Files | `plugins/semanticly/bin/semanticly`. Tests in `tests/cli/test_login.py`, `test_init.py`, `test_whoami.py` (C-137 only) and `test_session_record.py` (new, C-130 only) |
-| Implements | §5.4 with `login`'s step 2a, §5.61, the unannounced rule of §5.622 for `whoami` and the read-only `init`, §5.82, §7.1 to §7.3 for `login` and `init`, the capture setting of §5.49, §5.91 row 27 |
-| Tests | C-50 to C-62, C-64, C-70 to C-76, C-130, C-132, C-137 and C-120's row 17 (`login --help`) subtest, written first and shown red except the guards. C-50 is written red first here, and Task 0 pins none of its bytes (§9.712) |
+| Implements | §5.4 with `login`'s step 2a, §5.61, the unannounced rule of §5.622 for `whoami` and the read-only `init`, §5.82, §7.1 to §7.3 for `login` and `init`, the capture setting of §5.49, §5.91 row 27. The fix round of 2026-11-29 adds §5.42 steps 5 and 6 as revised, §5.46's final `200`, §5.47's terminal rule, §5.613's rule on `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`, and §5.91 rows 17, 28, 29 and 30 |
+| Tests | C-50 to C-62, C-64, C-70 to C-76, C-130, C-132, C-137 and C-120's row 17 (`login --help`) subtest, written first and shown red except the guards. C-50 is written red first here, and Task 0 pins none of its bytes (§9.712). The fix round adds C-138 and C-139, C-54's settle subtest, C-132's subtests for the row 28 line and the two variables, and C-120's row 17 and row 30 subtests, each written red first |
 | Agent | test-engineer for the tests, then cli-developer for the code |
 | Waits on | Task 2. Gate G1's result 5 confirmed the client id on 2026-11-28 (§5.82) |
 | Reviews after | privacy-auditor, scope-keeper |
@@ -6570,6 +6610,10 @@ Checklist for the builder.
 - [ ] Without a TTY under a default `login` stops at step 2a, after the statements and before the mint. Under `SEMANTICLY_TOKEN` it adds the row 27 line, which names the variable and never its value (§5.42, C-132).
 - [ ] `whoami` and the read-only `init` send no `GET …/branches` for a repository equal to an unannounced default, a `--repo` naming it included (§5.622, C-137).
 - [ ] `CLAUDE_CODE_CLIENT_ID` stays `https://claude.ai/oauth/claude-code-client-metadata`, the value gate G1's result 5 confirmed (§5.82). No provision call is added for claude.ai's shared client.
+- [ ] Fix round. `provision_both` prints the branch line once the `{}` call settles and sends the connector's call no more. `provision_call` tells a `200` from a `202` by status, and a `200` with no `branch` gives the Pending line once (§5.42, §5.46, C-54, C-139).
+- [ ] Fix round. `in_terminal()` returns false when `CLAUDECODE` or `CLAUDE_CODE_CHILD_SESSION` is set, reading presence alone (§5.613, C-132).
+- [ ] Fix round. Without a TTY, `login` under a default prints the row 28 line when `SEMANTICLY_TOKEN` is unset, and `login` with a named repository signs in, prints the row 29 line and sends nothing more (§5.42, §5.47, C-132, C-138).
+- [ ] Fix round. `login`'s description reads as §5.91 row 17 gives it, and `login --repo`'s help as row 30 (C-120).
 
 ### Task 4: The CLI, `resolve-repo`, the session record and announced
 
@@ -6721,11 +6765,17 @@ Checklist for the builder.
 |---|---|
 | Files | none in the repository. The mutation checks run in a temporary copy of the tree |
 | Implements | §9.82 step 4 and its guard table, §9.81 |
-| Tests | No new test. The four suites run whole. Each guard in §9.82 is shown to bite by its deliberate break, and no break is committed |
+| Tests | C-140, and C-137's subtest of a no-flag `init` with the entry planted, both carried from Task 3. The four suites run whole. Each guard in §9.82 is shown to bite by its deliberate break, and no break is committed |
 | Agent | test-engineer |
 | Waits on | Tasks 2 to 11 |
 | Reviews after | hook-reviewer, scope-keeper |
 | Done-check | The four suites pass. Each guard failed under its break and passed without it. The CLI and `hooks/*.py` compile under Python 3.9, and C-121 ran. A session start against a silent server ends inside the hook deadline with exit 0 (H-94, C-136). `claude plugin validate --strict` printed "Validation passed" for the plugin and for the marketplace, with the two directory warnings `ICON_MISSING` and `PRIVACY_URL_MISSING`, which are out of scope |
+
+Checklist for the builder. These three items carry from Task 3's review.
+
+- [ ] C-137 gains its subtest of a no-flag `init` with the announced entry planted. It reads the default's branches as C-74 expects.
+- [ ] C-74 joins the guard table of §9.823, with a break that has the read-only `init` call `…/provision`.
+- [ ] C-140 tests the poll's 2-second fallback, `PROVISION_RETRY`, for a `202` with no usable `retry_after_seconds` (§5.42).
 
 ### Task 13: The README
 
