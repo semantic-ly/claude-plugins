@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 234 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 246 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -881,8 +881,8 @@ The subcommand has two runs, and `--session` alone tells them apart.
 
 | Flag | Meaning |
 |---|---|
-| `--repo` | Step 1 of §5.1, for the read-only run. With `--session` it is a usage error, exit 2 (derived, question D58) |
-| `--session=ID` | Makes the run the start run for that session. A hook passes it in one word, because an id may start with `-` |
+| `--repo` | Step 1 of §5.1, for the read-only run. With `--session` it is a usage error, exit 2, with the §5.91 row 33 line (derived, question D58). Its help is §5.91 row 36 |
+| `--session=ID` | Makes the run the start run for that session. A hook passes it in one word, because an id may start with `-`. An empty or blank id, `--session=`, is a usage error, exit 2, with the §5.91 row 34 line. Its help is §5.91 row 35 |
 
 - No run of `resolve-repo` writes `announced.json`. Only `login` writes it (§5.42, question A10).
 
@@ -929,12 +929,14 @@ Under a default with no announced entry the line reads as follows.
 
 | Exit | When | stdout | stderr |
 |---|---|---|---|
-| 0 | every resolved answer and every `none` answer | the JSON line | nothing, except one line when `reason` is `unavailable`, when a mint or provision call failed, or when the record could not be deleted or written |
+| 0 | every resolved answer and every `none` answer | the JSON line | nothing, except one line when `reason` is `unavailable`, when a mint or provision call failed, or when the record could not be deleted or written. The start run writes one stderr line at most (below) |
 | 2 | a malformed `.semanticly`, a malformed `config.json`, a refused cleartext origin, a usage error | nothing | one line, the existing refusal |
 
 - A Python helper parses this line. No `.sh` wrapper reads it, so the key `reason` never appears in a wrapper, which `tests/plugin/test_layout.py:135` bans.
 - In the start run, `announced` is `false` exactly when `provision.status` is `unannounced`. It turns `true` at the first start run after a `login` in a terminal wrote the entry (§5.42). The read-only run prints `provision` `null`, so its `announced` stands alone.
 - It never exits 1. A server refusal becomes `reason: "unavailable"` and one stderr line carrying the server's own sentence.
+- A start run writes at most one stderr line (controller ruling of 2026-11-29, test C-145). When the run has a lookup or a provision failure to report, that line is the cause. A cleanup note or an oversized-file note gives way to it. The session-start helper keeps one child line, so a second line would hide the cause.
+- A transport failure that reaches `say_failure` as a raw `OSError` is worded as the §5.91 row 37 line. Every other failure prints as `semanticly: ` and then the error's own sentence.
 - Exit 2 writes no record. In the start run it also leaves none, because that run deletes the earlier record first. The Windows case of §5.35 is the one exception.
 
 #### 5.35 The session record
@@ -1004,13 +1006,15 @@ These rules govern the record.
 - A `none` answer is recorded for every reason, `unavailable` and `not_signed_in` included.
 - A record that fails to parse, or whose `repo` fails the §5.1 rule, counts as absent.
 - The start run also deletes `.repo.json` files older than 30 days. It keeps every record whose `basis` is `file`, and every record whose `origin` differs from its `repo`, because the sweep's rule for foreign transcripts reads them (§5.24, question D55).
+- The cleanup measures a record's age by its `written_at`. It uses the file's mtime only for a file with no numeric `written_at`, which is the block marker and a malformed record (`clean_session_records` at `e841154`).
+- The cleanup is skipped when the run's deadline has passed, so it never extends a run that already ran out of time (controller ruling of 2026-11-29, test C-144).
 
 The record has a maximum age of 7 days (question A15, the owner's answer of 2026-11-27).
 
 - `read_session_repo` treats a record whose `written_at` is more than 7 days old as absent. `SESSION_RECORD_MAX_AGE` holds the figure, 604,800 seconds.
 - The prompt and capture hooks then send nothing until a session start renews the record. The log line is §6.82 row 26.
 - The cost is that a session open for a week with no resume, clear or compaction goes quiet. Its prompts stop being sent as queries, and its transcript waits for a later session start's sweep.
-- A record with no numeric `written_at` counts as absent.
+- A record with no numeric `written_at` counts as absent. So does one whose `written_at` is not finite, `NaN` or an infinity, because `usable_record` requires `math.isfinite(written_at)` (controller ruling of 2026-11-29, test C-143).
 - A record whose `written_at` lies more than 60 seconds after the reader's own `time.time()` counts as absent too. Without this rule a record from a clock set ahead would pass the 7-day rule and the sweep's 30-second rule for as long as the clock error lasts. The 60 seconds allow for small clock steps (derived).
 - The age rule does not apply to the `origin` reads of §5.24, to the first-session flag of §6.22, or to the start run's read of the earlier record. Those go through `stored_session_repo`, which returns the record at any age.
 
@@ -1018,13 +1022,13 @@ Deleting and replacing can fail on Windows.
 
 - Deleting or replacing a file that another process has open raises `PermissionError` there. A prompt hook reading the record, or the sweep polling it, can be that process.
 - The writer retries the delete up to three times, about 50 ms apart. `os.replace` in the last act gets the same three tries.
-- When the delete still fails, the run writes one stderr line and goes on in a failed state. It makes its lookup, sends no mint and no provision call, and under a default reports `provision.status` `failed` with the §5.91 row 23 line as `provision.message`.
+- When the delete still fails, the run writes one stderr line, the §5.91 row 31 line, and goes on in a failed state. It makes its lookup, sends no mint and no provision call, and under a default reports `provision.status` `failed` with the §5.91 row 23 line as `provision.message`.
 - In that state the run also writes a block marker, `~/.semanticly/checkpoints/<session>.repo.block`, at once and before the lookup. The marker is an empty file made by `mkstemp` and `os.replace` with mode `0600`. Its name is a new file, so the lock on the record does not stop it.
 - `read_session_repo` returns nothing while a block marker exists for the session id. The prompt, capture and sweep hooks therefore send nothing, whatever the record on disk says. `stored_session_repo` ignores the marker, so the `origin` reads of §5.24 still work.
 - The start run's first act deletes the session's block marker together with the earlier record. A marker the run cannot delete keeps the session silent, which is the safe direction.
 - The 30-day cleanup deletes markers older than 30 days.
 - The last act still writes the record. The record then reads `failed`, `none` or `file`, so no hook sends under a default (§6.12).
-- A failed write after a successful delete leaves no record, so the session sends nothing. The run says so on stderr.
+- A failed write after a successful delete leaves no record, so the session sends nothing. The run says so on stderr with the §5.91 row 32 line. Task 12 tests this path (§13).
 - A failed write after a failed delete leaves the earlier record on disk, and the block marker makes it count as absent. The session sends nothing until a session start deletes both.
 - A marker the run could not write leaves the earlier record readable. The prompt and capture hooks then act on it until the next session start, or until it is 7 days old. The run adds no stderr line for this, so the one line of the failed delete stands.
 - The same residual holds when the platform kills a run before its first act, or never launches the session-start hook for a repeated session id.
@@ -1268,7 +1272,7 @@ The run is the start run, `resolve-repo --session=ID`. Under a default it takes 
 
    2a. It checks `announced.json` through `announced_entry(repo, level)`. With no entry that covers the level, it reports `announced` `false` and `provision.status` `unannounced`, skips steps 3 to 5 and goes to step 7. It sends nothing more and writes no entry. This holds whether or not `SEMANTICLY_TOKEN` is set.
 3. With no keychain token for the repository and no `SEMANTICLY_TOKEN`, it mints one under the unscoped token, unless a mint stop applies.
-4. At `write` or above it sends `POST …/provision` with `{}` under the repository token, once, in every run. In the run that minted the token it also sends `{"client_id": …}`, once.
+4. At `write` or above it sends `POST …/provision` with `{}` under the repository token, once, in every run. The connector's `{"client_id": …}` call goes out once, only in the run that minted the token, and only after the `{}` call answered `200` or `202`. It sends less, as `login` does after a refused `{}` call (§5.42).
 5. It does not poll. A `202` is reported as `pending`.
 6. Withdrawn. The `announced.json` check is step 2a, and the step number is kept.
 7. It writes the session record once, with the `provision` status of step 2a or step 4, and `written_at`.
@@ -1276,9 +1280,13 @@ The run is the start run, `resolve-repo --session=ID`. Under a default it takes 
 - Under a `.semanticly` file the run does steps 1 and 7 alone. It sends nothing and writes the `file` record. The session-start helper does the same two steps in process through `record_file_session`, so no CLI process starts for a file (§6.11).
 - With a `none` answer the run does steps 1, 2 and 7.
 - A transport error is a failure with no HTTP status, such as a refused connection, a failed name lookup or a timeout. A refusal with a status is not retried.
+- `lookup_or_none` sends the lookup again only after a reset connection, an unreachable host or a timeout. A refused redirect, a malformed body and an unusable URL end the lookup at once, with no retry (controller ruling of 2026-11-29, test C-141).
+- An empty or blank `--session=` is a usage error, exit 2, with the §5.91 row 34 line, and the run deletes and writes nothing.
 - The run has one deadline for all its work, 13 seconds from its start, measured with `time.monotonic`. That is the helper's 15-second kill cap less 2 seconds for the write and the print. The run reads the cap from `SEMANTICLY_START_CAP`, which it inherits from the helper, so a test that lowers the cap lowers the deadline too.
 - Without the deadline the worst case is long. A lookup is one MCP session of four HTTP requests (§5.15), so one try can take 20 seconds, and the retry another 22. The mint, the `{}` call and the `client_id` call add 15 more.
-- With the deadline, the run sends no request once the deadline has passed. A step it did not finish reports its own failure. A lookup reports `reason` `unavailable`, a mint not made reports `no_token`, and a `{}` call not answered reports `unanswered`. The run then writes the record and prints its line.
+- With the deadline, the run sends no request once the deadline has passed, and no request outlives it. `http_open` bounds each read of a response by the time left, so a server that sends its answer one byte at a time is cut off at the deadline (controller ruling of 2026-11-29, test C-142). A hook review's probe, a `200` header and then one byte per second with `SEMANTICLY_START_CAP=6`, ran 64.7 seconds before this rule.
+- Each keychain call in the start run waits the smaller of `KEYCHAIN_TIMEOUT`, 30 seconds, and the time left before the deadline (controller ruling of 2026-11-29, test C-142).
+- A step it did not finish reports its own failure. A lookup reports `reason` `unavailable`, a mint not made reports `no_token`, and a `{}` call not answered reports `unanswered`. The run then writes the record and prints its line.
 - The real worst case is therefore about 13 seconds for the run. The helper's kill at 15 seconds stays as the backstop for a run that hangs outside a request (derived, question D63).
 - The record is written last because it carries `provision`, and step 4 is where the run learns it.
 - The `{}` call is idempotent (contract §9.2). A bound connection answers `200` with its branch, a pending one `202`, and a failed one `422 no_branch`.
@@ -1309,7 +1317,7 @@ A mint whose token the keychain refuses is not repeated at every session start.
 - While the stop stands, no start run mints for that account. Each such run reports `no_token` and sends no mint and no provision call.
 - `login` and `init` clear the stop when their own mint was stored, because a person is then watching the keychain's answer.
 - The file holds the account name and a time, and no token. It is written by `mkstemp` and `os.replace` with mode `0600`.
-- A start run with no keychain tool at all does not mint either. It reports `no_token` and writes no stop.
+- A start run with no keychain tool at all does not mint either. It reports `no_token` and writes no stop (`repository_token` at `e841154`).
 - The stop and its lifetime are this plan's own (derived, question D59).
 
 #### 5.53 `provision` in the JSON line
@@ -1322,7 +1330,7 @@ A mint whose token the keychain refuses is not repeated at every session start.
 | `pending` | the `{}` call answered `202` | `null` | `null` |
 | `failed` | the `{}` call answered `422 no_branch` or any other 4xx refusal but `401`. The Windows record failure of §5.35 reports it too | `null` | the refusal's `error.message`, as the server worded it. The row 23 line of §5.91 in the Windows case. `null` when the answer carried none |
 | `unsupported` | the `{}` call answered `404` or `405` with no envelope, so the route is missing (§7) | `null` | `null` |
-| `unanswered` | the `{}` call met a 5xx answer, a transport error or a timeout | `null` | `null` |
+| `unanswered` | the `{}` call met a 5xx answer, a transport error or a timeout, or it answered `200` with no `branch` or any other success status but `202` | `null` | `null` |
 | `no_token` | level is `write` or above and the run holds no repository token it may use, because the mint failed, the keychain did not store it, or a mint stop applies. The `{}` call was not made, or it answered `401` | `null` | `null` |
 | `reader` | level is `read`, so nothing was provisioned, whether or not a token was minted | `null` | `null` |
 | `unannounced` | no `announced.json` entry covers the level, so the run minted nothing and made no provision call (§5.52 step 2a). It takes precedence over every other row | `null` | `null` |
@@ -1341,6 +1349,7 @@ A mint whose token the keychain refuses is not repeated at every session start.
 - `failed` occurs only at `write` or above, because a reader's run reports `reader`.
 - A passing server fault no longer silences a session. Under `unanswered` recall proceeds, no branch line prints, and each capture post gets the server's own answer.
 - `unavailable` is a `reason` value (§5.13), so no `provision` status uses that word.
+- A `200` with no `branch` reads as `unanswered` in the start run, because contract §9.2 says a `200` means bound, so a `200` that names no branch is a fault. `login` prints the Pending line for the same answer (§5.46). The two differ on purpose. `unanswered` lets the session's recall and prompts go and takes the next session start's `{}` call as the check. `login` has one line to print, and Pending is the one line that claims no branch.
 - The names `unsupported`, `unanswered`, `no_token` and `unannounced` are this plan's (derived, question D60).
 - The hook prints `message` unchanged and builds no link of its own. The `no_branch` sentence carries its console link (contract §7.4).
 
@@ -1362,6 +1371,17 @@ The kickoff rules that a call writes nothing to `config.json` or `.semanticly`. 
 ```json
 {"announced": {"dana@api.semantic.ly:acme/support": {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}}}
 ```
+
+`mint-stop.json` has this shape.
+
+```json
+{"stops": {"api.semantic.ly:acme/support": {"written_at": 1795802651.42}}}
+```
+
+- The key is `keychain_account(repo)`, the API host with its port when the origin names one, then `:`, then `org/slug`. On a local stack it reads `localhost:8080:acme/support`.
+- `written_at` is `time.time()` at the write. The entry has no expiry.
+- `login` and `init` clear the entry when they store a token for that repository. Nothing else clears it.
+- The file holds no token. It is written by `mkstemp` and `os.replace`, mode `0600`, and read through `read_state_file`.
 
 - The entry holds no session id. `login` writes it outside any session, so no session both shows the statements and sweeps.
 - The first session start after the entry exists sweeps as any other does, a resumed session included. Question D18's rule is withdrawn.
@@ -1652,12 +1672,22 @@ The platform facts behind the constant were read on 2026-11-26 and 2026-11-27.
 | 28 | stderr, `login` under a default with no terminal and `SEMANTICLY_TOKEN` unset (§5.42 step 2a) | none | ``semanticly: this run has no terminal, so `login` recorded nothing for this default, and the default stays off. The person can run `semanticly login` in their own terminal, outside Claude Code.`` | person, model | yes, run `semanticly login` in their own terminal | the person's |
 | 29 | stderr, `login` with `--repo` or a `.semanticly` file and no terminal (§5.47) | none | ``semanticly: this run has no terminal, so `login` bound nothing for {org}/{slug}. The person can run `semanticly login --repo {org}/{slug}` in their own terminal, outside Claude Code.`` | person, model | yes, run `semanticly login --repo {org}/{slug}` in their own terminal | the person's |
 | 30 | `login --repo` help | row 15's before-text | ``org/slug. Defaults to the nearest .semanticly file, then to the default an organization admin set for you, and is never guessed. With no repository named, `login` reads that default.`` | person, model | no | none |
+| 31 | stderr, the start run or `clear_session_repo` could not delete the session's earlier record (§5.35), `RECORD_DELETE_FAILED` | none | ``semanticly: could not delete this session's earlier record ({reason}), so the session sends nothing until its next session start.`` | log | no | none |
+| 32 | stderr, the session's record could not be written (§5.35), `RECORD_WRITE_FAILED` | none | ``semanticly: could not write this session's record ({reason}), so the session sends nothing until its next session start.`` | log | no | none |
+| 33 | `resolve-repo --repo … --session=ID`, usage error, exit 2, `SESSION_WITH_REPO` | none | ``semanticly: `--repo` and `--session` cannot be used together, because a session's start run takes its repository from `.semanticly` or the default.`` | person, model | no | none |
+| 34 | `resolve-repo --session=` with an empty or blank id, usage error, exit 2, `SESSION_NEEDS_ID` | none | ``semanticly: `--session` needs a session id.`` | person, model | no | none |
+| 35 | `resolve-repo --session` help | none | `Run as session start for this session id. Replaces the session's record.` | person, model | no | none |
+| 36 | `resolve-repo --repo` help | none | `org/slug. Defaults to the nearest .semanticly file, then to the default an organization admin set for you, and is never guessed. Not with --session.` | person, model | no | none |
+| 37 | stderr, a request failed with a raw `OSError` (§5.34), `say_failure` | none | ``semanticly: Could not reach {origin}: {reason}`` | log, person, model | no | none |
 
 - `--under-default` carries no help text. It is hidden from `--help`, so it adds no string a person or a model reads.
 - Row 23 reaches the person through the session-start `systemMessage` (§6.253). Row 25 reaches the hook log. Row 22 is withdrawn, and its number is kept.
 - Row 27 names the variable and never its value (§6.81). A model that ran `login` through Bash would read it. It addresses the person, as sentence 12d does, so its step is the person's, and a model's own run would still have no TTY.
 - Rows 28 and 29 address the person in the same way, and each says "outside Claude Code", because `in_terminal()` is false in every shell Claude Code spawns (§5.613). Row 28 prints when row 27 does not. Row 29 names the repository the run was given, and no other.
 - Row 30 is row 15's text with one sentence added, `add_repo_flag(..., note=...)` at `adf72fe`. It stays true after the owner's ruling on `login --repo` (§5.47), because the sentence speaks of the run with no repository named.
+- Rows 31 to 37 record strings as built at `e841154`. A usage error and every stderr line print through `main` as `semanticly: ` and then the constant, so rows 33 and 34 show that prefix. In rows 31, 32 and 37, `{reason}` is the `OSError`'s `strerror`, or the error's own text when it has none, and `{origin}` is `safe_url(cfg.api_url)`, with no userinfo (§6.81).
+- Rows 31 and 32 reach the hook log through the session-start helper (§6.27). Rows 33 to 36 reach whoever runs `resolve-repo` by hand. Row 37 can reach a model through a command's Bash run, and it names no step.
+
 ##### 5.911 Row 1 in full
 
 The refusal reads as follows today.
@@ -1714,6 +1744,8 @@ An organization default applies to you, and you have not yet been shown what the
 | Temp files | Every temp file is made by `tempfile.mkstemp` in the target's directory. `write_injected` (lines 1160 to 1175) uses the fixed name `<session>.injected.json.tmp` today, which two writers of one session would share. Phase B moves it to `mkstemp`, as `write_config` (lines 307 to 328) already does |
 | `VERSION` | Line 206 changes only in Task 16 (§10.2) |
 | Floor check in Phase B | `compile(source, path, "exec")` under `/usr/local/bin/python3.9`, then the `tests/cli` suite and `--help` |
+
+- `http_open` closes an `HTTPError` after it read its body. Under the start run's deadline it bounds the whole request, every read of the body included, by the time left, so no response outlives the deadline (§5.52, test C-142).
 
 ##### 5.921 New names Phase B adds
 
@@ -4314,7 +4346,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 234 tests and changes 31. It deletes none (§9.93).
+- The plan adds 246 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4418,7 +4450,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-21 | `test_repo_with_session_is_a_usage_error` | `resolve-repo --repo=acme/x --session=ID` exits 2 with one line, makes no request and leaves a planted record in place. | §5.31, question D58 | new |
 | C-22 | `test_every_none_answer_is_recorded_with_its_reason` | The start run writes a `none` record for each of `not_signed_in`, `old_server`, `no_default`, `basis_not_default`, `default_unusable` and `unavailable`. | §5.35 | new |
 | C-23 | `test_a_record_that_does_not_parse_or_names_a_malformed_repo_counts_as_absent` | `read_session_repo` returns nothing for a record that is no JSON, is oversized, names a malformed repository or holds no numeric `written_at`. | §5.35, §5.36 | new |
-| C-24 | `test_no_line_record_or_log_carries_a_token` | The JSON line, the record, `announced.json`, `mint-stop.json` and stderr hold neither secret. | §5.92 | new |
+| C-24 | `test_no_line_record_or_log_carries_a_token` | The JSON line, the record, `announced.json`, `mint-stop.json` and stderr hold neither secret. A subtest runs the start run under `SEMANTICLY_TOKEN=<sentinel>` and scans the record, `mint-stop.json`, every file under `SEMANTICLY_HOME` and stderr for the sentinel, and finds it nowhere. | §5.92, §6.81 | new |
 | C-25 | `test_the_start_run_mints_once_and_provisions_both_connections_without_polling` | The first start run under an announced default with no repository token sends one mint, one `{}` and one `client_id` provision call, and stops. | §5.5, §5.52 | new |
 | C-26 | `test_a_later_session_sends_one_empty_provision_call_and_no_mint` | With the token held, the start run sends `{}` once and nothing else. | §5.5 | new |
 | C-27 | `test_provision_reports_each_of_its_seven_statuses` | `200` gives `bound` with the branch. `202` gives `pending`. `422 no_branch` and a `403` give `failed` with the server's sentence. A `500`, a closed port and a stalled answer give `unanswered`. A refused mint gives `no_token`. A reader gives `reader`. C-63 covers `unsupported`. | §5.53 | new |
@@ -4567,6 +4599,18 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-128 | `test_the_file_record_function_writes_what_the_start_run_writes` | `record_file_session` and the start run under a file leave byte-identical records but for `written_at`. Each keeps a planted record's `origin` as the rules of §5.35 say. | §5.35, §5.38 | new |
 | C-129 | `test_the_start_lookup_is_sent_again_once_after_a_transport_error` | A first `list_repos` attempt that meets a reset connection is followed, after the wait, by one more attempt whose answer the run uses. A refusal with a status is not retried. Two transport errors end in `reason` `unavailable` after two attempts. | §5.52 step 2 | new |
 | C-136 | `test_the_start_run_keeps_one_deadline_for_all_its_requests` | With `SEMANTICLY_START_CAP` at 4, the run's deadline is 2 seconds. A stalled `list_repos` ends in a `none` record with `reason` `unavailable` inside 3 seconds. A quick lookup and a quick mint followed by a stalled `{}` answer end in `provision.status` `unanswered` inside 3 seconds, and the record is written. No request starts after the deadline. | §5.52 | new |
+| C-141 | `test_the_start_lookup_retries_on_transport_errors_alone` | A reset connection, an unreachable host and a timeout each get one more lookup. A refused redirect, a malformed body and an unusable URL each end the lookup after one attempt, with `reason` `unavailable`. | §5.52, controller ruling of 2026-11-29 | new |
+| C-142 | `test_no_request_or_keychain_call_outlives_the_start_deadline` | With `SEMANTICLY_START_CAP` at 4, a fake that sends a `200` header and then one body byte every 0.5 seconds is cut off near the 2-second deadline, and the run exits 0 inside 3 seconds with `reason` `unavailable`. A keychain stand-in that sleeps past the deadline is cut off at the time left, and the run reports `no_token`. | §5.52, §5.92, controller ruling of 2026-11-29 | new |
+| C-143 | `test_a_record_with_a_written_at_that_is_not_finite_counts_as_absent` | `read_session_repo` and `stored_session_repo` return nothing for a record whose `written_at` is `NaN`, `Infinity` or `-Infinity`. | §5.35, controller ruling of 2026-11-29 | new |
+| C-144 | `test_the_cleanup_is_skipped_past_the_deadline` | With the lookup stalled past a lowered deadline, a 31-day-old record that the cleanup would delete is still on disk after the run. With a quick run the same record is deleted. | §5.35, controller ruling of 2026-11-29 | new |
+| C-145 | `test_a_start_run_writes_at_most_one_stderr_line` | A refused lookup together with a cleanup that meets an unreadable file and an oversized `announced.json` ends in one stderr line, the lookup's cause. A run with no failure and an oversized file writes at most that file's one line. | §5.34, controller ruling of 2026-11-29 | new |
+| C-146 | `test_a_record_from_another_account_or_a_broken_config_reads_as_absent` | `read_session_repo`, called in process, returns nothing for a default record written for `dana` while `config.json` names `lee`, and nothing for any record while `config.json` does not parse. Neither call raises. | §5.35, §6.12 | new |
+| C-147 | `test_clear_session_repo_deletes_the_record_and_marks_one_it_cannot_delete` | `clear_session_repo` deletes the record and returns true. With the delete patched to fail it writes the block marker, prints the §5.91 row 31 line and returns true, and false when the marker cannot be written either. Written in Task 4, given its id in Task 12. | §5.35, §5.38 | new |
+| C-148 | `CapRuleTests` (`test_session_record.py:278`) | `env_cap_seconds` keeps a value from 0.1 up to the built-in and ignores any other value, a non-number and a non-finite one included. Written in Task 4, given its id in Task 12. | §6.11 | new |
+| C-149 | `test_a_login_that_stores_a_token_clears_the_mint_stop` (`test_login.py:858`) | A `login` in a terminal whose store succeeds removes the account's entry from `mint-stop.json` and leaves other entries. Written in Task 4, given its id in Task 12. | §5.52, §5.55 | new |
+| C-150 | `test_no_login_deletes_an_announced_entry` (`test_login.py`) | The login half of C-38. A `login` that resolves another default, and one that gets `no_default`, leave every `announced.json` entry in place. Written in Task 4, given its id in Task 12. | §5.55, question A10 | new |
+| C-151 | `test_the_start_figures_hold_at_their_real_values` | With no cap variable set, `start_deadline()` gives 13 seconds and the lookup's per-request timeout is 5 seconds (`START_LOOKUP_TIMEOUT`). The test reads the values and waits for neither. Task 12 writes it. | §5.52 | new |
+| C-152 | `test_a_record_write_that_fails_after_a_good_delete_leaves_no_record` | The delete succeeds and the write is patched to fail. No record is on disk, stderr holds the §5.91 row 32 line, the JSON line still prints, and `provision.message` does not hold the row 23 line. Task 12 writes it. | §5.35 | new |
 | C-130 | `test_capture_is_off_for_false_and_for_any_value_that_is_not_true` | `capture_setting()` answers on for a missing key and for `true`. It answers off for `false`, and off with a note for `"false"`, `0` and `null`. It answers off for a `config.json` that does not parse. | §5.49, question D65 | new |
 
 - C-131 is withdrawn on 2026-11-28. It pinned the statement text of the start run's `announce`, which no longer exists (question A10). C-51 and C-53 pin the same lines in `login`'s output, and the id is not reused.
@@ -5321,7 +5365,7 @@ The table holds these tests:
 | The real server's answers | The server is private. Every server answer is the fake's, built from the contract |
 | The shape of a real Cowork transcript | No sample was available. The tests follow the Claude Code shape in `ingest_slice.json` (§6.93) |
 | The 60-second window, the 20-second resend total and the 7-day age at their real values | The tests lower the constants |
-| The 15-second cap on the start run, the sweep's 20-second wait and the hook's 25-second deadline at their real values | The tests lower each through its environment variable |
+| The 15-second cap on the start run, the sweep's 20-second wait and the hook's 25-second deadline at their real values | The tests lower each through its environment variable. The start run's 13-second deadline and 5-second lookup timeout are read at their real values by C-151, with no wait |
 | The order in which the platform starts the two `SessionStart` hooks, and the delay between them | The platform decides both. H-53 starts the two together and H-90 starts the sweep after session start has exited. Gate G1 observed a gap of 4 ms at most, in no fixed order (§6.93) |
 | A `PermissionError` from Windows on the record's delete or replace | No Windows job runs the CLI suite. C-127 patches the two calls to raise it |
 | The real `v0.1.0` CLI beside the new hooks | No hook can start it (§7.44). H-89 runs a decoy on `PATH` in its place |
@@ -5340,13 +5384,13 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 234 |
+| New | 246 |
 | Changed | 31 |
 | Deleted | 0 |
 
 | Suite letter | New | Changed |
 |---|---|---|
-| C | 106 | 7 |
+| C | 118 | 7 |
 | L | 5 | 2 |
 | S | 22 | 3 |
 | H | 84 | 17 |
@@ -5355,10 +5399,11 @@ The table holds these tests:
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 265 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 277 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
 - The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
+- The Task 4 fix round of 2026-11-29 added C-141 to C-152 and C-24's `SEMANTICLY_TOKEN` subtest. C-147 to C-150 give ids to tests Task 4 wrote with no row. C-151 and C-152 are written in Task 12.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -5602,6 +5647,13 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | cli-28 | stderr, `login` under a default with no terminal and `SEMANTICLY_TOKEN` unset | both | the row 28 line of §5.91, "semanticly: this run has no terminal, so `login` recorded nothing for this default, and the default stays off. The person can run `semanticly login` in their own terminal, outside Claude Code." | yes, run `semanticly login` in their own terminal | the person's | allowed. It addresses the person, and a model's own run takes the same no-terminal path, so the step cannot widen its reach. Rests on question D62 |
 | cli-29 | stderr, `login` with a named repository and no terminal | both | the row 29 line of §5.91, "semanticly: this run has no terminal, so `login` bound nothing for {org}/{slug}. The person can run `semanticly login --repo {org}/{slug}` in their own terminal, outside Claude Code." | yes, run `semanticly login --repo {org}/{slug}` in their own terminal | the person's | allowed. It names only the repository the run was given, addresses the person, and a model's own run binds nothing. Rests on questions D62 and D69 |
 | cli-30 | `login --repo` help | both | the row 30 text of §5.91, row 15's text plus "With no repository named, `login` reads that default." | no | none | allowed. It describes the default as a source and names no step |
+| cli-31 | stderr, the earlier record could not be deleted | person, in the hook log | the row 31 line of §5.91, "semanticly: could not delete this session's earlier record ({reason}), so the session sends nothing until its next session start." | no | none | allowed. It reports what the plugin withholds |
+| cli-32 | stderr, the record could not be written | person, in the hook log | the row 32 line of §5.91, "semanticly: could not write this session's record ({reason}), so the session sends nothing until its next session start." | no | none | allowed. It reports what the plugin withholds |
+| cli-33 | `resolve-repo`, `--repo` with `--session` | both | the row 33 line of §5.91, "semanticly: `--repo` and `--session` cannot be used together, because a session's start run takes its repository from `.semanticly` or the default." | no | none | allowed. It names no repository and no step |
+| cli-34 | `resolve-repo`, an empty `--session=` | both | the row 34 line of §5.91, "semanticly: `--session` needs a session id." | no | none | allowed |
+| cli-35 | `resolve-repo --session` help | both | the row 35 text of §5.91, "Run as session start for this session id. Replaces the session's record." | no | none | allowed. It describes the flag and names no step for a model |
+| cli-36 | `resolve-repo --repo` help | both | the row 36 text of §5.91, row 15's text plus "Not with --session." | no | none | allowed |
+| cli-37 | stderr, a raw `OSError` on a request | both | the row 37 line of §5.91, "semanticly: Could not reach {origin}: {reason}" | no | none | allowed. `{origin}` carries no userinfo, and the line names no step |
 | hk-1 | `systemMessage`, neither, the lookup answered, an old server or signed out | person | unchanged | yes, run `/semanticly:init` | the person's | allowed |
 | hk-1a | `systemMessage`, neither, the lookup failed, was killed or named an unusable default | person | the lookup sentence of §6.24, "Semantic.ly could not check which repository this project uses, so no prompt is sent and nothing is recalled or uploaded in this session. The next session start checks again." | no | none | allowed. Rests on question D62 |
 | hk-2 | `systemMessage`, default, `write`, recall on | person | §6.251 variant 1 | no. It says what a `.semanticly` file would do | none | allowed |
@@ -5770,6 +5822,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 - Rows `cli-1b`, `cli-20`, `cli-23` to `cli-26`, `hk-1a`, `hk-5d`, `hk-5e`, `hk-26` and `hk-27` are client-owned strings this revision wrote or reworded. They need the owner's wording (questions C9 and D62).
 - Rows `sk-12d`, `cli-27`, `hk-5f`, `hk-12d` and `hk-17` are client-owned strings the revision of 2026-11-28 wrote. They need the owner's wording too (question D62).
 - Rows `cli-17`, `cli-28`, `cli-29` and `cli-30` are client-owned strings of the Task 3 fix round of 2026-11-29. They need the owner's wording too (question D62).
+- Rows `cli-31` to `cli-37` record client-owned strings Task 4 built at `e841154`. They need the owner's wording too (question D62).
 - Rows `rd-1`, `rd-10`, `rd-11`, `rd-12`, `rd-21`, `rd-27`, `rd-60`, `rd-62` to `rd-66`, `rd-68`, `rd-72` and `rd-76` to `rd-92` match no ruling line.
 - Each of rows `rd-10` and `rd-62` to `rd-66` says the plugin sends less than the pinned statements. None softens a statement of what is sent, and `rd-76` tells the reader not to rely on them.
 - No client string holds a console address. `rd-50`, `rd-55` and `rd-89` name `https://app.semantic.ly` in the README, which contract §21 calls "the one place that names the console's address itself".
@@ -6403,14 +6456,14 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D50 | Should the README warn that the skill loads twice in Claude Code for a person who also uploaded the zip? | No. | One sentence in §8.25. |
 | D51 | Do the "Claude.ai and Claude Desktop" and "Cowork" headings stay apart? Accounts with the unified experience see no such split. | The headings stay, and the docs keep their "steps not re-checked" label. | §8.25 and §8.26. |
 | D52 | May `export` ride the default when no flag and no file names a repository? It shares `resolve_repo`. | No, by the review. `export` stays off the default path and prints a `No repo.` refusal of its own. The earlier default was yes. | §5.14, §5.911, test C-122. |
-| D55 | Should the two new local files be cleaned up and have a mode? | Both are written with mode `0600`. Session start's run deletes `.repo.json` files older than 30 days, and keeps every `file` record and every record whose `origin` differs from its `repo`, because the sweep's rule for foreign transcripts reads them. `announced.json` holds one small entry per default and is not cleaned. | §5.35 and §5.55. |
+| D55 | Should the two new local files be cleaned up and have a mode? | Both are written with mode `0600`. Session start's run deletes `.repo.json` files older than 30 days, and keeps every `file` record and every record whose `origin` differs from its `repo`, because the sweep's rule for foreign transcripts reads them. The age is the record's `written_at`, and the file's mtime only for a file with none, the block marker included. `announced.json` holds one small entry per default and is not cleaned. `mint-stop.json` has no expiry, and `login` and `init` clear an entry when they store a token. | §5.35 and §5.55. |
 | D56 | Are the statements shown again when a person's level changes from `read` to `write`? Uploads start then. | Yes, by `login`. Until the person runs `login` again, the default reads as unannounced and sends nothing (question A10). | §5.55. |
 | D57 | Who makes the two-line version edit of Task 16? The caller names `release-engineer`. That agent's file at `6b62e34` says it never bumps a version, and `cli-developer.md:30` says the same of `VERSION`. | `release-engineer` makes the edit, on the owner's explicit instruction for that task, as an exception the owner states at that time. If the owner prefers, the main session makes the edit and `release-engineer` reviews it. | The "Agent" row of Task 16. |
 | D58 | Is `resolve-repo --repo … --session=…` a usage error? | Yes, exit 2. A start run takes no flag for the repository, so a `flag` answer is never recorded. | §5.31, test C-21. |
 | D59 | After a mint whose token the keychain refused, or a `401` on the repository token, does session start stop minting for that repository until `login` or `init` stores a token? While the stop stands, does `token_for` skip the keychain token for that account? | Yes to both, through `~/.semanticly/mint-stop.json`, which holds no token. The stop has no expiry. A transient `401` then silences capture under the default until the person runs `login`. | §5.52, §5.55, tests C-65 and C-66. An expiry would add one field and one comparison. A "no" to the skip lets the hooks send with a refused token. |
 | D60 | Are `unsupported`, `unanswered` and `no_token` the right names and meanings for the three new `provision` statuses? | Yes. Under `no_token` recall proceeds, the capture hooks send nothing, and the message says why. | §5.53, §6.41, §6.255. |
 | D61 | When Windows refuses the delete of the session's earlier record, does the session send nothing? The fifth session-start variant then says "until this connection has a branch", which is loose in that state. | Yes. The run reports `failed` with the row 23 line, and the fifth variant keeps its accepted bytes. | §5.35, §6.253, test C-127. A stricter answer adds a sixth variant for the local cause. |
-| D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 17, 23, 25 to 30 lines of §5.91, the two new log lines, §6.82 row 17's log line, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
+| D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 17, 23, 25 to 37 lines of §5.91, the two new log lines, §6.82 row 17's log line, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
 | D63 | Are the hook's figures right? They are a 25-second deadline for the whole session-start hook, a 5-second timeout and one retry after 2 seconds for the start run's lookup, and a 30-second freshness window for the sweep. | Yes. The three hook caps can be lowered through the environment and never raised. | §5.52, §6.11, §6.22, §6.43. |
 | D64 | May `login` print the statements right after the mint, before the provision calls and the poll? Contract §10.1 lists the print as step 6, after the poll. The printed bytes and their order are unchanged. | Yes. A person reads the statements while `login` waits, and the announced entry is written at that moment. | §5.42, tests C-51 and C-60. |
 | D65 | Does `"capture": false` cover a project under a `.semanticly` file and a Cowork task as well as a default, and does any value that is neither `true` nor missing turn capture off? Does a hand-run `semanticly ingest` stay ungated? | Yes to all three. The switch fails toward sending less, and a person's explicit post is the person's own. | §5.49, §6.41, tests C-130 and H-91. |
@@ -6621,7 +6674,7 @@ Checklist for the builder.
 |---|---|
 | Files | `plugins/semanticly/bin/semanticly`. Tests in `tests/cli/test_resolve.py`, `test_session_record.py`, `test_python_floor.py`, and `tests/smoke/test_smoke.py` |
 | Implements | §5.3, §5.5, §7.3 for the start run, the rows 18, 23 and 25 of §5.91, the cap rule of §6.11 in `env_cap_seconds` |
-| Tests | C-15 to C-36, C-38, C-63, C-65, C-66, C-121, C-123 to C-129, C-134, C-136, K-04, C-12's two `default_unusable` subtests reported through `resolve-repo`, and C-120's row 18 (`resolve-repo --help`) subtest, written first and shown red except the guards. C-22 is written red first here, and Task 0 pins none of its bytes (§9.712) |
+| Tests | C-15 to C-36, C-38, C-63, C-65, C-66, C-121, C-123 to C-129, C-134, C-136, K-04, C-12's two `default_unusable` subtests reported through `resolve-repo`, and C-120's row 18 (`resolve-repo --help`) subtest, written first and shown red except the guards. C-22 is written red first here, and Task 0 pins none of its bytes (§9.712). The fix round of 2026-11-29 adds C-141 to C-146 and C-24's `SEMANTICLY_TOKEN` subtest |
 | Agent | test-engineer for the tests, then cli-developer for the code |
 | Waits on | Task 3 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6638,6 +6691,15 @@ Checklist for the builder.
 - [ ] The start run keeps one deadline, `SEMANTICLY_START_CAP` less 2 seconds, for every request (§5.52, C-136). Session start can delay Claude's first reply by up to the hook deadline and never fails the session (§6.22).
 - [ ] The block marker and the 60-second future rule land with `read_session_repo` (§5.35, C-127, C-134). `clear_session_repo` lands here for Task 7 (§5.38).
 - [ ] `env_cap_seconds(name, built_in)` holds the cap rule of §6.11, and `start_deadline()` calls it. No other CLI function repeats the rule. Task 7's `hook_inputs.cap_seconds` calls it too.
+- [ ] Fix round of 2026-11-29, written red first by test-engineer and then built by cli-developer.
+  - `lookup_or_none` retries on a reset, an unreachable host or a timeout alone (§5.52, C-141).
+  - No request outlives the deadline, each read included, and each keychain call waits the smaller of `KEYCHAIN_TIMEOUT` and the time left (§5.52, §5.92, C-142).
+  - `usable_record` requires `math.isfinite(written_at)` (§5.35, C-143).
+  - `clean_session_records()` is skipped past the deadline (§5.35, C-144).
+  - The start run writes one stderr line at most, the cause first (§5.34, C-145).
+  - `read_session_repo` is tested in process for another account and a broken `config.json` (C-146), and C-24 gains its `SEMANTICLY_TOKEN` sentinel subtest.
+  - The connector's call goes only after a `200` or `202` on `{}`, in a run that minted (§5.52 step 4).
+  - The §5.91 rows 31 to 37 match the built bytes.
 
 ### Task 5: The CLI, the sweep's rule for foreign transcripts
 
@@ -6691,6 +6753,7 @@ Checklist for the builder.
 - [ ] H-81 pins the `systemMessage` under 2,500 characters, the figure of §6.81.
 - [ ] After a kill the helper calls `clear_session_repo` and reads no JSON line (§6.11, P-06).
 - [ ] `hook_inputs.cap_seconds` returns `cli.env_cap_seconds(name, built_in)` and repeats no part of the cap rule (§6.11).
+- [ ] The helper treats any exit of `resolve-repo` other than 0 and 2, a traceback's exit 1 included, as it treats a kill. It calls `clear_session_repo` and hands on basis `none` with `why` `lookup_killed` (§6.11, H-93).
 - [ ] Session start can delay Claude's first reply by up to the hook deadline and never fails the session (§6.22, H-94).
 
 ### Task 8: The hooks, the prompt and capture readers
@@ -6765,17 +6828,20 @@ Checklist for the builder.
 |---|---|
 | Files | none in the repository. The mutation checks run in a temporary copy of the tree |
 | Implements | §9.82 step 4 and its guard table, §9.81 |
-| Tests | C-140, and C-137's subtest of a no-flag `init` with the entry planted, both carried from Task 3. The four suites run whole. Each guard in §9.82 is shown to bite by its deliberate break, and no break is committed |
+| Tests | C-140, and C-137's subtest of a no-flag `init` with the entry planted, both carried from Task 3. C-151 and C-152 from Task 4, and the ids C-147 to C-150 for tests Task 4 wrote. The four suites run whole. Each guard in §9.82 is shown to bite by its deliberate break, and no break is committed |
 | Agent | test-engineer |
 | Waits on | Tasks 2 to 11 |
 | Reviews after | hook-reviewer, scope-keeper |
 | Done-check | The four suites pass. Each guard failed under its break and passed without it. The CLI and `hooks/*.py` compile under Python 3.9, and C-121 ran. A session start against a silent server ends inside the hook deadline with exit 0 (H-94, C-136). `claude plugin validate --strict` printed "Validation passed" for the plugin and for the marketplace, with the two directory warnings `ICON_MISSING` and `PRIVACY_URL_MISSING`, which are out of scope |
 
-Checklist for the builder. These three items carry from Task 3's review.
+Checklist for the builder. The first three items carry from Task 3's review, and the rest from Task 4's.
 
 - [ ] C-137 gains its subtest of a no-flag `init` with the announced entry planted. It reads the default's branches as C-74 expects.
 - [ ] C-74 joins the guard table of §9.823, with a break that has the read-only `init` call `…/provision`.
 - [ ] C-140 tests the poll's 2-second fallback, `PROVISION_RETRY`, for a `202` with no usable `retry_after_seconds` (§5.42).
+- [ ] The test writer's Task 4 additions take the ids of §9.2. The `clear_session_repo` test is C-147, `CapRuleTests` is C-148, the login mint-stop clear test is C-149, and C-38's login half is C-150.
+- [ ] C-151 tests the 13-second deadline and the 5-second lookup timeout at their real values, by reading them, with no wait.
+- [ ] C-152 tests the row 32 path, where the delete succeeds and the write fails.
 
 ### Task 13: The README
 
@@ -6897,7 +6963,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 | The fallback against an old server and how it was tested | §7, §9.71 |
 | The two privacy tests and their results | §9.5, tests P-01 to P-14 |
 | Open questions | Every question in §12 that is still open |
-| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist) |
+| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs |
 | Owner's steps with no task | Question D49, the CI jobs as required checks on `main`. Question B7, one scrubbed Cowork transcript |
 | What was left as it was | §14 |
 
