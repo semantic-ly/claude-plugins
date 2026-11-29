@@ -1383,6 +1383,50 @@ class StartRunBoundTests(ResolveRepoTestCase):
         self.assertEqual(line["provision"]["status"], "unanswered",
                          "a transient fault does not send the person to `semanticly login`")
 
+    def test_no_request_leaves_after_the_deadline_when_a_connection_completes_late(self):
+        """Drives the start run with a slow name lookup that finishes after a 0.6 s deadline."""
+
+        received = []
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        self.addCleanup(listener.close)
+
+        def serve():
+            while True:
+                try:
+                    client, _ = listener.accept()
+                except OSError:
+                    return
+
+                def read(sock=client):
+                    try:
+                        data = sock.recv(65536)
+                        if data:
+                            received.append(data)
+                    except OSError:
+                        pass
+
+                threading.Thread(target=read, daemon=True).start()
+
+        threading.Thread(target=serve, daemon=True).start()
+        origin = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        self.cap("2.6")
+        self.start_mount()
+        os.environ["SEMANTICLY_API_URL"] = origin
+        cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=origin)
+        real = socket.getaddrinfo
+
+        def slow(*args, **kwargs):
+            time.sleep(1.0)
+            return real(*args, **kwargs)
+
+        with mock.patch.object(socket, "getaddrinfo", slow):
+            line, _ = self.start("e1")
+            self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+            time.sleep(1.0)
+        self.assertEqual(received, [], "a request line left after the deadline")
+
     def test_the_cleanup_is_skipped_past_the_deadline(self):
         """Drives the start run with its lookup stalled past a 0.3 s deadline, then a quick run."""
 
