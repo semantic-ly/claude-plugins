@@ -2416,8 +2416,8 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     repository's token when the keychain holds none and no mint stop
     stands, and at `write` or above sends the `{}` call once and, in the run
     that minted, the connector's call once. Nothing polls and no failure
-    fails the run. A keychain call that did not finish is `unanswered`, or
-    `no_token` once the deadline has passed, and sends no mint.
+    fails the run. A keychain call that did not finish is `unanswered`, whatever
+    the reason, and sends no mint.
     """
 
     repo, reader = found["repo"], found["level"] == "read"
@@ -2432,10 +2432,7 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         token, minted = repository_token(cfg, repo)
     except KeychainTimeout:
         say(KEYCHAIN_TIMED_OUT.format(repo=repo))
-        if reader:
-            return provision_status("reader")
-        out_of_time = cfg.deadline is not None and time.monotonic() >= cfg.deadline
-        return provision_status("no_token" if out_of_time else "unanswered")
+        return provision_status("reader" if reader else "unanswered")
     if reader:
         return provision_status("reader")
     if token is None:
