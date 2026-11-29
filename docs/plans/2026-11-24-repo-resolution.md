@@ -11,7 +11,7 @@
 | Client contract | `2026-11-26-HANDOFF-repo-resolution-client-contract.md` | Bytes. Tool arguments, strings, refusals and result shapes, from server change `89802fdb` (PR #76). Its §21, added on 2026-11-27, gives the addresses and the console pages |
 | Platform facts | Official Claude pages fetched on 2026-11-26 and 2026-11-27, and Claude Code 2.1.311 | Cited with a URL where a section uses one (§3.1, §5.82, §6.93, §8.4) |
 | The owner's answers | Given on 2026-11-27 to the questions of §12, and on 2026-11-28 to question A10 | Recorded in §12.0. Four answers reverse a default (A1, A10, A15, B6) |
-| Gate G1 | The owner's probe of 2026-11-28 on Claude Code 2.1.311, macOS | Recorded in §6.93. Result 5 is pending |
+| Gate G1 | The owner's probe of 2026-11-28 on Claude Code 2.1.311, macOS | Recorded in §6.93. All five results are in, and the gate is closed |
 | Specialist reviews | Four reviews of this plan's approaches, 2026-11-27 | Their agreed changes are in §5, §6, §8 and §13. §12.0 lists them |
 
 - Where the contract and the rulings disagree, the contract wins on bytes and the rulings win on intent.
@@ -1593,9 +1593,10 @@ The platform facts behind the constant were read on 2026-11-26 and 2026-11-27.
 | A person can set their own id with `--client-id` or `oauth.clientId` | https://code.claude.com/docs/en/mcp, "Use pre-configured OAuth credentials" |
 | The mount's authorization server advertises `"client_id_metadata_document_supported": true` and lists `"none"` in `token_endpoint_auth_methods_supported` | https://semanticly.authkit.app/.well-known/oauth-authorization-server, read on 2026-11-27 |
 
-- The authorization server advertises both conditions, so the hardcoded id is sound (question B3, answered).
+- The authorization server advertises both conditions, so the hardcoded id is sound (question B3, not needed since gate G1's result 5).
 - The selection rule in the fourth row is documented for claude.ai connectors. No page states it for Claude Code in the same words.
-- The owner's cheap check therefore stays in gate G1 (§13, Task 1). The owner triggers a refusal over the connector in Claude Code and compares the `?connection=` value in its link with the constant.
+- Gate G1's result 5 confirmed the constant on 2026-11-28 for the plugin's connector. A `no_branch` refusal through the plugin's own `semanticly` MCP server in Claude Code carried `?connection=https%3A%2F%2Fclaude.ai%2Foauth%2Fclaude-code-client-metadata`, which unescapes to `CLAUDE_CODE_CLIENT_ID` (§6.93).
+- A person who reaches Semantic.ly through a claude.ai-configured connector uses claude.ai's shared client, `https://claude.ai/oauth/mcp-oauth-client-metadata` (gate G1, 2026-11-28). That holds in Claude Desktop, and in the Claude Code CLI when the connector comes from claude.ai (tool prefix `mcp__claude_ai_`). `login`'s provision for Claude Code's client therefore does not cover that connection. The plan adds no provision call for the shared client, because that would send more and needs the owner.
 - No documented way exists for a local tool to learn which client id Claude Code used for a server. The server sees the id on every token it issues.
 - The hosted apps present a different client, so a connection keyed on the Claude Code id never covers Cowork or Chat.
 
@@ -2812,7 +2813,7 @@ The owner ran gate G1 on 2026-11-28 on Claude Code 2.1.311, macOS (§13, Task 1)
 | 3. Which events keep the `session_id` | `compact` and `resume` keep it. `clear`, `claude --resume <id> --fork-session` and `/branch` each give a new one | Nothing unsafe. A kept id has its record replaced, and a new id has none (§5.35). The README's wording follows it (§8.21, §8.27) |
 | 4. A fork's `source` | Both fork forms fire `SessionStart` with `source` `fork` under a matcher that names it | Confirms §6.7. The plugin's matcher still omits `fork` (question A11, unchanged) |
 | B15, the shell | `$HOME` expanded in the hook command, so the platform runs hook commands through a shell | The fourth point of question B15 is answered |
-| 5. The connector's `?connection=` value | pending | Task 3 waits on it (§13) |
+| 5. The connector's `?connection=` value | Confirmed on 2026-11-28. A `no_branch` refusal through the plugin's own `semanticly` MCP server in Claude Code linked to `https://app.semantic.ly/jordanyaker/commercial-real-estate-glossary/connections?connection=https%3A%2F%2Fclaude.ai%2Foauth%2Fclaude-code-client-metadata`, whose unescaped value equals `CLAUDE_CODE_CLIENT_ID`. The same refusal through a claude.ai-configured connector, in Claude Desktop's chat and code views and as a claude.ai connector inside the Claude Code CLI (tool prefix `mcp__claude_ai_`), carried `https://claude.ai/oauth/mcp-oauth-client-metadata`. That matches the documented note that claude.ai surfaces share a different client | The constant of §5.82 stands, and Task 3 ships its provision calls. Question B3 is not needed. The link's path is `/{org}/{slug}/connections`, which touches README wording alone (§13, Task 13) |
 
 This point stays unconfirmed.
 
@@ -3730,6 +3731,10 @@ Code's connection at `https://app.semantic.ly/settings/connections`. Claude
 names the repository it used when you ask. To make the two agree, open that
 page and set the connection's repository to the one `whoami` shows.
 
+A Semantic.ly connector you added in Claude.ai can also appear in Claude
+Code, and it is a separate connection from the plugin's own. `semanticly
+login` sets up your branch for the plugin's connector and not for that one.
+
 ### In Claude.ai, Claude Desktop and Cowork
 
 There is no project file. Semantic.ly picks the repository for each call
@@ -3809,6 +3814,7 @@ These notes are for Phase B.
 - The row says "is not uploaded" and not "never", because question A16 names two limits. §8.21 lists them for the reader.
 - The five-step list is contract §3. Step 5's "Claude asks you" is `repo_unconfirmed` (contract §7.3).
 - The last paragraph is question A7's answer. It says that `/semanticly:init` and `whoami` show what the hooks use, that Claude's own calls may use a repository chosen at the connections page, and how to make the two agree. It follows contract §4, last bullet.
+- The paragraph after it follows gate G1's result 5 (§6.93, §5.82). A claude.ai-configured connector presents claude.ai's shared client, so `login`'s provision for Claude Code's client does not cover it. The plan adds no provision for that client.
 - The read sentence in backticks is `session-start.sh:127`, which §6.25 part 5 keeps under a default.
 
 #### 8.28 Turning off per-prompt recall
@@ -4127,7 +4133,7 @@ The verdicts in §8.51 to §8.55 are those of the first walk, on the text of 202
 | W-1, W-11 | open. The upgrade note tells a current tester to download the CLI and the zip again | §8.22, "Upgrading from 0.1.0" |
 | W-2 | closed. Step 2 names a folder and gives the commands | §8.22 step 2 |
 | W-3 | closed. Step 6 signs in to the connector | §8.22 step 6 |
-| W-4 | answered. The authorization server advertises Client ID Metadata Document support, so the constant is sound. The owner's check stays in gate G1 | §5.82 |
+| W-4 | answered. Gate G1's result 5 confirmed the constant on 2026-11-28 for the plugin's connector. A claude.ai-configured connector uses claude.ai's shared client, and the README says `login` sets up no branch for it (§8.27) | §5.82, §6.93 |
 | W-5, W-6 | open, and stated to the reader | §8.27, last paragraph |
 | W-7 | closed | §8.22, "The hook log" |
 | W-8 | open, by question B11's answer | §8.21 |
@@ -4230,7 +4236,8 @@ The verdicts in §8.51 to §8.55 are those of the first walk, on the text of 202
 | 83 | A refused write under a pending branch is sent again for up to about 20 seconds | §5.814 |
 | 84 | `/semanticly:init` and `whoami` show what the hooks use, and Claude's own calls can use a repository chosen at the connections page | §5.62. Contract §4. Question A7 |
 | 85 | A branch is a person's own line of a repository, and everyone reads `main` | Rulings §26.8 and §26.9. The wording needs the owner (question D66) |
-| 86 | The command's line starts `An organization default applies to you`, and either step clears it | §5.912 |
+| 86 | The command's line starts `An organization default applies to you`, and `semanticly login` in a terminal clears it | §5.912. Question A10 |
+| 87 | A connector added in Claude.ai is a separate connection in Claude Code, and `login` sets up no branch for it | Gate G1 result 5, §6.93. §5.82 |
 
 The README and the code disagree today in four places.
 
@@ -5298,7 +5305,7 @@ The table holds these tests:
 | The CLI and plugin suites on Windows | The keychain stand-ins are executables Windows cannot run |
 | The context line passing through Git Bash unchanged | Windows runs the signed-out path only, which builds no context line |
 | The old plugin against the new server | §9.71 |
-| Whether `https://claude.ai/oauth/claude-code-client-metadata` is the live connector id | Only a live session can show it (question B3). C-51 pins that the constant is what is sent |
+| Whether `https://claude.ai/oauth/claude-code-client-metadata` is the live connector id | Only a live session can show it. Gate G1's result 5 showed it on 2026-11-28 (§6.93). C-51 pins that the constant is what is sent |
 | A rogue server named `semanticly` forging the first-call line | §6 accepts the exposure |
 | README statements | The README is written last. Question D40 offers one pin |
 
@@ -5828,7 +5835,7 @@ Every other question of Groups A, B and C has this answer.
 | A17 | A direct call under an unannounced default is refused. The review moved the check to `require_announced`, took `export` off the default path and reworded the line (§5.14, §5.912) |
 | B1 | The Pending line in every session inside the gap, and a failed branch sends nothing. The review narrowed `failed` to 4xx refusals (§5.53) |
 | B2 | The zip is still needed |
-| B3 | Answered by a fact. The authorization server advertises Client ID Metadata Document support, so the constant is sound. The owner's check stays in gate G1 (§5.82) |
+| B3 | Not needed. Gate G1's result 5 confirmed the constant on 2026-11-28 (§5.82) |
 | B4 | Answered by contract §21. The console is at `https://app.semantic.ly`, and `/settings/connections` is the page |
 | B5 | Answered by contract §21. `/{org}/-/settings/default-repository` holds the default and the branch template, and the Team page leads to a member's default |
 | B7 | The literal stays, and the owner is asked for one scrubbed Cowork transcript |
@@ -6103,6 +6110,8 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
 - The answer sets §8.25, §8.43 and the release assets in §10.5.
 
 **B3. Is `https://claude.ai/oauth/claude-code-client-metadata` the live Claude Code connector's client id?**
+
+- **Not needed since 2026-11-28.** Gate G1's result 5 observed the value in a live `no_branch` link through the plugin's connector (§5.82, §6.93). The bullets below are the question as it stood.
 
 - **A fact read on 2026-11-27 answers this question.** The authorization server at https://semanticly.authkit.app/.well-known/oauth-authorization-server advertises `client_id_metadata_document_supported: true` and lists `none` among its token endpoint auth methods. https://claude.ai/oauth/claude-code-client-metadata is Claude Code's metadata document. The hardcoded id is therefore sound.
 - The exact selection rule is documented for claude.ai connectors and not, in the same words, for Claude Code. The owner's cheap check, the second one below, stays in gate G1.
@@ -6393,7 +6402,7 @@ The server is in a private repository, so the contract is the one source for wha
 - The kickoff's "tests" step stays as Task 12, the full run and the mutation checks.
 - The CLI is built in four tasks, Tasks 2 to 5, so that each review reads one concern.
 - The hooks are built in five tasks, Tasks 6 to 10, for the same reason. Task 6 writes the privacy proofs and their harness first, and Tasks 7 to 10 turn them green.
-- Two gates are tasks of their own, and the owner runs each. Gate G1 is Task 1. The owner ran it on 2026-11-28, and its results 1 to 4 are in §6.93. Its result 5 is pending, and Task 3's provision calls wait on it. Gate G2 is Task 14, and it decides only whether the gated Cowork text of the README is published.
+- Two gates are tasks of their own, and the owner runs each. Gate G1 is Task 1. The owner ran it on 2026-11-28, all five results are in §6.93, and the gate is closed. Gate G2 is Task 14, and it decides only whether the gated Cowork text of the README is published.
 - Task 16, the version bump, is the last task. It starts only on the owner's explicit instruction. It does not wait on gate G2.
 - Phase B starts after the reviews §12.0 names. An answer that differs from a default changes the sections that question names before the task runs, and the changed strings are audited again against §11.1 before that task starts.
 - Question B15 holds back Task 13 alone (§12.0).
@@ -6405,7 +6414,7 @@ The server is in a private repository, so the contract is the one source for wha
 | 0 | Test harness and the smoke origin pin | nothing |
 | 1 | Gate G1, the owner's probe hook | nothing |
 | 2 | The CLI, resolve order, first-call-line strip, resend and help | Task 0 |
-| 3 | The CLI, `login`, `init` and provision | Task 2, and gate G1's result 5 (Task 1) |
+| 3 | The CLI, `login`, `init` and provision | Task 2 |
 | 4 | The CLI, `resolve-repo`, the session record and announced | Task 3 |
 | 5 | The CLI, the sweep's rule for foreign transcripts | Task 4 |
 | 6 | The hooks, the privacy proofs and their harness | Task 5 |
@@ -6439,7 +6448,7 @@ Checklist for the builder.
 
 ### Task 1: Gate G1, the owner's probe hook
 
-The owner runs one throwaway hook and reports what it recorded. The one repository file that changes is this plan, whose §6.93 takes the results. The owner ran the probe on 2026-11-28 on Claude Code 2.1.311, macOS, and §6.93 holds results 1 to 4 and the `$HOME` answer to B15. Result 5 is pending, and Task 3's provision calls wait on it.
+The owner runs one throwaway hook and reports what it recorded. The one repository file that changes is this plan, whose §6.93 takes the results. The owner ran the probe on 2026-11-28 on Claude Code 2.1.311, macOS, and §6.93 holds all five results and the `$HOME` answer to B15. The gate is closed.
 
 | Key | Value |
 |---|---|
@@ -6449,7 +6458,7 @@ The owner runs one throwaway hook and reports what it recorded. The one reposito
 | Agent | the owner runs it. `claude-platform-expert` reads the log and states each result with its source. `spec-writer` writes the results into §6.93 |
 | Waits on | nothing |
 | Reviews after | scope-keeper |
-| Done-check | Results 1 to 4 are written into §6.93 with the date 2026-11-28. The branch chosen and recorded below is that no hook marks an announcement (question A10). Result 5 is pending, and its row in §6.93 says so. The task is done when result 5 is written into §6.93 with its date. A result 5 that breaks a design rule sends the plan back to this agent before Task 3 ships its provision calls |
+| Done-check | Complete on 2026-11-28. All five results are written into §6.93 with that date. The branch chosen and recorded below is that no hook marks an announcement (question A10). Result 5 confirmed `CLAUDE_CODE_CLIENT_ID` for the plugin's connector, so Task 3 waits on nothing from this gate |
 
 The gate records five things.
 
@@ -6459,7 +6468,7 @@ The gate records five things.
 | 2 | The start order of a synchronous and an `async` `SessionStart` hook, and the delay between them | The log's times. The synchronous hook sleeps 3 seconds, so an `async` start inside that window is a parallel start | Recorded 2026-11-28. Within 4 ms, in no fixed order. The sweep's window holds (§6.43) |
 | 3 | The `session_id` across `resume`, `compact`, `/clear` and a fork | The log's ids, one line per session start | Recorded 2026-11-28. `compact` and `resume` keep it, and `clear` and both fork forms give a new one. §8.21 and §8.27 follow it |
 | 4 | Whether `fork` fires a `SessionStart` hook whose matcher names it | The probe's matcher names `fork`, and the plugin's does not | Recorded 2026-11-28. It does, with `source` `fork`. Confirms §6.7, and question A11 is unchanged |
-| 5 | Whether the connector's `?connection=` value equals the constant | The owner triggers one refusal over the connector in Claude Code and reads the link (§5.82) | Pending. A different value sends the plan back with question B3 before Task 3 ships its provision calls |
+| 5 | Whether the connector's `?connection=` value equals the constant | The owner triggers one refusal over the connector in Claude Code and reads the link (§5.82) | Recorded 2026-11-28. The plugin's connector presents `CLAUDE_CODE_CLIENT_ID`. A claude.ai-configured connector presents claude.ai's shared client (§5.82, §6.93). Question B3 is not needed |
 
 Result 1 also settled the branch this task left open. Earlier revisions had two branches, one for a variable that marks a `claude -p` run and one for none. The owner's answer to question A10 removes the need for either.
 
@@ -6551,7 +6560,7 @@ The owner then takes these steps and sends back `~/semanticly-probe/log.tsv` wit
 | Implements | §5.4 with `login`'s step 2a, §5.61, the unannounced rule of §5.622 for `whoami` and the read-only `init`, §5.82, §7.1 to §7.3 for `login` and `init`, the capture setting of §5.49, §5.91 row 27 |
 | Tests | C-50 to C-62, C-64, C-70 to C-76, C-130, C-132, C-137 and C-120's row 17 (`login --help`) subtest, written first and shown red except the guards. C-50 is written red first here, and Task 0 pins none of its bytes (§9.712) |
 | Agent | test-engineer for the tests, then cli-developer for the code |
-| Waits on | Task 2, and gate G1 (Task 1), whose result 5 must come before this task ships its provision calls |
+| Waits on | Task 2. Gate G1's result 5 confirmed the client id on 2026-11-28 (§5.82) |
 | Reviews after | privacy-auditor, scope-keeper |
 | Done-check | `tests/cli` passes. `login`'s whole stdout under a default equals the pinned bytes, with the statements ahead of the poll (C-51). The connector's call does not fail `login` (C-64). `login` writes the announced entry only on a TTY (C-60, C-132), and it is the one writer of `announced.json` (question A10). Without a TTY under a default `login` sends `list_repos` alone after the sign-in, with no mint and no `…/provision` (C-132). `whoami` and the read-only `init` read no branches of an unannounced default (C-137). No test waits 60 seconds. Every string in §5.91 rows 5 to 11, 17, 21, 24 and 27 and the unconfirmed `basis` line of §5.622 matches its after-text byte for byte |
 
@@ -6560,7 +6569,7 @@ Checklist for the builder.
 - [ ] `login` records the default in `announced.json` only when `in_terminal()` is true (§5.42). C-51, C-57 and C-60 run with a TTY, and C-132 without one.
 - [ ] Without a TTY under a default `login` stops at step 2a, after the statements and before the mint. Under `SEMANTICLY_TOKEN` it adds the row 27 line, which names the variable and never its value (§5.42, C-132).
 - [ ] `whoami` and the read-only `init` send no `GET …/branches` for a repository equal to an unannounced default, a `--repo` naming it included (§5.622, C-137).
-- [ ] `CLAUDE_CODE_CLIENT_ID` matches gate G1's result 5 before the provision calls merge (§5.82).
+- [ ] `CLAUDE_CODE_CLIENT_ID` stays `https://claude.ai/oauth/claude-code-client-metadata`, the value gate G1's result 5 confirmed (§5.82). No provision call is added for claude.ai's shared client.
 
 ### Task 4: The CLI, `resolve-repo`, the session record and announced
 
@@ -6744,6 +6753,8 @@ Checklist for the builder. Each item is already in the §8.2 text, and the build
 - [ ] Every README sentence that says nothing is sent under an unconfirmed default names the plugin's hooks and commands, and the README says Claude's own connector calls can still reach the default (§8.21, §8.22, §8.29, `rd-9`).
 - [ ] "If a command says to run `semanticly login`" names PowerShell, Command Prompt and Windows Terminal for Windows, and says to unset `SEMANTICLY_TOKEN` for the run (§8.22, `rd-84`).
 - [ ] Under a pending branch, the README says uploads wait and the first session start after the branch exists sends them (§8.21, §8.22).
+- [ ] The README's console page names match the live link. Gate G1's `no_branch` link used the path `/{org}/{slug}/connections`, where contract §21 names `/settings/connections` (§6.93). Check each page the README names, `/settings/connections` in §8.27 included, against a live refusal link and the console, and correct the wording. No client code builds a console URL, so only the README changes.
+- [ ] §8.27 says a connector added in Claude.ai is a separate connection that `login` sets up no branch for (§5.82).
 
 ### Task 14: Gate G2, the Cowork install attempt
 
