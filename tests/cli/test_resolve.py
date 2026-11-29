@@ -1282,7 +1282,9 @@ class StartRunBoundTests(ResolveRepoTestCase):
             with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 6.0):
                 line, err = self.start("c142-keychain")
             self.assertLess(time.monotonic() - started, 3.5)
-            self.assertEqual(line["provision"]["status"], "no_token")
+            self.assertEqual(line["provision"]["status"], "unanswered")
+            self.assertEqual(self.mints(mount), [], "no mint after a read cut at the deadline")
+            self.assertFalse((self.home / "mint-stop.json").exists())
 
     def hang_keychain(self, condition: str) -> None:
         """Make the keychain stand-ins sleep 20 s whenever `condition`, an expression on `_a`, holds."""
