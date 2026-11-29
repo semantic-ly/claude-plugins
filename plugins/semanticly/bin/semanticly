@@ -307,6 +307,23 @@ TOKEN_SET_LINE = (
     "The person can run `semanticly login` in a terminal with SEMANTICLY_TOKEN unset."
 )
 
+# What `login` says on stderr when it has no terminal and SEMANTICLY_TOKEN is
+# unset, under a default and with a repository named. Both address the person.
+# `{repo}` is `org/slug`.
+NO_TERMINAL_DEFAULT = (
+    "semanticly: this run has no terminal, so `login` recorded nothing for this default, "
+    "and the default stays off. The person can run `semanticly login` in their own "
+    "terminal, outside Claude Code."
+)
+NO_TERMINAL_BIND = (
+    "semanticly: this run has no terminal, so `login` bound nothing for {repo}. The person "
+    "can run `semanticly login --repo {repo}` in their own terminal, outside Claude Code."
+)
+
+# Claude Code sets these in every shell it spawns. A run that sees either is
+# no terminal, however it got a TTY. Only their presence is read.
+CLAUDE_CODE_MARKERS = ("CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION")
+
 # The one line `login` and `init` print after provisioning. `{repo}` is `org/slug`.
 BRANCH_BOUND = "Your branch on {repo} is {branch}."
 BRANCH_PENDING = (
@@ -2371,13 +2388,17 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def in_terminal() -> bool:
-    """A TTY on stdin and stdout with no SEMANTICLY_TOKEN set.
+    """A TTY on stdin and stdout, with no SEMANTICLY_TOKEN and no Claude Code marker set.
 
     The exchange takes only `login`'s unscoped token, so a run under
-    SEMANTICLY_TOKEN reads and never binds.
+    SEMANTICLY_TOKEN reads and never binds. A model can fake a TTY, so a run
+    inside Claude Code is no terminal either. The marker variables are read
+    for presence and their values are never printed.
     """
 
     if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        return False
+    if any(name in os.environ for name in CLAUDE_CODE_MARKERS):
         return False
     return sys.stdin.isatty() and sys.stdout.isatty()
 
@@ -2423,9 +2444,9 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     """Print the repositories and the named one's branches. Writes nothing.
 
     The branch list needs the repository's own token, because this run mints
-    none. Without it the run says where the list can be read. A `--repo` that
-    names a default the person was never shown the statements for reads no
-    list either.
+    none. Without it the run says where the list can be read. A default the
+    person was never shown the statements for, named by `--repo` or by
+    nothing, reads no list and prints the same sentence.
     """
 
     cfg.token = token_for(cfg, None)
@@ -2433,6 +2454,9 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     print_repo_rows(writable_repos(body))
     local = local_repo(args)
     if local is None:
+        found = default_resolution(body)
+        if unannounced(found["repo"], found["basis"], found["level"]):
+            print(TERMINAL_SENTENCE)
         return 0
     repo, source = local
     skip = source == "flag" and unannounced_default(body, repo)
@@ -2654,10 +2678,11 @@ def cmd_login(args: argparse.Namespace) -> int:
     """Sign in through AuthKit, keep the unscoped token, and prepare a repository.
 
     No keychain refuses before the browser opens, and a bad `.semanticly`
-    refuses before it too. One `list_repos` follows the sign-in. A repository
-    named by `--repo` or `.semanticly` is bound as it always was, and the
-    default plays no part. With none named, a default is announced, minted
-    and provisioned by `login_default`, and no default ends the run.
+    refuses before it too. A repository named by `--repo` or `.semanticly` is
+    bound in a terminal only, and the default plays no part. Without a
+    terminal the run signs in, says so on stderr and stops. One `list_repos`
+    follows the sign-in. With no repository named, a default is announced,
+    minted and provisioned by `login_default`, and no default ends the run.
     """
 
     cfg = load_config()
@@ -2666,15 +2691,17 @@ def cmd_login(args: argparse.Namespace) -> int:
     repo = named_repo(args)
     answer = exchange(cfg, authkit_sign_in(cfg))
     store_login(cfg, answer)
-    try:
-        body = repos_body(cfg)
-    except CliError:
-        if repo is None:
-            raise
-        body = {}
     if repo is not None:
         print_signed_in(cfg)
+        if not in_terminal():
+            print(NO_TERMINAL_BIND.format(repo=repo), file=sys.stderr)
+            return 0
+        try:
+            body = repos_body(cfg)
+        except CliError:
+            body = {}
         return login_repo(cfg, repo, body)
+    body = repos_body(cfg)
     found = default_resolution(body)
     if found["repo"] is None:
         print_signed_in(cfg)
@@ -2686,8 +2713,8 @@ def login_default(cfg: Config, found: dict) -> int:
     """Show what a default sends, then mint its token and provision its branch.
 
     Without a terminal the run ends after the statements. It mints nothing,
-    records nothing and sends no provision call, and under SEMANTICLY_TOKEN
-    it says why on stderr. In a terminal the repository's token is minted
+    records nothing and sends no provision call, and it says why on stderr.
+    In a terminal the repository's token is minted
     first. The statements print, the entry is recorded and then both
     connections are provisioned. A reader gets the statements and no branch.
     """
@@ -2695,8 +2722,8 @@ def login_default(cfg: Config, found: dict) -> int:
     repo, level = found["repo"], found["level"]
     if not in_terminal():
         print_statements(cfg, repo, found["basis"], level)
-        if os.environ.get("SEMANTICLY_TOKEN", "").strip():
-            print(TOKEN_SET_LINE, file=sys.stderr)
+        token_set = os.environ.get("SEMANTICLY_TOKEN", "").strip()
+        print(TOKEN_SET_LINE if token_set else NO_TERMINAL_DEFAULT, file=sys.stderr)
         return 0
     cfg.token = mint_repo_token(cfg, repo)
     print_statements(cfg, repo, found["basis"], level)
@@ -2762,37 +2789,34 @@ def provision_both(cfg: Config, repo: str) -> str | None:
     """Provision the CLI's connection and the connector's, and answer with one line.
 
     Both calls go under `cfg.token`, the repository's. The `{}` call is the
-    CLI's own and the `{"client_id": …}` call is the connector's. Each is
-    sent again at the server's interval while it answers `202`, inside one
-    PROVISION_WAIT window. The line reports the `{}` call, as Bound, Pending
-    or Failed. The connector's refusal goes to stderr and ends only its own
-    calls. A `404` or `405` with no envelope on the `{}` call answers None, so
-    the caller falls back to the existing branches. Any other refusal of it
-    raises.
+    CLI's own and the `{"client_id": …}` call is the connector's. Only a
+    `202` polls, at the server's interval and inside one PROVISION_WAIT
+    window. Every `200` is final. The line reports the `{}` call, as Bound,
+    Pending or Failed, and comes once it settles. The connector's call goes
+    out with the first `{}` call and with each one that still waits, and a
+    refusal of it goes to stderr and ends only its own calls. A `404` or
+    `405` with no envelope on the `{}` call answers None, so the caller falls
+    back to the existing branches, and the connector's call is never sent
+    after any refusal of the `{}` call.
     """
 
     path = nested_repo_path(repo, "/provision")
     deadline = time.monotonic() + PROVISION_WAIT
-    branch, connector = None, True
+    connector, first = True, True
     while True:
-        pause = PROVISION_RETRY
-        if branch is None:
+        try:
+            settled, branch, pause = provision_call(cfg, path, {})
+        except ApiError as exc:
+            return provision_refusal(repo, exc)
+        if connector and (first or not settled):
             try:
-                branch, pause = provision_call(cfg, path, {})
-            except ApiError as exc:
-                return provision_refusal(repo, exc)
-        if connector:
-            try:
-                answered, wait = provision_call(cfg, path, {"client_id": CLAUDE_CODE_CLIENT_ID})
+                connector = not provision_call(cfg, path, {"client_id": CLAUDE_CODE_CLIENT_ID})[0]
             except CliError as exc:
                 print(f"semanticly: {exc}", file=sys.stderr)
                 connector = False
-            else:
-                connector = answered is None
-                if branch is not None and connector:
-                    pause = wait
+        first = False
         remaining = deadline - time.monotonic()
-        if (branch is not None and not connector) or remaining <= 0:
+        if settled or remaining <= 0:
             break
         time.sleep(min(pause, remaining))
     if branch is None:
@@ -2800,23 +2824,24 @@ def provision_both(cfg: Config, repo: str) -> str | None:
     return BRANCH_BOUND.format(repo=repo, branch=branch)
 
 
-def provision_call(cfg: Config, path: str, body: dict) -> tuple[str | None, float]:
-    """One provision call, as `(branch, pause)`.
+def provision_call(cfg: Config, path: str, body: dict) -> tuple[bool, str | None, float]:
+    """One provision call, as `(settled, branch, pause)`.
 
-    The branch is set once the call answers `200` with one. Any other success
-    leaves it None, and the pause is the `202`'s `retry_after_seconds`, or
-    PROVISION_RETRY when that is missing or no positive number.
+    A `200` settles the call, with its `branch` or None when it names none.
+    Any other success is still waiting, and its pause is the `202`'s
+    `retry_after_seconds`, or PROVISION_RETRY when that is missing or no
+    positive number.
     """
 
-    _, answer = api(cfg, "POST", path, body)
+    status, answer = api(cfg, "POST", path, body)
     answer = answer if isinstance(answer, dict) else {}
-    branch = answer.get("branch")
-    if isinstance(branch, str) and branch:
-        return branch, PROVISION_RETRY
+    if status == 200:
+        branch = answer.get("branch")
+        return True, branch if isinstance(branch, str) and branch else None, PROVISION_RETRY
     seconds = answer.get("retry_after_seconds")
     if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds > 0:
-        return None, PROVISION_RETRY
-    return None, float(seconds)
+        return False, None, PROVISION_RETRY
+    return False, None, float(seconds)
 
 
 def provision_refusal(repo: str, exc: ApiError) -> str | None:
@@ -3432,10 +3457,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Sign in through the browser and keep the token in the OS keychain.",
         description=(
             "Runs AuthKit's PKCE flow with a loopback redirect and stores the "
-            "unscoped token in the OS keychain. With a repository named by --repo "
-            "or .semanticly, also mints its token and binds the CLI to a branch. "
-            "With neither, under an organization default, mints that repository's "
-            "token, creates your branch and prints what the plugin will send."
+            "unscoped token in the OS keychain. "
+            "In a terminal, with a repository named by --repo or .semanticly, also "
+            "mints its token and binds the CLI to a branch. With neither, under an "
+            "organization default, it mints that repository's token, creates your "
+            "branch and prints what the plugin will send."
         ),
     )
     add_repo_flag(p, reads_default=True,
