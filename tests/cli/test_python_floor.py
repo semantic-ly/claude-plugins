@@ -11,6 +11,7 @@ compile under it, which catches the rest of the newer syntax, and
 from __future__ import annotations
 
 import ast
+import json
 import re
 import subprocess
 import unittest
@@ -178,6 +179,32 @@ class PythonFloor(unittest.TestCase):
                                 capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("usage: semanticly", result.stdout)
+
+
+class StockPythonResolveRepo(unittest.TestCase):
+    @unittest.skipUnless(stock_is_the_floor(), "/usr/bin/python3 is absent or not 3.9")
+    def test_the_default_lookup_runs_under_stock_python(self):
+        """Runs `resolve-repo` under `/usr/bin/python3` against the fake mount."""
+
+        import fakes
+
+        mount = fakes.FakeMount({"list_repos": fakes.repos_answer(
+            [{"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
+              "description": ""}], {"repo": "acme/support", "repo_basis": "org_default"})})
+        self.addCleanup(mount.close)
+        with TemporaryDirectory() as scratch:
+            project = Path(scratch) / "project"
+            project.mkdir()
+            env = {"PATH": "/usr/bin:/bin", "SEMANTICLY_HOME": str(Path(scratch) / "home"),
+                   "SEMANTICLY_API_URL": mount.url, "SEMANTICLY_TOKEN": "slt_ci_0123456789",
+                   "CLAUDE_PROJECT_DIR": str(project), "PYTHONDONTWRITEBYTECODE": "1"}
+            result = subprocess.run([str(STOCK_PYTHON), str(CLI_PATH), "resolve-repo"],
+                                    capture_output=True, text=True, timeout=120, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, "")
+        line = json.loads(result.stdout)
+        self.assertEqual((line["basis"], line["repo"], line["level"]),
+                         ("org_default", "acme/support", "write"))
 
 
 if __name__ == "__main__":

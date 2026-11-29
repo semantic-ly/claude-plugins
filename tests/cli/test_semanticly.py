@@ -238,7 +238,8 @@ class HelpTests(CliTestCase):
         os.environ["COLUMNS"] = "200"
         self.addCleanup(os.environ.pop, "COLUMNS", None)
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stopped:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
+                self.assertRaises(SystemExit) as stopped:
             cli.main([*argv, "--help"])
         self.assertEqual(stopped.exception.code, 0)
         return " ".join(out.getvalue().split())
@@ -252,6 +253,12 @@ class HelpTests(CliTestCase):
             self.assertIn(DESCRIPTION_SENTENCE, self.help_text())
         with self.subTest(help="login --help"):
             self.assertIn(LOGIN_DESCRIPTION, self.help_text("login"))
+        with self.subTest(help="resolve-repo --help"):
+            self.assertIn("Print the repository a call would use, its basis and your level, "
+                          "as one JSON line.", self.help_text("resolve-repo"))
+        for argv in ((), ("resolve-repo",), ("ingest",)):
+            with self.subTest(help=" ".join(argv) or "--help", hidden="--under-default"):
+                self.assertNotIn("--under-default", self.help_text(*argv))
         with self.subTest(help="login --help, --repo"):
             self.assertIn(LOGIN_REPO_HELP, self.help_text("login"))
 

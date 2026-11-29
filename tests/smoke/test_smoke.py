@@ -210,6 +210,16 @@ class Cli(SmokeTestCase):
         self.assertEqual(done.stderr, "semanticly: Not signed in. Run `semanticly login`.\n")
         self.assertEqual(self.listener.connections, 0, "a signed-out call reached the origin")
 
+    def test_resolve_repo_prints_one_json_line_with_no_carriage_return(self):
+        """Drives the real file's `resolve-repo` on a signed-out machine, reading raw bytes."""
+
+        done = self.run_command([sys.executable, str(CLI_PATH), "resolve-repo"], binary=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn(b"\r", done.stdout + done.stderr)
+        self.assertEqual(done.stdout.count(b"\n"), 1)
+        self.assertEqual(json.loads(done.stdout)["reason"], "not_signed_in")
+        self.assertEqual(self.listener.connections, 0)
+
     def test_a_non_ascii_fact_survives_the_cli_s_streams(self):
         """Drives `use_utf8_streams` through `remember`'s stdin and its refusal on stderr."""
 

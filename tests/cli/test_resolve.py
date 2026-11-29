@@ -11,14 +11,24 @@ the keychain stand-in, which is how a person's CLI holds its tokens.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
 import urllib.parse
+from types import SimpleNamespace
+from unittest import mock
 
 import contract
 import fakes
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET, McpTestCase
-from test_semanticly import cli
+from test_semanticly import CLI_PATH, cli
 
 REPO = "acme/support"
 USERNAME = "dana"
@@ -110,7 +120,119 @@ class DefaultTestCase(McpTestCase):
             self.assertNotIn(mark.encode(), sent.blob(), "the query left the machine")
 
 
-class ResolveOrderTests(DefaultTestCase):
+PROVISION_PATH = "/v1/repos/acme/support/provision"
+KEYS = ["announced", "basis", "level", "origin", "provision", "reason", "repo"]
+ROW_23 = "Semantic.ly could not replace this session's record on this machine."
+KEYCHAIN_REFUSED = ("semanticly: the keychain did not store the token for `acme/support`, so no "
+                    "new one is minted at session start until `semanticly login` stores one.\n")
+NO_BRANCH = {"error": {"code": "no_branch", "message": "This connection has no branch for "
+                       "`acme/support`. Choose one at https://app.semantic.ly/acme/support/"
+                       "connections, or run `semanticly init` in a terminal."}}
+MISSING_SCOPE = {"error": {"code": "missing_scope", "message": "This token lacks the `write` "
+                           "scope."}}
+UNAUTHORIZED = {"error": {"code": "invalid_token", "message": "That token is unknown, expired, "
+                          "or revoked."}}
+
+
+def mint_answer() -> dict:
+    return fakes.http_answer(201, {
+        "token": REPO_SECRET, "token_id": "tok-1", "repo": REPO, "scopes": ["read", "write"],
+        "level": "write", "expires_at": "2027-02-05T12:00:00Z",
+        "console_url": "http://console.test", "username": USERNAME})
+
+
+def bound_answer() -> dict:
+    return fakes.http_answer(200, {"repo": REPO, "branch": "agents/dana"})
+
+
+def rows_at(level: str) -> list[dict]:
+    return [{**ROWS[0], "level": level}, ROWS[1]]
+
+
+class ResolveRepoTestCase(DefaultTestCase):
+    """`resolve-repo` runs against a mount that also answers the mint and the provision calls."""
+
+    SESSION = "sess-1"
+
+    def start_mount(self, script: dict | None = None, **kwargs) -> fakes.FakeMount:
+        return super().start_mount({
+            "POST /mcp/cli-token": mint_answer(),
+            f"POST {PROVISION_PATH}": bound_answer(),
+            **(script or {}),
+        }, **kwargs)
+
+    def run_resolve(self, *argv: str) -> tuple[object, str, str]:
+        """`resolve-repo`, with a usage error read as its exit code and not raised."""
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(["resolve-repo", *argv])
+            except SystemExit as stopped:
+                code = stopped.code
+        return code, out.getvalue(), err.getvalue()
+
+    def start(self, session: str | None = None) -> tuple[dict, str]:
+        """The start run for `session`, its JSON line and its stderr."""
+
+        code, out, err = self.run_resolve(f"--session={session or self.SESSION}")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.count("\n"), 1, out)
+        return json.loads(out), err
+
+    def checkpoints(self):
+        return self.home / "checkpoints"
+
+    def record_path(self, session: str | None = None, kind: str = "repo.json"):
+        name = urllib.parse.quote(session or self.SESSION, safe="")
+        return self.checkpoints() / f"{name}.{kind}"
+
+    def record(self, session: str | None = None) -> dict:
+        self.assertTrue(self.record_path(session).exists(), "the run left no record")
+        return json.loads(self.record_path(session).read_text(encoding="utf-8"))
+
+    def account(self) -> str:
+        return f"{USERNAME}@{urllib.parse.urlsplit(os.environ['SEMANTICLY_API_URL']).netloc}"
+
+    def plant(self, session: str | None = None, *, age: float = 0, kind: str = "repo.json",
+              **fields) -> dict:
+        """A default record for `session`, written `age` seconds ago, as a start run leaves it."""
+
+        record = {"account": self.account(), "basis": "org_default", "level": "write",
+                  "origin": REPO, "provision": "bound", "reason": None, "repo": REPO,
+                  "written_at": time.time() - age, **fields}
+        path = self.record_path(session, kind)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(record), encoding="utf-8")
+        return record
+
+    @staticmethod
+    def said(err: str) -> list[str]:
+        """The `semanticly:` lines of stderr. Python 3.15 adds a `ResourceWarning` for an
+        unclosed `HTTPError` under `unittest`, which production does not print."""
+
+        return [line for line in err.splitlines() if line.startswith("semanticly")]
+
+    def other_requests(self, mount: fakes.FakeMount) -> list[str]:
+        """Every request that is not part of the MCP session, as `METHOD path`."""
+
+        return [f"{r['method']} {r['path']}" for r in mount.requests if r["path"] != "/mcp"]
+
+    def provisions(self, mount: fakes.FakeMount) -> list[dict]:
+        return [r for r in mount.requests if r["path"].endswith("/provision")]
+
+    def mints(self, mount: fakes.FakeMount) -> list[dict]:
+        return [r for r in mount.requests if r["path"] == "/mcp/cli-token"]
+
+    def cap(self, seconds: str) -> None:
+        os.environ["SEMANTICLY_START_CAP"] = seconds
+        self.addCleanup(os.environ.pop, "SEMANTICLY_START_CAP", None)
+
+    def files_under_home(self) -> dict[str, bytes]:
+        return {str(p): p.read_bytes() for p in self.home.rglob("*") if p.is_file()}
+
+
+class ResolveOrderTests(ResolveRepoTestCase):
     def test_a_default_answers_when_neither_the_flag_nor_a_file_names_a_repository(self):
         """Drives `cmd_recall` → `resolve` → `list_repos`, then the call under the default."""
 
@@ -190,6 +312,18 @@ class ResolveOrderTests(DefaultTestCase):
                 self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NO_REPO}\n"))
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
                 self.assert_never_sent(mount, "zq7query_c12")
+
+        for name in ("a malformed default name", "a default with no row",
+                     "a row with an unknown level"):
+            with self.subTest(through="resolve-repo", answer=name):
+                mount = self.start_mount({"list_repos": answers[name]})
+                self.announce(mount, announced.get(name, REPO))
+                code, out, err = self.run_resolve()
+                self.assertEqual((code, self.said(err)), (0, []))
+                line = json.loads(out)
+                self.assertEqual((line["basis"], line["reason"], line["repo"]),
+                                 ("none", "default_unusable", None))
+                self.assertEqual(self.tool_names(mount), ["list_repos"])
 
     def test_a_signed_out_call_with_no_repo_says_run_login_and_makes_no_request(self):
         """Drives `resolve`'s lookup through `token_for(cfg, None)` with an empty keychain."""
@@ -455,3 +589,646 @@ class AnnouncedTests(DefaultTestCase):
                 code, _, err = self.run_cli(argv)
                 self.assertEqual(code, 0, err)
                 self.assertEqual(self.tool_names(mount), ["list_repos", tool])
+
+
+# --- `resolve-repo`, the two runs --------------------------------------------
+
+
+class ResolveRepoOutputTests(ResolveRepoTestCase):
+    def test_resolve_repo_prints_one_json_line_with_every_key_sorted(self):
+        """Drives `cmd_resolve_repo` in the read-only run and in the start run."""
+
+        mount = self.start_mount()
+        self.announce(mount)
+        for name, argv in (("read-only", []), ("start", ["--session=c15"])):
+            with self.subTest(run=name):
+                code, out, err = self.run_resolve(*argv)
+                self.assertEqual(code, 0, err)
+                self.assertEqual((out.count("\n"), out.endswith("\n"), "\r" in out),
+                                 (1, True, False))
+                line = json.loads(out)
+                self.assertEqual(list(line), KEYS, "seven keys, sorted")
+                self.assertNotIn("announce", line)
+                self.assertEqual((line["basis"], line["repo"], line["level"]),
+                                 ("org_default", REPO, "write"))
+                self.assertIs(line["announced"], True)
+                if name == "read-only":
+                    self.assertIsNone(line["provision"])
+                    self.assertIsNone(line["origin"])
+                else:
+                    self.assertEqual(list(line["provision"]), ["branch", "message", "status"])
+                    self.assertEqual(line["origin"], REPO)
+        self.assertNotIn("announced_now", self.record("c15"))
+
+    def test_resolve_repo_under_a_flag_or_a_file_sends_nothing(self):
+        """Drives `resolve-repo`'s first two steps, which make no request."""
+
+        mount = self.start_mount()
+        code, out, err = self.run_resolve("--repo", "acme/x")
+        self.assertEqual((code, self.said(err)), (0, []))
+        line = json.loads(out)
+        self.assertEqual((line["basis"], line["repo"], line["level"], line["announced"],
+                          line["provision"]), ("flag", "acme/x", None, None, None))
+        self.assertFalse(self.checkpoints().exists(), "the read-only run writes no record")
+
+        (self.project / ".semanticly").write_text("acme/checkout\n", encoding="utf-8")
+        code, out, err = self.run_resolve()
+        self.assertEqual((code, json.loads(out)["basis"]), (0, "file"))
+        self.assertFalse(self.checkpoints().exists())
+
+        line, err = self.start("c16")
+        self.assertEqual((line["basis"], line["repo"], line["origin"]),
+                         ("file", "acme/checkout", "acme/checkout"))
+        record = self.record("c16")
+        self.assertEqual((record["basis"], record["repo"], record["origin"], record["level"],
+                          record["provision"], record["reason"]),
+                         ("file", "acme/checkout", "acme/checkout", None, None, None))
+        self.assertEqual(record["account"], self.account())
+        self.assertIsInstance(record["written_at"], float)
+        self.assertEqual(mount.requests, [], "no run under a flag or a file sent a request")
+
+    def test_resolve_repo_never_exits_1(self):
+        """Drives `resolve-repo` over a refusal, an HTTP error and no connection."""
+
+        sentence = "This token lacks the `write` scope."
+        cases = (
+            ("a refusal", {"list_repos": fakes.refusal("missing_scope", sentence)}, sentence),
+            ("an HTTP error", {"initialize": fakes.http_answer(
+                503, {"error": {"code": "queue_unavailable", "message": "Try again."}})},
+             "queue_unavailable"),
+        )
+        for name, script, expected in cases:
+            with self.subTest(failure=name):
+                self.start_mount(script)
+                code, out, err = self.run_resolve()
+                self.assertEqual(code, 0)
+                line = json.loads(out)
+                self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+                self.assertEqual(len(self.said(err)), 1, err)
+                self.assertIn(expected, err)
+        with self.subTest(failure="no connection"):
+            mount = self.start_mount()
+            mount.close()
+            with mock.patch.object(cli, "START_LOOKUP_RETRY_WAIT", 0.01):
+                line, err = self.start("c17")
+            self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+            self.assertEqual(len(self.said(err)), 1, err)
+
+    def test_a_malformed_file_or_config_exits_2_and_writes_no_record(self):
+        """Drives `resolve-repo` over a `.semanticly` and a `config.json` that do not parse."""
+
+        for name in ("a malformed file", "a malformed config"):
+            with self.subTest(case=name):
+                self.start_mount()
+                self.plant("c18")
+                marker = self.project / ".semanticly"
+                marker.unlink(missing_ok=True)
+                if name == "a malformed file":
+                    marker.write_text("not a repo\n", encoding="utf-8")
+                else:
+                    (self.home / "config.json").write_text("{not json", encoding="utf-8")
+                for argv, record_stays in (([], True), (["--session=c18"], False)):
+                    self.plant("c18")
+                    code, out, err = self.run_resolve(*argv)
+                    self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                    self.assertEqual(len(self.said(err)), 1, err)
+                    self.assertEqual(self.record_path("c18").exists(), record_stays)
+                self.record_path("c18").unlink(missing_ok=True)
+
+    def test_the_read_only_run_reads_and_writes_no_record(self):
+        """Drives `resolve-repo` with no `--session` over a planted default record."""
+
+        mount = self.start_mount()
+        self.announce(mount)
+        self.plant("c19", origin="acme/old")
+        before = self.files_under_home()
+        code, out, err = self.run_resolve()
+        self.assertEqual(code, 0, err)
+        line = json.loads(out)
+        self.assertEqual((line["origin"], line["provision"]), (None, None))
+        self.assertEqual(self.tool_names(mount), ["list_repos"], "a fresh lookup, not the record")
+        self.assertEqual(self.files_under_home(), before)
+
+    def test_repo_with_session_is_a_usage_error(self):
+        """Drives `resolve-repo`'s flag check, which comes before any request."""
+
+        mount = self.start_mount()
+        planted = self.plant("c21")
+        code, out, err = self.run_resolve("--repo=acme/x", "--session=c21")
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertTrue("--repo" in err and "--session" in err, "the line names both flags")
+        self.assertEqual(mount.requests, [])
+        self.assertEqual(self.record("c21"), planted)
+
+    def test_every_none_answer_is_recorded_with_its_reason(self):
+        """Drives the start run over the six reasons a default is no answer."""
+
+        text, structured = fakes.repos_content(ROWS, ORG_DEFAULT)
+        ghost = {"repo": "acme/ghost", "repo_basis": "org_default"}
+        cases = {
+            "not_signed_in": ({}, {"signed_in": False}),
+            "old_server": ({"list_repos": fakes.repos_answer(ROWS, fakes.ABSENT)}, {}),
+            "no_default": ({"list_repos": fakes.repos_answer(ROWS, None)}, {}),
+            "basis_not_default": ({"list_repos": fakes.repos_answer(
+                ROWS, {"repo": REPO, "repo_basis": "only_repo"})}, {}),
+            "default_unusable": ({"list_repos": fakes.repos_answer(ROWS, ghost)}, {}),
+            "unavailable": ({"list_repos": fakes.refusal("missing_scope", "No.")}, {}),
+        }
+        for reason, (script, kwargs) in cases.items():
+            with self.subTest(reason=reason):
+                mount = self.start_mount(script, **kwargs)
+                line, err = self.start(f"c22-{reason}")
+                self.assertEqual((line["basis"], line["reason"], line["repo"]),
+                                 ("none", reason, None))
+                if reason == "unavailable":
+                    self.assertEqual(len(self.said(err)), 1, err)
+                else:
+                    self.assertEqual(self.said(err), [])
+                record = self.record(f"c22-{reason}")
+                self.assertEqual((record["basis"], record["reason"], record["repo"],
+                                  record["origin"], record["provision"], record["level"]),
+                                 ("none", reason, None, None, None, None))
+                self.assertEqual(record["account"], self.account())
+                if reason == "not_signed_in":
+                    self.assertEqual(mount.connections, 0)
+
+    def test_no_line_record_or_log_carries_a_token(self):
+        """Drives a minting start run, and one the keychain refuses, then reads every file."""
+
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        output = []
+        line, err = self.start("c24a")
+        output += [json.dumps(line), err]
+        self.assertEqual(len(self.mints(mount)), 1, "the run minted")
+        mount2 = self.start_mount(repo_token=False)
+        self.announce(mount2)
+        self.shim.refuse_store()
+        line, err = self.start("c24b")
+        output += [json.dumps(line), err]
+        for path, content in self.files_under_home().items():
+            output.append(content.decode("utf-8", "replace"))
+        everything = "\n".join(output)
+        for secret in (UNSCOPED_SECRET, REPO_SECRET):
+            self.assertNotIn(secret, everything)
+        self.assertTrue(any("mint-stop" in path for path in self.files_under_home()),
+                        "the refused store left a mint stop to read")
+
+
+class ResolveRepoProvisionTests(ResolveRepoTestCase):
+    def test_the_start_run_mints_once_and_provisions_both_connections_without_polling(self):
+        """Drives the start run under an announced default with no repository token."""
+
+        for name, answer, status in (("200", bound_answer(), "bound"),
+                                     ("202", fakes.http_answer(202, {"retry_after_seconds": 0.05}),
+                                      "pending")):
+            with self.subTest(answer=name):
+                mount = self.start_mount({f"POST {PROVISION_PATH}": answer}, repo_token=False)
+                self.announce(mount)
+                line, _ = self.start(f"c25-{name}")
+                self.assertEqual(line["provision"]["status"], status)
+                self.assertEqual([r["body"] for r in self.mints(mount)], [{"repo": REPO}])
+                self.assertEqual(self.mints(mount)[0]["headers"]["authorization"],
+                                 f"Bearer {UNSCOPED_SECRET}")
+                bodies = [r["body"] for r in self.provisions(mount)]
+                self.assertEqual(bodies, [{}, {"client_id": cli.CLAUDE_CODE_CLIENT_ID}])
+                for request in self.provisions(mount):
+                    self.assertEqual(request["headers"]["authorization"],
+                                     f"Bearer {REPO_SECRET}")
+                self.assertEqual(self.tool_names(mount), ["list_repos"])
+
+    def test_a_later_session_sends_one_empty_provision_call_and_no_mint(self):
+        """Drives the start run with the repository token held."""
+
+        mount = self.start_mount()
+        self.announce(mount)
+        line, _ = self.start()
+        self.assertEqual(line["provision"], {"branch": "agents/dana", "message": None,
+                                             "status": "bound"})
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual([r["body"] for r in self.provisions(mount)], [{}])
+        self.assertEqual(self.provisions(mount)[0]["headers"]["authorization"],
+                         f"Bearer {REPO_SECRET}")
+
+    def test_provision_reports_each_of_its_seven_statuses(self):
+        """Drives the start run over each answer of the `{}` call and each way it is not made."""
+
+        refused_mint = fakes.http_answer(403, MISSING_SCOPE)
+        cases = (
+            ("bound", {}, {}, "bound", "agents/dana", None),
+            ("pending", {f"POST {PROVISION_PATH}": fakes.http_answer(
+                202, {"retry_after_seconds": 5})}, {}, "pending", None, None),
+            ("no_branch", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {},
+             "failed", None, NO_BRANCH["error"]["message"]),
+            ("403", {f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)}, {},
+             "failed", None, MISSING_SCOPE["error"]["message"]),
+            ("500", {f"POST {PROVISION_PATH}": fakes.http_answer(500, {"error": {
+                "code": "internal", "message": "Oops."}})}, {}, "unanswered", None, None),
+            ("a refused mint", {"POST /mcp/cli-token": refused_mint}, {"repo_token": False},
+             "no_token", None, None),
+            ("a reader", {"list_repos": fakes.repos_answer(rows_at("read"), ORG_DEFAULT)}, {},
+             "reader", None, None),
+        )
+        for name, script, kwargs, status, branch, message in cases:
+            with self.subTest(case=name):
+                mount = self.start_mount(script, **kwargs)
+                self.announce(mount, variant="read" if name == "a reader" else "write")
+                line, _ = self.start(f"c27-{name}")
+                self.assertEqual(line["provision"],
+                                 {"branch": branch, "message": message, "status": status})
+                self.assertEqual(self.record(f"c27-{name}")["provision"], status)
+                if name in ("a refused mint", "a reader"):
+                    self.assertEqual(self.provisions(mount), [])
+
+        with self.subTest(case="a stalled answer"):
+            self.cap("2.6")
+            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.stalled(bound_answer())})
+            self.announce(mount)
+            started = time.monotonic()
+            line, _ = self.start("c27-stalled")
+            self.assertLess(time.monotonic() - started, 2.5)
+            self.assertEqual(line["provision"]["status"], "unanswered")
+
+    def test_an_unannounced_default_sends_the_lookup_alone_and_writes_no_entry(self):
+        """Drives step 2a of the start run, at both levels, with and without SEMANTICLY_TOKEN."""
+
+        for level in ("read", "write"):
+            for token_set in (False, True):
+                with self.subTest(level=level, token_set=token_set):
+                    mount = self.start_mount(
+                        {"list_repos": fakes.repos_answer(rows_at(level), ORG_DEFAULT)},
+                        repo_token=False)
+                    if token_set:
+                        os.environ["SEMANTICLY_TOKEN"] = "slt_ci_0123456789"
+                        self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+                    session = f"c28-{level}-{token_set}"
+                    line, _ = self.start(session)
+                    self.assertIs(line["announced"], False)
+                    self.assertEqual(line["provision"], {"branch": None, "message": None,
+                                                         "status": "unannounced"})
+                    self.assertEqual(self.record(session)["provision"], "unannounced")
+                    self.assertEqual(self.tool_names(mount), ["list_repos"])
+                    self.assertEqual(self.other_requests(mount), [])
+                    self.assertFalse((self.home / "announced.json").exists())
+                    os.environ.pop("SEMANTICLY_TOKEN", None)
+
+        with self.subTest(entry="planted by login"):
+            mount = self.start_mount(repo_token=False)
+            self.announce(mount)
+            line, _ = self.start("c28-planted")
+            self.assertIs(line["announced"], True)
+            self.assertEqual(len(self.mints(mount)), 1)
+            self.assertEqual(len(self.provisions(mount)), 2)
+
+    def test_a_default_announced_at_read_is_unannounced_at_write(self):
+        """Drives step 2a over a stored `read` variant and a level of `write`."""
+
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount, variant="read")
+        line, _ = self.start()
+        self.assertEqual((line["announced"], line["provision"]["status"]),
+                         (False, "unannounced"))
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
+
+    def test_a_changed_basis_on_the_same_repository_stays_announced(self):
+        """Drives step 2a over an entry written under `org_default` and a `member_default` answer."""
+
+        mount = self.start_mount(resolved=MEMBER_DEFAULT)
+        self.announce(mount)
+        line, _ = self.start()
+        self.assertEqual((line["basis"], line["announced"]), ("member_default", True))
+
+    def test_a_failed_mint_or_provision_still_prints_the_line(self):
+        """Drives the start run into a refused mint, a `422` and a `500`."""
+
+        cases = (
+            ("a refused mint", {"POST /mcp/cli-token": fakes.http_answer(403, MISSING_SCOPE)},
+             {"repo_token": False}, "no_token"),
+            ("a 422", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {},
+             "failed"),
+            ("a 500", {f"POST {PROVISION_PATH}": fakes.http_answer(500, {"error": {
+                "code": "internal", "message": "Oops."}})}, {}, "unanswered"),
+        )
+        for name, script, kwargs, status in cases:
+            with self.subTest(case=name):
+                mount = self.start_mount(script, **kwargs)
+                self.announce(mount)
+                line, err = self.start(f"c31-{name}")
+                self.assertEqual(line["provision"]["status"], status)
+                self.assertEqual(len(self.said(err)), 1, err)
+
+    def test_semanticly_token_skips_the_mint_and_the_provision(self):
+        """Drives the start run under an announced default with SEMANTICLY_TOKEN and no keychain."""
+
+        mount = self.start_mount(signed_in=False)
+        self.announce(mount)
+        os.environ["SEMANTICLY_TOKEN"] = "slt_ci_0123456789"
+        self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+        line, _ = self.start()
+        self.assertIsNone(line["provision"])
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
+
+    def test_resolve_repo_writes_neither_config_json_nor_semanticly(self):
+        """Drives a minting start run and compares `config.json` and the project's files."""
+
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        config = (self.home / "config.json").read_bytes()
+        project = sorted(p.name for p in self.project.iterdir())
+        self.start()
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual((self.home / "config.json").read_bytes(), config)
+        self.assertEqual(sorted(p.name for p in self.project.iterdir()), project)
+
+    def test_only_the_start_run_mints(self):
+        """Drives the read-only run, and a start run under an unannounced default."""
+
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        code, _, err = self.run_resolve()
+        self.assertEqual(code, 0, err)
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
+        mount = self.start_mount(repo_token=False)
+        line, _ = self.start("c34")
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
+
+    def test_only_the_start_run_writes_the_record(self):
+        """Drives the read-only run and `recall --session`, then the start run's write."""
+
+        mount = self.start_mount({"recall": fakes.tool_result("", RECALLED)})
+        self.announce(mount)
+        self.plant("c35")
+        before = self.record_path("c35").read_bytes()
+        self.run_resolve()
+        code, _, err = self.run_cli(["recall", "--session", "c35", "refunds"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.record_path("c35").read_bytes(), before)
+
+        calls = []
+        real = os.replace
+
+        def spy(source, target, *args, **kwargs):
+            calls.append((str(source), str(target)))
+            return real(source, target, *args, **kwargs)
+
+        with mock.patch.object(os, "replace", spy):
+            self.start("c35")
+        written = [(s, t) for s, t in calls if t.endswith("c35.repo.json")]
+        self.assertEqual(len(written), 1)
+        self.assertEqual(os.path.dirname(written[0][0]), os.path.dirname(written[0][1]))
+        self.assertEqual([p.name for p in self.checkpoints().glob("*c35.repo.json*")],
+                         ["c35.repo.json"], "no temp file is left")
+
+    def test_no_resolve_repo_run_writes_announced_json(self):
+        """Drives both runs, both levels and both states, then every flag the parser lacks."""
+
+        for announced in (True, False):
+            for level in ("read", "write"):
+                with self.subTest(announced=announced, level=level):
+                    mount = self.start_mount(
+                        {"list_repos": fakes.repos_answer(rows_at(level), ORG_DEFAULT)})
+                    (self.home / "announced.json").unlink(missing_ok=True)
+                    if announced:
+                        self.announce(mount, variant=level)
+                    path = self.home / "announced.json"
+                    before = path.read_bytes() if path.exists() else None
+                    self.run_resolve()
+                    self.start(f"c36-{announced}-{level}")
+                    self.assertEqual(path.read_bytes() if path.exists() else None, before)
+        for flag in ("--provision", "--mark-announced", "--under-default"):
+            with self.subTest(flag=flag):
+                mount = self.start_mount()
+                code, out, err = self.run_resolve(flag)
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertEqual(mount.requests, [])
+
+    def test_no_run_deletes_an_announced_entry(self):
+        """Drives start runs over another default, no default and a return to the first."""
+
+        mount = self.start_mount()
+        self.announce(mount)
+        path = self.home / "announced.json"
+        entries = json.loads(path.read_text(encoding="utf-8"))
+        host = urllib.parse.urlsplit(mount.url).netloc
+        entries["announced"][f"{USERNAME}@{host}:acme/old"] = {
+            "at": "2026-11-20T10:00:00Z", "statements": 1, "variant": "write"}
+        path.write_text(json.dumps(entries), encoding="utf-8")
+        before = path.read_bytes()
+        docs_rows = [ROWS[0], {**ROWS[1], "level": "write"}]
+        mount.script["list_repos"] = fakes.repos_answer(
+            docs_rows, {"repo": "acme/docs", "repo_basis": "org_default"})
+        line, _ = self.start("c38-a")
+        self.assertEqual((line["repo"], line["announced"]), ("acme/docs", False))
+        mount.script["list_repos"] = fakes.repos_answer(ROWS, None)
+        self.start("c38-b")
+        self.assertEqual(path.read_bytes(), before)
+        mount.script["list_repos"] = fakes.repos_answer(ROWS, ORG_DEFAULT)
+        line, _ = self.start("c38-c")
+        self.assertEqual((line["repo"], line["announced"]), (REPO, True))
+
+    def test_a_bare_404_from_provision_reads_as_unsupported(self):
+        """Drives the start run over a `404` with no envelope, an empty `405` and an enveloped `404`."""
+
+        cases = (
+            ("a bare 404", fakes.http_answer(404, text="404 page not found"), "unsupported"),
+            ("an empty 405", fakes.http_answer(405), "unsupported"),
+            ("an enveloped 404", fakes.http_answer(404, {"error": {
+                "code": "no_such_repo", "message": "No repository."}}), "failed"),
+        )
+        for name, answer, status in cases:
+            with self.subTest(answer=name):
+                mount = self.start_mount({f"POST {PROVISION_PATH}": answer})
+                self.announce(mount)
+                line, err = self.start(f"c63-{name}")
+                self.assertEqual(line["provision"]["status"], status)
+                if status == "unsupported":
+                    self.assertEqual((self.said(err), line["provision"]["message"],
+                                      line["provision"]["branch"]), ([], None, None))
+
+    def test_a_401_on_the_repository_token_gets_no_new_mint(self):
+        """Drives the start run over a `401` on the `{}` call, then the stop it leaves."""
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(401, UNAUTHORIZED),
+                                  "recall": fakes.tool_result("", RECALLED)})
+        self.announce(mount)
+        line, _ = self.start("c65")
+        self.assertEqual(line["provision"], {"branch": None, "message": None,
+                                             "status": "no_token"})
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual(len(self.provisions(mount)), 1)
+        stop = self.home / "mint-stop.json"
+        self.assertTrue(stop.exists())
+        self.assertIn(f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}",
+                      stop.read_text(encoding="utf-8"))
+
+        mount.requests.clear()
+        self.start("c65-again")
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
+
+        mount.requests.clear()
+        code, _, err = self.run_cli(["recall", "refunds"])
+        self.assertEqual(code, 0, err)
+        [recall] = [c for c in self.tool_calls(mount) if c["name"] == "recall"]
+        self.assertEqual(recall["bearer"], f"Bearer {UNSCOPED_SECRET}")
+        code, _, err = self.run_cli(["remember", "a fact"])
+        self.assertEqual(code, cli.EXIT_USAGE)
+        self.assertIn(NO_TOKEN_RUN_LOGIN, err)
+
+    def test_a_mint_the_keychain_refuses_is_not_repeated_at_the_next_start(self):
+        """Drives the start run with a keychain stand-in that refuses every store."""
+
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        self.shim.refuse_store()
+        line, err = self.start("c66")
+        self.assertEqual(line["provision"]["status"], "no_token")
+        self.assertEqual(self.said(err), [KEYCHAIN_REFUSED.strip()])
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.provisions(mount), [])
+        self.assertTrue((self.home / "mint-stop.json").exists())
+
+        mount.requests.clear()
+        self.start("c66-again")
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
+        for path, content in self.files_under_home().items():
+            self.assertNotIn(REPO_SECRET.encode(), content, path)
+
+
+class StartRunKillTests(ResolveRepoTestCase):
+    def test_the_start_run_deletes_the_earlier_record_before_it_looks_anything_up(self):
+        """Drives the start run with its lookup stalled, then killed, then timed out."""
+
+        seen = []
+
+        def lookup(arguments):
+            seen.append([p.name for p in self.checkpoints().glob("*") if "c20" in p.name])
+            return fakes.stalled(fakes.repos_answer(ROWS, ORG_DEFAULT))
+
+        mount = self.start_mount({"list_repos": lookup})
+        self.announce(mount)
+        self.plant("c20")
+        with mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3), \
+                mock.patch.object(cli, "START_LOOKUP_RETRY_WAIT", 0.01):
+            line, err = self.start("c20")
+        self.assertTrue(seen)
+        self.assertEqual(seen[0], [], "no record stood while the lookup was stalled")
+        self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+        self.assertEqual(self.record("c20")["reason"], "unavailable")
+
+        self.plant("c20-killed")
+        lookups = lambda: len([r for r in mount.requests
+                               if (r["body"] or {}).get("method") == "tools/call"])
+        already = lookups()
+        process = subprocess.Popen(
+            [sys.executable, str(CLI_PATH), "resolve-repo", "--session=c20-killed"],
+            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.addCleanup(process.kill)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline and lookups() == already:
+            time.sleep(0.05)
+        process.kill()
+        process.communicate()
+        self.assertFalse(self.record_path("c20-killed").exists(),
+                         "a run killed during the stall leaves no record")
+
+
+class LookupRetryTests(ResolveRepoTestCase):
+    def test_the_start_lookup_is_sent_again_once_after_a_transport_error(self):
+        """Drives the start run through a front that resets its first connections."""
+
+        for resets, expect in ((1, "answer"), (2, "unavailable")):
+            with self.subTest(resets=resets):
+                mount = self.start_mount()
+                front = ResettingFront(mount, resets)
+                self.addCleanup(front.close)
+                os.environ["SEMANTICLY_API_URL"] = front.url
+                cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=front.url)
+                cli.keychain_set(REPO, REPO_SECRET, origin=front.url)
+                self.announce(SimpleNamespace(url=front.url))
+                with mock.patch.object(cli, "START_LOOKUP_RETRY_WAIT", 0.05):
+                    line, err = self.start(f"c129-{resets}")
+                if expect == "answer":
+                    self.assertEqual((line["basis"], line["repo"]), ("org_default", REPO))
+                    self.assertEqual(self.tool_names(mount), ["list_repos"])
+                else:
+                    self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+                    self.assertEqual(front.accepted, 2, "two attempts and no third")
+                    self.assertEqual(mount.requests, [])
+
+        with self.subTest(refusal="a status"):
+            mount = self.start_mount({"initialize": fakes.http_answer(503, {"error": {
+                "code": "queue_unavailable", "message": "Try again."}})})
+            line, _ = self.start("c129-503")
+            self.assertEqual(line["reason"], "unavailable")
+            self.assertEqual(mount.rpc_methods().count("initialize"), 1, "not retried")
+
+    def test_the_start_run_keeps_one_deadline_for_all_its_requests(self):
+        """Drives the start run with `SEMANTICLY_START_CAP` lowered, so its deadline is 0.6 s."""
+
+        self.cap("2.6")
+        with self.subTest(stall="the lookup"):
+            self.start_mount({"list_repos": fakes.stalled(fakes.repos_answer(ROWS, ORG_DEFAULT))})
+            started = time.monotonic()
+            line, err = self.start("c136-a")
+            self.assertLess(time.monotonic() - started, 2.5)
+            self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+            self.assertEqual(self.record("c136-a")["reason"], "unavailable")
+        with self.subTest(stall="the empty provision call"):
+            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.stalled(bound_answer())},
+                                     repo_token=False)
+            self.announce(mount)
+            started = time.monotonic()
+            line, err = self.start("c136-b")
+            self.assertLess(time.monotonic() - started, 2.5)
+            self.assertEqual(line["provision"]["status"], "unanswered")
+            self.assertEqual(self.record("c136-b")["provision"], "unanswered")
+            self.assertEqual([r["body"] for r in self.provisions(mount)], [{}],
+                             "no request starts after the deadline")
+
+
+class ResettingFront:
+    """A TCP front for a mount that resets its first `resets` connections and relays the rest."""
+
+    def __init__(self, mount: fakes.FakeMount, resets: int) -> None:
+        self.upstream = urllib.parse.urlsplit(mount.url).port
+        self.resets, self.accepted = resets, 0
+        self.listener = socket.socket()
+        self.listener.bind(("127.0.0.1", 0))
+        self.listener.listen()
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.listener.getsockname()[1]}"
+
+    def close(self) -> None:
+        self.listener.close()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                client, _ = self.listener.accept()
+            except OSError:
+                return
+            self.accepted += 1
+            if self.accepted <= self.resets:
+                client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                client.close()
+                continue
+            server = socket.create_connection(("127.0.0.1", self.upstream))
+            for source, sink in ((client, server), (server, client)):
+                threading.Thread(target=self._pipe, args=(source, sink), daemon=True).start()
+
+    @staticmethod
+    def _pipe(source: socket.socket, sink: socket.socket) -> None:
+        try:
+            while chunk := source.recv(65536):
+                sink.sendall(chunk)
+        except OSError:
+            pass
+        finally:
+            try:
+                sink.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass

@@ -11,6 +11,7 @@ loopback, so no real browser opens. The keychain is `fakes.keychain_shim`.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import io
 import json
@@ -828,6 +829,35 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         self.assertEqual([a for a in accounts if not a.endswith(":*")], [],
                          "the keychain holds no repository token")
         self.assertIsNone(self.announced())
+
+    def test_a_login_that_stores_a_token_clears_the_mint_stop(self):
+        """Drives a start run the keychain refuses, then `login` in a terminal."""
+
+        mount = self.default_mount()
+        stop = self.home / "mint-stop.json"
+        cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=mount.url)
+        cli.write_config({"console_url": CONSOLE, "username": "jordan"})
+        host = self.host()
+        (self.home / "announced.json").write_text(json.dumps({"announced": {
+            f"jordan@{host}:acme/support": {"at": "2026-11-26T18:04:11Z", "statements": 1,
+                                            "variant": "write"}}}), encoding="utf-8")
+        self.shim.refuse_store()
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                cli.main(["resolve-repo", "--session=c66-login"])
+            except SystemExit:
+                pass
+        self.assertTrue(stop.exists(), "the refused store left a mint stop")
+        account = f"{host}:acme/support"
+        self.assertIn(account, stop.read_text(encoding="utf-8"))
+        self.shim.refuse_store(False)
+
+        code, _, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "a login that stored its token clears the stop")
 
     def test_the_provision_body_is_an_empty_object_and_never_empty(self):
         """Drives `provision_both`'s first call and reads its raw bytes."""
