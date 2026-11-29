@@ -296,13 +296,13 @@ NO_REPO_EXPORT = (
     ".semanticly file at the project root."
 )
 
-# What `ingest --sweep` says under a default. A sweep would upload every
-# transcript in its directory, and the rule that passes over those from other
-# repositories is not in this CLI yet.
-NO_SWEEP = (
-    "`ingest --sweep` is not available under an organization default, so no "
-    "transcript was sent."
+# What a sweep under a default says when its session's record changed under it.
+SWEEP_RECORD_CHANGED = (
+    "semanticly: the session record changed during the sweep, so the sweep stopped."
 )
+
+# The `provision` statuses on which the capture hooks and the sweep send nothing.
+NO_SWEEP_PROVISIONS = ("unannounced", "pending", "failed", "no_token", "reader")
 
 # What a write says when the default's repository is one the person only
 # reads. It names the repository the default chose, and no remedy.
@@ -2036,6 +2036,13 @@ def record_file_session(session_id: str, repo: str) -> dict | None:
         "reason": None, "repo": repo})
 
 
+def injected_repo(session_id: str) -> str | None:
+    """The repository the session's `injected.json` names, or None."""
+
+    named = read_state_file(injected_path(session_id)).get("repo")
+    return named if isinstance(named, str) and REPO_RULE.fullmatch(named) else None
+
+
 def session_origin(session_id: str, earlier: dict | None, resolution: dict) -> str | None:
     """The repository the session belongs to.
 
@@ -2047,10 +2054,7 @@ def session_origin(session_id: str, earlier: dict | None, resolution: dict) -> s
         return resolution["repo"]
     if earlier is not None and earlier.get("origin"):
         return earlier["origin"]
-    injected = read_state_file(injected_path(session_id)).get("repo")
-    if isinstance(injected, str) and REPO_RULE.fullmatch(injected):
-        return injected
-    return resolution["repo"]
+    return injected_repo(session_id) or resolution["repo"]
 
 
 def clean_session_records() -> None:
@@ -2799,8 +2803,6 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
-    if args.sweep and cfg.under_default:
-        raise CliError(NO_SWEEP)
     require_writer(repo, resolution)
     # Every arm uploads, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
@@ -2808,7 +2810,10 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     if args.kind == "document":
         return ingest_document(cfg, repo, Path(args.file), args.surface, as_json=args.json)
     if args.sweep:
-        return ingest_sweep(cfg, repo, Path(args.sweep), args.surface, as_json=args.json)
+        under_default = cfg.under_default or args.under_default
+        return ingest_sweep(cfg, repo, Path(args.sweep), args.surface, as_json=args.json,
+                            under_default=under_default,
+                            record_session=session_id if args.under_default else "")
     if args.transcript:
         return ingest_transcript(cfg, repo, session_id, Path(args.transcript),
                                  args.surface, as_json=args.json)
@@ -2837,7 +2842,7 @@ def checked_ingest_flags(args: argparse.Namespace) -> str:
                  or (bool(args.file) and args.kind == "session"))
     if takes_one and not session_id:
         raise CliError("--transcript, --memory-dir and a --file slice need --session-id.")
-    if session_id and not takes_one:
+    if session_id and not takes_one and not (args.sweep and args.under_default):
         raise CliError("--sweep takes each session from its file's stem and a document "
                        "carries none, so drop --session-id.")
     return session_id
@@ -2893,7 +2898,8 @@ def memory_session_ref(memory_dir: Path) -> str:
 
 
 def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
-                 as_json: bool = False) -> int:
+                 as_json: bool = False, under_default: bool = False,
+                 record_session: str = "") -> int:
     """Post each `directory/*.jsonl` past its cursor, the file's stem its session.
 
     The server's cursor read is the gate. It refuses below `write` and
@@ -2902,6 +2908,12 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     holds for every file. Any other refusal, or an unreadable transcript,
     skips that session with one line on stderr, so one bad file never starves
     the sessions sorted after it. The exit is 1 when any session was skipped.
+
+    Under a default (`under_default`) a transcript that belongs to another
+    repository is passed over with no request and no output. With
+    `record_session` the session's record is read again before each cursor
+    read, and a record that is absent or changed ends the sweep with one
+    stderr line and exit 0, with nothing posted after it.
     """
 
     if not directory.is_dir():
@@ -2909,10 +2921,16 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     transcripts = sorted(directory.glob("*.jsonl"))
     if not transcripts:
         return 0
+    foreign = foreign_transcripts(transcripts, repo) if under_default else set()
     cfg.token = token_for(cfg, repo, write=True)
     skipped = 0
     for transcript in transcripts:
         session = transcript.stem
+        if session in foreign:
+            continue
+        if record_session and sweep_record_changed(record_session, repo):
+            print(SWEEP_RECORD_CHANGED, file=sys.stderr)
+            return 0
         try:
             body = transcript_tail(cfg, repo, session, transcript, surface)
         except ApiError as exc:
@@ -2927,6 +2945,41 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
             continue
         print_sweep_answer(session, body, as_json=as_json)
     return EXIT_API if skipped else 0
+
+
+def foreign_transcripts(transcripts: list[Path], repo: str) -> set[str]:
+    """The sessions among `transcripts` that a sweep of `repo` passes over.
+
+    A session whose record names another `origin`, or with no `origin` whose
+    injected file names another `repo`, is foreign, at any record age. A
+    session with no trace of either is passed over too when any session in
+    the list is foreign.
+    """
+
+    foreign, untraced = set(), set()
+    for transcript in transcripts:
+        session = transcript.stem
+        record = stored_session_repo(session)
+        named = (record or {}).get("origin") or injected_repo(session)
+        if named is None:
+            untraced.add(session)
+        elif named != repo:
+            foreign.add(session)
+    return foreign | untraced if foreign else foreign
+
+
+def sweep_record_changed(session_id: str, repo: str) -> bool:
+    """Whether the sweep's session record is gone, or no longer lets `repo` be swept.
+
+    It has changed when it is absent, its basis is no default, its `repo` is
+    another repository, its `provision` or its `level` is one the capture
+    hooks send nothing under.
+    """
+
+    record = read_session_repo(session_id)
+    return (record is None or record.get("basis") not in DEFAULT_BASES
+            or record.get("repo") != repo or record.get("level") == "read"
+            or record.get("provision") in NO_SWEEP_PROVISIONS)
 
 
 def sweep_stops_on(exc: ApiError) -> bool:
@@ -4318,6 +4371,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--session-id",
                    help=("The session, sent as session_ref. --transcript, --memory-dir "
                          "and a --file slice need it."))
+    p.add_argument("--under-default", action="store_true", help=argparse.SUPPRESS)
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--transcript",
                         help="A Claude Code transcript. Posts what follows the server's cursor.")
