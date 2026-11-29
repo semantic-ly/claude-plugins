@@ -192,6 +192,55 @@ REMEMBER_RESEND_TOTAL = 20.0
 REMEMBER_RESEND_MAX = 10
 REMEMBER_RESEND_DEADLINE = 60.0
 
+# How long a session record counts, and how far ahead of the reader's clock
+# its `written_at` may lie. The start run removes records older than
+# RECORD_CLEANUP_AGE, in seconds.
+SESSION_RECORD_MAX_AGE = 604_800.0
+SESSION_RECORD_FUTURE = 60.0
+RECORD_CLEANUP_AGE = 2_592_000.0
+
+# A delete or replace that meets a lock, as Windows gives one, is tried
+# RECORD_TRIES times with RECORD_RETRY_WAIT seconds between tries.
+RECORD_TRIES = 3
+RECORD_RETRY_WAIT = 0.05
+
+# The start run's limits, in seconds. Each request waits START_LOOKUP_TIMEOUT
+# at most, and a transport error is retried once after START_LOOKUP_RETRY_WAIT.
+# The run ends START_DEADLINE_MARGIN before the hook's kill cap
+# SEMANTICLY_START_CAP, whose built-in value is START_CAP. A cap variable can
+# only lower a cap, and no cap or deadline falls below MIN_CAP.
+START_LOOKUP_TIMEOUT = 5.0
+START_LOOKUP_RETRY_WAIT = 2.0
+START_CAP = 15.0
+START_DEADLINE_MARGIN = 2.0
+MIN_CAP = 0.1
+
+# What the start run reports in `provision.message` when it could not delete
+# the session's earlier record.
+RECORD_REPLACE_FAILED = "Semantic.ly could not replace this session's record on this machine."
+
+# What the start run says on stderr, and what its usage errors say.
+RECORD_DELETE_FAILED = (
+    "semanticly: could not delete this session's earlier record ({reason}), so the "
+    "session sends nothing until its next session start."
+)
+RECORD_WRITE_FAILED = (
+    "semanticly: could not write this session's record ({reason}), so the session sends "
+    "nothing until its next session start."
+)
+KEYCHAIN_NOT_STORED = (
+    "semanticly: the keychain did not store the token for `{repo}`, so no new one is "
+    "minted at session start until `semanticly login` stores one."
+)
+SESSION_WITH_REPO = (
+    "`--repo` and `--session` cannot be used together, because a session's start run "
+    "takes its repository from `.semanticly` or the default."
+)
+SESSION_NEEDS_ID = "`--session` needs a session id."
+
+# What `resolve-repo --help` says.
+RESOLVE_HELP = "Print the repository a call would use, its basis and your level, as one JSON line."
+
 # The version of the statements `login` shows. An announced entry holding a
 # lower number does not count.
 STATEMENTS_VERSION = 1
@@ -377,6 +426,10 @@ class TranscriptError(CliError):
     """A transcript that cannot be read. A sweep skips its session. Exits 2."""
 
 
+class NotSignedIn(CliError):
+    """No token to send. Exits 2."""
+
+
 class ApiError(CliError):
     """A `/v1` error envelope, rendered as the server worded it. Exits 1.
 
@@ -488,7 +541,8 @@ class Config:
     `token` starts empty, and each command sets it from `token_for` once it
     knows the repository and whether the call writes. `under_default` is set
     by a command whose repository came from a default, and `token_for` words
-    its refusal by it.
+    its refusal by it. `deadline` is a `time.monotonic` value after which no
+    request starts, and none is set by default.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -501,6 +555,7 @@ class Config:
         self.prompt_recall = prompt_recall
         self.timeout = timeout
         self.under_default = False
+        self.deadline: float | None = None
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -600,6 +655,28 @@ def capture_setting() -> tuple[bool, str]:
     return capture_from(file_cfg)
 
 
+def env_cap_seconds(name: str, built_in: float) -> float:
+    """The cap in seconds that environment variable `name` sets, never above `built_in`.
+
+    A value that is no number, is not finite, is below MIN_CAP or is above
+    `built_in` is ignored, so a variable can only lower a cap. The comparison
+    is false for `nan` and both infinities.
+    """
+
+    try:
+        value = float(os.environ.get(name, ""))
+    except ValueError:
+        return built_in
+    return value if MIN_CAP <= value <= built_in else built_in
+
+
+def start_deadline() -> float:
+    """Seconds the start run may spend, the hook's kill cap less its margin."""
+
+    cap = env_cap_seconds("SEMANTICLY_START_CAP", START_CAP)
+    return max(MIN_CAP, cap - START_DEADLINE_MARGIN)
+
+
 def check_cleartext(api_url: str) -> None:
     """Refuse a remote `http://` origin, which would carry the token in the clear.
 
@@ -654,6 +731,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
     repository, then the unscoped one. The unscoped token carries `read` alone,
     so a write never falls back to it and is refused before any request. Under
     a default the refusal names `login`, which mints the repository's token.
+    The keychain's token is skipped while a mint stop stands for its account.
 
     A value outside TOKEN_RULE is refused without echoing it, because a
     malformed header would raise with the value in its message.
@@ -664,7 +742,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
         if not TOKEN_RULE.fullmatch(from_env):
             raise CliError("SEMANTICLY_TOKEN is not a token.")
         return from_env
-    if repo:
+    if repo and not mint_stopped(cfg, repo):
         scoped = keychain_get(repo, origin=cfg.api_url)
         if scoped:
             return scoped
@@ -674,7 +752,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
     unscoped = keychain_get(UNSCOPED, origin=cfg.api_url)
     if unscoped:
         return unscoped
-    raise CliError(NOT_SIGNED_IN)
+    raise NotSignedIn(NOT_SIGNED_IN)
 
 
 # --- the keychain -------------------------------------------------------------
@@ -703,7 +781,13 @@ def keychain_account(scope: str, origin: str | None = None) -> str:
     never reaches the tool's argv.
     """
 
-    parsed = urllib.parse.urlsplit(origin or resolve_host(read_config_file()))
+    return f"{origin_host(origin or resolve_host(read_config_file()))}:{scope}"
+
+
+def origin_host(origin: str) -> str:
+    """The hostname and port of `origin`, with no scheme and no userinfo."""
+
+    parsed = urllib.parse.urlsplit(origin)
     try:
         port = parsed.port
     except ValueError as exc:
@@ -713,7 +797,7 @@ def keychain_account(scope: str, origin: str | None = None) -> str:
         host = f"[{host}]"
     if port:
         host += f":{port}"
-    return f"{host}:{scope}"
+    return host
 
 
 def run_keychain_tool(argv: list[str], stdin: str) -> subprocess.CompletedProcess | None:
@@ -976,11 +1060,16 @@ def resolve(cfg: Config, args: argparse.Namespace) -> dict:
     local = local_repo(args)
     if local is not None:
         return {"repo": local[0], "basis": local[1], "level": None, "reason": None}
+    return lookup_default(cfg, token_for(cfg, None), getattr(args, "surface", DEFAULT_SURFACE))
+
+
+def lookup_default(cfg: Config, token: str, surface: str = DEFAULT_SURFACE) -> dict:
+    """`default_resolution` of one argument-less `list_repos` call under `token`."""
+
     previous = cfg.token
-    cfg.token = token_for(cfg, None)
+    cfg.token = token
     try:
-        _, body = mcp_call(cfg, None, "list_repos", {},
-                           getattr(args, "surface", DEFAULT_SURFACE))
+        _, body = mcp_call(cfg, None, "list_repos", {}, surface)
     finally:
         cfg.token = previous
     return default_resolution(body)
@@ -1033,6 +1122,16 @@ def read_announced() -> dict:
     return entries if isinstance(entries, dict) else {}
 
 
+def announce_account(file_cfg: dict) -> str:
+    """`{username}@{host}`, as `announced_entry` keys an entry and a record names its owner.
+
+    The username is `config.json`'s, empty when it holds none, and the host
+    is the one `resolve_host` gives.
+    """
+
+    return f"{config_string(file_cfg, 'username')}@{origin_host(resolve_host(file_cfg))}"
+
+
 def announced_entry(repo: str, level: str | None) -> dict | None:
     """The entry showing that the statements were shown for `repo`, or None.
 
@@ -1044,9 +1143,7 @@ def announced_entry(repo: str, level: str | None) -> dict | None:
     """
 
     try:
-        file_cfg = read_config_file()
-        key = (f"{config_string(file_cfg, 'username')}@"
-               f"{keychain_account(repo, resolve_host(file_cfg))}")
+        key = f"{announce_account(read_config_file())}:{repo}"
     except CliError:
         return None
     entry = read_announced().get(key)
@@ -1208,23 +1305,33 @@ def http_open(cfg: Config, req: urllib.request.Request):
 
     A 3xx is refused and names its target redacted. Any other HTTP error
     raises `ApiError` from its envelope. Reading the body happens inside the
-    block, so a connection that fails mid-read is reported the same way.
+    block, so a connection that fails mid-read is reported the same way. No
+    request starts past `cfg.deadline`, and none waits beyond it.
     """
 
     where = request_origin(cfg, req)
+    timeout = cfg.timeout
+    if cfg.deadline is not None:
+        left = cfg.deadline - time.monotonic()
+        if left <= 0:
+            raise CliError(f"{where} did not answer in time.")
+        timeout = min(timeout, left)
     try:
-        with OPENER.open(req, timeout=cfg.timeout) as resp:
+        with OPENER.open(req, timeout=timeout) as resp:
             yield resp
     except urllib.error.HTTPError as exc:
         if 300 <= exc.code < 400:
             target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
+            exc.close()
             raise CliError(
                 f"{where} answered {exc.code} redirecting to {target}. The "
                 "API does not redirect, and following one would hand your token "
                 "to whatever answered. Point SEMANTICLY_API_URL at the API "
                 "directly."
             ) from exc
-        raise ApiError(exc.code, decode_json(exc.read())) from exc
+        payload = decode_json(exc.read())
+        exc.close()
+        raise ApiError(exc.code, payload) from exc
     except urllib.error.URLError as exc:
         raise CliError(f"Could not reach {where}: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -1506,6 +1613,297 @@ def write_injected(path: Path, record: dict) -> None:
               file=sys.stderr)
 
 
+# --- the session record and the mint stop -----------------------------------
+#
+# `~/.semanticly/checkpoints/<session_id>.repo.json` holds what session start
+# resolved for one session.
+#
+#     {"account": "dana@host", "basis": "org_default", "level": "write",
+#      "origin": "org/slug", "provision": "bound", "reason": null,
+#      "repo": "org/slug", "written_at": 1795802651.42}
+#
+# Only the start run and `record_file_session` write it, and `clear_session_repo`
+# alone deletes it from a hook. `<session_id>.repo.block` silences a session
+# whose record could not be deleted.
+#
+# `~/.semanticly/mint-stop.json` names the accounts whose repository token the
+# start run no longer mints.
+#
+#     {"stops": {"host:org/slug": {"written_at": 1795802651.42}}}
+#
+# It holds no token and has no expiry. `login` and `init` clear an entry.
+
+
+def session_repo_path(session_id: str, kind: str = "repo.json") -> Path:
+    """The session's file of `kind`, `repo.json` or `repo.block`."""
+
+    return config_home() / "checkpoints" / f"{urllib.parse.quote(session_id, safe='')}.{kind}"
+
+
+def with_retries(action) -> None:
+    """Run `action`, trying again after a `PermissionError` as a Windows lock needs."""
+
+    for attempt in range(RECORD_TRIES):
+        try:
+            action()
+            return
+        except PermissionError:
+            if attempt == RECORD_TRIES - 1:
+                raise
+            time.sleep(RECORD_RETRY_WAIT)
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Write `text` by temp file and `os.replace`, with mode `0600` and the lock retries."""
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        with_retries(lambda: os.replace(tmp, path))
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def usable_record(record: dict) -> bool:
+    """Whether `record` has a numeric `written_at` and no repository outside REPO_RULE."""
+
+    written = record.get("written_at")
+    if isinstance(written, bool) or not isinstance(written, (int, float)):
+        return False
+    return all(record.get(key) is None
+               or (isinstance(record[key], str) and REPO_RULE.fullmatch(record[key]))
+               for key in ("repo", "origin"))
+
+
+def stored_session_repo(session_id: str) -> dict | None:
+    """The session's record at any age, or None when it is absent or malformed."""
+
+    record = read_state_file(session_repo_path(session_id))
+    return record if usable_record(record) else None
+
+
+def read_session_repo(session_id: str) -> dict | None:
+    """The session's record, or None when a hook should send nothing for it.
+
+    A block marker, an age over SESSION_RECORD_MAX_AGE, a `written_at` more
+    than SESSION_RECORD_FUTURE ahead of this clock, and a default record
+    written under another account each make it None. A `config.json` that
+    does not parse does the same for a default record. This makes no request.
+    """
+
+    if session_repo_path(session_id, "repo.block").exists():
+        return None
+    record = stored_session_repo(session_id)
+    if record is None:
+        return None
+    age = time.time() - record["written_at"]
+    if age > SESSION_RECORD_MAX_AGE or -age > SESSION_RECORD_FUTURE:
+        return None
+    if record.get("basis") in DEFAULT_BASES:
+        try:
+            account = announce_account(read_config_file())
+        except CliError:
+            return None
+        if record.get("account") != account:
+            return None
+    return record
+
+
+def delete_session_repo(session_id: str) -> OSError | None:
+    """Delete the session's record, then its block marker. None, or the error that stopped it.
+
+    The marker stays while the record cannot be deleted.
+    """
+
+    def remove(path: Path) -> None:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+    try:
+        with_retries(lambda: remove(session_repo_path(session_id)))
+    except OSError as exc:
+        return exc
+    try:
+        with_retries(lambda: remove(session_repo_path(session_id, "repo.block")))
+    except OSError:
+        pass
+    return None
+
+
+def block_session(session_id: str) -> bool:
+    """Write the session's block marker. True when it stands."""
+
+    try:
+        write_atomic(session_repo_path(session_id, "repo.block"), "")
+    except OSError:
+        return False
+    return True
+
+
+def begin_session(session_id: str) -> tuple[dict | None, OSError | None]:
+    """The start run's first act, as `(earlier record, delete failure)`.
+
+    It reads the earlier record, deletes it, and on a failed delete says so
+    on stderr and writes the block marker.
+    """
+
+    earlier = stored_session_repo(session_id)
+    failure = delete_session_repo(session_id)
+    if failure is not None:
+        print(RECORD_DELETE_FAILED.format(reason=failure.strerror or failure), file=sys.stderr)
+        block_session(session_id)
+    return earlier, failure
+
+
+def clear_session_repo(session_id: str) -> bool:
+    """Delete the session's record. True when no readable record is left.
+
+    A record that cannot be deleted is silenced by the block marker.
+    """
+
+    failure = delete_session_repo(session_id)
+    if failure is None:
+        return True
+    print(RECORD_DELETE_FAILED.format(reason=failure.strerror or failure), file=sys.stderr)
+    return block_session(session_id)
+
+
+def write_session_repo(session_id: str, fields: dict) -> dict | None:
+    """Write the session's record from `fields`, once. The record, or None when it failed.
+
+    The account and `written_at` are added. A failure says so on stderr.
+    """
+
+    try:
+        record = {**fields, "account": announce_account(read_config_file()),
+                  "written_at": time.time()}
+        write_atomic(session_repo_path(session_id),
+                     json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError) as exc:
+        reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else exc
+        print(RECORD_WRITE_FAILED.format(reason=reason), file=sys.stderr)
+        return None
+    return record
+
+
+def record_file_session(session_id: str, repo: str) -> dict | None:
+    """Replace the session's record with the `file` record for `repo`, in process.
+
+    The session-start helper calls it under a `.semanticly` file, where no
+    start run is needed. It returns the record, or None when the write failed.
+    """
+
+    begin_session(session_id)
+    return write_session_repo(session_id, {
+        "basis": "file", "level": None, "origin": repo, "provision": None,
+        "reason": None, "repo": repo})
+
+
+def session_origin(session_id: str, earlier: dict | None, resolution: dict) -> str | None:
+    """The repository the session belongs to.
+
+    A `file` answer names it. Otherwise it is the earlier record's `origin`,
+    then the repository of the session's `injected.json`, then the default's.
+    """
+
+    if resolution["basis"] == "file":
+        return resolution["repo"]
+    if earlier is not None and earlier.get("origin"):
+        return earlier["origin"]
+    injected = read_state_file(injected_path(session_id)).get("repo")
+    if isinstance(injected, str) and REPO_RULE.fullmatch(injected):
+        return injected
+    return resolution["repo"]
+
+
+def clean_session_records() -> None:
+    """Delete records and block markers older than RECORD_CLEANUP_AGE.
+
+    A `file` record stays, and so does a record whose `origin` is not its
+    `repo`, because the sweep reads those. A record's age is its `written_at`,
+    or its file's mtime when it has none. A failure leaves the file.
+    """
+
+    directory = config_home() / "checkpoints"
+    now = time.time()
+    for path in directory.glob("*.repo.*"):
+        try:
+            if path.name.endswith(".repo.block"):
+                written = path.stat().st_mtime
+            elif path.name.endswith(".repo.json"):
+                record = read_state_file(path)
+                written = record.get("written_at")
+                if isinstance(written, bool) or not isinstance(written, (int, float)):
+                    written = path.stat().st_mtime
+                if record.get("basis") == "file" or record.get("origin") != record.get("repo"):
+                    continue
+            else:
+                continue
+            if now - written > RECORD_CLEANUP_AGE:
+                os.unlink(path)
+        except OSError:
+            continue
+
+
+def mint_stop_path() -> Path:
+    return config_home() / "mint-stop.json"
+
+
+def mint_stops() -> dict:
+    """The `stops` mapping of `mint-stop.json`, or an empty one."""
+
+    stops = read_state_file(mint_stop_path()).get("stops")
+    return stops if isinstance(stops, dict) else {}
+
+
+def read_mint_stop(account: str) -> bool:
+    """Whether a mint stop stands for `account`, a keychain account of a repository."""
+
+    return account in mint_stops()
+
+
+def mint_stopped(cfg: Config, repo: str) -> bool:
+    """Whether a mint stop stands for `repo` on this origin."""
+
+    try:
+        return read_mint_stop(keychain_account(repo, cfg.api_url))
+    except CliError:
+        return False
+
+
+def set_mint_stop(account: str) -> None:
+    """Record that `account`'s token is not to be minted again. A failed write is ignored."""
+
+    stops = mint_stops()
+    stops[account] = {"written_at": time.time()}
+    try:
+        write_atomic(mint_stop_path(), json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
+    except OSError:
+        pass
+
+
+def clear_mint_stop(account: str) -> None:
+    """Drop `account`'s stop, and the file once it holds none. A failure is ignored."""
+
+    stops = mint_stops()
+    if account not in stops:
+        return
+    del stops[account]
+    try:
+        if stops:
+            write_atomic(mint_stop_path(),
+                         json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
+        else:
+            mint_stop_path().unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def recall_lines(body: dict) -> list[dict]:
     """The `lines` of a recall answer that are objects."""
 
@@ -1690,6 +2088,240 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
     except CliError:
         return None
     return next((row["name"] for row in rows if row.get("bound") is True), None)
+
+
+# --- resolve-repo -------------------------------------------------------------
+
+
+def cmd_resolve_repo(args: argparse.Namespace) -> int:
+    """Print the repository a call would use as one JSON line.
+
+    With no `--session` the run reads and writes nothing but the line. With
+    `--session=ID` it is session start's run: it replaces the session's
+    record, checks `announced.json`, and under an announced default mints
+    the repository's token and provisions its branch. It writes no
+    `announced.json`, `config.json` or `.semanticly`, and it never exits 1.
+    """
+
+    session = args.session
+    if session is None:
+        return read_only_run(args)
+    if not session.strip():
+        raise CliError(SESSION_NEEDS_ID)
+    if (args.repo or "").strip():
+        raise CliError(SESSION_WITH_REPO)
+    return start_run(session)
+
+
+def read_only_run(args: argparse.Namespace) -> int:
+    """The §5.1 order answered, with nothing minted, provisioned or recorded."""
+
+    cfg = load_config()
+    local = local_repo(args)
+    found = ({"repo": local[0], "basis": local[1], "level": None, "reason": None}
+             if local else lookup_or_none(cfg, retry=False))
+    announced = None
+    if found["basis"] in DEFAULT_BASES:
+        announced = announced_entry(found["repo"], found["level"]) is not None
+    print_resolution(found, announced, None, None)
+    return 0
+
+
+def start_run(session: str) -> int:
+    """Session start's run for `session`, ending in the record and the JSON line.
+
+    The earlier record goes first, before `config.json` or `.semanticly` is
+    read, so a run that fails or is killed leaves none. The run has one
+    deadline for all its requests. Under a `.semanticly` file it sends
+    nothing. Under a default with no announced entry it sends the lookup
+    alone.
+    """
+
+    deadline = time.monotonic() + start_deadline()
+    earlier, failure = begin_session(session)
+    cfg = load_config()
+    cfg.timeout = START_LOOKUP_TIMEOUT
+    cfg.deadline = deadline
+    local = local_repo(argparse.Namespace(repo=None))
+    if local:
+        found = {"repo": local[0], "basis": "file", "level": None, "reason": None}
+    else:
+        found = lookup_or_none(cfg, retry=True)
+    announced, provision = None, None
+    if found["basis"] in DEFAULT_BASES:
+        announced = announced_entry(found["repo"], found["level"]) is not None
+        provision = start_provision(cfg, found, announced, blocked=failure is not None)
+    origin = session_origin(session, earlier, found)
+    write_session_repo(session, {
+        "basis": found["basis"], "level": found["level"], "origin": origin,
+        "provision": provision["status"] if provision else None,
+        "reason": found["reason"], "repo": found["repo"]})
+    clean_session_records()
+    print_resolution(found, announced, provision, origin)
+    return 0
+
+
+def print_resolution(found: dict, announced: bool | None, provision: dict | None,
+                     origin: str | None) -> None:
+    """The one JSON line, with its seven keys."""
+
+    print(json.dumps({
+        "announced": announced, "basis": found["basis"], "level": found["level"],
+        "origin": origin, "provision": provision, "reason": found["reason"],
+        "repo": found["repo"]}, sort_keys=True))
+
+
+def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
+    """The default `list_repos` reports, or a `none` answer saying why there is none.
+
+    A signed-out CLI is `not_signed_in` with no request. A refusal, an HTTP
+    error, a transport error or a timeout is `unavailable` and says so on
+    stderr. With `retry` a transport error is sent again once, after
+    START_LOOKUP_RETRY_WAIT, when `cfg.deadline` leaves time for it. A
+    refusal with a status is not sent again. A token that is no token is a
+    usage error, as it is for every command.
+    """
+
+    try:
+        token = token_for(cfg, None)
+    except NotSignedIn:
+        return no_default("not_signed_in")
+    last: Exception | None = None
+    for attempt in range(2 if retry else 1):
+        if attempt:
+            wait = START_LOOKUP_RETRY_WAIT
+            if cfg.deadline is not None and time.monotonic() + wait >= cfg.deadline:
+                break
+            time.sleep(wait)
+        try:
+            return lookup_default(cfg, token)
+        except ApiError as exc:
+            last = exc
+            break
+        except (CliError, OSError) as exc:
+            last = exc
+    say_failure(cfg, last)
+    return no_default("unavailable")
+
+
+def no_default(reason: str) -> dict:
+    return {"repo": None, "basis": "none", "level": None, "reason": reason}
+
+
+def say_failure(cfg: Config, exc: Exception | None) -> None:
+    """One stderr line for a failed request. A raw `OSError` is worded as a transport error."""
+
+    if isinstance(exc, OSError) and not isinstance(exc, CliError):
+        exc = CliError(f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}")
+    print(f"semanticly: {exc}", file=sys.stderr)
+
+
+def provision_status(status: str, branch: str | None = None, message: str | None = None) -> dict:
+    return {"branch": branch, "message": message, "status": status}
+
+
+def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool) -> dict | None:
+    """The `provision` object for a default, or None when SEMANTICLY_TOKEN stands in.
+
+    An unannounced default is `unannounced` and sends nothing more. After
+    that a failed delete, a reader and SEMANTICLY_TOKEN each end the run's
+    work, with no mint and no provision call. Otherwise the run mints the
+    repository's token when the keychain holds none and no mint stop
+    stands, and at `write` or above sends the `{}` call once and, in the run
+    that minted, the connector's call once. Nothing polls and no failure
+    fails the run.
+    """
+
+    repo, reader = found["repo"], found["level"] == "read"
+    if not announced:
+        return provision_status("unannounced")
+    if blocked:
+        return provision_status("reader" if reader else "failed",
+                                message=None if reader else RECORD_REPLACE_FAILED)
+    if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        return provision_status("reader") if reader else None
+    token, minted = repository_token(cfg, repo)
+    if reader:
+        return provision_status("reader")
+    if token is None:
+        return provision_status("no_token")
+    cfg.token = token
+    path = nested_repo_path(repo, "/provision")
+    try:
+        status, answer = api(cfg, "POST", path, {})
+    except ApiError as exc:
+        return refused_provision(cfg, repo, exc)
+    except (CliError, OSError) as exc:
+        say_failure(cfg, exc)
+        return provision_status("unanswered")
+    answer = answer if isinstance(answer, dict) else {}
+    branch = answer.get("branch")
+    if status == 202:
+        outcome = provision_status("pending")
+    elif status == 200 and isinstance(branch, str) and branch:
+        outcome = provision_status("bound", branch=branch)
+    else:
+        return provision_status("unanswered")
+    if minted:
+        try:
+            api(cfg, "POST", path, {"client_id": CLAUDE_CODE_CLIENT_ID})
+        except (CliError, OSError) as exc:
+            say_failure(cfg, exc)
+    return outcome
+
+
+def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
+    """The `provision` object for a refused `{}` call.
+
+    A `401` is a token the server no longer takes, so it writes a mint stop
+    and is `no_token`. A `404` or `405` with no envelope is `unsupported` and
+    says nothing. A 5xx is `unanswered`. Any other refusal is `failed`, with
+    the server's own sentence.
+    """
+
+    enveloped = isinstance(exc.payload, dict) and isinstance(exc.payload.get("error"), dict)
+    if exc.status in (404, 405) and not enveloped:
+        return provision_status("unsupported")
+    say_failure(cfg, exc)
+    if exc.status == 401:
+        set_mint_stop(keychain_account(repo, cfg.api_url))
+        return provision_status("no_token")
+    if exc.status is not None and exc.status >= 500:
+        return provision_status("unanswered")
+    message = exc.payload["error"].get("message") if enveloped else None
+    return provision_status("failed", message=message if isinstance(message, str) and message else None)
+
+
+def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
+    """`(token, minted)` for `repo`, or `(None, False)` when the run may not use one.
+
+    A standing mint stop, a missing keychain and a keychain entry that is no
+    token give none, with no mint. With no token held the run mints one
+    under the unscoped token and stores it. A mint the server refused says
+    so on stderr. A token the keychain did not store is not used, writes a
+    mint stop and says so on stderr.
+    """
+
+    if mint_stopped(cfg, repo):
+        return None, False
+    try:
+        held = keychain_get(repo, origin=cfg.api_url)
+        if held:
+            return held, False
+        if keychain_backend() is None:
+            return None, False
+        cfg.token = token_for(cfg, None)
+        token = request_repo_token(cfg, repo)
+    except (CliError, OSError) as exc:
+        say_failure(cfg, exc)
+        return None, False
+    try:
+        keychain_set(repo, token, origin=cfg.api_url)
+    except CliError:
+        print(KEYCHAIN_NOT_STORED.format(repo=repo), file=sys.stderr)
+        set_mint_stop(keychain_account(repo, cfg.api_url))
+        return None, True
+    return token, True
 
 
 def cmd_recall(args: argparse.Namespace) -> int:
@@ -2563,14 +3195,22 @@ def write_semanticly(repo: str) -> None:
         raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
 
 
-def mint_repo_token(cfg: Config, repo: str) -> str:
-    """Mint `repo`'s token through the exchange under the unscoped one, and store it."""
+def request_repo_token(cfg: Config, repo: str) -> str:
+    """Mint `repo`'s token through the exchange under `cfg.token`, the unscoped one."""
 
     _, body = send_json(cfg, "POST", cfg.api_url + CLI_TOKEN_PATH, {"repo": repo})
     token = body.get("token") if isinstance(body, dict) else None
     if not isinstance(token, str):
         raise CliError(f"The exchange answered without a token for `{repo}`.")
+    return token
+
+
+def mint_repo_token(cfg: Config, repo: str) -> str:
+    """Mint `repo`'s token, store it, and clear the mint stop for its account."""
+
+    token = request_repo_token(cfg, repo)
     keychain_set(repo, token, origin=cfg.api_url)
+    clear_mint_stop(keychain_account(repo, cfg.api_url))
     return token
 
 
@@ -3466,6 +4106,12 @@ def build_parser() -> argparse.ArgumentParser:
     add_repo_flag(p, reads_default=True,
                   note="With no repository named, `login` reads that default.")
     p.set_defaults(func=cmd_login)
+
+    p = sub.add_parser("resolve-repo", help=RESOLVE_HELP, description=RESOLVE_HELP)
+    add_repo_flag(p, reads_default=True, note="Not with --session.")
+    p.add_argument("--session", metavar="ID",
+                   help="Run as session start for this session id. Replaces the session's record.")
+    p.set_defaults(func=cmd_resolve_repo)
 
     p = sub.add_parser("whoami", help="Show what the token is.")
     p.add_argument("--json", action="store_true")
