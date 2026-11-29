@@ -12,6 +12,7 @@ import json
 
 import contract
 import fakes
+from test_init import GUIDANCE, TERMINAL_SENTENCE
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET
 from test_resolve import MEMBER_DEFAULT, ORG_DEFAULT, REPO, DefaultTestCase
 
@@ -174,6 +175,8 @@ class UnannouncedDefaultTests(WhoamiTestCase):
                 code, out, err = self.run_cli(argv)
                 self.assertEqual(code, 0, err)
                 self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
+                self.assertIn(TERMINAL_SENTENCE, out, "the sentence stands in for the branch list")
+                self.assertNotIn(GUIDANCE, out)
                 self.assertEqual([r for r in mount.requests if r["method"] != "POST"
                                   and r["path"] != "/mcp"], [])
 

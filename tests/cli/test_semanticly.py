@@ -127,7 +127,7 @@ class CliTestCase(unittest.TestCase):
         self.addCleanup(self._home.cleanup)
         for name in ("SEMANTICLY_HOME", "SEMANTICLY_API_URL", "SEMANTICLY_TOKEN",
                      "SEMANTICLY_REPO", "SEMANTICLY_ALLOW_HTTP",
-                     "CLAUDE_PLUGIN_OPTION_API_URL",
+                     "CLAUDE_PLUGIN_OPTION_API_URL", "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION",
                      "CLAUDE_PROJECT_DIR"):
             self._unset(name)
         os.environ["SEMANTICLY_HOME"] = str(self.home)
@@ -225,9 +225,10 @@ DESCRIPTION_SENTENCE = ("The repo comes from --repo, the nearest .semanticly fil
 
 LOGIN_DESCRIPTION = (
     "Runs AuthKit's PKCE flow with a loopback redirect and stores the unscoped token in the OS "
-    "keychain. With a repository named by --repo or .semanticly, also mints its token and binds "
-    "the CLI to a branch. With neither, under an organization default, mints that repository's "
-    "token, creates your branch and prints what the plugin will send.")
+    "keychain. In a terminal, with a repository named by --repo or .semanticly, also mints its token and "
+    "binds the CLI to a branch. With neither, under an organization default, it mints that "
+    "repository's token, creates your branch and prints what the plugin will send.")
+LOGIN_REPO_HELP = REPO_HELP + " With no repository named, `login` reads that default."
 
 
 class HelpTests(CliTestCase):
@@ -252,7 +253,7 @@ class HelpTests(CliTestCase):
         with self.subTest(help="login --help"):
             self.assertIn(LOGIN_DESCRIPTION, self.help_text("login"))
         with self.subTest(help="login --help, --repo"):
-            self.assertIn(REPO_HELP, self.help_text("login"))
+            self.assertIn(LOGIN_REPO_HELP, self.help_text("login"))
 
 
 class ExportReadsNoDefaultTests(CliTestCase):
