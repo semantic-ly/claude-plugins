@@ -60,18 +60,6 @@ class HookExitTests(ProofTestCase):
         log = self.home / "wrapper.log"
         self.assertTrue(log.exists(), f"session start ran no lookup child: {CHILD_WAIT}")
 
-    def wrapper_plugin(self, body: str) -> None:
-        """A plugin copy whose CLI is a wrapper. `resolve-repo` runs `body`, the rest the real CLI."""
-
-        self.plugin_root = self.plugin_with({})
-        target = self.plugin_root / "bin" / "semanticly"
-        shutil.move(target, self.plugin_root / "bin" / "semanticly.real")
-        target.write_text(
-            '#!/bin/sh\nd="$(dirname "$0")"\ncase "$1" in\n  resolve-repo)\n'
-            f'    echo "$@" >> {str(self.home / "wrapper.log")!r}\n' + body +
-            '\n  ;;\n  *) exec "$d/semanticly.real" "$@" ;;\nesac\n', encoding="utf-8")
-        target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
     def test_every_new_path_exits_0_with_at_most_one_line(self):
         """Drives every failure path of §9.74 through the hook the row names."""
 
@@ -104,14 +92,14 @@ class HookExitTests(ProofTestCase):
 
     def row_child_is_killed_at_its_cap(self, name):
         self.default()
-        self.wrapper_plugin('    "$d/semanticly.real" "$@"; sleep 30')
+        self.child_plugin("killed")
         self.check(name, ("session-start",), SEMANTICLY_START_CAP="3")
         self.wrapper_ran()
         self.assertFalse(self.record_path().exists(), "a killed run leaves no record")
 
     def row_child_prints_no_json(self, name):
         self.default()
-        self.wrapper_plugin("    echo 'not json'")
+        self.child_plugin("no_json")
         self.check(name, ("session-start",))
         self.wrapper_ran()
 
@@ -209,9 +197,12 @@ class HookExitTests(ProofTestCase):
             return json.dumps(body)
 
         self.payload_for = without_id
-        for hook in ALL:
-            result = self.fire(hook)
-            self.assertNotIn("Traceback", result.stderr)
+        try:
+            for hook in ALL:
+                result = self.fire(hook)
+                self.assertNotIn("Traceback", result.stderr)
+        finally:
+            del self.payload_for
 
     # --- capture ------------------------------------------------------------------------
 

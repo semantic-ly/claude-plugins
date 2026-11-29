@@ -274,17 +274,6 @@ class SlowLookupTests(ProofTestCase):
         self.assertEqual(self.connections(), before, "a later hook opened a connection")
         self.assert_absent(*CONTENT_MARKS)
 
-    def wrapper_plugin(self) -> None:
-        """A plugin copy whose `resolve-repo` runs the real CLI and then sleeps past the cap."""
-
-        self.plugin_root = self.plugin_with({})
-        cli_path = self.plugin_root / "bin" / "semanticly"
-        shutil.move(cli_path, self.plugin_root / "bin" / "semanticly.real")
-        cli_path.write_text(
-            '#!/bin/sh\nd="$(dirname "$0")"\n"$d/semanticly.real" "$@"\ncode=$?\n'
-            'case "$1" in resolve-repo) sleep 30;; esac\nexit $code\n', encoding="utf-8")
-        cli_path.chmod(cli_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
     def test_a_timed_out_session_start_lookup_silences_the_session(self):
         """Drives `session-start.sh` over a stalled lookup, and over a start run killed at its cap."""
 
@@ -310,7 +299,7 @@ class SlowLookupTests(ProofTestCase):
 
             with self.subTest(case="a start run killed at its cap", source=source):
                 self.reset()
-                self.wrapper_plugin()
+                self.child_plugin("killed")
                 self.sign_in(repo_token=True)
                 self.announce()
                 self.serve(ORG_DEFAULT)

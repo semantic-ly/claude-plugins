@@ -606,13 +606,7 @@ class NoneAnswerTests(DefaultTestCase):
 
         def killed():
             self.default()
-            self.plugin_root = self.plugin_with({})
-            target = self.plugin_root / "bin" / "semanticly"
-            shutil.move(target, self.plugin_root / "bin" / "semanticly.real")
-            target.write_text('#!/bin/sh\nd="$(dirname "$0")"\n"$d/semanticly.real" "$@"\n'
-                              'code=$?\ncase "$1" in resolve-repo) sleep 30;; esac\nexit $code\n',
-                              encoding="utf-8")
-            target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            self.child_plugin("killed")
 
         for name, setup, env in (("a refused lookup", refused, {}),
                                  ("a reset connection", reset, {}),

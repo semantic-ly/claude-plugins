@@ -196,6 +196,13 @@ class SessionStartTestCase(unittest.TestCase):
         self.assertLessEqual(len(result.stderr.splitlines()), 1, result.stderr)
         return result
 
+    def assert_only_the_file_record(self) -> None:
+        """No session file but the `file` record that session start writes under a `.semanticly`."""
+
+        checkpoints = self.home / "semanticly" / "checkpoints"
+        names = {p.name for p in checkpoints.glob("*")} if checkpoints.exists() else set()
+        self.assertLessEqual(names, {f"{SESSION}.repo.json"}, names)
+
     def output(self, result: subprocess.CompletedProcess) -> dict:
         return json.loads(result.stdout)
 
@@ -343,7 +350,7 @@ class Output(SessionStartTestCase):
             "systemMessage": CLI_NO_BRANCH,
             "hookSpecificOutput": {"hookEventName": "SessionStart",
                                    "additionalContext": fill(SENTENCE_12A, REPO)}})
-        self.assertFalse((self.home / "semanticly" / "checkpoints").exists())
+        self.assert_only_the_file_record()
 
     def test_a_read_level_session_says_capture_is_off(self):
         """Review Focus 1. The block still lands, and the person is told."""
@@ -379,7 +386,7 @@ class ExitsZero(SessionStartTestCase):
         self.mount.script["initialize"] = fakes.http_answer(
             401, {"error": {"code": "invalid_token", "message": "The token was revoked."}})
         self.assert_one_line(self.run_hook(), "invalid_token")
-        self.assertFalse((self.home / "semanticly" / "checkpoints").exists())
+        self.assert_only_the_file_record()
 
     def test_no_stored_token_exits_0_with_one_line(self):
         self.bind()

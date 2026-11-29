@@ -290,7 +290,13 @@ class Hooks(SmokeTestCase):
         done = self.run_hook("session-start.sh")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout), {
-            "systemMessage": "Semantic.ly isn't bound to this project; run `/semanticly:init`."})
+            "systemMessage": "Semantic.ly isn't bound to this project; run `/semanticly:init`.",
+            "hookSpecificOutput": {
+                "hookEventName": "SessionStart",
+                "additionalContext": (
+                    "This project has no Semantic.ly repository the plugin can use. No "
+                    ".semanticly file names one, and the plugin could not learn whether an "
+                    "organization default applies.")}})
 
     def test_a_bound_project_reaches_the_cli_and_stops_at_the_missing_token(self):
         """The hook reads `.semanticly`, runs the CLI, and logs its refusal in one line."""

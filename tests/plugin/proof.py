@@ -116,6 +116,7 @@ class ProofTestCase(SessionStartTestCase):
             f"---\nname: note\ntype: project\n---\n\nThe plan is {MEMORY_MARK}.\n",
             encoding="utf-8")
         self._payload = ""
+        self.__dict__.pop("payload_for", None)
 
     @staticmethod
     def write_transcript(path: Path, first: str) -> None:
@@ -226,6 +227,30 @@ class ProofTestCase(SessionStartTestCase):
             result = self.fire(step[0], event=step[1])
             runs.setdefault(step[0], []).append((result.stdout, result.stderr))
         return runs
+
+    def child_plugin(self, kind: str) -> Path:
+        """A plugin copy whose `resolve-repo` child misbehaves and whose CLI still imports.
+
+        The copy is the real CLI source with one function replaced just ahead of
+        its entry point, so the helper's in-process `load_cli()` loads it as it
+        loads the real one, and only the child's run changes. Each call is
+        logged to `wrapper.log` beside the home. `killed` runs the real command
+        and then sleeps past any cap. `no_json` prints one line that is no JSON.
+        """
+
+        log = self.home / "wrapper.log"
+        bodies = {
+            "killed": "    code = _real(args)\n    sys.stdout.flush()\n    time.sleep(30)\n"
+                      "    return code\n",
+            "no_json": "    print('not json')\n    return 0\n",
+        }
+        tail = '\n\nif __name__ == "__main__":\n    sys.exit(main())'
+        override = (
+            "\n\n_real = cmd_resolve_repo\n\n\ndef cmd_resolve_repo(args):\n"
+            f"    open({str(log)!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
+            + bodies[kind] + tail)
+        self.plugin_root = self.plugin_with({tail: override})
+        return self.plugin_root
 
     # --- what the mount recorded --------------------------------------------------
 

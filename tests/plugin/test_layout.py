@@ -154,7 +154,9 @@ class PluginLayout(unittest.TestCase):
         for script in wrappers:
             text = script.read_text(encoding="utf-8")
             self.assertIn('cli="$root/bin/semanticly"', text, script.name)
-        bare = re.compile(r'(^|[\s|;&(`])semanticly\s+(recall|remember|ingest|resolve-repo|'
+        # A command word opens a shell command. A backtick opens a quoted name inside a
+        # sentence, so it is no boundary.
+        bare = re.compile(r'(^|[\s|;&(])semanticly\s+(recall|remember|ingest|resolve-repo|'
                           r'export|init|login|whoami)\b')
         scripts = [*wrappers, *sorted((PLUGIN / "hooks").glob("*.sh")),
                    *sorted((PLUGIN / "hooks").glob("*.py"))]
