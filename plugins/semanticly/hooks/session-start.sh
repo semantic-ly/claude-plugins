@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 #
-# SessionStart. Recalls the bound repository's standing layer into
-# `additionalContext` and shows the person the session-writes receipt as a
-# `systemMessage`. One hook output carries both.
+# SessionStart. Recalls the repository's standing layer into
+# `additionalContext` and shows the person one `systemMessage`. One hook output
+# carries both.
 #
 # The repository comes from the nearest `.semanticly` at or above
-# CLAUDE_PROJECT_DIR. With none, the person sees one reminder to bind, except
-# on Cowork, whose project dir is /private/var/empty and whose task binds by
-# its own `recall` call.
+# CLAUDE_PROJECT_DIR. With none, the helper asks the CLI's start run which
+# organization default applies. A default recalls only after `login` showed its
+# statements in a terminal. Every other answer, and a failed branch, leaves the
+# repository empty, and the message module says why. Cowork's project dir is
+# /private/var/empty and its task binds by its own `recall` call, so the hook
+# exits there before it reads anything.
 #
 # This wrapper execs the bundled CLI and does nothing else over the network. It
 # speaks no HTTP and reads no database, so the plugin carries one copy of the
-# auth rule rather than two.
+# auth rule rather than two. It holds no sentence. `session_message.py` holds
+# them all, and the helper writes the log row for each answer.
 #
-# Every path exits 0 with at most one line on stderr, which is the hook log. A
-# memory tool that blocks a coding session is worse than one that misses one.
+# Every path exits 0 with at most one line on stderr, which is the hook log.
+# The whole hook has a deadline, because Claude's first reply waits for it.
+# A memory tool that blocks a coding session is worse than one that misses one.
 
 set -u
 
@@ -24,6 +29,10 @@ COWORK_PROJECT_DIR=/private/var/empty
 
 # hook_inputs.py's EXIT_STOP.
 INPUTS_STOP=3
+
+# Seconds from this line to the hook's end. `SEMANTICLY_HOOK_DEADLINE` can
+# only lower it.
+HOOK_DEADLINE=25
 
 # `${CLAUDE_PLUGIN_ROOT}` is what hooks.json interpolates into the command, so
 # $0 is already absolute. The derivation covers an install that expands the
@@ -46,105 +55,21 @@ if [ -z "$py" ]; then
   exit 0
 fi
 
+if [ "${CLAUDE_PROJECT_DIR:-}" = "$COWORK_PROJECT_DIR" ]; then
+  note "Cowork binds by its own recall call; nothing recalled"
+  exit 0
+fi
+
 # Each child's stderr lands here, so the log carries one line of it and no
 # more. The cleanup trap is armed only for a file mktemp made, so the
 # /dev/null fallback is never removed.
 errlog="$(mktemp)" && trap 'rm -f "$errlog"' EXIT || errlog=/dev/null
 last_line() { grep -v '^[[:space:]]*$' "$errlog" | tail -n 1; }
 
-# The one encoder. It reads `recall --json`'s document on stdin, or nothing
-# for an unbound project, and writes the hook's output. The block goes to
-# `additionalContext` when it holds a line. One `systemMessage` carries the
-# reminder, the `no_branch` sentence, the read-only sentence or the receipt. A
-# refusal other than `no_branch` writes nothing, and the CLI's own stderr line
-# says why. Text reaches json.dumps whole, so a fact holding a quote, a
-# newline or a backslash cannot break out of its string.
-ENCODE_PY=$(cat <<'PY'
-import json
-import sys
-from urllib.parse import parse_qs, urlsplit
-
-UNBOUND = "Semantic.ly isn't bound to this project; run `/semanticly:init`."
-
-repo = sys.argv[1]
-
-
-def header() -> str:
-    # The call passes no --ref, so the only non-main rows the server returns
-    # are the connection's bound branch's.
-    return (f"The standing facts of `{repo}`, recalled by the Semantic.ly plugin. "
-            "UNREVIEWED marks a fact on this connection's bound branch that nobody "
-            "has reviewed.")
-
-
-def count(n: int, one: str, many: str) -> str:
-    return f"{n} {one if n == 1 else many}"
-
-
-def receipt(writes: object) -> str:
-    """One clause per non-zero count, then the console URL."""
-
-    if not isinstance(writes, dict):
-        return ""
-    url = writes.get("url") if isinstance(writes.get("url"), str) else ""
-    branch = parse_qs(urlsplit(url).query).get("branch", [""])[0]
-    on = f" on `{branch}`" if branch else ""
-    awaiting, quota, proposals = (
-        writes.get(key) if isinstance(writes.get(key), int) else 0
-        for key in ("awaiting_review", "waiting_on_quota", "open_proposals"))
-    clauses = []
-    if awaiting:
-        verb = "awaits" if awaiting == 1 else "await"
-        clauses.append(f"{count(awaiting, 'fact', 'facts')}{on} {verb} review")
-    if quota:
-        clauses.append(f"{count(quota, 'slice', 'slices')} waiting on quota")
-    if proposals:
-        clauses.append(count(proposals, "open proposal", "open proposals"))
-    if not clauses:
-        return ""
-    return " · ".join(clauses) + (f" — {url}" if url else "")
-
-
-def output(body: object) -> dict:
-    if not repo:
-        return {"systemMessage": UNBOUND}
-    if not isinstance(body, dict):
-        raise SystemExit(1)
-    error = body.get("error")
-    if isinstance(error, dict):
-        if error.get("code") == "no_branch":
-            message = str(error.get("message") or "")
-            return {"systemMessage": message} if message else {}
-        return {}
-    out = {}
-    text = body.get("text") if isinstance(body.get("text"), str) else ""
-    if body.get("lines") and text.strip():
-        out["hookSpecificOutput"] = {
-            "hookEventName": "SessionStart",
-            "additionalContext": header() + "\n\n" + text.strip(),
-        }
-    if body.get("level") == "read":
-        message = f"You hold read on `{repo}`, so this session's conversation is not captured."
-    else:
-        message = receipt(body.get("recent_writes"))
-    if message:
-        out["systemMessage"] = message
-    return out
-
-
-raw = sys.stdin.read()
-try:
-    body = json.loads(raw) if raw.strip() else None
-except ValueError:
-    raise SystemExit(1)
-encoded = output(body)
-if encoded:
-    print(json.dumps(encoded))
-PY
-)
-
-# The repository the project's `.semanticly` names, then the payload's
-# session id, one per line.
+# The repository to recall from, the payload's session id, then one JSON
+# context line for the message module, one per line. The repository is empty
+# when nothing is to be recalled. The reader's one stderr line is the log row
+# of the answer, joined with the start run's own line.
 reader_exit=0
 located="$("$py" "$root/hooks/hook_inputs.py" session-start 2>"$errlog")" || reader_exit=$?
 case "$reader_exit" in
@@ -152,36 +77,47 @@ case "$reader_exit" in
   "$INPUTS_STOP") note "$(last_line)"; exit 0 ;;
   *) note "the hook's input reader failed: $(last_line); nothing recalled"; exit 0 ;;
 esac
+said_by_reader="$(last_line)"
 repo="${located%%$'\n'*}"
-session=""
-case "$located" in *$'\n'*) session="${located#*$'\n'}" ;; esac
+located="${located#*$'\n'}"
+session="${located%%$'\n'*}"
+context="${located#*$'\n'}"
 
-if [ -z "$repo" ]; then
-  if [ "${CLAUDE_PROJECT_DIR:-}" = "$COWORK_PROJECT_DIR" ]; then
-    note "Cowork binds by its own recall call; nothing recalled"
-    exit 0
-  fi
-  "$py" -c "$ENCODE_PY" "" </dev/null
-  note "no .semanticly at or above the project; nothing recalled"
+# A repository with no session id sends nothing.
+if [ -n "$repo" ] && [ -z "$session" ]; then
+  [ -n "$said_by_reader" ] && note "$said_by_reader"
   exit 0
 fi
 
-if [ -z "$session" ]; then
-  note "the hook payload named no session; nothing recalled"
-  exit 0
+# The recall gets the seconds the deadline leaves, and never less than 1. Its
+# helper kills it at that cap and leaves an empty answer.
+answer=""
+said=""
+if [ -n "$repo" ]; then
+  deadline="$("$py" "$root/hooks/hook_inputs.py" cap SEMANTICLY_HOOK_DEADLINE "$HOOK_DEADLINE" 2>/dev/null)" \
+    || deadline="$HOOK_DEADLINE"
+  remaining="$(awk -v d="$deadline" -v s="$SECONDS" 'BEGIN { r = d - s; if (r < 1) r = 1; print r }' 2>/dev/null)"
+  [ -n "$remaining" ] || remaining=1
+  : >"$errlog"
+  answer="$("$py" "$root/hooks/hook_inputs.py" run "$remaining" recall --repo="$repo" \
+    --session="$session" --standing --json 2>"$errlog")"
+  said="$(last_line)"
 fi
 
-: >"$errlog"
-answer="$("$py" "$cli" recall --repo "$repo" --session "$session" --standing --json 2>"$errlog")"
-
+# The one encoder reads the context line, one newline, then the recall answer.
+# It prints the hook's output. A failed encoder prints nothing.
 encoded=1
-printf '%s' "$answer" | "$py" -c "$ENCODE_PY" "$repo" || encoded=0
+printf '%s\n%s' "$context" "$answer" | "$py" "$root/hooks/session_message.py" 2>/dev/null || encoded=0
 
-said="$(last_line)"
+# The reader's line and the recall's line share the one log line.
+message="$said_by_reader"
 if [ -n "$said" ]; then
-  note "${said#semanticly: }"
+  message="${message:+$message; }${said#semanticly: }"
 elif [ "$encoded" = 0 ]; then
-  note "could not read the recall answer; the session starts without it"
+  message="${message:+$message; }could not read the recall answer; the session starts without it"
+fi
+if [ -n "$message" ]; then
+  note "$message"
 fi
 
 exit 0
