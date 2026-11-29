@@ -55,8 +55,6 @@ NO_REPO_EXPORT = ("No repo. Neither --repo nor a .semanticly file names one, and
 NOT_ANNOUNCED = ("An organization default applies to you, and you have not yet been shown what "
                  "the plugin sends under it, so this call was not made. Run `semanticly login` "
                  "in a terminal.")
-NO_SWEEP = ("`ingest --sweep` is not available under an organization default, so no "
-            "transcript was sent.")
 READ_ONLY = "You read `acme/docs` and do not write there, so nothing was sent."
 NO_TOKEN_RUN_LOGIN = "No token for `acme/support`. Run `semanticly login` in a terminal."
 
@@ -414,7 +412,7 @@ class AnnouncedTests(DefaultTestCase):
             with self.subTest(statements=statements):
                 self.assertIsNone(entry_for("write", "write", statements))
 
-    def test_a_sweep_under_a_default_is_refused_before_any_cursor_read_or_slice(self):
+    def test_a_hand_run_sweep_under_a_default_needs_the_announcement_and_then_runs_the_rule(self):
         """Drives `cmd_ingest`'s `--sweep` arm with the repository from a default."""
 
         sweep = self.home / "transcripts"
@@ -422,14 +420,19 @@ class AnnouncedTests(DefaultTestCase):
         record = {"type": "user", "uuid": "sa1", "message": {"role": "user", "content": "one"}}
         (sweep / "sa.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
         mount = self.start_mount({"ingest": fakes.tool_result("Accepted.", ACCEPTED)})
-        for announced in (False, True):
-            with self.subTest(announced=announced):
-                mount.requests.clear()
-                if announced:
-                    self.announce(mount)
-                code, out, err = self.run_cli(["ingest", "--sweep", str(sweep)])
-                self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NO_SWEEP}\n"))
-                self.assertEqual(self.tool_names(mount), ["list_repos"])
+        with self.subTest(announced=False):
+            code, out, err = self.run_cli(["ingest", "--sweep", str(sweep)])
+            self.assertEqual((code, out, err),
+                             (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
+            self.assertEqual(self.tool_names(mount), ["list_repos"])
+
+        with self.subTest(announced=True):
+            mount.requests.clear()
+            self.announce(mount)
+            code, _, err = self.run_cli(["ingest", "--sweep", str(sweep)])
+            self.assertEqual(code, 0, err)
+            self.assertIn("ingest", self.tool_names(mount),
+                          "a transcript with no trace and nothing foreign beside it uploads")
 
         with self.subTest(source="the flag"):
             mount.requests.clear()

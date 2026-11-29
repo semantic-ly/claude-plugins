@@ -9,7 +9,9 @@ same test, never from a hand-written session file. The slicer tests call
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import json
 import os
 import time
@@ -17,6 +19,7 @@ from pathlib import Path
 
 import fakes
 from test_mcp_client import McpTestCase
+from test_resolve import ORG_DEFAULT, ROWS, ResolveRepoTestCase
 from test_semanticly import REPO_ROOT, cli
 
 REPO = "acme/support"
@@ -713,3 +716,210 @@ class IngestUsageTests(IngestTestCase):
                 self.assertEqual(code, 2, err)
                 self.assertIn("semanticly:", err)
                 self.assertEqual(self.fake.requests, [])
+
+
+# --- the sweep under a default -------------------------------------------
+
+OTHER = "acme/other"
+ROW_26 = "semanticly: the session record changed during the sweep, so the sweep stopped.\n"
+MAIN = "main-session"
+
+
+class SweepUnderDefaultTests(ResolveRepoTestCase):
+    """`ingest --sweep` passes over a transcript that belongs to another repository.
+
+    The sweep's repository comes from a default, either because the hook says
+    so (`--under-default` with `--session-id`) or because a hand-run sweep named
+    none and resolved the default at step 3. The fake answers each cursor read
+    with no cursor and each post with `Accepted.`, so a session that was not
+    passed over shows one read and one post.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.sweep_dir = self.home / "transcripts"
+        self.sweep_dir.mkdir()
+
+    def serve(self, on_post=None) -> fakes.FakeMount:
+        def ingest(arguments):
+            if "slice" not in arguments:
+                return cursor_answer(None)
+            if on_post:
+                on_post(arguments["session_ref"])
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        mount = self.start_mount({"ingest": ingest})
+        self.announce(mount)
+        return mount
+
+    def transcript(self, session: str, directory: Path | None = None) -> None:
+        path = (directory or self.sweep_dir) / f"{session}.jsonl"
+        path.write_text(json.dumps(row(f"{session}-1", "user", "one")) + "\n", encoding="utf-8")
+
+    def injected(self, session: str, repo: str) -> None:
+        path = self.record_path(session, "injected.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"repo": repo, "level": "write", "standing": [],
+                                    "fact_ids": []}), encoding="utf-8")
+
+    def swept(self, mount: fakes.FakeMount) -> dict[str, list[str]]:
+        """Per session, what the mount received: `read` for a cursor read and `post` for a slice."""
+
+        seen: dict[str, list[str]] = {}
+        for call in self.tool_calls(mount):
+            if call["name"] == "ingest":
+                arguments = call["arguments"]
+                seen.setdefault(arguments["session_ref"], []).append(
+                    "post" if "slice" in arguments else "read")
+        return seen
+
+    def run_ingest(self, argv: list[str]) -> tuple[object, str, str]:
+        """`main`, with a usage error read as its exit code and not raised."""
+
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(argv)
+            except SystemExit as stopped:
+                code = stopped.code
+        return code, out.getvalue(), err.getvalue()
+
+    def flagged(self, directory: Path | None = None) -> tuple[int, str, str]:
+        """The sweep as the hook runs it, with the session's own fresh default record."""
+
+        self.plant(MAIN)
+        return self.run_ingest(["ingest", "--repo", REPO, "--under-default", "--session-id",
+                                MAIN, "--sweep", str(directory or self.sweep_dir)])
+
+    def hand_run(self, directory: Path | None = None) -> tuple[int, str, str]:
+        return self.run_cli(["ingest", "--sweep", str(directory or self.sweep_dir)])
+
+    def test_a_sweep_under_a_default_passes_over_transcripts_that_belong_elsewhere(self):
+        """Drives `ingest_sweep` over a foreign record, a foreign injected file and a bare file."""
+
+        for mode, run in (("the flag", self.flagged), ("a hand run", self.hand_run)):
+            with self.subTest(run=mode):
+                mount = self.serve()
+                tag = mode.replace(" ", "-")
+                names = {key: f"{tag}-{key}" for key in ("record", "injected", "own", "bare")}
+                for name in names.values():
+                    self.transcript(name)
+                self.plant(names["record"], origin=OTHER)
+                self.injected(names["injected"], OTHER)
+                self.plant(names["own"], origin=REPO)
+                code, out, err = run()
+                self.assertEqual(code, 0, err)
+                got = self.swept(mount)
+                self.assertEqual(got.get(names["own"]), ["read", "post"])
+                for key in ("record", "injected", "bare"):
+                    self.assertNotIn(names[key], got, f"{key} was not passed over")
+
+                clean = self.home / f"clean-{tag}"
+                clean.mkdir()
+                mount.requests.clear()
+                for key in ("bare", "own"):
+                    self.transcript(f"{tag}-clean-{key}", clean)
+                self.plant(f"{tag}-clean-own", origin=REPO)
+                code, _, err = run(clean)
+                self.assertEqual(code, 0, err)
+                got = self.swept(mount)
+                self.assertEqual(sorted(got), [f"{tag}-clean-bare", f"{tag}-clean-own"],
+                                 "with nothing foreign in the directory, a bare one uploads")
+
+        with self.subTest(run="a repository named by --repo"):
+            mount = self.serve()
+            for key in ("record", "injected"):
+                self.transcript(f"named-{key}")
+            self.plant("named-record", origin=OTHER)
+            self.injected("named-injected", OTHER)
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--sweep", str(self.sweep_dir)])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(sorted(self.swept(mount)),
+                             sorted(p.stem for p in self.sweep_dir.glob("*.jsonl")),
+                             "a named repository applies no rule, as today")
+
+        with self.subTest(run="a .semanticly file"):
+            mount = self.serve()
+            (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+            code, _, err = self.hand_run()
+            self.assertEqual(code, 0, err)
+            self.assertEqual(sorted(self.swept(mount)),
+                             sorted(p.stem for p in self.sweep_dir.glob("*.jsonl")))
+
+    def test_the_folder_rule_row_by_row(self):
+        """Drives `ingest_sweep` over §5.24's four rows, two ages, and each run twice."""
+
+        day = 86400
+        # (name, record, injected, what else the directory holds, expected)
+        rows = (
+            ("rule 1", {"origin": OTHER}, None, (), "passed"),
+            ("rule 1, record 8 days old", {"origin": OTHER, "age": 8 * day}, None, (), "passed"),
+            ("rule 1, record 31 days old", {"origin": OTHER, "age": 31 * day}, None, (), "passed"),
+            ("rule 2, no record", None, OTHER, (), "passed"),
+            ("rule 2, record names none", {"origin": None, "basis": "none", "level": None,
+                                           "repo": None, "provision": None}, OTHER, (), "passed"),
+            ("rule 3, beside a rule 1 transcript", None, None, ("rule1",), "passed"),
+            ("rule 3, beside a rule 2 transcript", None, None, ("rule2",), "passed"),
+            ("rule 3, nothing foreign", None, None, (), "uploaded"),
+            ("rule 4, record", {"origin": REPO}, None, (), "uploaded"),
+            ("rule 4, record 8 days old", {"origin": REPO, "age": 8 * day}, None, (), "uploaded"),
+            ("rule 4, injected file", {"origin": None, "basis": "none", "level": None,
+                                       "repo": None, "provision": None}, REPO, (), "uploaded"),
+            ("rule 4, injected file and no record", None, REPO, (), "uploaded"),
+        )
+        for mode, run in (("the flag", self.flagged), ("a hand run", self.hand_run)):
+            for n, (name, record, injected, extras, expected) in enumerate(rows):
+                with self.subTest(row=name, run=mode):
+                    mount = self.serve()
+                    directory = self.home / f"row-{mode.replace(' ', '-')}-{n}"
+                    directory.mkdir()
+                    subject = f"subject-{mode.replace(' ', '-')}-{n}"
+                    self.transcript(subject, directory)
+                    if record is not None:
+                        fields = dict(record)
+                        age = fields.pop("age", 0)
+                        self.plant(subject, age=age, **fields)
+                    if injected:
+                        self.injected(subject, injected)
+                    for extra in extras:
+                        other = f"{subject}-{extra}"
+                        self.transcript(other, directory)
+                        if extra == "rule1":
+                            self.plant(other, origin=OTHER)
+                        else:
+                            self.injected(other, OTHER)
+                    code, _, err = run(directory)
+                    self.assertEqual(code, 0, err)
+                    got = self.swept(mount)
+                    if expected == "passed":
+                        self.assertNotIn(subject, got)
+                    else:
+                        self.assertEqual(got.get(subject), ["read", "post"])
+
+    def test_the_sweep_re_reads_the_record_before_each_upload(self):
+        """Drives `ingest_sweep --under-default --session-id` with the record changed mid-sweep."""
+
+        changes = {
+            "the record deleted": lambda: self.record_path(MAIN).unlink(),
+            "a none record": lambda: self.plant(MAIN, basis="none", level=None, repo=None,
+                                                origin=None, provision=None, reason="no_default"),
+            "a default record for another repository": lambda: self.plant(
+                MAIN, repo=OTHER, origin=OTHER),
+            "a pending record": lambda: self.plant(MAIN, provision="pending"),
+        }
+        for name, change in changes.items():
+            with self.subTest(change=name):
+                directory = self.home / ("re-read-" + name.replace(" ", "-"))
+                directory.mkdir()
+                for session in ("sa", "sb"):
+                    self.transcript(session, directory)
+
+                def on_post(session):
+                    if session == "sa":
+                        change()
+
+                mount = self.serve(on_post)
+                code, out, err = self.flagged(directory)
+                self.assertEqual((code, err), (0, ROW_26))
+                self.assertEqual(self.swept(mount), {"sa": ["read", "post"]},
+                                 "the second transcript gets no cursor read")
