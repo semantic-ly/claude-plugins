@@ -12,26 +12,38 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
+import time
 import urllib.parse
 import webbrowser
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest import mock
 
+import contract
 import fakes
 from test_init import (
     BINDING_PATH,
     BRANCHES_PATH,
+    CI_SECRET,
+    CLAUDE_CODE_CLIENT_ID,
     CLIENT_BINDING_PATH,
     CONSOLE,
+    EXPECTED_ROWS,
     GUIDANCE,
+    PROVISION_PATH,
     REPO_SECRET,
     UNSCOPED_SECRET,
     InitTestCase,
     branch_rows,
+    provision_bound,
+    provision_pending,
+    provision_route,
 )
+from test_resolve import MEMBER_DEFAULT, NOT_ANNOUNCED, ORG_DEFAULT
 from test_semanticly import cli
 
 JWT = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJlLWJ5dGVz"
@@ -84,6 +96,68 @@ def repo_answer(level: str = "write") -> dict:
         "username": "jordan"})
 
 
+# The strings below are the plan's own (§5.48, §5.49 and §5.91 row 27), so
+# `contract.py` does not hold them.
+MEMORY_LINE = ("- The project and feedback entries in Claude Code's own memory directory are "
+               "uploaded to {org}/{slug} too, from every project in which a session runs.")
+CAPTURE_LINE = ('- Set "capture": false in ~/.semanticly/config.json to stop these uploads. '
+                "Recall keeps running.")
+TOKEN_SET_LINE = ("semanticly: SEMANTICLY_TOKEN is set, so `login` recorded nothing for this "
+                  "default. The person can run `semanticly login` in a terminal with "
+                  "SEMANTICLY_TOKEN unset.")
+OPENING = "Opening your browser to sign in. If it does not open, visit:"
+ANNOUNCED_AT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def default_rows(level: str = "write") -> list[dict]:
+    """The rows `list_repos` answers, the default's first and one more repository."""
+
+    return [
+        {"repo": "acme/support", "org": "acme", "slug": "support", "level": level,
+         "description": ""},
+        {"repo": "beta/ops", "org": "beta", "slug": "ops", "level": "write", "description": ""},
+    ]
+
+
+def statements(level: str = "write", basis: str = "org_default") -> list[str]:
+    """The lines `login` prints before a branch line, as the contract and the plan pin them."""
+
+    phrase = contract.CLIENT_PHRASES[basis].format(org="acme")
+    lines = contract.STATEMENTS_READ if level == "read" else contract.STATEMENTS_WRITE
+    fields = {"username": "jordan", "org": "acme", "slug": "support", "basis phrase": phrase}
+    shown = [line.format(**fields) for line in lines]
+    if level != "read":
+        shown += [MEMORY_LINE.format(**fields), CAPTURE_LINE]
+    return shown
+
+
+def branch_line(kind: str, **fields: str) -> str:
+    return contract.BRANCH_LINES[kind].format(org="acme", slug="support", **fields)
+
+
+def tool_calls(mount: fakes.FakeMount) -> list[dict]:
+    return [{**r["body"]["params"], "bearer": r["headers"]["authorization"]}
+            for r in mount.requests if (r["body"] or {}).get("method") == "tools/call"]
+
+
+def sequence(mount: fakes.FakeMount) -> list[str]:
+    """What `login` asked the mount for, in order, without the MCP plumbing."""
+
+    labels = []
+    for request in mount.requests:
+        body, path = request["body"], request["path"]
+        if path == "/mcp":
+            if (body or {}).get("method") == "tools/call":
+                labels.append(f"tool {body['params']['name']}")
+        elif path == "/mcp/cli-token":
+            labels.append("mint unscoped" if body is None else f"mint {body['repo']}")
+        elif path.endswith("/provision"):
+            labels.append(f"provision {json.dumps(body)}")
+        elif not path.startswith("/.well-known/"):
+            labels.append(f"{request['method']} {path}")
+    return labels
+
+
 def s256(verifier: str) -> str:
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
@@ -118,6 +192,19 @@ class LoginTestCase(InitTestCase):
     def host(self) -> str:
         return os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
 
+    def signin_banner(self) -> str:
+        """The two lines the sign-in prints before `login`'s own output."""
+
+        return f"{OPENING}\n  {self.browsed()[-1]}\n"
+
+    def announced(self) -> dict | None:
+        """`announced.json` parsed, or None while the file is absent."""
+
+        try:
+            return json.loads((self.home / "announced.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+
     def browsed(self) -> list[str]:
         try:
             lines = self.browser_log.read_text(encoding="utf-8").splitlines()
@@ -131,7 +218,7 @@ class LoginTestCase(InitTestCase):
 
 class LoginTests(LoginTestCase):
     def test_login_stores_the_unscoped_token_and_writes_three_config_keys(self):
-        """Drives `cmd_login` → `authkit_sign_in` → `exchange` → `store_login`."""
+        """Drives `cmd_login` → `authkit_sign_in` → `exchange` → `store_login`, then the lookup."""
 
         authkit = self.authkit()
         mount = self.login_mount(authkit)
@@ -140,6 +227,8 @@ class LoginTests(LoginTestCase):
         code, out, err = self.run_cli(["login"])
 
         self.assertEqual(code, 0, err)
+        self.assertEqual(out, self.signin_banner() + "Signed in as jordan.\n",
+                         "the line names no host, and nothing follows it")
         mints = self.requests_to(mount, "POST", CLI_TOKEN_PATH)
         self.assertEqual(len(mints), 1, "no repository was named, so one mint")
         self.assertEqual(mints[0]["headers"]["authorization"], f"Bearer {JWT}")
@@ -148,8 +237,11 @@ class LoginTests(LoginTestCase):
                          {("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET})
         self.assertEqual(self.config(), {"api_url": mount.url, "console_url": CONSOLE,
                                          "username": "jordan", "prompt_recall": False})
-        self.assertIn("jordan", out)
+        [lookup] = tool_calls(mount)
+        self.assertEqual((lookup["name"], lookup["arguments"]), ("list_repos", {}))
+        self.assertEqual(lookup["bearer"], f"Bearer {UNSCOPED_SECRET}")
         self.assertEqual(self.puts(mount), [])
+        self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")], [])
 
     def test_the_authorize_request_carries_pkce_s256_state_and_resource(self):
         """Drives `register_client`, `pkce_pair`, the authorize URL and `redeem_code`."""
@@ -354,3 +446,338 @@ class LoginWithRepoTests(LoginTestCase):
 
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn(sentence, err)
+
+
+# --- `login` under an organization default -----------------------------
+
+
+class LoginDefaultTestCase(LoginTestCase):
+    """A mount whose `list_repos` names a default, with what `login` had printed noted at each call."""
+
+    def setUp(self):
+        super().setUp()
+        self.noted = {"mint": [], "provision": []}
+
+    def note(self) -> dict:
+        """The standard output so far, the time and `announced.json`, as they stand now."""
+
+        return {"stdout": getattr(self, "tty_out", io.StringIO()).getvalue(),
+                "announced": self.announced(), "at": time.monotonic()}
+
+    def default_mount(self, *, level: str = "write", resolved: object = ORG_DEFAULT,
+                      plain: list | None = None, connector: list | None = None,
+                      **overrides) -> fakes.FakeMount:
+        route = provision_route(plain or [provision_bound("agents/jordan")], connector)
+
+        def provision(body):
+            self.noted["provision"].append({**self.note(), "body": body})
+            return route(body)
+
+        def mint(body):
+            if body is None:
+                return unscoped_answer()
+            self.noted["mint"].append({**self.note(), "body": body})
+            return repo_answer(level)
+
+        return self.login_mount(self.authkit(), mints=mint, **{
+            "list_repos": fakes.repos_answer(default_rows(level), resolved),
+            f"POST {PROVISION_PATH}": provision,
+            **overrides,
+        })
+
+    def key(self) -> str:
+        return f"jordan@{self.host()}:acme/support"
+
+    def shown(self, level: str = "write", basis: str = "org_default") -> str:
+        """What a run prints before its branch line, the sign-in lines and the statements."""
+
+        return self.signin_banner() + "".join(f"{line}\n" for line in statements(level, basis))
+
+
+class LoginUnderDefaultTests(LoginDefaultTestCase):
+    def test_login_under_an_org_default_mints_provisions_both_and_prints_the_statements(self):
+        """Drives `cmd_login` → `mint_repo_token` → the statements → `provision_both`."""
+
+        mount = self.default_mount()
+
+        code, out, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/jordan") + "\n")
+        self.assertEqual(sequence(mount), [
+            "mint unscoped", "tool list_repos", "mint acme/support", "provision {}",
+            f'provision {{"client_id": "{CLAUDE_CODE_CLIENT_ID}"}}'])
+        sign_in, repo_mint = self.requests_to(mount, "POST", CLI_TOKEN_PATH)
+        self.assertEqual(sign_in["headers"]["authorization"], f"Bearer {JWT}")
+        self.assertEqual(repo_mint["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
+        self.assertEqual(repo_mint["body"], {"repo": "acme/support"})
+        [lookup] = tool_calls(mount)
+        self.assertEqual(lookup["bearer"], f"Bearer {UNSCOPED_SECRET}")
+        for request in [r for r in mount.requests if r["path"].endswith("/provision")]:
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+        self.assertEqual(self.shim.entries(), {
+            ("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET,
+            ("semanticly", f"{self.host()}:acme/support"): REPO_SECRET})
+        self.assertTrue(self.noted["provision"], "no provision call was sent")
+        first = self.noted["provision"][0]
+        self.assertEqual(first["stdout"], self.shown(),
+                         "the statements are on screen before the first provision call")
+        self.assertIn(self.key(), first["announced"]["announced"])
+
+    def test_a_member_default_prints_the_admin_of_org_phrase(self):
+        """Drives `default_statements` over the `member_default` basis."""
+
+        self.default_mount(resolved=MEMBER_DEFAULT)
+
+        code, out, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, self.shown(basis="member_default")
+                         + branch_line("bound", branch="agents/jordan") + "\n")
+        self.assertIn("Semantic.ly will use acme/support, the default an admin of acme set "
+                      "for you, on this machine.\n", out)
+
+    def test_a_reader_gets_the_read_statements_the_reader_line_and_no_provision(self):
+        """Drives `cmd_login` under a default the person holds at `read`."""
+
+        mount = self.default_mount(level="read")
+
+        code, out, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, self.shown("read") + branch_line("reader") + "\n")
+        self.assertNotIn("Every session in every project", out)
+        self.assertNotIn("Claude Code's own memory directory", out)
+        self.assertNotIn('"capture": false', out)
+        self.assertEqual(sequence(mount), ["mint unscoped", "tool list_repos", "mint acme/support"])
+        self.assertEqual(self.announced()["announced"][self.key()]["variant"], "read")
+
+    def test_a_branch_still_pending_at_the_end_of_the_window_prints_the_pending_line(self):
+        """Drives `provision_both`'s window with `PROVISION_WAIT` lowered and an endless `202`."""
+
+        mount = self.default_mount(plain=[provision_pending(0.1)])
+
+        with mock.patch.object(cli, "PROVISION_WAIT", 0.5):
+            started = time.monotonic()
+            code, out, err = self.run_tty(["login"])
+            elapsed = time.monotonic() - started
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, self.shown() + branch_line("pending") + "\n")
+        self.assertLess(elapsed, 10, "the lowered window ends the poll")
+        self.assertGreaterEqual(len([r for r in mount.requests if r["body"] == {}]), 2)
+
+    def test_the_poll_waits_the_interval_the_server_names(self):
+        """Drives `provision_both`'s poll over three `202` answers a tenth of a second apart."""
+
+        self.default_mount(plain=[provision_pending(0.1)] * 3 + [provision_bound("agents/jordan")])
+
+        code, out, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines()[-1], branch_line("bound", branch="agents/jordan"))
+        times = [n["at"] for n in self.noted["provision"] if n["body"] == {}]
+        self.assertEqual(len(times), 4)
+        for earlier, later in zip(times, times[1:]):
+            self.assertGreaterEqual(later - earlier, 0.09, "each call waits the named interval")
+        self.assertLess(times[-1] - times[0], 2.0)
+
+    def test_a_failed_provisioning_relays_the_servers_sentence_with_its_link(self):
+        """Drives `branch_line`'s Failed arm for a `422 no_branch`, with and without a URL field."""
+
+        url = "https://app.semantic.ly/acme/support/connections"
+        sentence = contract.REFUSALS["no_branch"]["texts"]["cli"].format(
+            org="acme", slug="support", url=url)
+        cases = (
+            ("the URL inside the message", {"code": "no_branch", "message": sentence}, sentence),
+            ("a console_url field", {"code": "no_branch", "message": sentence, "console_url": url},
+             branch_line("failed", url=url)),
+        )
+        for name, error, expected in cases:
+            with self.subTest(answer=name):
+                self.default_mount(plain=[fakes.http_answer(422, {"error": error})])
+                code, out, err = self.run_tty(["login"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(out.splitlines()[-1], expected)
+                self.assertNotIn(CONSOLE, out, "no URL is built from a refusal's parts")
+
+    def test_any_other_refusal_of_the_empty_provision_call_is_relayed_and_the_sign_in_stands(self):
+        """Drives `provision_both` into a `403 missing_scope` on the `{}` call."""
+
+        sentence = contract.REFUSALS["missing_scope"]["texts"]["scope"].format(
+            origin="https://app.semantic.ly", org="acme")
+        mount = self.default_mount(plain=[fakes.http_answer(403, {"error": {
+            "code": "missing_scope", "message": sentence}})])
+
+        code, out, err = self.run_tty(["login"])
+
+        self.assertEqual(code, cli.EXIT_API)
+        self.assertIn(sentence, err)
+        self.assertEqual(out, self.shown(), "the statements print and no branch line follows")
+        self.assertEqual(self.shim.entries(), {
+            ("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET,
+            ("semanticly", f"{self.host()}:acme/support"): REPO_SECRET})
+        self.assertIn(self.key(), self.announced()["announced"])
+        self.assertEqual(sequence(mount)[:3], ["mint unscoped", "tool list_repos",
+                                               "mint acme/support"])
+
+    def test_login_with_no_default_prints_the_signed_in_line_and_stops(self):
+        """Drives `cmd_login` against a `list_repos` whose `resolved` is null."""
+
+        mount = self.default_mount(resolved=None)
+
+        code, out, err = self.run_cli(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out, self.signin_banner() + "Signed in as jordan.\n")
+        self.assertEqual(sequence(mount), ["mint unscoped", "tool list_repos"])
+        self.assertIsNone(self.requests_to(mount, "POST", CLI_TOKEN_PATH)[0]["body"])
+        self.assertEqual(set(self.shim.entries()), {("semanticly", f"{self.host()}:*")})
+        self.assertIsNone(self.announced())
+
+    def test_login_with_a_repo_ignores_the_default(self):
+        """Drives `login_repo` under `--repo` and under a `.semanticly`, with another default set."""
+
+        other = {"repo": "beta/ops", "repo_basis": "org_default"}
+        for name, argv in (("the flag", ["login", "--repo", "acme/support"]),
+                           ("the file", ["login"])):
+            with self.subTest(source=name):
+                mount = self.default_mount(resolved=other)
+                self.marker().unlink(missing_ok=True)
+                if name == "the file":
+                    self.marker().write_text("acme/support\n", encoding="utf-8")
+
+                code, out, err = self.run_cli(argv, stdin="2\n")
+
+                self.assertEqual(code, 0, err)
+                self.assertEqual([r["body"] for r in self.requests_to(mount, "POST",
+                                                                      CLI_TOKEN_PATH)],
+                                 [None, {"repo": "acme/support"}], "beta/ops is never minted")
+                self.assertEqual([c["name"] for c in tool_calls(mount)], ["list_repos"])
+                self.assertIn(f"  1. {contract.OWN_BRANCH_ROW}", out)
+                self.assertNotIn("Semantic.ly will use", out)
+                self.assertEqual(
+                    [r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+                    [{"branch": "agents/team/shared"}])
+                self.assertEqual(
+                    [r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
+                    [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared"}])
+                self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")],
+                                 [])
+
+    def test_login_records_the_default_as_announced_right_after_the_statements(self):
+        """Drives `mark_announced` through `cmd_login` in a terminal."""
+
+        before = datetime.now(UTC).replace(microsecond=0)
+        self.default_mount()
+
+        code, _, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.noted["mint"]), 1, "the default's token is minted once")
+        self.assertIsNone(self.noted["mint"][0]["announced"],
+                          "nothing is recorded before the statements")
+        self.assertTrue(self.noted["provision"], "no provision call was sent")
+        first = self.noted["provision"][0]
+        self.assertEqual(first["stdout"], self.shown())
+        self.assertEqual(first["announced"], self.announced(),
+                         "the entry is written before the first provision call and is not rewritten")
+        self.assertEqual(list(self.announced()), ["announced"])
+        self.assertEqual(list(self.announced()["announced"]), [self.key()])
+        entry = self.announced()["announced"][self.key()]
+        self.assertEqual(set(entry), {"at", "statements", "variant"})
+        self.assertEqual((entry["statements"], entry["variant"]), (1, "write"))
+        at = datetime.strptime(entry["at"], ANNOUNCED_AT).replace(tzinfo=UTC)
+        self.assertGreaterEqual(at, before)
+        self.assertLessEqual(at, datetime.now(UTC) + timedelta(seconds=1))
+
+    def test_login_without_a_terminal_prints_the_statements_and_records_nothing(self):
+        """Drives `cmd_login`'s step 2a with no TTY, then with SEMANTICLY_TOKEN set on a TTY."""
+
+        with self.subTest(case="no terminal"):
+            mount = self.default_mount()
+            code, out, err = self.run_cli(["login"])
+            self.assertEqual((code, err), (0, ""))
+            self.assertEqual(out, self.shown())
+            self.assert_lookup_only(mount)
+            self.assertEqual(self.noted["provision"], [])
+            self.assertEqual(self.requests_to(mount, "POST", CLI_TOKEN_PATH)[0]["headers"]
+                             ["authorization"], f"Bearer {JWT}")
+            self.assertEqual(tool_calls(mount)[0]["bearer"], f"Bearer {UNSCOPED_SECRET}")
+            code, out, err = self.run_cli(["recall", "refunds"])
+            self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"),
+                             "a later call under the default meets the row 20 refusal")
+
+        with self.subTest(case="SEMANTICLY_TOKEN set"):
+            mount = self.default_mount()
+            os.environ["SEMANTICLY_TOKEN"] = CI_SECRET
+            code, out, err = self.run_tty(["login"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out, self.shown())
+            self.assertEqual(err, TOKEN_SET_LINE + "\n")
+            self.assertNotIn(CI_SECRET, out + err, "the line names the variable, never its value")
+            self.assert_lookup_only(mount)
+
+    def assert_lookup_only(self, mount: fakes.FakeMount) -> None:
+        """After the sign-in the mount saw `list_repos` alone, and nothing was recorded."""
+
+        self.assertEqual(sequence(mount), ["mint unscoped", "tool list_repos"])
+        self.assertIsNone(self.requests_to(mount, "POST", CLI_TOKEN_PATH)[0]["body"])
+        accounts = {account for _, account in self.shim.entries()}
+        self.assertIn(f"{self.host()}:*", accounts)
+        self.assertEqual([a for a in accounts if not a.endswith(":*")], [],
+                         "the keychain holds no repository token")
+        self.assertIsNone(self.announced())
+
+    def test_the_provision_body_is_an_empty_object_and_never_empty(self):
+        """Drives `provision_both`'s first call and reads its raw bytes."""
+
+        mount = self.default_mount()
+
+        code, _, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        calls = [w for w in mount.wire() if w.target.endswith("/provision")]
+        self.assertTrue(calls, "no provision call was sent")
+        self.assertEqual(calls[0].raw, b"{}")
+
+    def test_provisioning_unavailable_falls_back_to_the_branch_list(self):
+        """Drives `provision_both`'s `404` and `405` arms into `choose_branch`."""
+
+        cases = (
+            ("a bare 404", fakes.http_answer(404, text="404 page not found"), "1\n",
+             "Bound the CLI to agents/team/shared on acme/support."),
+            ("an empty 405", fakes.http_answer(405), "\n",
+             f"Nothing was bound. Create or choose a branch at {CONSOLE}/acme/support/branches."),
+        )
+        for name, answer, typed, closing in cases:
+            with self.subTest(answer=name):
+                mount = self.default_mount(plain=[answer], connector=[answer])
+                code, out, err = self.run_tty(["login"], typed=typed)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(out[:len(self.shown())], self.shown())
+                self.assertIn(GUIDANCE, out)
+                for row in EXPECTED_ROWS:
+                    self.assertIn(row, out)
+                self.assertNotIn(contract.OWN_BRANCH_ROW, out)
+                self.assertTrue(out.splitlines()[-1].endswith(closing), out.splitlines()[-1])
+                self.assertNotIn("Your branch on", out)
+                self.assertEqual(
+                    [r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+                    [{"branch": "agents/team/shared"}] if typed == "1\n" else [])
+
+    def test_a_refused_client_id_call_does_not_fail_login(self):
+        """Drives `provision_both`'s connector call into a `403`, which stays non-fatal."""
+
+        sentence = "This token's holder does not hold the level this operation needs."
+        mount = self.default_mount(
+            plain=[provision_bound("agents/jordan")],
+            connector=[fakes.http_answer(403, {"error": {
+                "code": "insufficient_level", "message": sentence}})])
+
+        code, out, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        self.assertIn(sentence, err)
+        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/jordan") + "\n")
+        self.assertIn(f'provision {{"client_id": "{CLAUDE_CODE_CLIENT_ID}"}}', sequence(mount))

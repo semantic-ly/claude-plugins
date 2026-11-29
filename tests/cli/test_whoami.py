@@ -22,6 +22,9 @@ BRANCHES = [
      "bound": False},
     {"name": "agents/dana", "bound_connections": 1, "last_write_at": None, "bound": True},
 ]
+# The plan's own line (§5.622, question D62), which `contract.py` does not hold.
+UNCONFIRMED_BASIS = ("basis  a default not yet confirmed on this machine; "
+                     "run `semanticly login` in a terminal")
 NOT_WRITER = {"error": {"code": "insufficient_level",
                         "message": "This token's holder does not hold the level this "
                                    "operation needs."}}
@@ -29,12 +32,17 @@ NOT_WRITER = {"error": {"code": "insufficient_level",
 
 class WhoamiTestCase(DefaultTestCase):
     def serve_whoami(self, *, resolved: object = ORG_DEFAULT, branches=None,
-                     repo_token: bool = True) -> fakes.FakeMount:
+                     repo_token: bool = True, announced: bool = True) -> fakes.FakeMount:
+        """A mount for `whoami`, with the default announced as `login` leaves it."""
+
         answer = fakes.http_answer(200, {"branches": BRANCHES if branches is None else branches})
-        return self.start_mount({
+        mount = self.start_mount({
             "GET /v1/whoami": fakes.http_answer(200, WHOAMI),
             f"GET {BRANCHES_PATH}": answer,
         }, resolved=resolved, repo_token=repo_token)
+        if announced:
+            self.announce(mount)
+        return mount
 
     @staticmethod
     def requests_to(mount: fakes.FakeMount, path: str) -> list[dict]:
@@ -133,3 +141,60 @@ class WhoamiRepositoryTests(WhoamiTestCase):
         self.assertEqual(shown["resolution"], {"basis": "org_default", "branch": "agents/dana",
                                                "level": "write", "repo": REPO})
 
+
+
+class UnannouncedDefaultTests(WhoamiTestCase):
+    def test_whoami_and_the_read_only_init_read_no_branches_of_an_unannounced_default(self):
+        """Drives `cmd_whoami` and `init_read_only` under a default with no announced entry."""
+
+        for basis, resolved in (("org_default", ORG_DEFAULT), ("member_default", MEMBER_DEFAULT)):
+            with self.subTest(command="whoami", basis=basis):
+                mount = self.serve_whoami(resolved=resolved, announced=False)
+                self.assertEqual(self.lines(), [
+                    "org    acme", "token  dana-cli", "agent  —", "scopes read",
+                    "repo   —", UNCONFIRMED_BASIS, "branch —"])
+                self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
+                self.assertEqual(self.tool_names(mount), ["list_repos"],
+                                 "the one request after `GET /v1/whoami` is the lookup")
+                self.assertEqual([r["path"] for r in mount.requests if r["path"] != "/mcp"],
+                                 ["/v1/whoami"])
+
+        with self.subTest(command="whoami --json"):
+            self.serve_whoami(announced=False)
+            code, out, err = self.run_cli(["whoami", "--json"])
+            self.assertEqual(code, 0, err)
+            resolution = json.loads(out)["resolution"]
+            self.assertEqual((resolution["repo"], resolution["branch"], resolution["basis"]),
+                             (None, None, "unannounced"))
+
+        for name, argv in (("no --repo", ["init"]),
+                           ("--repo naming the default", ["init", "--repo", REPO])):
+            with self.subTest(command="init", flag=name):
+                mount = self.serve_whoami(announced=False)
+                code, out, err = self.run_cli(argv)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
+                self.assertEqual([r for r in mount.requests if r["method"] != "POST"
+                                  and r["path"] != "/mcp"], [])
+
+        with self.subTest(command="init", flag="a .semanticly file naming the default"):
+            mount = self.serve_whoami(announced=False)
+            (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+            code, out, err = self.run_cli(["init"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.requests_to(mount, BRANCHES_PATH)), 1,
+                             "a file is the person's own statement, so the rule leaves it alone")
+            (self.project / ".semanticly").unlink()
+
+        with self.subTest(entry="planted"):
+            mount = self.serve_whoami(announced=False)
+            self.announce(mount)
+            self.assertEqual(self.lines()[-3:], [
+                f"repo   {REPO}", f"basis  {contract.CLIENT_PHRASES['org_default']}",
+                "branch agents/dana"])
+            self.assertEqual(len(self.requests_to(mount, BRANCHES_PATH)), 1)
+            mount.requests.clear()
+            code, out, err = self.run_cli(["init", "--repo", REPO])
+            self.assertEqual(code, 0, err)
+            [branches] = self.requests_to(mount, BRANCHES_PATH)
+            self.assertEqual(branches["headers"]["authorization"], f"Bearer {REPO_SECRET}")

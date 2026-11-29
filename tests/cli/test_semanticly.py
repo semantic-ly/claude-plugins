@@ -223,6 +223,13 @@ DESCRIPTION_SENTENCE = ("The repo comes from --repo, the nearest .semanticly fil
                         "default an organization admin set for you, and is never guessed.")
 
 
+LOGIN_DESCRIPTION = (
+    "Runs AuthKit's PKCE flow with a loopback redirect and stores the unscoped token in the OS "
+    "keychain. With a repository named by --repo or .semanticly, also mints its token and binds "
+    "the CLI to a branch. With neither, under an organization default, mints that repository's "
+    "token, creates your branch and prints what the plugin will send.")
+
+
 class HelpTests(CliTestCase):
     def help_text(self, *argv: str) -> str:
         """What `semanticly {argv} --help` prints, with argparse's line wrapping undone."""
@@ -242,6 +249,10 @@ class HelpTests(CliTestCase):
             self.assertIn(REPO_HELP, self.help_text("recall"))
         with self.subTest(help="--help"):
             self.assertIn(DESCRIPTION_SENTENCE, self.help_text())
+        with self.subTest(help="login --help"):
+            self.assertIn(LOGIN_DESCRIPTION, self.help_text("login"))
+        with self.subTest(help="login --help, --repo"):
+            self.assertIn(REPO_HELP, self.help_text("login"))
 
 
 class ExportReadsNoDefaultTests(CliTestCase):

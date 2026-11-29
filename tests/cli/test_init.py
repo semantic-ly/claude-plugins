@@ -15,6 +15,7 @@ import os
 import sys
 from datetime import UTC, datetime, timedelta
 
+import contract
 import fakes
 from test_semanticly import REPO_ROOT, CliTestCase, cli
 
@@ -31,6 +32,8 @@ CONSOLE = "http://console.test"
 BRANCHES_PATH = "/v1/repos/acme/support/branches"
 BINDING_PATH = "/v1/repos/acme/support/binding"
 CLIENT_BINDING_PATH = "/v1/repos/acme/support/client-binding"
+# The plan writes the route as `…/provision`, beside `binding` and `client-binding`.
+PROVISION_PATH = "/v1/repos/acme/support/provision"
 
 REPOS = {"repos": [
     {"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
@@ -71,6 +74,48 @@ EXPECTED_ROWS = [
     "  4. agents/x/idle",
     "     no connections · no writes yet",
 ]
+
+
+# The rows of a new server's list, which put `init`'s first row ahead of these.
+EXPECTED_ROWS_AFTER_FIRST = [
+    "  2. agents/team/shared",
+    "     shared by 3 connections · last write 3h ago",
+    "  3. agents/jordan/claude-code",
+    "     shared by 1 connection · last write 2d ago · bound",
+    "  4. agents/kim/codex",
+    "     no connections · last write 5m ago",
+    "  5. agents/x/idle",
+    "     no connections · no writes yet",
+]
+
+
+def provision_bound(branch: str = "agents/jordan") -> dict:
+    """The `200` of `POST …/provision`, which the CLI reads for `branch` alone."""
+
+    return fakes.http_answer(200, {"repo": "acme/support", "branch": branch})
+
+
+def provision_pending(seconds: float = 0.05) -> dict:
+    """The `202`, with the interval at the top level beside any other key."""
+
+    return fakes.http_answer(202, {"retry_after_seconds": seconds})
+
+
+def provision_route(plain: list[dict], connector: list[dict] | None = None):
+    """A script value answering `POST …/provision` from two queues.
+
+    A body that holds `client_id` takes the connector's queue and any other
+    body the plain one. Each queue answers in order and its last entry answers
+    every call after it.
+    """
+
+    plain, connector = list(plain), list(connector or [provision_bound()])
+
+    def answer(body):
+        queue = connector if isinstance(body, dict) and "client_id" in body else plain
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+
+    return answer
 
 
 def bound_answer(branch: str) -> dict:
@@ -128,6 +173,7 @@ class InitTestCase(CliTestCase):
         """`main` with a terminal on stdin and stdout, `typed` as the person's input."""
 
         out, err = Terminal(), io.StringIO()
+        self.tty_out = out
         real = sys.stdin, sys.stdout
         sys.stdin, sys.stdout = Terminal(typed), out
         try:
@@ -145,6 +191,18 @@ class InitTestCase(CliTestCase):
 
     def puts(self, mount: fakes.FakeMount) -> list[dict]:
         return [r for r in mount.requests if r["method"] == "PUT"]
+
+    def provisions(self, mount: fakes.FakeMount) -> list[dict]:
+        return [r for r in mount.requests if r["path"].endswith("/provision")]
+
+    def new_server(self, *, provision=None, **overrides) -> fakes.FakeMount:
+        """A mount whose `list_repos` carries `resolved`, as a server with this round does."""
+
+        return self.mount(**{
+            "list_repos": fakes.repos_answer(REPOS["repos"], None),
+            f"POST {PROVISION_PATH}": provision or provision_route([provision_bound()]),
+            **overrides,
+        })
 
 
 # --- the branch list --------------------------------------------------
@@ -369,3 +427,132 @@ class ReadOnlyInitTests(InitTestCase):
         self.assertEqual(branches["headers"]["authorization"], f"Bearer {CI_SECRET}")
         self.assertIn(GUIDANCE, out)
         self.assertIn(f"{CONSOLE}/acme/support/connections", out)
+
+
+# --- `init` against a server with this round -----------------------------
+
+
+class NewServerInitTests(InitTestCase):
+    def test_a_new_server_lists_a_branch_of_your_own_first(self):
+        """Drives `init_interactive`'s list on a `list_repos` body that holds `resolved`."""
+
+        self.new_server()
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        start = lines.index(GUIDANCE)
+        self.assertEqual(lines[start + 1:start + 10], [
+            f"  1. {contract.OWN_BRANCH_ROW}", *EXPECTED_ROWS_AFTER_FIRST],
+            "the first row has no mono line, and the route's rows follow it")
+        self.assertIn("Branch [1-5]: ", out, "the prompt counts the first row")
+
+    def test_picking_the_first_row_provisions_both_connections_and_prints_the_branch_line(self):
+        """Drives `init_interactive` → `provision_both` over both calls and one `202`."""
+
+        mount = self.new_server(provision=provision_route(
+            [provision_pending(), provision_bound("agents/jordan")]))
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        calls = self.provisions(mount)
+        plain = [r for r in calls if r["body"] == {}]
+        connector = [r for r in calls if (r["body"] or {}).get("client_id")]
+        self.assertEqual(len(plain), 2, "the `{}` call goes again after its `202`")
+        self.assertGreaterEqual(len(connector), 1)
+        self.assertEqual({r["body"]["client_id"] for r in connector}, {CLAUDE_CODE_CLIENT_ID})
+        for request in calls:
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+        self.assertTrue(out.splitlines()[-1].endswith("Your branch on acme/support is agents/jordan."),
+                        out.splitlines()[-1])
+        self.assertEqual(self.puts(mount), [], "no binding call goes with row 1")
+
+    def test_the_prompt_shows_when_the_repository_has_no_branch(self):
+        """Drives `init_interactive` past the early return an empty list used to take."""
+
+        self.new_server(**{f"GET {BRANCHES_PATH}": fakes.http_answer(200, {"branches": []})})
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"  1. {contract.OWN_BRANCH_ROW}", out)
+        self.assertIn("Branch [1-1]: ", out)
+
+    def test_picking_an_existing_branch_on_a_new_server_binds_both_through_put(self):
+        """Drives `init_interactive` → `bind_both` with the first row ahead of the list."""
+
+        mount = self.new_server()
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+                         [{"branch": "agents/team/shared"}])
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
+                         [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared"}])
+        self.assertEqual(self.provisions(mount), [])
+        self.assertEqual(out.splitlines()[-1].split("Branch [1-5]: ")[-1],
+                         "Bound the CLI and Claude Code to agents/team/shared on acme/support.")
+
+    def test_a_read_only_run_prints_no_first_row_and_provisions_nothing(self):
+        """Drives `init_read_only` against a server with this round."""
+
+        mount = self.new_server()
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_cli(["init", "--repo", "acme/support"])
+
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(contract.OWN_BRANCH_ROW, out)
+        lines = out.splitlines()
+        start = lines.index(GUIDANCE)
+        self.assertEqual(lines[start + 1:start + 9], EXPECTED_ROWS,
+                         "the numbering starts at the route's first row")
+        self.assertEqual(self.provisions(mount), [])
+        self.assertEqual(self.puts(mount), [])
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+
+    def test_provisioning_unavailable_prompts_again_over_the_existing_branches(self):
+        """Drives `init_interactive`'s fallback on a `404` with no envelope for row 1."""
+
+        mount = self.new_server(provision=provision_route(
+            [fakes.http_answer(404, text="404 page not found")]))
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual([l for l in err.splitlines() if l.startswith("semanticly")], [],
+                         "the fallback adds no string")
+        self.assertIn("Branch [1-5]: ", out, "the first prompt counts row 1")
+        after_first_prompt = out.split("Branch [1-5]: ", 1)[1]
+        self.assertIn("Branch [1-4]: ", after_first_prompt,
+                      "the prompt comes again over the existing branches alone")
+        self.assertNotIn(contract.OWN_BRANCH_ROW, after_first_prompt)
+        self.assertNotIn("Your branch on", out)
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+                         [{"branch": "agents/team/shared"}])
+        self.assertEqual(len(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)), 1)
+
+    def test_an_old_server_is_never_sent_a_provision_request(self):
+        """Drives `init_interactive` against a `list_repos` body with no `resolved` key."""
+
+        mount = self.mount(**{f"POST {PROVISION_PATH}": provision_route([provision_bound()])})
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertNotIn(contract.OWN_BRANCH_ROW, out)
+        self.assertIn("Branch [1-4]: ", out)
+        for row in EXPECTED_ROWS:
+            self.assertIn(row, out)
+        self.assertEqual(self.provisions(mount), [])
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+                         [{"branch": "agents/jordan/claude-code"}])
