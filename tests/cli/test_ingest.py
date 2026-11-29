@@ -826,6 +826,22 @@ class SweepUnderDefaultTests(ResolveRepoTestCase):
                 self.assertEqual(sorted(got), [f"{tag}-clean-bare", f"{tag}-clean-own"],
                                  "with nothing foreign in the directory, a bare one uploads")
 
+        for mode, run in (("the flag", self.flagged), ("a hand run", self.hand_run)):
+            with self.subTest(run=mode, record="one that does not parse"):
+                mount = self.serve()
+                tag = mode.replace(" ", "-") + "-broken"
+                directory = self.home / tag
+                directory.mkdir()
+                for key in ("broken", "bare", "own"):
+                    self.transcript(f"{tag}-{key}", directory)
+                self.record_path(f"{tag}-broken").parent.mkdir(parents=True, exist_ok=True)
+                self.record_path(f"{tag}-broken").write_text("{not json", encoding="utf-8")
+                self.plant(f"{tag}-own", origin=REPO)
+                code, _, err = run(directory)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(sorted(self.swept(mount)), [f"{tag}-own"],
+                                 "a record that does not parse is foreign, and rule 3 follows")
+
         with self.subTest(run="a repository named by --repo"):
             mount = self.serve()
             for key in ("record", "injected"):
@@ -930,3 +946,30 @@ class SweepUnderDefaultTests(ResolveRepoTestCase):
                 self.assertEqual((code, err), (0, ROW_26))
                 self.assertEqual(self.swept(mount), {"sa": ["read", "post"]},
                                  "the second transcript gets no cursor read")
+
+        with self.subTest(change="capture turned off mid-sweep"):
+            directory = self.home / "re-read-capture"
+            directory.mkdir()
+            for session in ("sa", "sb"):
+                self.transcript(session, directory)
+
+            def switch_off(session):
+                if session == "sa":
+                    (self.home / "config.json").write_text(
+                        json.dumps({"username": "dana", "capture": False}), encoding="utf-8")
+
+            mount = self.serve(switch_off)
+            code, out, err = self.flagged(directory)
+            self.assertEqual((code, err), (0, ROW_26))
+            self.assertEqual(self.swept(mount), {"sa": ["read", "post"]})
+
+        for name, extra in (("no --session-id", []), ("an empty --session-id", ["--session-id="])):
+            with self.subTest(flag="--under-default with " + name):
+                directory = self.home / ("no-id-" + name.replace(" ", "-"))
+                directory.mkdir()
+                self.transcript("sa", directory)
+                mount = self.serve()
+                code, out, err = self.run_ingest(["ingest", "--repo", REPO, "--under-default",
+                                                  *extra, "--sweep", str(directory)])
+                self.assertEqual(self.swept(mount), {}, "nothing is read or posted")
+                self.assertNotIn("--under-default", err, "no line names the hidden flag")
