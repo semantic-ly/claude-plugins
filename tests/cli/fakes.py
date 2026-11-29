@@ -9,7 +9,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import socket
 import stat
+import struct
 import sys
 import threading
 import urllib.parse
@@ -313,6 +315,8 @@ class FakeMount:
     Every method is recorded, `HEAD`, `PATCH` and `OPTIONS` included. A body that is no JSON is
     answered like any other. `connections` counts accepted TCP connections.
     `initialize` answers `protocol_version` whatever the client asked for.
+    `reset_first` makes the mount reset that many of its first connections
+    before reading a request, so only a lookup's first tries fail on its own host.
     """
 
     def __init__(self, script: dict | None = None,
@@ -321,6 +325,8 @@ class FakeMount:
         self.protocol_version = protocol_version
         self.requests: list[dict] = []
         self.connections = 0
+        self.reset_first = 0
+        self._nth: dict = {}
         self._count = threading.Lock()
         self._closed = threading.Event()
         outer = self
@@ -357,7 +363,17 @@ class FakeMount:
                 accepted = super().get_request()
                 with outer._count:
                     outer.connections += 1
+                    outer._nth[accepted[1]] = outer.connections
                 return accepted
+
+            def verify_request(self, request, client_address):
+                """Reset the first `reset_first` connections before any request is read."""
+
+                if outer._nth.pop(client_address, 0) <= outer.reset_first:
+                    request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                                       struct.pack("ii", 1, 0))
+                    return False
+                return True
 
         self.server = Server(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)

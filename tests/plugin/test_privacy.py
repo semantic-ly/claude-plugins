@@ -22,6 +22,7 @@ from pathlib import Path
 
 from proof import (
     ALLOWED_HEADERS,
+    CONTENT_MARKS,
     HOOKS,
     MARKS,
     MEMORY_MARK,
@@ -40,7 +41,6 @@ from proof import (
 )
 from test_session_start import COWORK_PROJECT_DIR, UNSCOPED_TOKEN, cli, closed_port_origin
 
-CONTENT_MARKS = (PROMPT_MARK, TRANSCRIPT_MARK, MEMORY_MARK)
 LOOKUP_WAIT = "waits for session start's lookup (Task 7)"
 LOCATE_WAIT = "waits for the hooks' locate step (Task 8)"
 MESSAGE_WAIT = "waits for session start's message module (Task 9)"
@@ -97,8 +97,9 @@ class Proof1Tests(ProofTestCase):
                 self.mount.script["initialize"] = fakes.http_answer(int(kind), {
                     "error": {"code": "refused", "message": "No."}})
         elif name == "unreachable":
-            env["CLAUDE_PLUGIN_OPTION_API_URL"] = closed_port_origin()
-            expect = "none"
+            self.serve(ORG_DEFAULT)
+            self.mount.reset_first = 2
+            expect = "reset"
         elif name == "no session start":
             self.serve(ORG_DEFAULT)
             start, expect = False, "skip"
@@ -132,9 +133,16 @@ class Proof1Tests(ProofTestCase):
                 with self.subTest(case=name, hook=hook):
                     self.reset()
                     start, expect, env = self.set_up_case(name)
+                    outputs = []
                     if start:
                         started = self.fire("session-start", **env)
-                        if expect == "one":
+                        outputs.append(started.stdout)
+                        if expect == "reset":
+                            self.assertGreaterEqual(
+                                self.connections(), 1,
+                                f"session start made no lookup: {LOOKUP_WAIT}")
+                            self.mount.reset_first = 0
+                        elif expect == "one":
                             self.assert_one_mcp_session()
                         elif expect == "attempt":
                             self.assertTrue(self.mount.requests,
@@ -144,10 +152,11 @@ class Proof1Tests(ProofTestCase):
                     before = self.connections()
                     for _ in range(2):
                         result = self.fire(hook, **env)
+                        outputs.append(result.stdout)
                         self.assertEqual(result.stdout, "", f"{hook} printed")
                     self.assertEqual(self.connections(), before,
                                      f"{hook} opened a connection of its own")
-                    self.assert_absent(*CONTENT_MARKS)
+                    self.assert_absent(*CONTENT_MARKS, outputs=outputs)
                     self.assert_lookup_only()
 
     def test_no_prompt_text_leaves_the_machine_before_the_basis_is_the_file_or_a_default(self):
@@ -566,6 +575,130 @@ class EnvironmentTests(ProofTestCase):
         finally:
             self.fire = original_run
             self.hook_env = original
+
+
+class SearchTests(ProofTestCase):
+    """The proofs are only as good as the search, so the search is proved first."""
+
+    def post(self, body: bytes) -> None:
+        import urllib.error
+        import urllib.request
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            opener.open(urllib.request.Request(self.mount.url + "/probe", data=body,
+                                               method="POST"), timeout=5).read()
+        except urllib.error.HTTPError:
+            pass
+
+    def test_the_search_finds_a_mark_in_base64_at_every_alignment(self):
+        """Drives `assert_absent` over a mark encoded after 0, 1 and 2 bytes of prefix."""
+
+        import base64
+        for prefix in (b"", b"x", b"xy"):
+            with self.subTest(prefix=prefix):
+                self.reset()
+                self.post(base64.b64encode(prefix + PROMPT_MARK.encode() + b"tail"))
+                with self.assertRaises(AssertionError):
+                    self.assert_absent(PROMPT_MARK)
+        self.reset()
+        self.post(b"nothing to see here")
+        self.assert_absent(*MARKS)
+
+    def test_the_search_finds_a_content_mark_in_stdout_and_in_any_file_under_the_home(self):
+        """Drives `assert_absent` over a hook's stdout, a record, `injected.json` and a stray file."""
+
+        import base64
+        with self.subTest(place="stdout"):
+            with self.assertRaises(AssertionError):
+                self.assert_absent(TRANSCRIPT_MARK, outputs=[f"context {TRANSCRIPT_MARK}"])
+        for name in ("checkpoints/s.repo.json", "checkpoints/s.injected.json", "stray.txt"):
+            with self.subTest(place=name):
+                self.reset()
+                path = self.sem / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(base64.b64encode(f"x{MEMORY_MARK}".encode()).decode(),
+                                encoding="utf-8")
+                with self.assertRaises(AssertionError):
+                    self.assert_absent(MEMORY_MARK)
+        with self.subTest(place="a mark that is not a content mark"):
+            self.reset()
+            (self.sem / "stray.txt").write_text(SESSION_MARK, encoding="utf-8")
+            self.assert_absent(SESSION_MARK)
+
+
+class CaptureThroughTheHooksTests(ProofTestCase):
+    """What the capture hooks upload, once a default is announced."""
+
+    TOOL_USE = "zq7tooluse_17ab"
+    TOOL_RESULT = "zq7toolresult_29cd"
+    THINKING = "zq7thinking_3bef"
+
+    def announced_default(self, level: str = "write") -> None:
+        self.sign_in(repo_token=True)
+        self.announce(variant="read" if level == "read" else "write")
+        rows = [{**ROWS[0], "level": level}, ROWS[1]]
+        self.serve(ORG_DEFAULT, rows)
+        self.plant_record(level=level)
+
+    def posts(self) -> list[dict]:
+        return [c["arguments"] for c in self.tool_calls()
+                if c["name"] == "ingest" and "slice" in c["arguments"]]
+
+    def test_a_reader_captures_nothing_through_any_hook(self):
+        """Drives `ingest.sh`, `memory.sh` and `sweep.sh` under an announced default at `read`."""
+
+        waits = {"ingest": "Task 8", "memory": "Task 8", "sweep": "Task 9"}
+        for hook, task in waits.items():
+            with self.subTest(hook=hook, level="write, the control"):
+                self.reset()
+                self.announced_default("write")
+                self.fire(hook, event="SessionEnd")
+                self.assertTrue(self.posts(),
+                                f"a writer's {hook} uploaded nothing: waits for {task}")
+            with self.subTest(hook=hook, level="read"):
+                self.reset()
+                self.announced_default("read")
+                self.fire(hook, event="SessionEnd")
+                self.assertEqual(self.connections(), 0, f"{hook} sent for a reader")
+                self.assert_absent(TRANSCRIPT_MARK, MEMORY_MARK)
+
+    def test_a_slice_through_the_hook_holds_message_text_alone(self):
+        """Drives `ingest.sh` over a transcript with `tool_use`, `tool_result` and `thinking` blocks."""
+
+        self.announced_default()
+        rows = [
+            {"uuid": "u1", "type": "user", "sessionId": "x", "cwd": "/Users/someone",
+             "message": {"role": "user", "content": [
+                 {"type": "text", "text": f"Question {TRANSCRIPT_MARK}"},
+                 {"type": "tool_result", "tool_use_id": "t1", "content": self.TOOL_RESULT}]}},
+            {"uuid": "u2", "type": "assistant", "sessionId": "x", "cwd": "/Users/someone",
+             "message": {"role": "assistant", "content": [
+                 {"type": "text", "text": f"Answer {TRANSCRIPT_MARK}"},
+                 {"type": "tool_use", "id": "t1", "name": "Bash",
+                  "input": {"command": self.TOOL_USE}},
+                 {"type": "thinking", "thinking": self.THINKING}]}},
+        ]
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.fire("ingest", event="SessionEnd")
+        posted = self.posts()
+        self.assertTrue(posted, "the hook posted no slice: waits for the hooks' locate step (Task 8)")
+        body = json.dumps(posted)
+        self.assertIn(TRANSCRIPT_MARK, body)
+        for other in (self.TOOL_USE, self.TOOL_RESULT, self.THINKING):
+            self.assertNotIn(other, body, "a block that is no message text was uploaded")
+
+    def test_the_memory_upload_is_labelled_with_a_hash(self):
+        """Drives `memory.sh` under an announced default, then reads the label and every byte."""
+
+        self.announced_default()
+        self.fire("memory", event="SessionEnd")
+        posted = [c["arguments"] for c in self.tool_calls()
+                  if c["name"] == "ingest" and "slice" in c["arguments"]]
+        self.assertEqual(len(posted), 1, "no memory slice: waits for the hooks' locate step (Task 8)")
+        self.assertRegex(posted[0]["session_ref"], r"^claude-code-memory:[0-9a-f]{32}$")
+        for sent in self.mount.wire():
+            for part in (PROJECT_MARK, str(self.project), str(self.store), "-Users-someone"):
+                self.assertNotIn(part.encode(), sent.blob(), f"{part} left the machine")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ unchanged and one byte search covers all three.
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -35,6 +36,7 @@ MEMORY_MARK = "zq7memory_51e7c3"
 SESSION_MARK = "zq7session_a93f10"
 PROJECT_MARK = "zq7project_6b2e44"
 MARKS = (PROMPT_MARK, TRANSCRIPT_MARK, MEMORY_MARK, SESSION_MARK, PROJECT_MARK)
+CONTENT_MARKS = (PROMPT_MARK, TRANSCRIPT_MARK, MEMORY_MARK)
 
 HOOKS = {
     "session-start": PLUGIN / "hooks" / "session-start.sh",
@@ -236,15 +238,48 @@ class ProofTestCase(SessionStartTestCase):
     def methods(self) -> list[str]:
         return self.mount.rpc_methods()
 
-    def assert_absent(self, *marks: str) -> None:
-        """Fails when a mark is in any target, header value or body, or a body is compressed."""
+    @staticmethod
+    def forms(mark: str) -> list[bytes]:
+        """The mark and its base64 text at all three alignments inside a longer value.
 
+        An alignment keeps only the characters the mark's own bytes decide, so
+        the form is found wherever the mark was encoded.
+        """
+
+        raw, found = mark.encode("ascii"), [mark.encode("ascii")]
+        for prefix in range(3):
+            encoded = base64.b64encode(b"\0" * prefix + raw + b"\0\0\0")
+            start = -(-8 * prefix // 6)
+            end = (8 * (prefix + len(raw))) // 6
+            found.append(encoded[start:end])
+        return found
+
+    def assert_absent(self, *marks: str, outputs: list[str] | None = None) -> None:
+        """Fails when a mark, or its base64 form, is in a request's target, header value or body.
+
+        A body that is compressed fails too. For the three content marks the
+        search also covers `outputs` (each hook's stdout), and every file under
+        `~/.semanticly`, which holds the session record and `injected.json`.
+        """
+
+        marks = marks or MARKS
         for sent in self.mount.wire():
-            for mark in marks or MARKS:
-                self.assertNotIn(mark.encode(), sent.blob(), f"{mark} left the machine")
+            for mark in marks:
+                for form in self.forms(mark):
+                    self.assertNotIn(form, sent.blob(), f"{mark} left the machine")
         for request in self.mount.requests:
             self.assertNotIn("content-encoding", request["headers"],
                              "a compressed body would hide a mark")
+        where = {f"stdout {n}": text.encode("utf-8", "replace")
+                 for n, text in enumerate(outputs or [])}
+        where.update({path: text.encode("utf-8", "replace")
+                      for path, text in self.files_under_sem().items()})
+        for mark in marks:
+            if mark not in CONTENT_MARKS:
+                continue
+            for name, blob in where.items():
+                for form in self.forms(mark):
+                    self.assertNotIn(form, blob, f"{mark} reached {name}")
 
     def assert_lookup_only(self) -> None:
         """Every request recorded belongs to a `list_repos` read and carries no content."""

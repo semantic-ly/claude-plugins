@@ -40,6 +40,26 @@ class RecordTests(unittest.TestCase):
         self.assertIn(b"zq7chunked-body", wire[-1].blob())
         self.assertEqual(mount.connections, 4)
 
+    def test_the_first_connections_can_be_reset_before_a_request_is_read(self):
+        """Drives `FakeMount.reset_first`, which fails a lookup's first tries on the mount's own host."""
+
+        mount = fakes.FakeMount({})
+        self.addCleanup(mount.close)
+        mount.reset_first = 2
+        host = urllib.parse.urlsplit(mount.url).netloc
+        outcomes = []
+        for _ in range(3):
+            connection = http.client.HTTPConnection(host, timeout=5)
+            try:
+                connection.request("GET", "/probe")
+                outcomes.append(connection.getresponse().status)
+            except OSError:
+                outcomes.append("reset")
+            finally:
+                connection.close()
+        self.assertEqual(outcomes, ["reset", "reset", 404])
+        self.assertEqual((mount.connections, len(mount.requests)), (3, 1))
+
 
 if __name__ == "__main__":
     unittest.main()
