@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 252 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 255 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -4371,7 +4371,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 252 tests and changes 31. It deletes none (§9.93).
+- The plan adds 255 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4843,8 +4843,11 @@ The `SessionRepo` class moves here from `test_ingest_hook.py:345`. §9.73 gives 
 | P-10 | `test_a_file_bound_project_sends_nothing_to_the_default` | With a file and a default, no request names the default's repository and no `list_repos` is sent, across five hooks. After the file is removed and a `compact` start finds the default, no transcript or memory text of that session reaches the default. | §26.10 "nowhere else", §6.41 | new |
 | P-11 | `test_cowork_sends_nothing_before_a_recall` | Signed in under Cowork's directory, five hooks open no connection. | contract §12.1 | new |
 | P-12 | `test_a_failed_session_start_lookup_is_not_overturned_by_an_older_record` | An announced default record is planted for the session id, as an earlier start would leave it. Session start's `list_repos` then fails. The record on disk reads `none`, and the sweep, two prompts, a slice and a memory run send no prompt and no transcript. The test runs once with `source` `startup` and once with `compact`. | §5.35, §6.11 | new |
-| P-13 | `test_no_variable_outside_the_allow_list_reaches_any_output` | Each of the five hooks runs under a file, under an announced default, under an unannounced default and with neither. Sentinel values are planted in every `CLAUDE*` name gate G1's probe saw, as listed below this table, and in one `CLAUDE_` name the test makes at random. A `SEMANTICLY_API_URL` that carries userinfo is planted too, and its userinfo appears nowhere. No sentinel appears in any hook's stdout, its stderr, the hook log, any argv the F10 copy of §9.56 records, any file under `~/.semanticly` (records, `announced.json`, `mint-stop.json`, `<session>.injected.json` and cursor files), or any request target, header or body the fake mount records. | §6.81 "Environment values", §6.93 | new |
-| P-14 | `test_an_unannounced_default_sends_only_the_list_repos_read_for_a_whole_session` | Under a default with no `announced.json` entry, a whole signed-in session of session start, the sweep, two prompts, a slice and a memory run sends one argument-less `list_repos` read and nothing else. No request carries the prompt, the transcript or the default's repository name. | §5.52 step 2a, §6.12, §6.252, question A10 | new |
+| P-13 | `test_no_variable_outside_the_allow_list_reaches_any_output` | Each of the five hooks runs under a file, under an announced default, under an unannounced default and with neither. Sentinel values are planted in every `CLAUDE*` name gate G1's probe saw, as listed below this table, and in one `CLAUDE_` name the test makes at random. A `SEMANTICLY_API_URL` that carries userinfo is planted too. The CLI refuses that address, so its subtest proves that the refusal line and every stored file leave the userinfo out. No sentinel appears in any hook's stdout, its stderr, the hook log, any argv the F10 copy of §9.56 records, any file under `~/.semanticly` (records, `announced.json`, `mint-stop.json`, `<session>.injected.json` and cursor files), or any request target, header or body the fake mount records. | §6.81 "Environment values", §6.93 | new |
+| P-14 | `test_an_unannounced_default_sends_only_the_list_repos_read_for_a_whole_session` | Under a default with no `announced.json` entry, a whole signed-in session of session start, the sweep, two prompts, a slice and a memory run sends one argument-less `list_repos` read at most and nothing else. No request carries the prompt, the transcript or the default's repository name. Task 7 tightens "at most one" to exactly one, once session start sends the lookup. | §5.52 step 2a, §6.12, §6.252, question A10 | new |
+| P-15 | `test_a_reader_captures_nothing_through_any_hook` | Under an announced default at `read`, `ingest.sh`, `memory.sh` and `sweep.sh` each open no connection, and no request holds the transcript or memory mark. H-44 covers `ingest.sh` alone. Red until Task 8 for `ingest.sh` and `memory.sh` and Task 9 for `sweep.sh`. | §6.41, §6.43 | new |
+| P-16 | `test_a_slice_through_the_hook_holds_message_text_alone` | The transcript holds a user row and an assistant row with the transcript mark, plus a `tool_use`, a `tool_result` and a `thinking` block, each with a mark of its own. `ingest.sh` under an announced default posts the slice. The posted body holds the transcript mark and none of the other three. Red until Task 8. | §8.21, contract §17 | new |
+| P-17 | `test_the_memory_upload_is_labelled_with_a_hash` | `memory.sh` under an announced default posts one slice whose `session_ref` is `claude-code-memory:` and 32 lowercase hex characters. No request target, header or body holds the project mark or any part of the project path. Red until Task 8. | §5.48, §8.21 | new |
 | H-100 | `test_a_block_marker_silences_the_session_whatever_the_record_says` | An announced default record at `write` that reads `bound` is planted with a `.repo.block` marker beside it, as a Windows start run leaves them when the delete and the replace both failed. Two prompts, a slice, a memory run and the sweep open no connection. | §5.35, §6.11 | new, guard |
 | H-101 | `test_a_cap_variable_that_is_not_finite_is_ignored` | The CLI's `env_cap_seconds` and `start_deadline()`, loaded in process from the bundled CLI, return the built-in value for `nan`, `inf` and `-inf`. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=nan`, exits 0 with its normal output. No subtest imports `hook_inputs` in process (§9.811). | §6.11 | new |
 | H-102 | `test_a_cap_variable_above_its_built_in_value_is_ignored` | The same two CLI functions, loaded in process, return the built-in value for a value one above it, and return a lower value unchanged. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=1000`, exits 0 with its normal output. | §6.11 | new |
@@ -4899,6 +4902,21 @@ Each mark is ASCII lowercase, digits and hyphens. JSON, percent and form encodin
 #### 9.53 The search
 
 `assert_absent(mark)` fails when the mark is in any request's target, any header value or any raw body. It also fails when any request carries a `Content-Encoding` header, because a compressed body would hide a mark.
+
+- For the three content marks, prompt, transcript and memory, the search also covers each hook's stdout, the session record, `<session>.injected.json` and every file under `~/.semanticly` (controller ruling of 2026-11-29).
+- It also searches for each mark's base64 form at all three alignments, so a mark encoded inside a longer value is still found.
+
+Coverage of the rules the README states, each proved through the hooks.
+
+| Rule | Test |
+|---|---|
+| `"prompt_recall": false` stops per-prompt recall | H-37 |
+| `"capture": false` stops uploads | H-91 |
+| a `read` level captures nothing | H-44 for `ingest.sh`, P-15 for all three capture hooks |
+| a session record older than 7 days sends nothing | H-95 |
+| the sweep through the hooks skips a transcript that belongs to another repository | H-86 |
+| a transcript slice holds message text only | P-16 |
+| the memory label is a hash | P-17 |
 
 #### 9.54 Proof 1. No prompt text is sent when the basis is not `.semanticly` or a default
 
@@ -5415,7 +5433,7 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 252 |
+| New | 255 |
 | Changed | 31 |
 | Deleted | 0 |
 
@@ -5425,17 +5443,18 @@ The table holds these tests:
 | L | 5 | 2 |
 | S | 22 | 3 |
 | H | 84 | 17 |
-| P | 14 | 0 |
+| P | 17 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 283 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 286 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
 - The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
 - The Task 4 fix round of 2026-11-29 added C-141 to C-152 and C-24's `SEMANTICLY_TOKEN` subtest. C-147 to C-150 give ids to tests Task 4 wrote with no row. C-151 and C-152 are written in Task 12.
 - Task 4's fix rounds 2 and 3 added C-153 to C-158, the tests the report names D1 to D5 and E1. No test was written for E2's 50 ms floor or E3's kept socket, because neither can be made deterministic from outside the process.
+- Task 6's fix round of 2026-11-29 added P-15 to P-17, which close the gaps in the coverage list of §9.53.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -6756,7 +6775,7 @@ Checklist for the builder.
 |---|---|
 | Files | Tests alone. `tests/plugin/test_privacy.py` (new), `tests/plugin/test_hook_exits.py` (new, H-80 alone), `tests/plugin/test_ingest_hook.py` (H-89 alone), `tests/plugin/test_layout.py` (L-02, L-04, L-07), `tests/smoke/test_smoke.py` (K-02, K-03), and the proof harness of §9.5 in the plugin suite's base class |
 | Implements | §9.5, §9.74, §6.9 |
-| Tests | P-01 to P-14, H-80, H-89, L-02, L-04, L-07, K-02 and K-03, written first. H-89 lives in `tests/plugin/test_ingest_hook.py`. Each proof and H-80 is shown red for its stated reason, except P-09, P-10, P-11, P-13 and P-14. P-09, P-10, P-11, P-13, P-14 and K-03 pass on the unchanged tree, as §9.2 says, and §9.823 shows each one bites. H-89, L-02, L-04 and L-07 are guards and pass (§9.823) |
+| Tests | P-01 to P-14, H-80, H-89, L-02, L-04, L-07, K-02 and K-03, written first. The fix round of 2026-11-29 adds P-15 to P-17, red until Tasks 8 and 9, and the wider search of §9.53. H-89 lives in `tests/plugin/test_ingest_hook.py`. Each proof and H-80 is shown red for its stated reason, except P-09, P-10, P-11, P-13 and P-14. P-09, P-10, P-11, P-13, P-14 and K-03 pass on the unchanged tree, as §9.2 says, and §9.823 shows each one bites. H-89, L-02, L-04 and L-07 are guards and pass (§9.823) |
 | Agent | test-engineer |
 | Waits on | Task 5 |
 | Reviews after | privacy-auditor, scope-keeper |
@@ -6772,7 +6791,7 @@ Checklist for the builder.
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 6 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
-| Done-check | The tests above pass, and so do P-05, P-06, P-07, P-08, P-12 and P-13. `session-start.sh` holds no sentence (L-08). No hook writes `announced.json` (H-96), and under an unannounced default session start prints the §6.252 sentence and sentence 12d byte for byte (H-14). `session_message.py` is `100755` or is run through `"$py"`, as `hook_inputs.py` is. Every session-start string in §6.82 matches its after-text byte for byte |
+| Done-check | The tests above pass, and so do P-05, P-06, P-07, P-08, P-12 and P-13. `session-start.sh` holds no sentence (L-08). No hook writes `announced.json` (H-96), and under an unannounced default session start prints the §6.252 sentence and sentence 12d byte for byte (H-14). P-14 is tightened from "at most one" `list_repos` read to exactly one, now that session start sends the lookup. `session_message.py` is `100755` or is run through `"$py"`, as `hook_inputs.py` is. Every session-start string in §6.82 matches its after-text byte for byte |
 
 Checklist for the builder.
 
@@ -6782,6 +6801,7 @@ Checklist for the builder.
 - [ ] The hooks, the helpers and their children read the §6.81 allow-list alone. No other variable's value reaches a log, stdout, stderr, an argv, a file under `~/.semanticly` or a request (P-13).
 - [ ] On `none`, `failed` and `unannounced` the helper prints an empty repository line. It writes its own §6.82 log row, 14, 15 or 16 for `none`, 24 for `failed` and 17 for `unannounced`, joined with the start run's stderr line into one line. The wrapper holds no log row, notes the helper's line whenever one exists and reads neither `why` nor the status (§6.12, §6.27, §6.256, H-14, H-18, H-23).
 - [ ] The first-session flag passes over earlier records that read `unannounced` (§6.22, H-20).
+- [ ] P-13 gains its second break in §9.823, the start run writing `CLAUDE_CODE_USER_EMAIL`'s value into the record, which becomes testable once the start run is wired to the hook (Task 6 review).
 - [ ] H-81 pins the `systemMessage` under 2,500 characters, the figure of §6.81.
 - [ ] After a kill the helper calls `clear_session_repo` and reads no JSON line (§6.11, P-06).
 - [ ] `hook_inputs.cap_seconds` returns `cli.env_cap_seconds(name, built_in)` and repeats no part of the cap rule (§6.11).
@@ -6798,7 +6818,7 @@ Checklist for the builder.
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 7 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
-| Done-check | The tests above pass, and so do P-01, P-02, P-04 and P-09. A record that reads `unannounced` sends nothing from the prompt and capture hooks, even with an entry planted after it (§6.12). Every prompt and capture string in §6.82 matches its after-text byte for byte |
+| Done-check | The tests above pass, and so do P-01, P-02, P-04, P-09, P-16, P-17 and P-15's `ingest.sh` and `memory.sh` subtests. A record that reads `unannounced` sends nothing from the prompt and capture hooks, even with an entry planted after it (§6.12). Every prompt and capture string in §6.82 matches its after-text byte for byte |
 
 Checklist for the builder.
 
@@ -6824,6 +6844,8 @@ Checklist for the builder.
 - [ ] A block marker silences the prompt, capture and sweep hooks (§5.35, H-100).
 - [ ] H-56 runs under a `.semanticly` file (§6.6).
 - [ ] The sweep hook checks `cli.announced_entry` before it starts the CLI's sweep, because the CLI's re-read checks the record's rows and `"capture"` and not the `announced.json` entry (§6.43, H-51).
+- [ ] P-06 and H-93 assert §6.24's lookup sentence as the `systemMessage`, beside context row 12c. The sentence is pinned at §6.24 (Task 6 review).
+- [ ] P-15's `sweep.sh` subtest turns green here.
 
 ### Task 10: The hooks, the Cowork parser
 
@@ -6835,7 +6857,7 @@ Checklist for the builder.
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 9 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
-| Done-check | `tests/plugin` and `tests/smoke` pass. Every privacy proof passes, P-11 included (P-01 to P-14). Every hook path exits 0 with at most one stderr line (H-80). No hook file speaks HTTP (L-02, L-04), and no hook runs a `semanticly` from `PATH` (L-07, H-89). Every string in §6.82 matches its after-text byte for byte |
+| Done-check | `tests/plugin` and `tests/smoke` pass. Every privacy proof passes, P-11 included (P-01 to P-17). H-80 gains its `session_repo.py` exit-3 row, now that the Cowork transcript shape exists (Task 6 review). Every hook path exits 0 with at most one stderr line (H-80). No hook file speaks HTTP (L-02, L-04), and no hook runs a `semanticly` from `PATH` (L-07, H-89). Every string in §6.82 matches its after-text byte for byte |
 
 ### Task 11: The skill, the commands and the manifest descriptions
 
@@ -6878,6 +6900,10 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [ ] The connection's `send()` repeats the deadline check, so a connect that finishes a few milliseconds late still sends no request byte (§5.92).
 - [ ] When `socket.socket(fileno=…)` raises, the code closes the duplicated descriptor it made.
 - [ ] C-142 runs on a Windows CI runner, because the cutoff and the keychain bound are unverified there. That job becomes a required check with the others of question D49 (§10.6).
+- [ ] H-80's no-keychain row runs only where no keychain tool exists, Linux CI without `secret-tool`, and is skipped on macOS. §9.74 says so.
+- [ ] §9.52's marks use underscores where the harness uses them, so the plan and `tests/plugin` name the same bytes.
+- [ ] §9.582 quotes the proof harness's header allow-list, copied from the merged harness.
+- [ ] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree.
 
 ### Task 13: The README
 
@@ -6997,7 +7023,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 | Each string changed, with its before and after | §3, §4, §5.91, §6.82, §8.2, and the audit in §11 |
 | What was checked against the Claude UI and what could not be | §8.41 |
 | The fallback against an old server and how it was tested | §7, §9.71 |
-| The two privacy tests and their results | §9.5, tests P-01 to P-14 |
+| The two privacy tests and their results | §9.5, tests P-01 to P-17 |
 | Open questions | Every question in §12 that is still open |
 | Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs |
 | Owner's steps with no task | Question D49, the CI jobs as required checks on `main`. Question B7, one scrubbed Cowork transcript |
