@@ -49,15 +49,19 @@ import contextlib
 import hashlib
 import http.client
 import http.server
+import io
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -426,6 +430,10 @@ class TranscriptError(CliError):
     """A transcript that cannot be read. A sweep skips its session. Exits 2."""
 
 
+class TransportError(CliError):
+    """A request that got no answer, whether refused, reset, unreachable or too slow. Exits 2."""
+
+
 class NotSignedIn(CliError):
     """No token to send. Exits 2."""
 
@@ -743,13 +751,13 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
             raise CliError("SEMANTICLY_TOKEN is not a token.")
         return from_env
     if repo and not mint_stopped(cfg, repo):
-        scoped = keychain_get(repo, origin=cfg.api_url)
+        scoped = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline)
         if scoped:
             return scoped
     if write:
         remedy = "login" if cfg.under_default else "init"
         raise CliError(f"No token for `{repo}`. Run `semanticly {remedy}` in a terminal.")
-    unscoped = keychain_get(UNSCOPED, origin=cfg.api_url)
+    unscoped = keychain_get(UNSCOPED, origin=cfg.api_url, deadline=cfg.deadline)
     if unscoped:
         return unscoped
     raise NotSignedIn(NOT_SIGNED_IN)
@@ -800,18 +808,31 @@ def origin_host(origin: str) -> str:
     return host
 
 
-def run_keychain_tool(argv: list[str], stdin: str) -> subprocess.CompletedProcess | None:
-    """One run of the tool with every stream captured, or None when it cannot run."""
+def run_keychain_tool(argv: list[str], stdin: str,
+                      deadline: float | None = None) -> subprocess.CompletedProcess | None:
+    """One run of the tool with every stream captured, or None when it cannot run.
 
+    The run waits KEYCHAIN_TIMEOUT, or the time left before `deadline`, a
+    `time.monotonic` value, when that is less.
+    """
+
+    timeout = KEYCHAIN_TIMEOUT
+    if deadline is not None:
+        timeout = min(timeout, deadline - time.monotonic())
+        if timeout <= 0:
+            return None
     try:
         return subprocess.run(argv, input=stdin, capture_output=True, text=True,
-                              timeout=KEYCHAIN_TIMEOUT, check=False)
+                              timeout=timeout, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
 
 
-def keychain_get(scope: str, *, origin: str | None = None) -> str | None:
+def keychain_get(scope: str, *, origin: str | None = None,
+                 deadline: float | None = None) -> str | None:
     """The stored token for `scope`, or None when there is none to read.
+
+    `deadline` bounds the tool's run, as `run_keychain_tool` reads it.
 
     A stored value outside TOKEN_RULE is refused rather than sent, because a
     malformed header would raise with the value in its message.
@@ -828,7 +849,7 @@ def keychain_get(scope: str, *, origin: str | None = None) -> str | None:
             argv = [tool, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"]
         else:
             argv = [tool, "lookup", "service", KEYCHAIN_SERVICE, "account", account]
-        done = run_keychain_tool(argv, "")
+        done = run_keychain_tool(argv, "", deadline)
         if done is None or done.returncode != 0:
             return None
         secret = done.stdout.strip()
@@ -839,7 +860,8 @@ def keychain_get(scope: str, *, origin: str | None = None) -> str | None:
     return secret
 
 
-def keychain_set(scope: str, secret: str, *, origin: str | None = None) -> None:
+def keychain_set(scope: str, secret: str, *, origin: str | None = None,
+                 deadline: float | None = None) -> None:
     """Store `secret` for `scope`, with the secret on the tool's stdin.
 
     `security -i` reads its command from stdin, so the secret never reaches
@@ -855,7 +877,7 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None) -> None:
     account = keychain_account(scope, origin)
     if tool == WINDOWS_CREDENTIALS:
         stored = wincred_write(wincred_target(account), account, secret)
-        if not stored or keychain_get(scope, origin=origin) != secret:
+        if not stored or keychain_get(scope, origin=origin, deadline=deadline) != secret:
             raise CliError(f"The Windows Credential Manager did not store the token "
                            f"for `{scope}`.")
         return
@@ -867,8 +889,9 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None) -> None:
         argv = [tool, "store", f"--label=Semantic.ly {account}",
                 "service", KEYCHAIN_SERVICE, "account", account]
         stdin = secret
-    done = run_keychain_tool(argv, stdin)
-    if done is None or done.returncode != 0 or keychain_get(scope, origin=origin) != secret:
+    done = run_keychain_tool(argv, stdin, deadline)
+    if (done is None or done.returncode != 0
+            or keychain_get(scope, origin=origin, deadline=deadline) != secret):
         raise CliError(f"The OS keychain (`{Path(tool).name}`) did not store the token "
                        f"for `{scope}`.")
 
@@ -1299,14 +1322,58 @@ def public_json(cfg: Config, method: str, url: str, *, json_body: dict | None = 
         return resp.status, decode_json(resp.read())
 
 
+class Cutoff:
+    """Shuts a response's socket at `deadline`, so a read that drips ends there.
+
+    The socket timeout bounds each wait for a byte and not the whole body, so
+    a server that sends one byte at a time could hold a read for as long as it
+    likes. With no deadline, or a response whose socket cannot be found, it
+    does nothing.
+    """
+
+    def __init__(self, deadline: float | None) -> None:
+        self.deadline = deadline
+        self.fired = False
+        self.timer: threading.Timer | None = None
+
+    def start(self, response) -> None:
+        if self.deadline is None:
+            return
+        sock = None
+        for _ in range(2):
+            raw = getattr(getattr(response, "fp", None), "raw", None)
+            sock = getattr(raw, "_sock", None)
+            if sock is not None:
+                break
+            response = getattr(response, "fp", None)
+        if sock is None:
+            return
+
+        def fire() -> None:
+            self.fired = True
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        self.timer = threading.Timer(max(self.deadline - time.monotonic(), 0), fire)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def cancel(self) -> None:
+        if self.timer is not None:
+            self.timer.cancel()
+
+
 @contextlib.contextmanager
 def http_open(cfg: Config, req: urllib.request.Request):
     """The response to `req` through OPENER, with every failure a CliError.
 
     A 3xx is refused and names its target redacted. Any other HTTP error
     raises `ApiError` from its envelope. Reading the body happens inside the
-    block, so a connection that fails mid-read is reported the same way. No
-    request starts past `cfg.deadline`, and none waits beyond it.
+    block, so a connection that fails mid-read is reported the same way. A
+    request that gets no answer is a `TransportError`. No request starts past
+    `cfg.deadline`, and none, its body included, runs beyond it.
     """
 
     where = request_origin(cfg, req)
@@ -1314,36 +1381,49 @@ def http_open(cfg: Config, req: urllib.request.Request):
     if cfg.deadline is not None:
         left = cfg.deadline - time.monotonic()
         if left <= 0:
-            raise CliError(f"{where} did not answer in time.")
+            raise TransportError(f"{where} did not answer in time.")
         timeout = min(timeout, left)
+    cutoff = Cutoff(cfg.deadline)
     try:
-        with OPENER.open(req, timeout=timeout) as resp:
-            yield resp
-    except urllib.error.HTTPError as exc:
-        if 300 <= exc.code < 400:
-            target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
+        try:
+            with OPENER.open(req, timeout=timeout) as resp:
+                cutoff.start(resp)
+                yield resp
+        except urllib.error.HTTPError as exc:
+            cutoff.start(exc)
+            if 300 <= exc.code < 400:
+                target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
+                exc.close()
+                raise CliError(
+                    f"{where} answered {exc.code} redirecting to {target}. The "
+                    "API does not redirect, and following one would hand your token "
+                    "to whatever answered. Point SEMANTICLY_API_URL at the API "
+                    "directly."
+                ) from exc
+            payload = decode_json(exc.read())
             exc.close()
+            raise ApiError(exc.code, payload) from exc
+        except urllib.error.URLError as exc:
+            raise TransportError(f"Could not reach {where}: {exc.reason}") from exc
+        except TimeoutError as exc:
+            raise TransportError(f"{where} did not answer in time.") from exc
+        except http.client.RemoteDisconnected as exc:
+            raise TransportError(
+                f"Could not reach {where}: the connection closed without an answer.") from exc
+        except http.client.HTTPException as exc:
+            # A malformed base URL lands here rather than as a URLError — an
+            # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
+            # traceback in a hook log would print the whole configured URL.
             raise CliError(
-                f"{where} answered {exc.code} redirecting to {target}. The "
-                "API does not redirect, and following one would hand your token "
-                "to whatever answered. Point SEMANTICLY_API_URL at the API "
-                "directly."
+                f"{where} is not a usable API URL: {type(exc).__name__}. "
+                "Check SEMANTICLY_API_URL."
             ) from exc
-        payload = decode_json(exc.read())
-        exc.close()
-        raise ApiError(exc.code, payload) from exc
-    except urllib.error.URLError as exc:
-        raise CliError(f"Could not reach {where}: {exc.reason}") from exc
-    except TimeoutError as exc:
-        raise CliError(f"{where} did not answer in time.") from exc
-    except http.client.HTTPException as exc:
-        # A malformed base URL lands here rather than as a URLError — an
-        # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
-        # traceback in a hook log would print the whole configured URL.
-        raise CliError(
-            f"{where} is not a usable API URL: {type(exc).__name__}. "
-            "Check SEMANTICLY_API_URL."
-        ) from exc
+    except Exception as exc:
+        if cutoff.fired and not isinstance(exc, TransportError):
+            raise TransportError(f"{where} did not answer in time.") from exc
+        raise
+    finally:
+        cutoff.cancel()
 
 
 def request_origin(cfg: Config, req: urllib.request.Request) -> str:
@@ -1613,6 +1693,10 @@ def write_injected(path: Path, record: dict) -> None:
               file=sys.stderr)
 
 
+# The lines the start run holds to print one of at the end, or None outside it.
+CAUSES: list[str] | None = None
+
+
 # --- the session record and the mint stop -----------------------------------
 #
 # `~/.semanticly/checkpoints/<session_id>.repo.json` holds what session start
@@ -1668,10 +1752,12 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def usable_record(record: dict) -> bool:
-    """Whether `record` has a numeric `written_at` and no repository outside REPO_RULE."""
+    """Whether `record` has a finite `written_at` and no repository outside REPO_RULE."""
 
     written = record.get("written_at")
     if isinstance(written, bool) or not isinstance(written, (int, float)):
+        return False
+    if not math.isfinite(written):
         return False
     return all(record.get(key) is None
                or (isinstance(record[key], str) and REPO_RULE.fullmatch(record[key]))
@@ -1691,7 +1777,7 @@ def read_session_repo(session_id: str) -> dict | None:
     A block marker, an age over SESSION_RECORD_MAX_AGE, a `written_at` more
     than SESSION_RECORD_FUTURE ahead of this clock, and a default record
     written under another account each make it None. A `config.json` that
-    does not parse does the same for a default record. This makes no request.
+    does not parse does the same for every record. This makes no request.
     """
 
     if session_repo_path(session_id, "repo.block").exists():
@@ -1699,16 +1785,15 @@ def read_session_repo(session_id: str) -> dict | None:
     record = stored_session_repo(session_id)
     if record is None:
         return None
+    try:
+        account = announce_account(read_config_file())
+    except CliError:
+        return None
     age = time.time() - record["written_at"]
     if age > SESSION_RECORD_MAX_AGE or -age > SESSION_RECORD_FUTURE:
         return None
-    if record.get("basis") in DEFAULT_BASES:
-        try:
-            account = announce_account(read_config_file())
-        except CliError:
-            return None
-        if record.get("account") != account:
-            return None
+    if record.get("basis") in DEFAULT_BASES and record.get("account") != account:
+        return None
     return record
 
 
@@ -1745,6 +1830,15 @@ def block_session(session_id: str) -> bool:
     return True
 
 
+def say(line: str) -> None:
+    """One stderr line. During the start run it is kept as a cause, and the run prints one."""
+
+    if CAUSES is None:
+        print(line, file=sys.stderr)
+    else:
+        CAUSES.append(line)
+
+
 def begin_session(session_id: str) -> tuple[dict | None, OSError | None]:
     """The start run's first act, as `(earlier record, delete failure)`.
 
@@ -1755,7 +1849,7 @@ def begin_session(session_id: str) -> tuple[dict | None, OSError | None]:
     earlier = stored_session_repo(session_id)
     failure = delete_session_repo(session_id)
     if failure is not None:
-        print(RECORD_DELETE_FAILED.format(reason=failure.strerror or failure), file=sys.stderr)
+        say(RECORD_DELETE_FAILED.format(reason=failure.strerror or failure))
         block_session(session_id)
     return earlier, failure
 
@@ -1769,7 +1863,7 @@ def clear_session_repo(session_id: str) -> bool:
     failure = delete_session_repo(session_id)
     if failure is None:
         return True
-    print(RECORD_DELETE_FAILED.format(reason=failure.strerror or failure), file=sys.stderr)
+    say(RECORD_DELETE_FAILED.format(reason=failure.strerror or failure))
     return block_session(session_id)
 
 
@@ -1786,7 +1880,7 @@ def write_session_repo(session_id: str, fields: dict) -> dict | None:
                      json.dumps(record, indent=2, sort_keys=True) + "\n")
     except (CliError, OSError) as exc:
         reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else exc
-        print(RECORD_WRITE_FAILED.format(reason=reason), file=sys.stderr)
+        say(RECORD_WRITE_FAILED.format(reason=reason))
         return None
     return record
 
@@ -2132,10 +2226,30 @@ def start_run(session: str) -> int:
 
     The earlier record goes first, before `config.json` or `.semanticly` is
     read, so a run that fails or is killed leaves none. The run has one
-    deadline for all its requests. Under a `.semanticly` file it sends
-    nothing. Under a default with no announced entry it sends the lookup
-    alone.
+    deadline for all its requests and its keychain calls. Under a
+    `.semanticly` file it sends nothing. Under a default with no announced
+    entry it sends the lookup alone. It writes one stderr line at most. That
+    line is the first failure the run reports, and else the first note a file
+    read made.
     """
+
+    global CAUSES
+    notes = io.StringIO()
+    CAUSES = []
+    try:
+        with contextlib.redirect_stderr(notes):
+            status = run_start(session)
+    finally:
+        causes, CAUSES = CAUSES, None
+        shown = causes or [line for line in notes.getvalue().splitlines()
+                           if line.startswith("semanticly:")]
+        if shown:
+            print(shown[0], file=sys.stderr)
+    return status
+
+
+def run_start(session: str) -> int:
+    """The work of `start_run`."""
 
     deadline = time.monotonic() + start_deadline()
     earlier, failure = begin_session(session)
@@ -2156,7 +2270,8 @@ def start_run(session: str) -> int:
         "basis": found["basis"], "level": found["level"], "origin": origin,
         "provision": provision["status"] if provision else None,
         "reason": found["reason"], "repo": found["repo"]})
-    clean_session_records()
+    if time.monotonic() < deadline:
+        clean_session_records()
     print_resolution(found, announced, provision, origin)
     return 0
 
@@ -2174,11 +2289,12 @@ def print_resolution(found: dict, announced: bool | None, provision: dict | None
 def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
     """The default `list_repos` reports, or a `none` answer saying why there is none.
 
-    A signed-out CLI is `not_signed_in` with no request. A refusal, an HTTP
-    error, a transport error or a timeout is `unavailable` and says so on
-    stderr. With `retry` a transport error is sent again once, after
-    START_LOOKUP_RETRY_WAIT, when `cfg.deadline` leaves time for it. A
-    refusal with a status is not sent again. A token that is no token is a
+    A signed-out CLI is `not_signed_in` with no request. Any other failure is
+    `unavailable` and says so on stderr. With `retry` a reset connection, an
+    unreachable host or a timeout is sent again once, after
+    START_LOOKUP_RETRY_WAIT, when `cfg.deadline` leaves time for it. A refusal
+    with a status, a refused redirect, a body that is no answer and a URL
+    that is no URL end the lookup at once. A token that is no token is a
     usage error, as it is for every command.
     """
 
@@ -2198,8 +2314,11 @@ def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
         except ApiError as exc:
             last = exc
             break
-        except (CliError, OSError) as exc:
+        except (TransportError, OSError) as exc:
             last = exc
+        except CliError as exc:
+            last = exc
+            break
     say_failure(cfg, last)
     return no_default("unavailable")
 
@@ -2213,7 +2332,7 @@ def say_failure(cfg: Config, exc: Exception | None) -> None:
 
     if isinstance(exc, OSError) and not isinstance(exc, CliError):
         exc = CliError(f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}")
-    print(f"semanticly: {exc}", file=sys.stderr)
+    say(f"semanticly: {exc}")
 
 
 def provision_status(status: str, branch: str | None = None, message: str | None = None) -> dict:
@@ -2305,7 +2424,7 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
     if mint_stopped(cfg, repo):
         return None, False
     try:
-        held = keychain_get(repo, origin=cfg.api_url)
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline)
         if held:
             return held, False
         if keychain_backend() is None:
@@ -2316,9 +2435,9 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
         say_failure(cfg, exc)
         return None, False
     try:
-        keychain_set(repo, token, origin=cfg.api_url)
+        keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)
     except CliError:
-        print(KEYCHAIN_NOT_STORED.format(repo=repo), file=sys.stderr)
+        say(KEYCHAIN_NOT_STORED.format(repo=repo))
         set_mint_stop(keychain_account(repo, cfg.api_url))
         return None, True
     return token, True
