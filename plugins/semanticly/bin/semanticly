@@ -223,6 +223,14 @@ MIN_CAP = 0.1
 # the session's earlier record.
 RECORD_REPLACE_FAILED = "Semantic.ly could not replace this session's record on this machine."
 
+# What a keychain tool run past the start run's deadline says, and what the
+# start run says on stderr when it comes to that. `{repo}` is `org/slug`.
+KEYCHAIN_SLOW = "The OS keychain did not answer in time."
+KEYCHAIN_TIMED_OUT = (
+    "semanticly: the OS keychain did not answer in time, so no token was read or "
+    "stored for `{repo}`."
+)
+
 # What the start run says on stderr, and what its usage errors say.
 RECORD_DELETE_FAILED = (
     "semanticly: could not delete this session's earlier record ({reason}), so the "
@@ -432,6 +440,10 @@ class TranscriptError(CliError):
 
 class TransportError(CliError):
     """A request that got no answer, whether refused, reset, unreachable or too slow. Exits 2."""
+
+
+class KeychainTimeout(CliError):
+    """The keychain tool did not answer before the run's deadline. Exits 2."""
 
 
 class NotSignedIn(CliError):
@@ -813,17 +825,24 @@ def run_keychain_tool(argv: list[str], stdin: str,
     """One run of the tool with every stream captured, or None when it cannot run.
 
     The run waits KEYCHAIN_TIMEOUT, or the time left before `deadline`, a
-    `time.monotonic` value, when that is less.
+    `time.monotonic` value, when that is less. With a `deadline` a run that
+    did not finish raises KeychainTimeout, because a tool that never answered
+    is not a tool that found nothing. Without one it answers None, as it does
+    for a tool that cannot run.
     """
 
     timeout = KEYCHAIN_TIMEOUT
     if deadline is not None:
         timeout = min(timeout, deadline - time.monotonic())
         if timeout <= 0:
-            return None
+            raise KeychainTimeout(KEYCHAIN_SLOW)
     try:
         return subprocess.run(argv, input=stdin, capture_output=True, text=True,
                               timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as exc:
+        if deadline is not None:
+            raise KeychainTimeout(KEYCHAIN_SLOW) from exc
+        return None
     except (OSError, subprocess.SubprocessError):
         return None
 
@@ -1323,46 +1342,91 @@ def public_json(cfg: Config, method: str, url: str, *, json_body: dict | None = 
 
 
 class Cutoff:
-    """Shuts a response's socket at `deadline`, so a read that drips ends there.
+    """Ends a request at `deadline`, DNS, connect, status line, headers and body included.
 
-    The socket timeout bounds each wait for a byte and not the whole body, so
-    a server that sends one byte at a time could hold a read for as long as it
-    likes. With no deadline, or a response whose socket cannot be found, it
-    does nothing.
+    Each blocking step runs in a worker thread that `bound` joins for the time
+    left. A step still running then is abandoned and `bound` raises a
+    `TransportError`, so a server that sends its answer one byte at a time
+    cannot hold the run, and no step depends on a socket call waking another
+    thread. `release` shuts the abandoned connection down so its worker ends
+    sooner, and it is best effort. With no deadline `bound` calls directly.
     """
 
-    def __init__(self, deadline: float | None) -> None:
+    def __init__(self, deadline: float | None, where: str) -> None:
         self.deadline = deadline
+        self.where = where
         self.fired = False
-        self.timer: threading.Timer | None = None
+        self.abandoned = False
+        self.fd: int | None = None
 
     def start(self, response) -> None:
+        """Note the response's descriptor, which `release` shuts down."""
+
+        try:
+            self.fd = response.fileno()
+        except (AttributeError, OSError, ValueError):
+            self.fd = None
+
+    def release(self) -> None:
+        """Shut the noted connection down, for both directions. A failure is ignored."""
+
+        if self.fd is None:
+            return
+        try:
+            sock = socket.socket(fileno=self.fd)
+        except (OSError, ValueError):
+            return
+        try:
+            sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        finally:
+            sock.detach()
+
+    def bound(self, call, *args):
+        """`call(*args)`, or a `TransportError` when it is still running at the deadline."""
+
         if self.deadline is None:
-            return
-        sock = None
-        for _ in range(2):
-            raw = getattr(getattr(response, "fp", None), "raw", None)
-            sock = getattr(raw, "_sock", None)
-            if sock is not None:
-                break
-            response = getattr(response, "fp", None)
-        if sock is None:
-            return
+            return call(*args)
+        box: dict = {}
 
-        def fire() -> None:
-            self.fired = True
+        def run() -> None:
             try:
-                sock.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+                box["value"] = call(*args)
+            except BaseException as exc:  # handed to the caller's thread
+                box["error"] = exc
+                return
+            closer = getattr(box["value"], "close", None)
+            if self.abandoned and closer is not None:
+                closer()
 
-        self.timer = threading.Timer(max(self.deadline - time.monotonic(), 0), fire)
-        self.timer.daemon = True
-        self.timer.start()
+        worker = threading.Thread(target=run, daemon=True)
+        worker.start()
+        worker.join(max(self.deadline - time.monotonic(), 0))
+        if worker.is_alive():
+            self.fired = self.abandoned = True
+            self.release()
+            raise TransportError(f"{self.where} did not answer in time.")
+        if "error" in box:
+            raise box["error"]
+        return box["value"]
 
-    def cancel(self) -> None:
-        if self.timer is not None:
-            self.timer.cancel()
+
+class Deadlined:
+    """A response whose reads each end at the deadline, through `Cutoff.bound`."""
+
+    def __init__(self, response, cutoff: Cutoff) -> None:
+        self._response = response
+        self._cutoff = cutoff
+
+    def read(self, *args):
+        return self._cutoff.bound(self._response.read, *args)
+
+    def readline(self, *args):
+        return self._cutoff.bound(self._response.readline, *args)
+
+    def __getattr__(self, name: str):
+        return getattr(self._response, name)
 
 
 @contextlib.contextmanager
@@ -1373,7 +1437,8 @@ def http_open(cfg: Config, req: urllib.request.Request):
     raises `ApiError` from its envelope. Reading the body happens inside the
     block, so a connection that fails mid-read is reported the same way. A
     request that gets no answer is a `TransportError`. No request starts past
-    `cfg.deadline`, and none, its body included, runs beyond it.
+    `cfg.deadline`, and none, from DNS to the last byte of its body, runs
+    beyond it.
     """
 
     where = request_origin(cfg, req)
@@ -1383,47 +1448,44 @@ def http_open(cfg: Config, req: urllib.request.Request):
         if left <= 0:
             raise TransportError(f"{where} did not answer in time.")
         timeout = min(timeout, left)
-    cutoff = Cutoff(cfg.deadline)
+    cutoff = Cutoff(cfg.deadline, where)
     try:
+        resp = cutoff.bound(lambda: OPENER.open(req, timeout=timeout))
+        cutoff.start(resp)
         try:
-            with OPENER.open(req, timeout=timeout) as resp:
-                cutoff.start(resp)
-                yield resp
-        except urllib.error.HTTPError as exc:
-            cutoff.start(exc)
-            if 300 <= exc.code < 400:
-                target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
-                exc.close()
-                raise CliError(
-                    f"{where} answered {exc.code} redirecting to {target}. The "
-                    "API does not redirect, and following one would hand your token "
-                    "to whatever answered. Point SEMANTICLY_API_URL at the API "
-                    "directly."
-                ) from exc
-            payload = decode_json(exc.read())
+            yield resp if cfg.deadline is None else Deadlined(resp, cutoff)
+        finally:
+            if not cutoff.abandoned:
+                resp.close()
+    except urllib.error.HTTPError as exc:
+        cutoff.start(exc)
+        if 300 <= exc.code < 400:
+            target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
             exc.close()
-            raise ApiError(exc.code, payload) from exc
-        except urllib.error.URLError as exc:
-            raise TransportError(f"Could not reach {where}: {exc.reason}") from exc
-        except TimeoutError as exc:
-            raise TransportError(f"{where} did not answer in time.") from exc
-        except http.client.RemoteDisconnected as exc:
-            raise TransportError(
-                f"Could not reach {where}: the connection closed without an answer.") from exc
-        except http.client.HTTPException as exc:
-            # A malformed base URL lands here rather than as a URLError — an
-            # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
-            # traceback in a hook log would print the whole configured URL.
             raise CliError(
-                f"{where} is not a usable API URL: {type(exc).__name__}. "
-                "Check SEMANTICLY_API_URL."
+                f"{where} answered {exc.code} redirecting to {target}. The "
+                "API does not redirect, and following one would hand your token "
+                "to whatever answered. Point SEMANTICLY_API_URL at the API "
+                "directly."
             ) from exc
-    except Exception as exc:
-        if cutoff.fired and not isinstance(exc, TransportError):
-            raise TransportError(f"{where} did not answer in time.") from exc
-        raise
-    finally:
-        cutoff.cancel()
+        payload = decode_json(cutoff.bound(exc.read))
+        exc.close()
+        raise ApiError(exc.code, payload) from exc
+    except urllib.error.URLError as exc:
+        raise TransportError(f"Could not reach {where}: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise TransportError(f"{where} did not answer in time.") from exc
+    except http.client.RemoteDisconnected as exc:
+        raise TransportError(
+            f"Could not reach {where}: the connection closed without an answer.") from exc
+    except http.client.HTTPException as exc:
+        # A malformed base URL lands here rather than as a URLError — an
+        # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
+        # traceback in a hook log would print the whole configured URL.
+        raise CliError(
+            f"{where} is not a usable API URL: {type(exc).__name__}. "
+            "Check SEMANTICLY_API_URL."
+        ) from exc
 
 
 def request_origin(cfg: Config, req: urllib.request.Request) -> str:
@@ -2228,9 +2290,10 @@ def start_run(session: str) -> int:
     read, so a run that fails or is killed leaves none. The run has one
     deadline for all its requests and its keychain calls. Under a
     `.semanticly` file it sends nothing. Under a default with no announced
-    entry it sends the lookup alone. It writes one stderr line at most. That
-    line is the first failure the run reports, and else the first note a file
-    read made.
+    entry it sends the lookup alone. A run that finishes writes one stderr
+    line at most. That line is the first failure it reported, and else the
+    first note a file read made. A run that raises writes the error's line
+    alone, which `main` prints.
     """
 
     global CAUSES
@@ -2239,12 +2302,14 @@ def start_run(session: str) -> int:
     try:
         with contextlib.redirect_stderr(notes):
             status = run_start(session)
-    finally:
-        causes, CAUSES = CAUSES, None
-        shown = causes or [line for line in notes.getvalue().splitlines()
-                           if line.startswith("semanticly:")]
-        if shown:
-            print(shown[0], file=sys.stderr)
+    except BaseException:
+        CAUSES = None
+        raise
+    causes, CAUSES = CAUSES, None
+    shown = causes or [line for line in notes.getvalue().splitlines()
+                       if line.startswith("semanticly:")]
+    if shown:
+        print(shown[0], file=sys.stderr)
     return status
 
 
@@ -2302,6 +2367,9 @@ def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
         token = token_for(cfg, None)
     except NotSignedIn:
         return no_default("not_signed_in")
+    except KeychainTimeout as exc:
+        say_failure(cfg, exc)
+        return no_default("unavailable")
     last: Exception | None = None
     for attempt in range(2 if retry else 1):
         if attempt:
@@ -2348,7 +2416,8 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     repository's token when the keychain holds none and no mint stop
     stands, and at `write` or above sends the `{}` call once and, in the run
     that minted, the connector's call once. Nothing polls and no failure
-    fails the run.
+    fails the run. A keychain call that did not finish is `unanswered`, or
+    `no_token` once the deadline has passed, and sends no mint.
     """
 
     repo, reader = found["repo"], found["level"] == "read"
@@ -2359,7 +2428,14 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
                                 message=None if reader else RECORD_REPLACE_FAILED)
     if os.environ.get("SEMANTICLY_TOKEN", "").strip():
         return provision_status("reader") if reader else None
-    token, minted = repository_token(cfg, repo)
+    try:
+        token, minted = repository_token(cfg, repo)
+    except KeychainTimeout:
+        say(KEYCHAIN_TIMED_OUT.format(repo=repo))
+        if reader:
+            return provision_status("reader")
+        out_of_time = cfg.deadline is not None and time.monotonic() >= cfg.deadline
+        return provision_status("no_token" if out_of_time else "unanswered")
     if reader:
         return provision_status("reader")
     if token is None:
@@ -2417,8 +2493,10 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
     A standing mint stop, a missing keychain and a keychain entry that is no
     token give none, with no mint. With no token held the run mints one
     under the unscoped token and stores it. A mint the server refused says
-    so on stderr. A token the keychain did not store is not used, writes a
-    mint stop and says so on stderr.
+    so on stderr. A token that a keychain tool ran and failed to store is not
+    used, writes a mint stop and says so on stderr. A keychain call that did
+    not finish before the deadline raises KeychainTimeout, writes no stop and
+    mints nothing it has not already minted.
     """
 
     if mint_stopped(cfg, repo):
@@ -2431,11 +2509,15 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
             return None, False
         cfg.token = token_for(cfg, None)
         token = request_repo_token(cfg, repo)
+    except KeychainTimeout:
+        raise
     except (CliError, OSError) as exc:
         say_failure(cfg, exc)
         return None, False
     try:
         keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)
+    except KeychainTimeout:
+        raise
     except CliError:
         say(KEYCHAIN_NOT_STORED.format(repo=repo))
         set_mint_stop(keychain_account(repo, cfg.api_url))
