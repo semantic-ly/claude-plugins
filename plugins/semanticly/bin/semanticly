@@ -2791,7 +2791,7 @@ def provision_both(cfg: Config, repo: str) -> str | None:
     Both calls go under `cfg.token`, the repository's. The `{}` call is the
     CLI's own and the `{"client_id": …}` call is the connector's. Only a
     `202` polls, at the server's interval and inside one PROVISION_WAIT
-    window. Every `200` is final. The line reports the `{}` call, as Bound,
+    window. Any status but `202` is final. The line reports the `{}` call, as Bound,
     Pending or Failed, and comes once it settles. The connector's call goes
     out with the first `{}` call and with each one that still waits, and a
     refusal of it goes to stderr and ends only its own calls. A `404` or
@@ -2827,15 +2827,14 @@ def provision_both(cfg: Config, repo: str) -> str | None:
 def provision_call(cfg: Config, path: str, body: dict) -> tuple[bool, str | None, float]:
     """One provision call, as `(settled, branch, pause)`.
 
-    A `200` settles the call, with its `branch` or None when it names none.
-    Any other success is still waiting, and its pause is the `202`'s
-    `retry_after_seconds`, or PROVISION_RETRY when that is missing or no
-    positive number.
+    Only a `202` waits, and its pause is `retry_after_seconds`, or
+    PROVISION_RETRY when that is missing or no positive number. Any other
+    status settles the call, with its `branch` or None when it names none.
     """
 
     status, answer = api(cfg, "POST", path, body)
     answer = answer if isinstance(answer, dict) else {}
-    if status == 200:
+    if status != 202:
         branch = answer.get("branch")
         return True, branch if isinstance(branch, str) and branch else None, PROVISION_RETRY
     seconds = answer.get("retry_after_seconds")
@@ -3459,9 +3458,9 @@ def build_parser() -> argparse.ArgumentParser:
             "Runs AuthKit's PKCE flow with a loopback redirect and stores the "
             "unscoped token in the OS keychain. "
             "In a terminal, with a repository named by --repo or .semanticly, also "
-            "mints its token and binds the CLI to a branch. With neither, under an "
-            "organization default, it mints that repository's token, creates your "
-            "branch and prints what the plugin will send."
+            "mints its token and binds the CLI to a branch. In a terminal with neither, "
+            "under an organization default, it mints that repository's token, creates "
+            "your branch and prints what the plugin will send."
         ),
     )
     add_repo_flag(p, reads_default=True,
