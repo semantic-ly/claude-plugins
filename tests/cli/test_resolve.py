@@ -1137,8 +1137,8 @@ class ClosedPortTests(ResolveRepoTestCase):
 class DripServer:
     """A server that sends a `200` header and then one body byte every `pause` seconds."""
 
-    def __init__(self, pause: float, length: int = 8) -> None:
-        self.pause, self.length = pause, length
+    def __init__(self, pause: float, length: int = 8, drip_headers: bool = False) -> None:
+        self.pause, self.length, self.drip_headers = pause, length, drip_headers
         self.listener = socket.socket()
         self.listener.bind(("127.0.0.1", 0))
         self.listener.listen()
@@ -1167,6 +1167,11 @@ class DripServer:
                 if not chunk:
                     return
                 seen += chunk
+            if self.drip_headers:
+                for byte in b"HTTP/1.1 200 OK\r\n\r\n":
+                    time.sleep(self.pause)
+                    client.sendall(bytes([byte]))
+                return
             client.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                            b"Connection: close\r\nContent-Length: %d\r\n\r\n" % self.length)
             for _ in range(self.length):
@@ -1278,6 +1283,102 @@ class StartRunBoundTests(ResolveRepoTestCase):
                 line, err = self.start("c142-keychain")
             self.assertLess(time.monotonic() - started, 3.5)
             self.assertEqual(line["provision"]["status"], "no_token")
+
+    def hang_keychain(self, condition: str) -> None:
+        """Make the keychain stand-ins sleep 20 s whenever `condition`, an expression on `_a`, holds."""
+
+        snippet = f"import sys, time\n_a = sys.argv[1:]\nif {condition}:\n    time.sleep(20)\n"
+        for tool in fakes.KEYCHAIN_TOOLS:
+            path = self.tools / tool
+            head, _, rest = path.read_text(encoding="utf-8").partition("\n")
+            path.write_text(head + "\n" + snippet + rest, encoding="utf-8")
+
+    def test_a_server_that_drips_its_status_line_is_cut_off_at_the_deadline(self):
+        """Drives the start run against a server that sends its headers one byte at a time."""
+
+        self.cap("4")
+        drip = DripServer(pause=0.3, drip_headers=True)
+        self.addCleanup(drip.close)
+        self.start_mount()
+        os.environ["SEMANTICLY_API_URL"] = drip.url
+        cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=drip.url)
+        started = time.monotonic()
+        line, err = self.start("d1-drip")
+        self.assertLess(time.monotonic() - started, 3.5)
+        self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
+
+    def test_a_refusal_that_arrives_as_the_cutoff_fires_keeps_its_status(self):
+        """Drives the start run with the cutoff marked as fired once each answer is in."""
+
+        real = cli.Cutoff.start
+
+        def fired_on_arrival(self, response):
+            real(self, response)
+            self.fired = True
+
+        with self.subTest(answer="a 401 on the empty provision call"), \
+                mock.patch.object(cli.Cutoff, "start", fired_on_arrival):
+            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(
+                401, UNAUTHORIZED)})
+            self.announce(mount)
+            line, _ = self.start("d2-401")
+            self.assertEqual(line["provision"]["status"], "no_token")
+            self.assertTrue((self.home / "mint-stop.json").exists())
+        with self.subTest(answer="a 422 on the empty provision call"), \
+                mock.patch.object(cli.Cutoff, "start", fired_on_arrival):
+            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(
+                422, NO_BRANCH)})
+            self.announce(mount)
+            line, _ = self.start("d2-422")
+            self.assertEqual((line["provision"]["status"], line["provision"]["message"]),
+                             ("failed", NO_BRANCH["error"]["message"]))
+        with self.subTest(answer="an HTTP refusal of the lookup"), self.count_lookups() as spy, \
+                mock.patch.object(cli.Cutoff, "start", fired_on_arrival):
+            self.start_mount({"initialize": fakes.http_answer(403, MISSING_SCOPE)})
+            line, _ = self.start("d2-lookup")
+            self.assertEqual(line["reason"], "unavailable")
+            self.assertEqual(len(spy.calls), 1, "a refusal with a status is not retried")
+
+    def test_a_start_run_that_exits_2_writes_one_stderr_line(self):
+        """Drives the start run into a malformed `.semanticly` after an oversized earlier record."""
+
+        self.start_mount()
+        self.checkpoints().mkdir(parents=True, exist_ok=True)
+        self.record_path("d3").write_text(" " * (cli.STATE_FILE_MAX_BYTES + 10), encoding="utf-8")
+        (self.project / ".semanticly").write_text("not a repo\n", encoding="utf-8")
+        code, out, err = self.run_resolve("--session=d3")
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertIn(".semanticly", err, "the line is the refusal")
+
+    def test_a_keychain_write_cut_short_by_the_deadline_writes_no_mint_stop(self):
+        """Drives the start run with a store that hangs past a 2 s deadline."""
+
+        self.cap("4")
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        self.hang_keychain("'-i' in _a or 'store' in _a")
+        started = time.monotonic()
+        with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 6.0):
+            line, _ = self.start("d4")
+        self.assertLess(time.monotonic() - started, 3.5)
+        self.assertEqual(len(self.mints(mount)), 1, "the run minted")
+        stop = self.home / "mint-stop.json"
+        self.assertFalse(stop.exists() and REPO in stop.read_text(encoding="utf-8"),
+                         "a tool that never finished is no failed store")
+
+    def test_a_keychain_read_that_times_out_is_not_an_empty_keychain(self):
+        """Drives the start run with a read that hangs past the keychain's own timeout."""
+
+        self.cap("8")
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        self.hang_keychain("('find-generic-password' in _a or 'lookup' in _a) and any("
+                           "x.endswith(':acme/support') for x in _a)")
+        with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 0.5):
+            line, _ = self.start("d5")
+        self.assertEqual(self.mints(mount), [], "no mint after a read that never answered")
+        self.assertEqual(line["provision"]["status"], "no_token")
 
     def test_the_cleanup_is_skipped_past_the_deadline(self):
         """Drives the start run with its lookup stalled past a 0.3 s deadline, then a quick run."""
