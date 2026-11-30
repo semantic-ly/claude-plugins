@@ -262,8 +262,33 @@ class RecordWriteTests(ResolveRepoTestCase):
         self.start()
         self.assertFalse(marker.exists(), "the next start run deletes the marker")
 
+    def test_a_record_write_that_fails_after_a_good_delete_leaves_no_record(self):
+        """C-152: drives the start run over an earlier record, a good delete and a failed write."""
+
+        mount = self.start_mount()
+        self.announce(mount)
+        self.plant()
+        real = os.replace
+
+        def refuse(source, target, *args, **kwargs):
+            if str(target).endswith(".repo.json"):
+                raise PermissionError(13, "in use")
+            return real(source, target, *args, **kwargs)
+
+        with mock.patch.object(os, "replace", refuse):
+            line, err = self.start()
+
+        self.assertFalse(self.record_path().exists(), "neither the old record nor a new one")
+        self.assertFalse(self.record_path(kind="repo.block").exists(), "the delete worked")
+        self.assertEqual(self.said(err), [
+            "semanticly: could not write this session's record (in use), so the session "
+            "sends nothing until its next session start."])
+        self.assertEqual(line["provision"]["status"], "bound")
+        self.assertNotIn(ROW_23, json.dumps(line))
+        self.assertIsNone(cli.read_session_repo(self.SESSION))
+
     def test_clear_session_repo_deletes_the_record_and_marks_one_it_cannot_delete(self):
-        """Drives `clear_session_repo` as the helper calls it after a killed start run."""
+        """C-147: drives `clear_session_repo` as the helper calls it after a killed start run."""
 
         self.start_mount()
         self.plant()
@@ -300,6 +325,8 @@ class RecordWriteTests(ResolveRepoTestCase):
 
 
 class CapRuleTests(CliTestCase):
+    """C-148: `env_cap_seconds` keeps a value from 0.1 up to the built-in and ignores the rest."""
+
     def test_a_cap_variable_can_only_lower_its_built_in_value(self):
         """Drives `env_cap_seconds`, the rule the start run's deadline reads."""
 

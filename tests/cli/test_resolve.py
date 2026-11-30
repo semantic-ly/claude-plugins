@@ -1430,6 +1430,102 @@ class StartRunBoundTests(ResolveRepoTestCase):
             time.sleep(1.0)
         self.assertEqual(received, [], "a request line left after the deadline")
 
+    def test_the_start_figures_hold_at_their_real_values(self):
+        """C-151: drives the start run with no cap variable and reads its deadline and timeout."""
+
+        self._unset("SEMANTICLY_START_CAP")
+        mount = self.start_mount()
+        self.announce(mount)
+        seen, real = [], cli.mcp_call
+
+        def spy(cfg, repo, tool, *args, **kwargs):
+            if tool == "list_repos":
+                seen.append((cfg.timeout, cfg.deadline))
+            return real(cfg, repo, tool, *args, **kwargs)
+
+        began = time.monotonic()
+        with mock.patch.object(cli, "mcp_call", spy):
+            self.start("c151")
+
+        self.assertEqual(cli.START_LOOKUP_TIMEOUT, 5.0)
+        self.assertEqual(cli.start_deadline(), 13.0)
+        [(timeout, deadline)] = seen
+        self.assertEqual(timeout, 5.0, "the lookup's per-request timeout")
+        self.assertGreaterEqual(deadline - began, 13.0)
+        self.assertLess(deadline - began, 14.0, "the run's deadline is 13 seconds out")
+
+    def test_a_connect_that_finishes_a_few_milliseconds_late_sends_no_request_byte(self):
+        """Drives `DeadlineHTTPConnection` with the deadline passing right after its connect."""
+
+        received = []
+        listener = socket.socket()
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        self.addCleanup(listener.close)
+
+        def serve():
+            while True:
+                try:
+                    client, _ = listener.accept()
+                except OSError:
+                    return
+
+                def read(sock=client):
+                    try:
+                        data = sock.recv(65536)
+                        if data:
+                            received.append(data)
+                    except OSError:
+                        pass
+
+                threading.Thread(target=read, daemon=True).start()
+
+        threading.Thread(target=serve, daemon=True).start()
+        deadline = time.monotonic() + 0.3
+        cli.ACTIVE.deadline = deadline
+        self.addCleanup(delattr, cli.ACTIVE, "deadline")
+        real, checks = cli.refuse_past_deadline, []
+
+        def late(connection):
+            checks.append(1)
+            real(connection)
+            if len(checks) == 1:
+                time.sleep(max(deadline - time.monotonic(), 0) + 0.01)
+
+        connection = cli.DeadlineHTTPConnection("127.0.0.1", listener.getsockname()[1])
+        self.addCleanup(connection.close)
+        with mock.patch.object(cli, "refuse_past_deadline", late):
+            with self.assertRaises(cli.TransportError):
+                connection.request("POST", "/v1/x", body=b"{}")
+        time.sleep(0.3)
+        self.assertEqual(received, [], "a request byte left after the deadline")
+        self.assertEqual(len(checks), 2, "the connect and the send each check")
+
+    def test_the_cutoff_closes_the_duplicate_it_made_when_the_socket_wrapper_fails(self):
+        """Drives `Cutoff.start` with `socket.socket` raising after `socket.dup` made a descriptor."""
+
+        left, right = socket.socketpair()
+        self.addCleanup(left.close)
+        self.addCleanup(right.close)
+        made, real_dup = [], socket.dup
+
+        def dup(fd):
+            made.append(real_dup(fd))
+            return made[-1]
+
+        cutoff = cli.Cutoff(time.monotonic() + 5, "the server")
+        with mock.patch.object(socket, "dup", dup), \
+                mock.patch.object(socket, "socket", side_effect=OSError(22, "refused")):
+            cutoff.start(SimpleNamespace(fileno=left.fileno))
+        self.assertIsNone(cutoff.sock)
+        self.assertEqual(len(made), 1)
+        try:
+            os.fstat(made[0])
+        except OSError:
+            return
+        os.close(made[0])
+        self.fail("the duplicated descriptor stayed open")
+
     def test_the_cleanup_is_skipped_past_the_deadline(self):
         """Drives the start run with its lookup stalled past a 0.3 s deadline, then a quick run."""
 

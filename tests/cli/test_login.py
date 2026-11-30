@@ -589,6 +589,32 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
             self.assertGreaterEqual(later - earlier, 0.09, "each call waits the named interval")
         self.assertLess(times[-1] - times[0], 2.0)
 
+    def test_the_poll_falls_back_to_two_seconds(self):
+        """C-140: drives `provision_call` over a `202` with no usable `retry_after_seconds`."""
+
+        self.assertEqual(cli.PROVISION_RETRY, 2.0, "the contract's figure, read and not waited")
+        cases = (
+            ("no interval", {"note": "wait"}),
+            ("zero", {"retry_after_seconds": 0}),
+            ("a string", {"retry_after_seconds": "1"}),
+            ("true", {"retry_after_seconds": True}),
+        )
+        for name, body in cases:
+            with self.subTest(interval=name):
+                self.noted = {"mint": [], "provision": []}
+                self.default_mount(plain=[
+                    fakes.http_answer(202, body), provision_bound("agents/jordan")])
+                with mock.patch.object(cli, "PROVISION_RETRY", 0.4):
+                    code, out, err = self.run_tty(["login"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(out.splitlines()[-1],
+                                 branch_line("bound", branch="agents/jordan"))
+                times = [n["at"] for n in self.noted["provision"] if n["body"] == {}]
+                self.assertEqual(len(times), 2)
+                self.assertGreaterEqual(times[1] - times[0], 0.38,
+                                        "the next send waits PROVISION_RETRY")
+                self.assertLess(times[1] - times[0], 1.5)
+
     def test_a_failed_provisioning_relays_the_servers_sentence_with_its_link(self):
         """Drives `branch_line`'s Failed arm for a `422 no_branch`, with and without a URL field."""
 
@@ -831,7 +857,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         self.assertIsNone(self.announced())
 
     def test_no_login_deletes_an_announced_entry(self):
-        """Drives `login` in a terminal over another entry, no default and a repeat."""
+        """C-150, C-38's login half: drives `login` over another entry, no default and a repeat."""
 
         old = {"at": "2026-11-20T10:00:00Z", "statements": 1, "variant": "write"}
         path = self.home / "announced.json"
@@ -856,7 +882,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                     self.assertEqual(set(entries) - set(after), set())
 
     def test_a_login_that_stores_a_token_clears_the_mint_stop(self):
-        """Drives a start run the keychain refuses, then `login` in a terminal."""
+        """C-149: drives a start run the keychain refuses, then `login` in a terminal."""
 
         mount = self.default_mount()
         stop = self.home / "mint-stop.json"
