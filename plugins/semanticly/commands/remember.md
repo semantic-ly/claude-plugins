@@ -1,9 +1,9 @@
 ---
-description: Write one fact to this project's Semantic.ly repository.
+description: Write one fact to the Semantic.ly repository this project uses.
 argument-hint: [what to remember]
 ---
 
-Write this to the project's Semantic.ly repository as one fact.
+Write this to the Semantic.ly repository this project uses, as one fact.
 
 $ARGUMENTS
 
@@ -15,9 +15,11 @@ Do it in four steps.
 2. Choose a topic. Prefer a topic the repository already uses where one fits.
 3. Run the bundled CLI with the Bash tool, as
    `"$CLAUDE_PLUGIN_ROOT/bin/semanticly" remember --topic <topic> "<fact>"`.
-   Leave out `--repo`, because the project's `.semanticly` file names the
-   repository and the CLI never guesses one.
-4. Report back what the CLI prints.
+   Leave out `--repo`. The CLI takes the repository from the project's
+   `.semanticly` file, or else from the default an organization admin set for
+   the person, and it never guesses one.
+4. Report back what the CLI prints. Its `Recorded` line names the branch and
+   the repository the fact went to, so tell the person both.
 
 The fact lands on this connection's branch, and recall shows it marked
 `UNREVIEWED` until somebody reviews it.
@@ -32,5 +34,21 @@ fixed prefix pass straight through, and so does third-party personal data. You
 are the only control over all of it, so decline to write any of it. A fact is
 append-only, and nobody can take one back.
 
-When the CLI prints any other refusal, relay it to the person word for word. A
-`no_branch` refusal names where the person chooses a branch, so do not retry.
+While a new branch is still being created, the CLI waits and sends the same
+call again by itself. When it still ends with a `branch_pending` refusal,
+nothing was written. Relay the refusal and stop, and run the command again
+only when the person asks.
+
+An `insufficient_level` refusal means the person reads this repository and
+does not write there. Relay it and stop. Do not send the fact to any other
+repository.
+
+When the CLI prints `No repo.`, the project has no `.semanticly` file and no
+default applies, and nothing was written. Relay the line word for word. Do
+not add `--repo` to make the write land.
+
+When the CLI prints any other refusal, relay it to the person word for word,
+with its link. A `no_branch` refusal names where the person chooses a branch,
+so do not retry. A line that says to run `semanticly login` or
+`semanticly init` names a step the person takes themselves, so relay it and
+do not take that step yourself.

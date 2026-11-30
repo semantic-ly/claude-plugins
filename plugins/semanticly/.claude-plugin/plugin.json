@@ -1,7 +1,7 @@
 {
   "name": "semanticly",
   "version": "0.1.0",
-  "description": "Hooks recall a repo's remembered facts into each session and post the transcript for fact extraction, a skill teaches when to recall and remember, and a connector reaches the Semantic.ly MCP mount. Installs in Claude Code and in Cowork.",
+  "description": "Hooks recall remembered facts into each session and post the transcript for fact extraction, against the repository a project's .semanticly file names or the default an organization admin set. A skill teaches when to recall and remember, and a connector reaches the Semantic.ly MCP mount. Installs in Claude Code and in Cowork.",
   "author": {
     "name": "Semantic.ly",
     "url": "https://github.com/semantic-ly"
