@@ -73,7 +73,7 @@ EXIT_OFF = 4
 # start less SWEEP_FRESH_SECONDS.
 SWEEP_WAIT = 20.0
 SWEEP_POLL_SECONDS = 0.25
-SWEEP_FRESH_SECONDS = 30.0
+SWEEP_FRESH_SECONDS = 5.0
 
 # The cap on the recall when the wrapper's seconds are no usable number.
 RUN_FALLBACK_SECONDS = 1.0
@@ -89,7 +89,7 @@ WHY = {
 }
 
 # The §6.82 log row for each answer that sends nothing, by the answer's `row`.
-# The placeholders are `{detail}` and `{repo}`.
+# The placeholders are `{detail}`, `{repo}` and `{seconds}`.
 NEITHER = "no .semanticly at or above the project and no organization default; nothing recalled"
 LOOKUP = "the organization default could not be looked up ({detail}); nothing recalled"
 LOG_ROWS = {
@@ -108,8 +108,8 @@ LOG_ROWS = {
     "read": "this session holds `read` on `{repo}`; nothing captured",
     "foreign": "this session started under another repository than `{repo}`; nothing captured",
     "no_token": "this machine holds no token for `{repo}`; nothing captured",
-    "no_fresh_record": ("session start left no fresh record for this session within 20 seconds; "
-                        "nothing swept"),
+    "no_fresh_record": ("session start left no fresh record for this session within {seconds} "
+                        "seconds; nothing swept"),
     "aged": ("this session's record is more than 7 days old, so nothing is sent until its next "
              "session start; nothing recalled"),
 }
@@ -279,7 +279,7 @@ def locate(cli, session: str, mode: str, began: float = 0.0) -> dict:
     `prompt` and `capture` modes start no child and send nothing. A live
     `.semanticly` answers first. Otherwise only the session's record answers
     (`locate_record`). `sweep` mode answers the same way, after it polls for
-    a record that session start wrote no earlier than `began` less 30
+    a record that session start wrote no earlier than `began` less 5
     seconds (`locate_sweep`).
 
     The dict holds `repo`, `send`, `basis`, `level`, `foreign`, `why`,
@@ -402,13 +402,14 @@ def locate_sweep(cli, session: str, began: float) -> dict:
         return answer_for(repo=repo, send=True, basis="file")
     if not session:
         return answer_for()
-    deadline = time.monotonic() + cap_seconds("SEMANTICLY_SWEEP_WAIT", SWEEP_WAIT, cli)
+    wait = cap_seconds("SEMANTICLY_SWEEP_WAIT", SWEEP_WAIT, cli)
+    deadline = time.monotonic() + wait
     while True:
         record = cli.read_session_repo(session)
         if record is not None and record["written_at"] >= began - SWEEP_FRESH_SECONDS:
             return decide(cli, record, "sweep")
         if time.monotonic() >= deadline:
-            return answer_for("no_fresh_record")
+            return answer_for("no_fresh_record", wait=wait)
         time.sleep(SWEEP_POLL_SECONDS)
 
 
@@ -446,7 +447,8 @@ def log_line(answer: dict, mode: str = "start") -> str:
     """The one stderr line of a mode, the helper's row joined with the child's line."""
 
     row = answer["row"]
-    text = LOG_ROWS.get(row, "").format(detail=LOOKUP_DETAIL.get(row, ""), repo=answer["repo"])
+    text = LOG_ROWS.get(row, "").format(detail=LOOKUP_DETAIL.get(row, ""), repo=answer["repo"],
+                                        seconds=format(answer.get("wait", 0), "g"))
     if mode == "capture" and row in BY_HOOK_ROWS:
         text = text.replace("nothing recalled", "nothing captured")
     if mode == "sweep":
