@@ -75,6 +75,32 @@ jobs:
       - name: Smoke tests
         run: python -m unittest discover -v -s tests/smoke -t tests/smoke
 
+  # The start-run deadline (C-142) was verified on macOS alone. Most of the
+  # CLI suite stands in for the OS keychain with POSIX scripts that Windows
+  # cannot run, so this job selects the tests that need none: the Credential
+  # Manager bound tests and the dripping-server cases. The suite sets its own
+  # environment and unsets CLAUDECODE, and the CLI reaches the real Credential
+  # Manager through ctypes, so the job needs no tool beyond Python.
+  windows-cli:
+    name: Windows CLI tests
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Start-run deadline tests
+        run: >
+          python -m unittest discover -v -s tests/cli -t tests/cli -p test_resolve.py
+          -k WindowsKeychainBoundTests
+          -k test_no_request_or_keychain_call_outlives_the_start_deadline
+          -k test_a_server_that_drips_its_status_line_is_cut_off_at_the_deadline
+
   floor:
     name: Python 3.9 floor
     runs-on: ubuntu-latest
