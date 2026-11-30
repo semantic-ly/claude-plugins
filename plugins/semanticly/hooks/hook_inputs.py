@@ -62,7 +62,7 @@ if sys.platform == "win32":
     for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(newline="\n")
 
-CLI_PATH = Path(__file__).resolve().parents[1] / "bin" / "semanticly"
+CLI_PATH = Path(__file__).resolve().parents[1] / "scripts" / "semanticly"
 
 # The hooks read these codes. Any other failure is a crash. EXIT_OFF is the
 # capture switch, which ends the hook in silence.

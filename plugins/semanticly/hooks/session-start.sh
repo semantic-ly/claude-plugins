@@ -41,10 +41,10 @@ root="${CLAUDE_PLUGIN_ROOT:-}"
 if [ -z "$root" ]; then
   root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)" || root=""
 fi
-cli="$root/bin/semanticly"
+cli="$root/scripts/semanticly"
 
 if [ ! -x "$cli" ]; then
-  note "no runnable CLI at <plugin root>/bin/semanticly; nothing recalled"
+  note "no runnable CLI at <plugin root>/scripts/semanticly; nothing recalled"
   exit 0
 fi
 
