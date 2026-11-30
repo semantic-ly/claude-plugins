@@ -68,6 +68,13 @@ CLI_PATH = Path(__file__).resolve().parents[1] / "bin" / "semanticly"
 EXIT_STOP = 3
 EXIT_OFF = 4
 
+# The sweep polls for session start's record every SWEEP_POLL_SECONDS, for
+# SWEEP_WAIT seconds at most, and accepts one written no earlier than its own
+# start less SWEEP_FRESH_SECONDS.
+SWEEP_WAIT = 20.0
+SWEEP_POLL_SECONDS = 0.25
+SWEEP_FRESH_SECONDS = 30.0
+
 # The cap on the recall when the wrapper's seconds are no usable number.
 RUN_FALLBACK_SECONDS = 1.0
 
@@ -101,6 +108,8 @@ LOG_ROWS = {
     "read": "this session holds `read` on `{repo}`; nothing captured",
     "foreign": "this session started under another repository than `{repo}`; nothing captured",
     "no_token": "this machine holds no token for `{repo}`; nothing captured",
+    "no_fresh_record": ("session start left no fresh record for this session within 20 seconds; "
+                        "nothing swept"),
     "aged": ("this session's record is more than 7 days old, so nothing is sent until its next "
              "session start; nothing recalled"),
 }
@@ -255,7 +264,7 @@ def start_answer(cli, found: dict) -> dict | None:
     return answer
 
 
-def locate(cli, session: str, mode: str) -> dict:
+def locate(cli, session: str, mode: str, began: float = 0.0) -> dict:
     """Which repository applies, on what basis and at what level, as a dict.
 
     `start` mode reads `.semanticly` in process, and a file ends the lookup
@@ -269,7 +278,9 @@ def locate(cli, session: str, mode: str) -> dict:
 
     `prompt` and `capture` modes start no child and send nothing. A live
     `.semanticly` answers first. Otherwise only the session's record answers
-    (`locate_record`).
+    (`locate_record`). `sweep` mode answers the same way, after it polls for
+    a record that session start wrote no earlier than `began` less 30
+    seconds (`locate_sweep`).
 
     The dict holds `repo`, `send`, `basis`, `level`, `foreign`, `why`,
     `provision`, `row`, which names the log row, and `note`, the last line
@@ -281,6 +292,9 @@ def locate(cli, session: str, mode: str) -> dict:
     if mode in ("prompt", "capture"):
         with contextlib.redirect_stderr(io.StringIO()):
             return locate_record(cli, session, mode)
+    if mode == "sweep":
+        with contextlib.redirect_stderr(io.StringIO()):
+            return locate_sweep(cli, session, began)
     if mode != "start":
         raise ValueError(f"locate has no {mode!r} mode")
     caught = io.StringIO()
@@ -307,7 +321,7 @@ def neither(mode: str, record: dict | None) -> dict:
     keychain is read.
     """
 
-    if mode == "capture" or record is None or record.get("basis") != "none":
+    if mode != "prompt" or record is None or record.get("basis") != "none":
         return answer_for()
     reason = record.get("reason")
     if reason in WHY:
@@ -335,6 +349,17 @@ def locate_record(cli, session: str, mode: str) -> dict:
                 and time.time() - stored["written_at"] > cli.SESSION_RECORD_MAX_AGE):
             return answer_for("aged")
         return neither(mode, None)
+    return decide(cli, record, mode)
+
+
+def decide(cli, record: dict, mode: str) -> dict:
+    """The answer a session record gives a hook, by the rules of §6.12, §6.41 and §6.43.
+
+    Rows are checked in the order unannounced, failed, then the rows of a
+    capture hook or the sweep. A sweep passes a foreign session on, because
+    the CLI passes over its transcript.
+    """
+
     repo = record.get("repo")
     if (record.get("basis") not in cli.DEFAULT_BASES or not isinstance(repo, str)
             or not cli.REPO_RULE.fullmatch(repo)):
@@ -348,10 +373,10 @@ def locate_record(cli, session: str, mode: str) -> dict:
         answer["row"] = "unannounced"
     elif provision == "failed":
         answer["row"] = "failed"
-    elif mode == "capture":
+    elif mode in ("capture", "sweep"):
         if answer["level"] not in ("write", "admin"):
             answer["row"] = "read"
-        elif answer["foreign"]:
+        elif answer["foreign"] and mode == "capture":
             answer["row"] = "foreign"
         elif provision == "no_token":
             answer["row"] = "no_token"
@@ -360,6 +385,31 @@ def locate_record(cli, session: str, mode: str) -> dict:
     else:
         answer["send"] = True
     return answer
+
+
+def locate_sweep(cli, session: str, began: float) -> dict:
+    """The sweep's answer. A file answers at once, else the first fresh record does.
+
+    The sweep polls the record every 0.25 seconds for up to
+    `SEMANTICLY_SWEEP_WAIT` seconds, 20 by default. A record is fresh when its
+    `written_at` is no older than `began` less SWEEP_FRESH_SECONDS, so the
+    sweep and session start may begin in either order. When the wait runs out
+    the answer is row 23 and nothing is swept.
+    """
+
+    repo = bound_repo(cli)
+    if repo:
+        return answer_for(repo=repo, send=True, basis="file")
+    if not session:
+        return answer_for()
+    deadline = time.monotonic() + cap_seconds("SEMANTICLY_SWEEP_WAIT", SWEEP_WAIT, cli)
+    while True:
+        record = cli.read_session_repo(session)
+        if record is not None and record["written_at"] >= began - SWEEP_FRESH_SECONDS:
+            return decide(cli, record, "sweep")
+        if time.monotonic() >= deadline:
+            return answer_for("no_fresh_record")
+        time.sleep(SWEEP_POLL_SECONDS)
 
 
 def clear_record(cli, session: str) -> None:
@@ -399,6 +449,9 @@ def log_line(answer: dict, mode: str = "start") -> str:
     text = LOG_ROWS.get(row, "").format(detail=LOOKUP_DETAIL.get(row, ""), repo=answer["repo"])
     if mode == "capture" and row in BY_HOOK_ROWS:
         text = text.replace("nothing recalled", "nothing captured")
+    if mode == "sweep":
+        text = text.replace("nothing recalled", "nothing swept").replace("nothing captured",
+                                                                          "nothing swept")
     return "; ".join(part for part in (text, answer["note"]) if part)
 
 
@@ -469,9 +522,24 @@ def session_start(raw: str, cowork: bool) -> list[str]:
 
 
 def sweep(raw: str, cowork: bool) -> list[str]:
-    repo = bound_repo(load_cli())
-    transcript = read_payload(raw, ("transcript_path",))["transcript_path"]
-    return [repo, os.path.dirname(transcript) if transcript else ""]
+    """The repository, the transcript's directory, `under-default` or empty, then the session id.
+
+    `"capture": false` ends the hook first. A repository from a `.semanticly`
+    file sweeps as it always did. One from a record sweeps under the default.
+    """
+
+    began = time.time()
+    cli = capture_cli()
+    payload = read_payload(raw, ("session_id", "transcript_path"))
+    transcript = payload["transcript_path"]
+    answer = locate(cli, payload["session_id"], "sweep", began)
+    if not answer["send"]:
+        line = log_line(answer, "sweep")
+        if line:
+            raise Stop(line)
+    under = "under-default" if answer["send"] and answer["basis"] != "file" else ""
+    return [answer["repo"] if answer["send"] else "", os.path.dirname(transcript) if transcript else "",
+            under, payload["session_id"]]
 
 
 def capture_cli():
