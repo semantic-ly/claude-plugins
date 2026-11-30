@@ -852,11 +852,30 @@ def run_keychain_tool(argv: list[str], stdin: str,
         return None
 
 
+def bound_wincred(deadline: float | None, call, *args):
+    """`call(*args)`, a Credential Manager call, ended by `deadline` as a tool run is.
+
+    The call runs in-process, so no subprocess timeout reaches it. With a
+    `deadline`, a call that is not started in time or does not finish raises
+    KeychainTimeout, and one that hangs is abandoned in its daemon thread.
+    """
+
+    if deadline is None:
+        return call(*args)
+    if deadline - time.monotonic() <= 0:
+        raise KeychainTimeout(KEYCHAIN_SLOW)
+    try:
+        return Cutoff(deadline, "The Windows Credential Manager").bound(call, *args)
+    except TransportError as exc:
+        raise KeychainTimeout(KEYCHAIN_SLOW) from exc
+
+
 def keychain_get(scope: str, *, origin: str | None = None,
                  deadline: float | None = None) -> str | None:
     """The stored token for `scope`, or None when there is none to read.
 
-    `deadline` bounds the tool's run, as `run_keychain_tool` reads it.
+    `deadline` bounds the tool's run, as `run_keychain_tool` reads it, and a
+    Credential Manager call, as `bound_wincred` reads it.
 
     A stored value outside TOKEN_RULE is refused rather than sent, because a
     malformed header would raise with the value in its message.
@@ -867,7 +886,7 @@ def keychain_get(scope: str, *, origin: str | None = None,
         return None
     account = keychain_account(scope, origin)
     if tool == WINDOWS_CREDENTIALS:
-        secret = wincred_read(wincred_target(account)) or ""
+        secret = bound_wincred(deadline, wincred_read, wincred_target(account)) or ""
     else:
         if Path(tool).name == "security":
             argv = [tool, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"]
@@ -900,7 +919,8 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
         raise CliError(f"The token for `{scope}` is malformed, so nothing was stored.")
     account = keychain_account(scope, origin)
     if tool == WINDOWS_CREDENTIALS:
-        stored = wincred_write(wincred_target(account), account, secret)
+        stored = bound_wincred(deadline, wincred_write, wincred_target(account), account,
+                               secret)
         if not stored or keychain_get(scope, origin=origin, deadline=deadline) != secret:
             raise CliError(f"The Windows Credential Manager did not store the token "
                            f"for `{scope}`.")
