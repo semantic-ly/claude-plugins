@@ -26,7 +26,8 @@ from proof import (
     ProofTestCase,
     fakes,
 )
-from test_session_start import PLUGIN, REPO, closed_port_origin
+from test_ingest_hook import answered
+from test_session_start import COWORK_PROJECT_DIR, PLUGIN, REPO, closed_port_origin
 
 CAPTURE = ("ingest", "memory", "sweep")
 ALL = ("session-start", "sweep", "prompt", "ingest", "memory")
@@ -116,6 +117,19 @@ class HookExitTests(ProofTestCase):
         self.child_plugin("no_json")
         self.check(name, ("session-start",))
         self.wrapper_ran()
+
+    # --- the Cowork reader ---------------------------------------------------------
+
+    def row_session_repo_exits_3(self, name):
+        self.default()
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in answered(
+            None, "only_repo", line_repo=REPO)), encoding="utf-8")
+        for hook in ("ingest", "prompt"):
+            result = self.check(name, (hook,), CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)[0]
+            self.assertIn("the server's inference and nobody set it", result.stderr,
+                          f"{hook}: waits for the Cowork parser (Task 10)")
+            self.assertEqual(result.stdout, "", hook)
+        self.assertEqual(self.mount.requests, [])
 
     # --- the record and announced.json ----------------------------------------------
 

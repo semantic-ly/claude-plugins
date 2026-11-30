@@ -166,3 +166,8 @@ def logged(row: str, hook: str, repo: str = "acme/support", seconds: float = 2) 
 
 ROW_23 = ("session start left no fresh record for this session within {seconds} seconds; "
           "nothing swept")
+
+
+ROW_20 = "this Cowork task has no successful recall yet; nothing recalled"
+ROW_21 = ("this Cowork task's repository was the server's inference and nobody set it; "
+          "nothing captured")

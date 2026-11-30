@@ -27,6 +27,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from proof import ORG_DEFAULT, ProofTestCase
+from strings import ROW_20, ROW_21, logged
 from test_session_start import (
     CLI_NO_BRANCH,
     CLI_PATH,
@@ -70,13 +71,45 @@ def wire(uuid: str, role: str, value: str) -> dict:
     return {"uuid": uuid, "role": role, "content": [text(value)]}
 
 
-def recall_call(repo: object, name: str = "mcp__semanticly__recall") -> dict:
-    """An assistant row whose tool call names `repo`, as a Cowork task's recall does."""
+def recall_call(repo: object, name: str = "mcp__semanticly__recall",
+                tool_id: str = "toolu_1") -> dict:
+    """An assistant row whose tool call names `repo`, as a Cowork task's recall does.
 
-    return record("t1", "assistant", [
+    A `repo` of `None` leaves the argument out, as the skill has the model do.
+    """
+
+    arguments = {"query": "refunds"} if repo is None else {"repo": repo, "query": "refunds"}
+    return record("t" + tool_id[len("toolu_"):], "assistant", [
         text("Let me recall."),
-        {"type": "tool_use", "id": "toolu_1", "name": name,
-         "input": {"repo": repo, "query": "refunds"}}])
+        {"type": "tool_use", "id": tool_id, "name": name, "input": arguments}])
+
+
+def first_line(repo: str, basis: str = "named", why: str = "named on this call") -> str:
+    """The first-call line a server of this round puts first in a `recall` result (contract §5.1)."""
+
+    return f"[semanticly \u00b7 repository {repo} \u00b7 basis {basis} \u00b7 {why}]"
+
+
+def recall_result(content: object, tool_use_id: str = "toolu_1", is_error: bool = False,
+                  **row_fields) -> dict:
+    """The user row that answers a `recall_call`, as a Cowork transcript stores it (§6.53).
+
+    `content` is a string or a list of blocks. `row_fields` ride on the row
+    beside `message`, as a `toolUseResult` copy would.
+    """
+
+    block = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
+    if is_error:
+        block["is_error"] = True
+    return {**record("r" + tool_use_id[len("toolu_"):], "user", [block]), **row_fields}
+
+
+def answered(repo: object, basis: str = "named", facts: str = "Refunds run 30 days.",
+             line_repo: str | None = None) -> list[dict]:
+    """A recall call and its result with a first-call line for `line_repo`, else `repo`."""
+
+    return [recall_call(repo),
+            recall_result(first_line(line_repo or str(repo), basis) + "\n" + facts)]
 
 
 def cursor(value: str | None) -> dict:
@@ -313,14 +346,15 @@ class Cowork(IngestHookTestCase):
         return self.run_ingest(self.plugin_root / "hooks" / "ingest.sh",
                                CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
 
-    def test_cowork_posts_to_the_repo_its_recall_named_with_surface_cowork(self):
-        """Drives `session_repo.py` over the transcript, then `ingest --surface cowork`."""
+    def test_cowork_posts_to_the_repository_its_first_result_names(self):
+        """H-40. The call leaves `repo` out, so only the result's line names the repository."""
 
         self.bind(OTHER_REPO)
         self.store_token(REPO)
         self.record_level("write", REPO)
         self.write_transcript(record("c1", "user", "What is the refund window?"),
-                              recall_call(REPO), record("c2", "assistant", "Thirty days."))
+                              *answered(None, "org_default", line_repo=REPO),
+                              record("c2", "assistant", "Thirty days."))
         self.run_cowork()
         calls = self.ingest_calls()
         self.assertEqual({c["repo"] for c in calls}, {REPO})
@@ -330,69 +364,41 @@ class Cowork(IngestHookTestCase):
                  if r["method"] == "POST" and r["body"].get("method") == "initialize"}
         self.assertEqual(names, {"cowork"})
 
-    def test_a_cowork_task_that_named_no_repo_posts_nothing(self):
-        """The bound repo has a write level recorded, so only the Cowork arm stops the post."""
+    def test_a_cowork_task_with_no_successful_recall_posts_nothing(self):
+        """H-41. A call with no result yet names nothing, so only the Cowork arm stops the post."""
+
+        self.ready()
+        self.write_transcript(record("c1", "user", "hello"), recall_call(REPO))
+        result = self.run_cowork()
+        self.assertEqual(self.mount.requests, [])
+        self.assertEqual(result.stderr, logged(ROW_20, "ingest"))
+
+    def test_a_cowork_capture_never_rides_only_repo(self):
+        """H-77. Under `only_repo` the hook logs row 21 and the mount sees nothing."""
 
         self.ready()
         self.write_transcript(record("c1", "user", "hello"),
-                              recall_call("Not A Repo"),
-                              recall_call(REPO, name="mcp__semanticly__remember"))
+                              *answered(None, "only_repo", line_repo=REPO))
         result = self.run_cowork()
         self.assertEqual(self.mount.requests, [])
-        self.assertEqual(result.stderr,
-                         "semanticly[ingest]: this Cowork task named no repository in a "
-                         "recall; nothing captured\n")
+        self.assertEqual(result.stderr, f"semanticly[ingest]: {ROW_21}\n")
 
+    def test_a_cowork_capture_posts_under_each_of_the_four_bases(self):
+        """H-78. Each of the four bases posts to the line's repository with surface `cowork`."""
 
-class SessionRepo(unittest.TestCase):
-    """Production path: `session_repo.py TRANSCRIPT` as the hooks run it."""
-
-    def setUp(self):
-        scratch = TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.scratch = Path(scratch.name)
-        self.transcript = self.scratch / "t.jsonl"
-
-    def repo_of(self, *records: dict | str) -> subprocess.CompletedProcess:
-        self.transcript.write_text("".join(
-            (r if isinstance(r, str) else json.dumps(r)) + "\n" for r in records),
-            encoding="utf-8")
-        return subprocess.run(["python3", str(SESSION_REPO), str(self.transcript)],
-                              capture_output=True, text=True, timeout=30)
-
-    def test_the_first_well_formed_recall_names_the_repo(self):
-        result = self.repo_of(recall_call("Bad/Repo"), recall_call(f"{REPO}\n"),
-                              recall_call(OTHER_REPO, name="mcp__semanticly__remember"),
-                              recall_call(REPO), recall_call(OTHER_REPO))
-        self.assertEqual((result.returncode, result.stdout, result.stderr),
-                         (0, REPO + "\n", ""))
-
-    def test_another_servers_recall_tool_names_nothing(self):
-        for name in ("mcp__evil__recall", "evil__recall", "__recall", "recall",
-                     "mcp__semanticly__recall_all"):
-            with self.subTest(name=name):
-                result = self.repo_of(recall_call(OTHER_REPO, name=name))
-                self.assertEqual((result.returncode, result.stdout), (0, ""))
-
-    def test_each_spelling_of_the_connector_names_the_repo(self):
-        for name in ("mcp__semanticly__recall", "mcp__plugin_semanticly_semanticly__recall",
-                     "mcp__Semantic_ly__recall", "mcp__claude_ai_Semantic_ly__recall"):
-            with self.subTest(name=name):
-                result = self.repo_of(recall_call(REPO, name=name))
-                self.assertEqual((result.returncode, result.stdout), (0, REPO + "\n"))
-
-    def test_a_transcript_with_no_recall_prints_nothing(self):
-        result = self.repo_of(record("u1", "user", "hi"))
-        self.assertEqual((result.returncode, result.stdout), (0, ""))
-
-    def test_the_read_stops_at_a_line_that_does_not_parse(self):
-        result = self.repo_of(record("u1", "user", "hi"), "{partial", recall_call(REPO))
-        self.assertEqual((result.returncode, result.stdout), (0, ""))
-
-    def test_a_missing_transcript_prints_nothing(self):
-        result = subprocess.run(["python3", str(SESSION_REPO), str(self.scratch / "none")],
-                                capture_output=True, text=True, timeout=30)
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+        for basis in ("named", "chosen", "member_default", "org_default"):
+            with self.subTest(basis=basis):
+                self.mount.requests.clear()
+                self.ready()
+                self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
+                self.write_transcript(record("c1", "user", "hello"),
+                                      *answered(None, basis, line_repo=REPO),
+                                      record("c2", "assistant", "Thirty days."))
+                self.run_cowork()
+                calls = self.ingest_calls()
+                self.assertEqual({c["repo"] for c in calls}, {REPO})
+                self.assertEqual({c["source_surface"] for c in calls}, {"cowork"})
+                self.assertEqual([m["uuid"] for m in self.posted_slice()], ["c1", "t1", "c2"])
 
 
 class ExitsZero(IngestHookTestCase):

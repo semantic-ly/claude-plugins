@@ -16,7 +16,7 @@ import subprocess
 import sys
 import unittest
 
-from test_ingest_hook import OTHER_REPO, recall_call, record
+from test_ingest_hook import OTHER_REPO, answered, recall_call, recall_result, record
 from test_session_start import (
     SESSION_START,
     COWORK_PROJECT_DIR,
@@ -28,7 +28,7 @@ from test_session_start import (
     fakes,
 )
 
-from strings import ROW_15  # noqa: E402
+from strings import ROW_15, ROW_20, logged  # noqa: E402
 
 PROMPT_RECALL = PLUGIN / "hooks" / "prompt-recall.sh"
 
@@ -217,31 +217,64 @@ class Cowork(PromptRecallTestCase):
         self.transcript.write_text(
             "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
 
-    def test_cowork_recalls_nothing_before_the_session_names_a_repo(self):
-        """The bound repo has a token and an answer, so only the Cowork arm stops the call."""
+    def test_cowork_recalls_nothing_before_a_successful_recall(self):
+        """H-31. A call with no result yet names nothing, and the log line is row 20."""
 
         self.ready()
-        self.write_transcript(record("c1", "user", "hello"))
+        self.write_transcript(record("c1", "user", "hello"), recall_call(REPO))
         result = self.recall_cowork()
         self.assertEqual(result.stdout, "")
         self.assertEqual(self.mount.requests, [])
-        self.assertEqual(result.stderr,
-                         "semanticly[prompt-recall]: this Cowork task named no repository "
-                         "in a recall; nothing recalled\n")
+        self.assertEqual(result.stderr, logged(ROW_20, "prompt"))
 
-    def test_cowork_recalls_the_named_repo_after(self):
-        """Drives `session_repo` over the transcript, then `recall --surface cowork`."""
+    def test_cowork_recalls_from_the_repository_its_first_result_names(self):
+        """H-32. The call leaves `repo` out, so only the result's line names the repository."""
 
         self.bind(OTHER_REPO)
         self.store_token(REPO)
         self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
-        self.write_transcript(record("c1", "user", "refunds?"), recall_call(REPO))
+        self.write_transcript(record("c1", "user", "refunds?"),
+                              *answered(None, "org_default", line_repo=REPO))
         result = self.recall_cowork()
+        self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
         self.assertIn("Refunds run 30 days.", self.context_text(result))
         self.assertEqual([a["repo"] for a in self.recall_arguments()], [REPO])
         names = {r["body"]["params"]["clientInfo"]["name"] for r in self.mount.requests
                  if r["method"] == "POST" and r["body"].get("method") == "initialize"}
         self.assertEqual(names, {"cowork"})
+
+    def test_cowork_sends_the_prompt_under_the_four_bases_and_never_under_only_repo(self):
+        """H-38. Each of the four bases recalls, `only_repo` sends nothing, and so does no line."""
+
+        self.bind(OTHER_REPO)
+        self.store_token(REPO)
+        for basis in ("named", "chosen", "member_default", "org_default"):
+            with self.subTest(basis=basis):
+                self.mount.requests.clear()
+                self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
+                self.write_transcript(record("c1", "user", "refunds?"),
+                                      *answered(None, basis, line_repo=REPO))
+                result = self.recall_cowork()
+                self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
+                self.assertIn("Refunds run 30 days.", self.context_text(result))
+                self.assertEqual([a["repo"] for a in self.recall_arguments()], [REPO])
+        with self.subTest(basis="named, by the call's argument on a server with no line"):
+            self.mount.requests.clear()
+            self.write_transcript(record("c1", "user", "refunds?"), recall_call(REPO),
+                                  recall_result("No facts yet."))
+            result = self.recall_cowork()
+            self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
+            self.assertIn("Refunds run 30 days.", self.context_text(result))
+            self.assertEqual([a["repo"] for a in self.recall_arguments()], [REPO])
+        with self.subTest(basis="only_repo"):
+            self.mount.requests.clear()
+            self.write_transcript(record("c1", "user", "refunds?"),
+                                  *answered(REPO, "only_repo"))
+            result = self.recall_cowork()
+            self.assertEqual(result.stdout, "")
+            self.assertEqual(self.mount.requests, [])
+            self.assertEqual(len(result.stderr.splitlines()), 1)
+            self.assertIn("the server's inference and nobody set it", result.stderr)
 
 
 class Failures(PromptRecallTestCase):
