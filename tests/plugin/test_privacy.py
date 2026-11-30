@@ -628,6 +628,11 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         rows = [{**ROWS[0], "level": level}, ROWS[1]]
         self.serve(ORG_DEFAULT, rows)
         self.plant_record(level=level)
+        # What the session-start recall leaves for the CLI's capture gate.
+        path = self.record_path("injected.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"repo": REPO, "level": level, "standing": [],
+                                    "fact_ids": []}), encoding="utf-8")
 
     def posts(self) -> list[dict]:
         return [c["arguments"] for c in self.tool_calls()

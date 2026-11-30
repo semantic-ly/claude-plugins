@@ -135,6 +135,9 @@ class ProofTestCase(SessionStartTestCase):
         """What `list_repos` answers. `fakes.ABSENT` plays a server without this round."""
 
         self.mount.script["list_repos"] = fakes.repos_answer(rows or ROWS, resolved)
+        # A start run under an announced default provisions, so the fake binds the branch.
+        self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
+            200, {"repo": REPO, "branch": "agents/dana"})
 
     def host(self) -> str:
         return urllib.parse.urlsplit(self.origin).netloc
