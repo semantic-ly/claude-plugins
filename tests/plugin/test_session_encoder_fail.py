@@ -14,6 +14,8 @@ from test_session_start import REPO
 
 
 class EncoderFailureTests(ProofTestCase):
+    """H-110. A message module that exits 1 leaves no default record, and a file record stays."""
+
     def broken_encoder(self) -> None:
         self.plugin_root = self.plugin_with({})
         (self.plugin_root / "hooks" / "session_message.py").write_text(

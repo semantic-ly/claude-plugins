@@ -354,6 +354,23 @@ class FileFailureTests(DefaultTestCase):
                              "the helper left the record the run wrote before exit 2")
             self.later_hooks_send_nothing()
 
+    def test_the_helper_names_its_own_failure_in_one_log_line(self):
+        """H-112. A helper that raises after its reader returned logs row 31 with the type alone."""
+
+        self.default()
+        self.plugin_root = self.plugin_with({})
+        helper = self.plugin_root / "hooks" / "hook_inputs.py"
+        text = helper.read_text(encoding="utf-8")
+        marker = '    """The one JSON line `session_message.py` reads, with the fields of §6.13 and no other."""\n'
+        self.assertIn(marker, text)
+        helper.write_text(text.replace(marker, marker + '    raise RuntimeError("secret detail")\n', 1),
+                          encoding="utf-8")
+        result, _ = self.start()
+        self.assertEqual(result.stderr,
+                         "semanticly[session-start]: the hook's helper failed (RuntimeError); "
+                         "nothing recalled\n")
+        self.assertNotIn("secret detail", result.stderr)
+
     def test_a_helper_that_fails_after_the_start_run_clears_the_record(self):
         """With `context_line` raising after the run wrote its record, no record stays."""
 
@@ -759,6 +776,18 @@ class NoneAnswerTests(DefaultTestCase):
         self.start()
         recalls = [c for c in self.tool_calls() if c["name"] == "recall"]
         self.assertEqual([c["arguments"]["repo"] for c in recalls], [dash], WAIT)
+
+        for hook in ("prompt", "ingest", "memory"):
+            with self.subTest(hook=hook):
+                path = self.record_path("injected.json")
+                path.write_text(json.dumps({"repo": dash, "level": "write", "standing": [],
+                                            "fact_ids": []}), encoding="utf-8")
+                before = len(self.tool_calls())
+                self.fire(hook)
+                names = {"prompt": "recall", "ingest": "ingest", "memory": "ingest"}
+                named = [c["arguments"].get("repo") for c in self.tool_calls()[before:]
+                         if c["name"] == names[hook]]
+                self.assertIn(dash, named, f"{hook} did not name the default whole (K3)")
 
     def test_cowork_makes_no_lookup(self):
         self.default()

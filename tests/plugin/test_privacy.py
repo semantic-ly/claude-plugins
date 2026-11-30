@@ -242,6 +242,9 @@ class LookupChildTests(ProofTestCase):
                 self.assertEqual(children, [wanted],
                                  f"session start's one lookup child: {LOOKUP_WAIT}")
                 for entry in found:
+                    argv = entry["argv"]
+                    if argv[:1] == ["recall"] and "--" in argv:
+                        continue  # the prompt hook's own recall carries the prompt after `--` (§6.3)
                     text = json.dumps(entry)
                     for mark in CONTENT_MARKS:
                         self.assertNotIn(mark, text)

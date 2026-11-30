@@ -18,6 +18,7 @@ import unittest
 
 from test_ingest_hook import OTHER_REPO, recall_call, record
 from test_session_start import (
+    SESSION_START,
     COWORK_PROJECT_DIR,
     PLUGIN,
     REPO,
@@ -186,9 +187,10 @@ class Request(PromptRecallTestCase):
         self.assertEqual(self.recall_arguments()[1]["exclude_facts"], ["a1"])
 
     def test_a_signed_out_unbound_project_calls_nothing(self):
-        """With no unscoped token the log line is row 15, and the mount sees nothing."""
+        """A session start runs first and leaves a `none` record. The line is row 15, and the mount sees nothing."""
 
         self.store_token()
+        self.run_hook(SESSION_START)
         result = self.recall()
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, "semanticly[prompt-recall]: " + ROW_15 + "\n")

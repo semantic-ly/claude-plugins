@@ -29,6 +29,7 @@ from proof import (
 from strings import (
     CAPTURE_OFF,
     ROW_14,
+    ROW_15,
     ROW_17,
     ROW_18,
     ROW_24,
@@ -111,8 +112,47 @@ class PromptTests(RecordHooks):
         self.sign_in(repo_token=True)
         self.serve(ORG_DEFAULT)
         for _ in range(2):
-            self.assert_sends_nothing("prompt", logged(ROW_14, "prompt"))
+            self.assert_sends_nothing("prompt", None)
         self.assertEqual([e for e in self.logged(log) if e["argv"][:1] == ["resolve-repo"]], [])
+
+    def test_a_prompt_with_no_record_runs_no_keychain_tool(self):
+        """H-108. With no record, and with a `file` record whose file is gone, no keychain tool runs."""
+
+        for case in ("no record", "a file record whose file is gone"):
+            with self.subTest(case=case):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.serve(ORG_DEFAULT)
+                if case != "no record":
+                    self.plant_record(basis="file", level=None, provision=None,
+                                      repo="acme/checkout", origin="acme/checkout")
+                before = len(self.keychain.calls())
+                result = self.fire("prompt")
+                self.assertEqual((result.stdout, result.stderr), ("", ""))
+                self.assertEqual(self.keychain.calls()[before:], [],
+                                 "the prompt hook asked the keychain (K1)")
+                self.nothing_sent()
+
+    def test_a_none_record_from_a_lookup_that_did_not_answer_logs_row_16(self):
+        """H-109. Reasons that mean the lookup did not answer log row 16, the others row 14 or 15."""
+
+        none = dict(basis="none", level=None, provision=None, repo=None, origin=None)
+        for reason in ("unavailable", "default_unusable", "lookup_killed"):
+            with self.subTest(reason=reason):
+                self.reset()
+                self.ready()
+                self.plant_record(reason=reason, **none)
+                result = self.fire("prompt")
+                head = "semanticly[prompt-recall]: the organization default could not be looked up ("
+                self.assertTrue(result.stderr.startswith(head), result.stderr)
+                self.assertTrue(result.stderr.endswith("); nothing recalled\n"), result.stderr)
+                self.nothing_sent()
+        for reason, row in (("no_default", ROW_14), ("not_signed_in", ROW_15)):
+            with self.subTest(reason=reason):
+                self.reset()
+                self.ready()
+                self.plant_record(reason=reason, **none)
+                self.assert_sends_nothing("prompt", logged(row, "prompt"))
 
     def test_a_file_written_mid_session_applies_at_the_next_prompt(self):
         """A `.semanticly` that appears sends the next prompt to its repository."""
@@ -164,7 +204,7 @@ class PromptTests(RecordHooks):
         self.fire("session-start", source="compact")
 
     def test_a_record_that_reads_unannounced_sends_nothing_even_after_an_entry_appears(self):
-        """The record, not the entry planted after it, decides until the next session start."""
+        """H-111. The record, not the entry planted after it, decides until the next session start."""
 
         self.ready(announced=False, provision="unannounced")
         self.announce()
@@ -199,11 +239,12 @@ class CaptureTests(RecordHooks):
         self.nothing_sent()
 
     def test_a_default_that_was_never_shown_captures_nothing(self):
-        """With a record and no entry, `ingest.sh` and `memory.sh` log row 17."""
+        """With a record and no entry, `ingest.sh` and `memory.sh` log row 17 in its capture form."""
 
         self.ready(announced=False)
         for hook in ("ingest", "memory"):
             self.assert_sends_nothing(hook, logged(ROW_17, hook))
+            self.assertTrue(logged(ROW_17, hook).endswith("nothing captured\n"))
         self.nothing_sent()
 
     def test_a_capture_hook_with_no_record_posts_nothing(self):
@@ -285,7 +326,7 @@ class CaptureTests(RecordHooks):
 
 class GuardTests(RecordHooks):
     def test_a_sign_in_as_another_user_mid_session_silences_the_session(self):
-        """A record written for `dana` stops being read once `config.json` names `lee`."""
+        """H-103, a guard. A record written for `dana` stops being read once `config.json` names `lee`."""
 
         self.ready()
         self.announce_for("lee")

@@ -168,6 +168,22 @@ class PluginLayout(unittest.TestCase):
             self.assertNotIn("shutil.which('semanticly')", code, script.name)
             self.assertIsNone(bare.search(code), f"{script.name} runs a bare `semanticly`")
 
+    def test_every_wrapper_passes_the_repository_in_one_word(self):
+        """Each wrapper holds `--repo="$repo"`, and the session as one word too (L-05)."""
+
+        wrappers = {"session-start.sh": None, "prompt-recall.sh": '--session="$session"',
+                    "ingest.sh": '--session-id="$session"', "memory.sh": '--session-id="$session"',
+                    "sweep.sh": None}
+        for name, session in wrappers.items():
+            with self.subTest(wrapper=name):
+                code = "\n".join(l for l in (PLUGIN / "hooks" / name).read_text(
+                    encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+                self.assertIn('--repo="$repo"', code)
+                self.assertNotIn('--repo "$repo"', code)
+                if session:
+                    self.assertIn(session, code)
+                    self.assertNotIn(session.replace("=", " "), code)
+
     def test_the_session_start_wrapper_holds_no_sentence(self):
         """`session-start.sh` has no encoder heredoc and no sentence. `session_message.py` holds each once."""
 
