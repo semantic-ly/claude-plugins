@@ -274,7 +274,8 @@ and never add a `repo`, to change what the hooks capture.
 - The paragraph does not list the bases that capture. A list beside the basis table would tell a model that a `repo` argument turns capture on.
 - The last sentence is the restraint. The README states the full rule for the person (§8.21).
 - The paragraph tells the model nothing to do under `only_repo`. The person sets a choice in the console, and the `repo_unconfirmed` text carries that link when a write is tried.
-- The paragraph is true where the plugin's hooks run. §8.42 says Cowork refuses the install while `bin/` exists, so the paragraph describes a road that may be closed today (question B6).
+- The paragraph is true where the plugin's hooks run. §8.42 says Cowork refuses the install while `bin/` exists, so the paragraph describes a road that may be closed today (question B6). Task 17 moves the CLI so the road can open.
+- Checked on 2026-11-30. The paragraph rests on the connector's `recall` and on the hooks, which run on the host. It assumes no Bash on the host. Cowork runs the model's shell commands in a virtual machine (question B17).
 
 ### 3.5 New section, the first-call line and the basis
 
@@ -3645,6 +3646,7 @@ The added bullet is this.
 - Question D17 keeps the statement's literal `~/.semanticly/config.json`.
 - The opening sentence at line 78 changes from "three differences" to "four differences".
 - The widened first bullet names `whoami` beside `login` and `init` (W-9). It also tells a Windows reader to skip step 2's `~/.local/bin` commands, which are for macOS and Linux.
+- Unverified, from question B16 (2026-11-30). On Windows Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` as a `C:/` path with forward slashes. Whether the Bash tool under Git Bash runs `"C:/…/scripts/semanticly"` is unconfirmed, so the three commands are unverified on Windows. Without Git Bash, Claude Code uses its PowerShell tool, and the `#!/bin/sh` CLI cannot run there. The README's prerequisites already require Git for Windows. The README adds no sentence for this until it is verified, and a caveat then returns to the owner.
 
 #### 8.24 Commands
 
@@ -4014,6 +4016,12 @@ A default follows these rules.
   template when the repository becomes the current one for the member's
   connection. A member who only reads gets no branch.
 
+A default applies at once. From then on, every call that names no repository
+from a member's Claude.ai, Claude Desktop, Claude mobile app, Cowork or Claude
+Code connector goes to the default, unless the member chose a repository for
+that connection. That includes writes, which go there without asking the
+member to confirm the repository.
+
 ### What members send once a default is set
 
 Setting a default changes what each signed-in member's Claude Code sends,
@@ -4066,7 +4074,14 @@ These notes are for Phase B.
 - "Uploads start at the member's first session start after that `login`" departs from contract §11.3, which has session start announce and start sending with no step from the member. The owner ruled the narrower rule on 2026-11-28 (question A10, §5.52 step 2a). The cost for an admin is that a new default stays idle for a member until that member runs `semanticly login` in a terminal.
 - "Claude is told that the default waits for `login`" is sentence 12d of §6.252.
 - "Nothing an admin sets turns either off" follows from §5.49. Both keys are read from the member's own file, and no server call reads or sets them.
-- "Tell your members before you set a default" is advice, and it is this plan's own (derived, question D62).
+- "Tell your members before you set a default" is advice, and it is this plan's own (derived, question D62). The owner answered D62 yes for it on 2026-11-30, and Task 13's fix round restores it to the README (§12.0).
+- The paragraph that opens "A default applies at once" is the owner's instruction of 2026-11-30 for Task 13's fix round (§12.0). Each part has a source.
+  - "At once" rests on rulings §26.4, "The server resolves the repository on every call … Nothing is cached."
+  - The five surfaces are the OAuth row of contract §4, "OAuth session (Claude.ai, Desktop, mobile, Cowork, Claude Code's connector)". That row gives such a call the full order, `chosen`, then a default, then `only_repo`.
+  - "Unless the member chose a repository for that connection" is the `chosen` step, which comes before a default in contract §3 and contract §4.
+  - "Without asking the member to confirm the repository" is contract §3's `remember` column for `member_default` and `org_default`, "yes, no prompt", set against `only_repo`'s "refused `repo_unconfirmed`". The README says "asking … to confirm" in place of "prompt", because the README uses "prompt" for the text a person types (derived).
+  - "Claude Code connector" counts the plugin's connector, whose calls the skill holds back under an unconfirmed default (§3.3). The server still applies the default to them, as the next section's connector sentence says.
+  - Audit row `rd-93` of §11 reads it, and §8.6 claim 88 traces it.
 - The `"capture"` bullet names the two roads the key does not gate, §8.7 rows 14 and 15. The full-stop sentence names disabling the plugin and no sign-out. The CLI has no sign-out command, and a signed-out CLI leaves the connector's own calls running (§8.7 row 15). It matches the closing paragraph of §8.21.
 
 ### 8.3 Sign-in under a default
@@ -4362,6 +4377,7 @@ The verdicts in §8.51 to §8.55 are those of the first walk, on the text of 202
 | 85 | A branch is a person's own line of a repository, and everyone reads `main` | Rulings §26.8 and §26.9. The wording needs the owner (question D66) |
 | 86 | The command's line starts `An organization default applies to you`, and `semanticly login` in a terminal clears it | §5.912. Question A10 |
 | 87 | A connector added in Claude.ai is a separate connection in Claude Code, and `login` sets up no branch for it | Gate G1 result 5, §6.93. §5.82 |
+| 88 | A default applies at once to every call with no repository from a member's Claude.ai, Desktop, mobile, Cowork or Claude Code connector, unless the member chose one, and writes go there with no confirmation | Rulings §26.4, "Nothing is cached". Contract §4, OAuth row. Contract §3, `remember` column, "yes, no prompt" |
 
 The README and the code disagree today in four places.
 
@@ -5660,7 +5676,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | Low | A description change for this feature must land in both manifests | `plugin.json:4`, `marketplace.json:14`, `tests/plugin/test_layout.py:157-163` | Edit both in one commit (§4.4) |
 | Low | A new hook script needs its executable bit. Every hook is `100755` today except the sourced `find-python.sh` | `plugins/semanticly/hooks/` | Run `git update-index --chmod=+x` on the new file. This plan adds one, `hooks/session_message.py`, which the wrapper runs through `"$py"`. It gets the bit as the other `hooks/*.py` have it |
 | Low | Windows runs the smoke suite alone, so new CLI and plugin tests give no Windows cover | `ci.yml:59-76` | K-01 to K-04 add the signed-out path on Windows |
-| Info | `claude plugin validate --strict` passes and prints two directory warnings, `ICON_MISSING` and `PRIVACY_URL_MISSING` | `plugin.json` | Neither warning changes the result. The owner's rulings of 2026-11-30 add the privacy URL and an icon (§12.0) |
+| Info | `claude plugin validate --strict` passes and prints two directory warnings, `ICON_MISSING` and `PRIVACY_URL_MISSING` | `plugin.json` | Neither warning changes the result. The owner's rulings of 2026-11-30 add the privacy URL and an icon, and both warnings are gone (§12.0, §13.2) |
 | Medium | A tester on `v0.1.0` who updates the plugin keeps the old downloaded `semanticly`. That `login` shows no statements and writes no entry, so the plugin's hooks and commands send nothing under a default | §7.44 | The README's upgrade note (§8.22). The new `login` in a terminal turns the default on (question A10) |
 
 ### 10.9 Checks run and not run
@@ -5924,6 +5940,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | rd-90 | `README.md` (§8.27) | person | "The project's earlier transcripts are then uploaded to that repository, including sessions that ran under the default." | no | none | allowed. Rests on question A16 |
 | rd-91 | `README.md` (§8.28) | person | "With both keys set to `false`, the hooks send the session-start recall and the requests under "Requests with no prompt and no transcript", and nothing else." | no | none | allowed |
 | rd-92 | `README.md` (§8.29) | person | "Setting a default changes what each signed-in member's Claude Code sends, once that member runs `semanticly login` in a terminal. … A call Claude makes through the plugin's connector can still reach the default. The plugin tells Claude to make one only when the member asks. Uploads start at the member's first session start after that `login`.", "A member can switch two things off …" and "Nothing an admin sets turns either off for a member. Tell your members before you set a default." | yes, tell the members | the admin's | allowed. Rests on questions A1, A10 and D62 |
+| rd-93 | `README.md` (§8.29) | person, an admin | "A default applies at once. From then on, every call that names no repository from a member's Claude.ai, Claude Desktop, Claude mobile app, Cowork or Claude Code connector goes to the default, unless the member chose a repository for that connection. That includes writes, which go there without asking the member to confirm the repository." | no | none | allowed. It states where calls land and names no remedy. Added by the owner's instruction of 2026-11-30, and Task 15 reads it as merged |
 
 ### 11.3 Result
 
@@ -5996,7 +6013,7 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 | Group | Questions | Count | State |
 |---|---|---|---|
 | A | A1 to A17 | 17 | all answered on 2026-11-27. A10 answered again on 2026-11-28 |
-| B | B1 to B17 | 17 | B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 and B17 come with Task 17, and their defaults were taken by the controller on 2026-11-30. The owner may override them |
+| B | B1 to B17 | 17 | B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 awaits the owner |
 | C | C1, C3, C4, C6, C7, C8, C9 | 7 | C1 to C8 answered. C9 is a new note for the server project |
 | D | D1 to D52 and D55 to D74, less the unused D6, D8 and D24 | 69 | D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults. D70 to D74 come with Task 17. The owner answered D70 and D72 on 2026-11-30. The controller took the defaults of D71, D73 and D74 that day, and the owner may override them |
 | S | S1 to S3 | 3 | open, for the server project |
@@ -6008,18 +6025,18 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 - Each question keeps its text, so the reasoning stays on record. Where a question says "If unanswered", that answer is the accepted one, unless a table here says otherwise.
 - The plan needs these reviews before Phase B starts. `scope-keeper` checks coverage against the kickoff, the rulings and the contract. `privacy-auditor` reads §8.7, §11 and the new strings, because the design changes what is sent. `hook-reviewer` reads §6.
 - `claude-platform-expert` answers question B15. Gate G1 answered its fourth point on 2026-11-28, because `$HOME` expanded in the probe's commands. The rest bears on Task 13 alone, for the `--help` checks it runs itself. No other task waits on B15.
-- On 2026-11-30 the owner gave eight rulings, after gate G2's first attempt was refused (Task 14). The table below records them. Two of them answer questions D70 and D72. The controller took the defaults of questions B16, B17, D71, D73 and D74, which Task 17 raised, and the owner may override any of them.
+- On 2026-11-30 the owner gave eight rulings, after gate G2's first attempt was refused (Task 14). The table below records them. Two of them answer questions D70 and D72. The controller took the defaults of questions D71, D73 and D74, which Task 17 raised, and the owner may override any of them. `claude-platform-expert`'s probe answered most of B16, and B17 awaits the owner.
 
 | Ruling of 2026-11-30 | Where it lands | Cost |
 |---|---|---|
 | Move the bundled CLI out of the plugin's top-level `bin/` folder, so the plugin can install in Cowork and Claude.ai, and have the commands call it as `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"`. It sends nothing more | Task 17, §4, §8.42, §14.2 | one rename, twenty lines in eleven other production files and twelve test files. The cause of the refusal is not confirmed, so the retry of Task 17.8 may be refused again |
-| `privacyPolicyUrl` is `https://resultstheory.com/privacy` in `plugin.json` | commit `3391675`. It closes the validator's `PRIVACY_URL_MISSING` warning (§13.2) | none |
-| The plugin's icon is the owner's `icon-light.png`, added as `plugins/semanticly/.claude-plugin/icon.png` | the owner's commit, outside the task list. It addresses the validator's `ICON_MISSING` warning (§13.2) | none in the build. No task of this plan adds the file |
+| `privacyPolicyUrl` is `https://resultstheory.com/privacy` in `plugin.json` | commit `3391675`. It clears the validator's `PRIVACY_URL_MISSING` warning (§13.2) | none |
+| The plugin's icon is the owner's `icon-light.png`, added as `plugins/semanticly/.claude-plugin/icon.png` | the owner's commit, outside the task list. It clears the validator's `ICON_MISSING` warning. release-engineer ran all three validator commands with the file present on 2026-11-30 and got "✔ These checks found nothing to report" and "✔ Validation passed", with no manifest key (§13.2) | none in the build. No task of this plan adds the file |
 | Task 13's fix round restores "Tell your members before you set a default." in the admin section | §8.29, Task 13. Question D62 is answered yes for this sentence | none |
-| Task 13's fix round adds one sentence from contract §3 to the admin section. It says a default applies at once to members' Claude.ai, Desktop and Cowork calls that name no repository, and that writes there need no prompt | §8.29, Task 13. tester-docs quotes contract §3 for the bytes, and Task 15's audit reads the sentence | one README sentence |
+| Task 13's fix round adds a contract §3 sentence to the admin section. It says a default applies at once to members' Claude.ai, Desktop and Cowork calls that name no repository, and that writes there need no prompt | §8.29 holds the bytes, with their sources in rulings §26.4, contract §3 and contract §4. Audit row `rd-93`, §8.6 claim 88, Task 13 | one README paragraph of three sentences |
 | "Bump the version to the next logical increment" | Task 16. The number is `0.2.0`, as question B9 accepted. The bump is held until Task 17 and Task 15 are done | none beyond §10 |
-| The Cowork retry merges the branch to `main`, because no one uses the plugin yet. At `0.1.0` the Release workflow publishes nothing, because tag `v0.1.0` exists (`release.yml:35-37`). It sends nothing more | question D70, Task 17.8 check 2 | all of Phase B reaches `main` at `0.1.0` before Tasks 15 and 16 |
-| A new subagent, `agent-maintainer`, owns `.claude/agents/` and makes the path change there in its own commits | question D72, Task 17 step 9 | the agent files name the old path until its commit |
+| The Cowork retry merges the branch to `main`, because no one uses the plugin yet. At `0.1.0` the Release workflow publishes nothing, because tag `v0.1.0` exists (`release.yml:35-37`). It sends nothing more. The merge waits on Task 17 step 7 and Task 13's fix round | question D70, Task 17.8 check 2 | all of Phase B reaches `main` at `0.1.0` before Tasks 15 and 16, and `main` then differs from tag `v0.1.0` |
+| A new subagent, `agent-maintainer`, owns `.claude/agents/` and makes the path change there in its own commits | question D72, Task 17 step 9. Done in `a308211`, which changed the eight lines and added the bullet "The plugin never has a top-level `bin/` directory, because Claude.ai and Cowork then refuse to install it." at `cli-developer.md:32` and `release-engineer.md:47` | the agent files name `scripts/semanticly` before the CLI moves there, so every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly` until Task 17 step 6 |
 
 These points are decided. Each line states its cost.
 
@@ -6473,21 +6490,22 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
 
 **B16. For `claude-platform-expert`. Four platform points Task 17 rests on.**
 
-- **Default taken by the controller on 2026-11-30. The owner may override it.**
-- Whether Claude Code 2.1.311 substitutes `${CLAUDE_PLUGIN_ROOT}` in a plugin command's body, inside inline code, before the model reads it. The owner's ruling cites https://code.claude.com/docs/en/plugins/manifest-reference, "Where each variable resolves", and this revision did not re-read it.
-- On Windows, which path form the substitution gives, and whether the Bash tool under Git Bash runs `"<that path>/scripts/semanticly" whoami`.
-- Whether Claude Code puts a plugin's top-level `bin/` on the Bash tool's `PATH`. If it does, `! semanticly login` inside Claude Code could reach the bundled copy before Task 17 and reaches only the downloaded copy after it (Task 17.5).
-- Whether the unbraced `$CLAUDE_PLUGIN_ROOT` of the `0.1.0` commands ever resolved, so whether the three commands worked at `0.1.0`.
-- If unanswered, Task 17 builds as ruled. Check 1 of Task 17.8 answers the first point on macOS. The other three points go into the closing summary as unverified (§13.3).
-- A "no" to the first point returns the command form to the owner. A "no" to the second adds a Windows caveat to §8.23. The third and fourth change nothing in the build.
+- **Answered by `claude-platform-expert`'s probe of 2026-11-30 on Claude Code 2.1.311, except the Git Bash half of the second point.**
+- First point, confirmed. Claude Code substitutes the braced `${CLAUDE_PLUGIN_ROOT}` inline in a plugin command's body before the model reads it. This matches https://code.claude.com/docs/en/plugins/manifest-reference, "Where each variable resolves".
+- Second point, partly confirmed. On Windows the substitution gives a `C:/` path with forward slashes. Whether the Bash tool under Git Bash runs a quoted path of that form is unconfirmed. Without Git Bash, Claude Code uses its PowerShell tool, and the `#!/bin/sh` CLI cannot run there. §8.23 and §13.3 carry this as unverified.
+- Third point, confirmed. Claude Code puts a plugin's top-level `bin/` on the Bash tool's `PATH`. Before Task 17 a bare `semanticly`, `! semanticly login` included, could reach the bundled copy. After it, a bare `semanticly` reaches only the downloaded copy (Task 17.5).
+- Fourth point, confirmed. The unbraced `$CLAUDE_PLUGIN_ROOT` reached the model as literal text, and the variable is not in the Bash tool's environment. The three commands were broken as written, at `0.1.0` and up to Task 17 (Task 17.1).
+- What remains changes nothing in the build. If Git Bash cannot run the path, §8.23 gains a Windows caveat, which returns to the owner.
 
 **B17. In Claude.ai and Cowork the commands load as skills. Should they say they run only in Claude Code?**
 
-- **Default taken by the controller on 2026-11-30. The owner may override it.**
+- **Awaiting the owner.** No default is taken.
 - Once the plugin installs there, Chat loads its commands as skills (§8.43). Each command tells Claude to run the CLI with the Bash tool.
-- Where no CLI runs, the call fails and sends nothing. Where the CLI runs with no token, it sends nothing before sign-in (§8.6 claim 1). Where a Cowork task runs the CLI on a signed-in computer, the command acts as it does in Claude Code, on the person's ask. All three statements are derived, and `claude-platform-expert` confirms where a Cowork task's Bash runs.
-- No ruling asks for a change. If unanswered, the commands stay as Task 17 leaves them.
-- A "yes" adds one sentence to each of the three commands, through skill-author, with §4, `tests/plugin/skill_blocks.py` and the S-tests changed with it. Task 15 audits the new model-read sentence.
+- Cowork runs shell commands in a virtual machine on the person's computer. The machine has no OS keychain, and its network reaches Anthropic's hosts alone unless the person allows more. Source: https://claude.com/docs/cowork/guide/network-access and https://claude.com/docs/cowork/hipaa-setup, as `claude-platform-expert` read them on 2026-11-30. Whether the plugin's folder is mounted in the machine is unconfirmed.
+- The plugin's hooks run on the host, not in the machine (§6.5). §3.4's Cowork paragraph rests on the connector's `recall` and the hooks alone, and assumes no Bash on the host.
+- Where no CLI runs, the call fails and sends nothing. Where the CLI runs with no token, it sends nothing before sign-in (§8.6 claim 1). In Cowork's machine both hold, and the network limit holds too. These statements are derived.
+- "No" leaves the commands as Task 17 leaves them. The cost is that a person who runs `/semanticly:recall` in Chat or Cowork sees a failed Bash call, or the CLI's sign-in refusal, and Claude relays it. Nothing is sent.
+- "Yes" adds one sentence to each of the three commands, through skill-author, with §4, `tests/plugin/skill_blocks.py` and the S-tests changed with it. The cost is a new model-read sentence, which Task 15 audits, and one more change to Task 11's text.
 
 ### 12.3 Group C, contract against the rulings or the kickoff
 
@@ -6643,11 +6661,11 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D67 | `hook_inputs.cap_seconds` now calls the CLI's `env_cap_seconds` (§6.11). When the bundled CLI does not load, `session-start.sh` cannot read its deadline through the helper. Does the wrapper then take the helper's existing loader exit, with one log line and exit 0? | Yes. The loader exit sends nothing and needs no deadline. | §6.11, §6.22. Another answer gives the wrapper a built-in 25 seconds of its own when the helper call prints no number, and adds one H-80 subtest. |
 | D68 | Does `login` keep polling the connector's provision call after the CLI's own `{}` call settles? Contract §10.1 step 5 says "Poll each call at the `202`'s `retry_after_seconds` for up to 60 seconds." | **Answered by the owner on 2026-11-29. No.** `login` stops polling the connector's call once the `{}` call settles and prints the branch line then. It departs from contract §10.1 step 5 and sends fewer requests. The cost is that `login` never reports a connector call still at `202`. That connection provisions itself on its next call that names no repository (contract §7.5). | §5.42 steps 5 and 6, §5.612, §8.7 row 2, test C-54. |
 | D69 | Does `login` with `--repo` or a `.semanticly` file bind without a terminal? Today piped stdin can drive the chooser and bind. | **Answered by the owner on 2026-11-29. No.** Without `in_terminal()` it signs in, prints the §5.91 row 29 line and stops. It mints no repository token, reads no branches, binds nothing and provisions nothing. It sends less. The cost is that scripted binding through piped input stops working, and such a binding moves to the console. | §5.47, §5.91 row 29, §8.7 row 3, test C-138. |
-| D70 | Where does the Cowork retry of Task 17.8 find the plugin? Cowork's Add marketplace takes `owner/repo`, and whether it accepts a branch is unconfirmed. A merge to `main` reaches every marketplace install at once, before Tasks 15 and 16 (§10.8). | **Answered by the owner on 2026-11-30.** The branch merges to `main`, and the owner adds `semantic-ly/claude-plugins` in Cowork. No one uses the plugin yet. At `0.1.0` the Release workflow publishes nothing, because tag `v0.1.0` exists (`release.yml:35-37`). The controller's earlier default, a scratch repository, is withdrawn. | Task 17.8 check 2. The merge puts all of Phase B on `main` at `0.1.0` before Tasks 15 and 16. Task 16's bump publishes later. |
+| D70 | Where does the Cowork retry of Task 17.8 find the plugin? Cowork's Add marketplace takes `owner/repo`, and whether it accepts a branch is unconfirmed. A merge to `main` reaches every marketplace install at once, before Tasks 15 and 16 (§10.8). | **Answered by the owner on 2026-11-30.** The branch merges to `main`, and the owner adds `semantic-ly/claude-plugins` in Cowork. No one uses the plugin yet. At `0.1.0` the Release workflow publishes nothing, because tag `v0.1.0` exists (`release.yml:35-37`). The controller's earlier default, a scratch repository, is withdrawn. | Task 17.8 check 2, which waits on Task 17 step 7 and Task 13's fix round, so the README on `main` is the fixed one. The merge puts all of Phase B on `main` at `0.1.0` before Tasks 15 and 16. `main` at `0.1.0` then differs from tag `v0.1.0`, whose release assets stay the old CLI and skill zip. A fresh marketplace install gets the new hooks and the new bundled CLI under the same number. Nothing more is sent because of it. A member who runs the released `v0.1.0` CLI's `login` gets no announced entry, so the new hooks and commands send nothing under a default (§10.8 last row). Task 16's bump publishes later. |
 | D71 | When does `README.md` line 799 change? Task 13's fix round also edits the README. | **Default taken by the controller on 2026-11-30. The owner may override it.** After Task 13's fix round commits, as a one-line commit by tester-docs. If that round is still open when Task 17 step 6 lands, the line joins it. Either way it lands after step 6. | Task 17 step 7. Which commit carries the line. |
-| D72 | Who changes the eight lines under `.claude/agents/` that name `bin/semanticly` (Task 17.2)? No build agent owns those files. | **Answered by the owner on 2026-11-30.** A new subagent, `agent-maintainer`, owns `.claude/agents/` and makes the path change there in its own commits. The controller's earlier default, the main session, is withdrawn. | Task 17 step 9. The agents read a stale path until that commit. `skill-author.md:18` also teaches the unbraced form, and the change braces it. |
+| D72 | Who changes the eight lines under `.claude/agents/` that name `bin/semanticly` (Task 17.2)? No build agent owns those files. | **Answered by the owner on 2026-11-30.** A new subagent, `agent-maintainer`, owns `.claude/agents/` and makes the path change there in its own commits. The controller's earlier default, the main session, is withdrawn. | Task 17 step 9. Done in `a308211` on 2026-11-30. It changed the eight lines, braced `skill-author.md:18`, and added the bullet "The plugin never has a top-level `bin/` directory, because Claude.ai and Cowork then refuse to install it." at `cli-developer.md:32` and `release-engineer.md:47`, as part of this work. Until Task 17 step 6 the agent files name a path the tree lacks, so every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly`. |
 | D73 | May L-09 pass when `plugins/semanticly/bin/` holds only an ignored `__pycache__` folder? Git leaves that folder on disk after the move. | **Default taken by the controller on 2026-11-30. The owner may override it.** Yes. Git never tracks it, so no checkout and no install holds it. | Test L-09. The stricter answer runs `git ls-files` and makes git a dependency of the plugin suite. |
-| D74 | Does the manifest sentence "Installs in Claude Code and in Cowork" stay between the refused attempt and the retry? Task 14's table returns it to the owner after a refusal. | **Default taken by the controller on 2026-11-30. The owner may override it.** It stays until the retry's result, because Task 17 is the owner's answer to the refusal. A second refusal returns it to the owner. | `plugin.json:4`, `marketplace.json:14` and the `M-after` block of `tests/plugin/skill_blocks.py`, if it goes. |
+| D74 | Does the manifest sentence "Installs in Claude Code and in Cowork" stay between the refused attempt and the retry? Task 14's table returns it to the owner after a refusal. | **Default taken by the controller on 2026-11-30. The owner may override it.** It stays until the retry's result, because Task 17 is the owner's answer to the refusal. If check 2 fails, the sentence is pulled from both manifests the same day, and the owner rules on it then. | `plugin.json:4`, `marketplace.json:14` and the `M-after` block of `tests/plugin/skill_blocks.py`, if it goes. |
 
 ### 12.5 Questions for the server project
 
@@ -6677,8 +6695,8 @@ The server is in a private repository, so the contract is the one source for wha
 - Phase B starts after the reviews §12.0 names. An answer that differs from a default changes the sections that question names before the task runs, and the changed strings are audited again against §11.1 before that task starts.
 - Question B15 holds back Task 13 alone (§12.0).
 - Session start can delay Claude's first reply by up to the hook deadline, 25 seconds, and it never fails the session (§6.22). Tasks 4, 7 and 12 check this against the merged code.
-- No task commits to `main`, tags or publishes. The owner merges to `main` for the Cowork retry of Task 17.8, at `0.1.0`, which publishes nothing (question D70).
-- Task 17 was added on 2026-11-30, after gate G2's first attempt was refused. Its number comes last, and it runs before Tasks 15 and 16. Its README step waits on Task 13's fix round (question D71). `agent-maintainer` changes the `.claude/agents/` lines in its own commits (question D72).
+- No task commits to `main`, tags or publishes. The owner merges to `main` for the Cowork retry of Task 17.8, at `0.1.0`, which publishes nothing (question D70). That merge waits on Task 17 step 7 and Task 13's fix round.
+- Task 17 was added on 2026-11-30, after gate G2's first attempt was refused. Its number comes last, and it runs before Tasks 15 and 16. Its README step waits on Task 13's fix round (question D71). `agent-maintainer` changed the `.claude/agents/` lines in `a308211` (question D72). Until Task 17 step 6, every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly`.
 
 | Task | Name | Waits on |
 |---|---|---|
@@ -6699,7 +6717,7 @@ The server is in a private repository, so the contract is the one source for wha
 | 14 | Gate G2, the Cowork install attempt | nothing for the attempt. It gates the Cowork text of Task 13 alone |
 | 15 | The string re-audit, the closing summary and the handoff | Tasks 13 and 17 |
 | 16 | The version bump | Tasks 15 and 17, and the owner's explicit instruction, given on 2026-11-30 (§12.0) |
-| 17 | Move the bundled CLI to `scripts/` and call it through `${CLAUDE_PLUGIN_ROOT}` | Task 12. Step 7 also waits on Task 13's fix round. Step 9 is `agent-maintainer`'s |
+| 17 | Move the bundled CLI to `scripts/` and call it through `${CLAUDE_PLUGIN_ROOT}` | Task 12. Step 7 waits on Task 13's fix round, and Task 17.8 check 2 waits on step 7. Step 9 is done (`a308211`) |
 
 ### Task 0: Test harness and the smoke origin pin
 
@@ -7067,6 +7085,7 @@ Checklist for the builder. Each item is already in the §8.2 text, and the build
 - [ ] Under a pending branch, the README says uploads wait and the first session start after the branch exists sends them (§8.21, §8.22).
 - [ ] The README's console page names match the live link. Gate G1's `no_branch` link used the path `/{org}/{slug}/connections`, where contract §21 names `/settings/connections` (§6.93). Check each page the README names, `/settings/connections` in §8.27 included, against a live refusal link and the console, and correct the wording. No client code builds a console URL, so only the README changes.
 - [ ] §8.27 says a connector added in Claude.ai is a separate connection that `login` sets up no branch for (§5.82).
+- [ ] Fix round of 2026-11-30. The admin section of §8.29 holds "Tell your members before you set a default." and the paragraph that opens "A default applies at once", byte for byte (§12.0, `rd-93`).
 
 ### Task 14: Gate G2, the Cowork install attempt
 
@@ -7122,6 +7141,7 @@ Checklist for the builder.
 - [ ] The re-audit reads the strings this fix pass changed or added, §5.91 rows 4, 20, 22 and 26 and `cm-39`, against §11.1.
 - [ ] The closing summary lists question D49, the CI jobs as required checks on `main`, as an owner's step with no task.
 - [ ] The closing summary lists question B7's request to the owner for one scrubbed Cowork transcript, which no task obtains.
+- [ ] Audit row `rd-93` reads the merged admin paragraph that opens "A default applies at once" against §11.1, and §8.6 claim 88 is traced to rulings §26.4, contract §3 and contract §4.
 
 ### Task 16: The version bump
 
@@ -7131,7 +7151,7 @@ Checklist for the builder.
 | Implements | §10.2 |
 | Tests | No new test. `tests/plugin/test_layout.py:165-168` compares the two values |
 | Agent | release-engineer, on the owner's explicit instruction for this task (question D57) |
-| Waits on | Tasks 15 and 17, and the owner's explicit instruction. Nothing in this plan and no earlier statement stands in for that instruction. The owner gave it on 2026-11-30, "bump the version to the next logical increment", which is `0.2.0`, held until Tasks 17 and 15 are done (§12.0) |
+| Waits on | Tasks 15 and 17. The owner's instruction of 2026-11-30, "bump the version to the next logical increment", is the instruction this task needs. The number is `0.2.0`, and the owner held the bump until Tasks 17 and 15 are done (§12.0) |
 | Reviews after | scope-keeper |
 | Done-check | The owner's instruction is quoted in the task's report with its date. Both values read `0.2.0`, or the number the owner gives. The commit changes those two lines and nothing else. The four suites pass. `release-engineer` states whether a merge to `main` would publish, and names the tag. The merge stays the owner's act |
 
@@ -7144,8 +7164,8 @@ The owner ruled on 2026-11-30 that the bundled CLI leaves the plugin's top-level
 | Files | The rename `plugins/semanticly/bin/semanticly` to `plugins/semanticly/scripts/semanticly`. The five hook wrappers and `hooks/hook_inputs.py`. `commands/recall.md`, `remember.md`, `init.md`. `.github/workflows/ci.yml`. `README.md` line 799. Twelve test files. Task 17.2 lists each file with its lines |
 | Implements | The owner's ruling of 2026-11-30 (§12.0). §8.42 finding 1. The second attempt of gate G2 (Task 14) |
 | Tests | L-09, L-10, S-26 and H-118 are new. L-07, S-18, S-27 and S-28 change. Every path constant of Task 17.2 moves to `scripts/`. All are written first and shown red, except S-27, which is a guard (Task 17.4) |
-| Agent | test-engineer writes Task 17.4 first. Then cli-developer makes the move, hook-developer changes the hooks, skill-author changes the commands and release-engineer changes `ci.yml`. tester-docs changes the README line. `agent-maintainer` changes the `.claude/agents/` lines in its own commits (question D72). The owner runs Task 17.8 |
-| Waits on | Task 12, which left the four suites green. Step 7 also waits on Task 13's fix round (question D71) |
+| Agent | test-engineer writes Task 17.4 first. Then cli-developer makes the move, hook-developer changes the hooks, skill-author changes the commands and release-engineer changes `ci.yml`. tester-docs changes the README line. `agent-maintainer` changed the `.claude/agents/` lines in `a308211` (question D72). The owner runs Task 17.8 |
+| Waits on | Task 12, which left the four suites green. Step 7 also waits on Task 13's fix round (question D71). Task 17.8 check 2 waits on step 7 and Task 13's fix round (question D70) |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper, release-engineer |
 | Done-check | `git ls-files plugins/semanticly/bin` prints nothing. `git ls-files -s plugins/semanticly/scripts/semanticly` prints mode `100755`. `git diff -M --summary 3391675 HEAD -- plugins/semanticly` shows `rename plugins/semanticly/{bin => scripts}/semanticly (100%)`. `git grep -n 'bin/semanticly' -- plugins tests .github scripts README.md` prints nothing. `git grep -n '\$CLAUDE_PLUGIN_ROOT' -- plugins` prints nothing. The four suites pass. Both validator runs of §13.2 print "Validation passed". The `VERSION = ` line is unchanged. The owner has reported the result of Task 17.8 |
 
@@ -7156,8 +7176,8 @@ The owner ruled on 2026-11-30 that the bundled CLI leaves the plugin's top-level
 - Claude's documentation says Claude.ai and Cowork refuse a plugin with a top-level `bin/` directory. Source: https://claude.com/docs/plugins/platform-support, https://claude.com/docs/plugins/build and https://claude.com/docs/plugins/org-sync, as §8.42 read them on 2026-11-26 and the owner's ruling quotes them.
 - The org-sync page says "Keep executables in another directory, such as scripts/, and reference them as ${CLAUDE_PLUGIN_ROOT}/scripts/<name>". Source: the owner's ruling, quoting https://claude.com/docs/plugins/org-sync.
 - That rule is the only documented install rule the plugin breaks. The cause of the refusal is strongly indicated and not confirmed, because the 400 carried no body.
-- Claude's documentation says plugin variables are not in the Bash tool's environment, and that Claude Code substitutes `${...}` references inline in skill and command bodies. Source: https://code.claude.com/docs/en/plugins/manifest-reference, "Where each variable resolves", as the owner's ruling quotes it. This revision did not re-read the page, and question B16 asks `claude-platform-expert` to confirm it.
-- The commands write `"$CLAUDE_PLUGIN_ROOT/bin/semanticly"` today, unbraced. If the page is right, that form reaches the shell as an empty variable, and `/semanticly:recall`, `/semanticly:remember` and `/semanticly:init` run `/bin/semanticly`, which does not exist (derived). The failure sends nothing.
+- Claude's documentation says plugin variables are not in the Bash tool's environment, and that Claude Code substitutes `${...}` references inline in skill and command bodies. Source: https://code.claude.com/docs/en/plugins/manifest-reference, "Where each variable resolves". `claude-platform-expert`'s probe of 2026-11-30 on Claude Code 2.1.311 confirmed the braced substitution (question B16).
+- The commands write `"$CLAUDE_PLUGIN_ROOT/bin/semanticly"` today, unbraced. The same probe found that this form reaches the model as literal text and that the variable is not in the Bash tool's environment. The three commands were broken as written, at `0.1.0` and up to this task. The failure sends nothing.
 
 #### 17.2 Every file and line that changes
 
@@ -7199,7 +7219,9 @@ These files hold no reference and do not change.
 - The two manifests, `.mcp.json`, `.gitattributes` and `tests/package/`.
 - The CLI's own source never names its folder.
 
-Eight lines under `.claude/agents/` name the old path. The owner ruled on 2026-11-30 that a new subagent, `agent-maintainer`, owns `.claude/agents/` and changes them in its own commits (question D72, Task 17 step 9). Each line gets the new path, and `skill-author.md:18` also gets the braced form.
+Eight lines under `.claude/agents/` named the old path. The owner ruled on 2026-11-30 that a new subagent, `agent-maintainer`, owns `.claude/agents/` and changes them in its own commits (question D72, Task 17 step 9). `a308211` did it. Each line names the new path, and `skill-author.md:18` has the braced form. The same commit added the bullet "The plugin never has a top-level `bin/` directory, because Claude.ai and Cowork then refuse to install it." at `cli-developer.md:32` and `release-engineer.md:47`, as part of that work.
+
+The agent files now name `scripts/semanticly` while the tree still holds `bin/semanticly`. Until step 6 lands, every reviewer brief for this branch says the CLI is still at `plugins/semanticly/bin/semanticly`.
 
 - `cli-developer.md:3`, `:10` and `:39`
 - `hook-developer.md:12`, `hook-reviewer.md:17` and `privacy-auditor.md:17`
@@ -7280,7 +7302,7 @@ test-engineer writes these first, in one commit, and shows each red except the g
 
 - The whole-file check at `test_skill.py:293` compares each command with `skill_blocks.py`. It turns red through the four `skill_blocks.py` lines, and green when the commands change.
 - Every hook test runs the real tree's wrappers, so the existing suites prove that the hooks reach the CLI at its new path. The copies in rows 17 to 20 of Task 17.2 do the same for the copied trees.
-- No suite proves that Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` in a command body. The first check of Task 17.8 is that proof, and it is manual (question B16).
+- No suite proves that Claude Code substitutes `${CLAUDE_PLUGIN_ROOT}` in a command body. `claude-platform-expert`'s probe confirmed it on 2026-11-30 (question B16), and the first check of Task 17.8 confirms it by hand on the built plugin.
 - No suite proves that Cowork accepts the plugin. The second check of Task 17.8 is that proof.
 - §9.3 holds these rows, and §9.93 counts them.
 
@@ -7292,13 +7314,14 @@ Nothing in the plugin relies on `bin/` being on Claude Code's `PATH`.
 - `SKILL.md` names no CLI and no command line (S-27).
 - The three commands run the CLI by its full path alone. Their bare mentions, `recall.md:32-33`, `remember.md:52-53`, `init.md:34` and `init.md:39`, name steps the person takes in a terminal, and each command tells the model not to take them.
 - The person's terminal copy is separate. README step 2 has the person download the Release asset `semanticly` and move it to `~/.local/bin` (`README.md:250-266`). On Windows the person keeps it in a folder of their own and runs it through Python (`README.md:439-444`). `ci.yml:145` builds that asset from the bundled file and keeps its name, so neither passage changes.
-- `README.md:271-273` mentions `! semanticly login` run inside Claude Code. If Claude Code puts a plugin's `bin/` on the Bash tool's `PATH`, that run could have reached the bundled copy before this task, and after it reaches only the downloaded copy (derived). The README has the person install the downloaded copy in step 2, before step 3. Whether Claude Code does this is unconfirmed, and question B16 asks.
+- Claude Code puts a plugin's top-level `bin/` on the Bash tool's `PATH`, as `claude-platform-expert`'s probe of 2026-11-30 confirmed (question B16). Before this task a bare `semanticly` inside Claude Code could reach the bundled copy. After it, a bare `semanticly` reaches only the downloaded copy.
+- `README.md:271-273` mentions `! semanticly login` run inside Claude Code. That run now reaches the downloaded copy, which the README has the person install in step 2, before step 3. The sentence stays true, because `login` run inside Claude Code sets up nothing else in either copy at `0.2.0` (§5.613).
 
 #### 17.6 Outbound paths
 
 - Task 17 adds no outbound path and changes none. The hooks and the commands run the same file with the same arguments, from a new folder.
 - A Cowork install, if Task 17.8 succeeds, lets the Cowork roads of §6.5 run. Those roads are already rows of §8.7, so the README's statements of what is sent stay true. privacy-auditor confirms it against §8.7.
-- In Claude.ai and Cowork the commands load as skills (§8.43). Question B17 asks what they should say there. Where no CLI runs, the call fails and sends nothing. Where the CLI runs with no token, it sends nothing before sign-in (§8.6 claim 1). Both statements are derived.
+- In Claude.ai and Cowork the commands load as skills (§8.43). Question B17 asks what they should say there. Where no CLI runs, the call fails and sends nothing. Where the CLI runs with no token, it sends nothing before sign-in (§8.6 claim 1). Cowork runs shell commands in a virtual machine with no OS keychain and a network limited to Anthropic's hosts (question B17). These statements are derived.
 
 #### 17.7 Steps
 
@@ -7310,7 +7333,7 @@ Nothing in the plugin relies on `bin/` being on Claude Code's `PATH`.
 6. The main session commits steps 2 to 5 together, so no commit on the branch has hooks or commands that point at a missing file (derived). The four suites pass, and both validator runs print "Validation passed".
 7. tester-docs changes `README.md` line 799, after Task 13's fix round has committed. If that round is still open when step 6 lands, the line joins that round instead (question D71). Either way the line lands after step 6, so the README never names a path the tree lacks.
 8. The owner runs Task 17.8.
-9. `agent-maintainer` changes the eight `.claude/agents/` lines of Task 17.2 in its own commits, after step 6 (question D72). No other agent edits those files, and no test covers them.
+9. `agent-maintainer` changed the eight `.claude/agents/` lines of Task 17.2 and added the `bin/` bullet in `a308211`, on 2026-11-30 (question D72). Done. No other agent edits those files, and no test covers them.
 
 Task 13's fix round edits the README, and step 7 touches one README line, so the two cannot collide when step 7 waits. `tests/plugin/test_readme.py:25` changes in step 1. If Task 13's fix round also edits that file, the second commit to land takes the other's line 25.
 
@@ -7321,12 +7344,13 @@ The owner makes both checks.
 | # | Check | What it proves | A pass | A failure |
 |---|---|---|---|---|
 | 1 | In Claude Code on macOS, with the plugin installed from this branch, run `/semanticly:init` | Claude Code substituted `${CLAUDE_PLUGIN_ROOT}` in the command body (question B16) | Claude's Bash call shows an absolute path that ends `/scripts/semanticly whoami`, and `whoami` prints its `repo` line | the call shows the literal `${CLAUDE_PLUGIN_ROOT}` or fails to find the file. The command form returns to the owner |
-| 2 | Merge the branch to `main` (question D70). In Cowork, open Customize > Plugins > Add > Add marketplace with the browser's developer tools open on the `create-org-marketplace` request, and add `semantic-ly/claude-plugins` | Cowork accepts the plugin without a top-level `bin/` | Task 14's "The install worked" row applies (below) | the 400's response body names the next cause. The owner brings the body back, and the next step is a new ruling |
+| 2 | After step 7 and Task 13's fix round have landed, merge the branch to `main` (question D70). In Cowork, open Customize > Plugins > Add > Add marketplace with the browser's developer tools open on the `create-org-marketplace` request, and add `semantic-ly/claude-plugins` | Cowork accepts the plugin without a top-level `bin/` | Task 14's "The install worked" row applies (below) | the 400's response body names the next cause. The owner brings the body back, and the next step is a new ruling |
 
 - The owner answered question D70 on 2026-11-30. The retry merges to `main`, because no one uses the plugin yet.
 - The merge publishes no release. The manifest still says `0.1.0`, and tag `v0.1.0` exists, so the Release workflow's `version` job sets `release=false` (`release.yml:35-37`). CI still runs on the push.
 - The merge puts all of Phase B on `main` at `0.1.0` before Tasks 15 and 16. release-engineer confirms before the merge that the manifest version is unchanged.
 - Check 1 runs before the merge, from the branch, so a broken command form never reaches `main`.
+- Check 2 waits on step 7 and on Task 13's fix round, so the README that reaches `main` is the fixed one and names the CLI's new path.
 
 When check 2 passes, Task 14's "worked" row applies.
 
@@ -7335,7 +7359,7 @@ When check 2 passes, Task 14's "worked" row applies.
 - The manifest sentence "Installs in Claude Code and in Cowork" stays in both manifests.
 - tester-docs makes the README change as Task 14 describes, with Task 15's README audit rows re-run if Task 15 has already run.
 
-When check 2 fails again, the README's two published sentences stay, and the manifest sentence returns to the owner (question D74).
+When check 2 fails again, the README's two published sentences stay. The manifest sentence is pulled from both manifests the same day, and the owner rules on it then (question D74).
 
 #### 17.9 Out of scope
 
@@ -7352,7 +7376,8 @@ Checklist for the builder.
 - [ ] The Release asset keeps the name `semanticly`. release-engineer confirms that the floor job compiles and runs the new path and that the build job copies it.
 - [ ] A reference in this plan of the form `bin/semanticly:NNN` reads as `scripts/semanticly:NNN` after the move (§1.3).
 - [ ] Task 15 re-audits the changed strings, which are the four command lines and the five log lines.
-- [ ] `agent-maintainer` has changed the eight `.claude/agents/` lines, and `git grep -n 'bin/semanticly' -- .claude/agents` prints nothing.
+- [x] `agent-maintainer` changed the eight `.claude/agents/` lines and added the `bin/` bullet in `a308211`. `git grep -n 'bin/semanticly' -- .claude/agents` prints nothing.
+- [ ] Until step 6 lands, every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly`.
 - [ ] Before the merge of Task 17.8 check 2, release-engineer confirms that `plugin.json:3` still reads `0.1.0`.
 
 ### 13.2 Closing verification
@@ -7369,7 +7394,7 @@ claude plugin validate --strict .
 ```
 
 - The validator is judged by its printed output and never by its exit status. A pass prints `✔ Validation passed`.
-- Both validator runs printed "Validation passed" before 2026-11-30. The plugin run also printed two directory warnings, `ICON_MISSING` and `PRIVACY_URL_MISSING`, which the command says do not change the result. The owner's rulings of 2026-11-30 add the privacy URL and an icon (§12.0). Task 15's run records which warnings remain, and whether the icon clears `ICON_MISSING` is unconfirmed.
+- Both validator runs printed "Validation passed" before 2026-11-30. The plugin run also printed two directory warnings, `ICON_MISSING` and `PRIVACY_URL_MISSING`, which the command says do not change the result. The owner's rulings of 2026-11-30 add the privacy URL and an icon (§12.0). On 2026-11-30 release-engineer ran all three validator commands with `.claude-plugin/icon.png` present and got "✔ These checks found nothing to report" and "✔ Validation passed", with no manifest key for the icon. Neither warning remains.
 - `--strict` does not turn those two warnings into a failure. `--profile directory` is the flag that exits 1 on them, and this round does not run it.
 - The validator does not mention `bin/` or the `${user_config.api_url}` URL. A pass says nothing about whether Claude.ai or Cowork accepts the plugin.
 - The validator takes `README.md` from the repository root, because the plugin folder has none.
@@ -7387,7 +7412,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 | The fallback against an old server and how it was tested | §7, §9.71 |
 | The two privacy tests and their results | §9.5, tests P-01 to P-17 |
 | Open questions | Every question in §12 that is still open |
-| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs. In Cowork, any MCP server whose name contains `semanticly` counts as the connector (§6.54). A `repo` argument the model chose counts as `named` when the first result carries no first-call line (§6.53 step 8, H-60). A model that can write the transcript file could plant a `recall` the parser reads. The platform points of question B16 that Task 17.8 does not check, which are the Windows substitution, a plugin's `bin/` on the Bash `PATH`, and whether the `0.1.0` commands resolved |
+| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs. In Cowork, any MCP server whose name contains `semanticly` counts as the connector (§6.54). A `repo` argument the model chose counts as `named` when the first result carries no first-call line (§6.53 step 8, H-60). A model that can write the transcript file could plant a `recall` the parser reads. Unverified, from question B16. Windows substitutes a `C:/` path with forward slashes, and whether Git Bash runs a quoted path of that form is unconfirmed. Without Git Bash, Claude Code uses its PowerShell tool, and the `#!/bin/sh` CLI cannot run there (§8.23) |
 | Owner's steps with no task | Question D49, the CI jobs as required checks on `main`. Question B7, one scrubbed Cowork transcript |
 | What was left as it was | §14 |
 
@@ -7435,7 +7460,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 - `scripts/package.sh` stays, and the skill zip stays a release asset (question B2).
 - `release.yml` stays. `ci.yml` changes four paths in Task 17 and nothing else. No environment guard and no required check is added by a file change (questions D48, D49).
 - `plugins/semanticly/.mcp.json` keeps its `${user_config.api_url}/mcp` URL (Task 17.9).
-- The owner's rulings of 2026-11-30 address the validator's two advisories. Commit `3391675` adds `privacyPolicyUrl`, and the owner adds `.claude-plugin/icon.png` outside the task list (§12.0).
+- The owner's rulings of 2026-11-30 clear the validator's two advisories. Commit `3391675` adds `privacyPolicyUrl`, and the owner adds `.claude-plugin/icon.png` outside the task list. release-engineer's validator runs of 2026-11-30 report nothing (§12.0, §13.2).
 
 ### 14.5 Tests and fixtures
 
@@ -7449,7 +7474,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 - `export` reads no default (question D52).
 - No hook looks a default up between session starts, and no run of `resolve-repo` answers from the session record (§5.36).
 - No fallback is built for an old CLI under the new hooks, because the hooks run the bundled CLI alone (§7.44).
-- No task builds a fix for the two validator warnings, `ICON_MISSING` and `PRIVACY_URL_MISSING`. The owner's own changes of 2026-11-30 address them (§12.0).
+- No task builds a fix for the two validator warnings, `ICON_MISSING` and `PRIVACY_URL_MISSING`. The owner's own changes of 2026-11-30 clear them (§12.0, §13.2).
 - No `SEMANTICLY_REPO` variable returns, and nothing sets the connection's chosen repository (rulings §26.5).
 - No citation of §26.1 exists in the tree, so none moves to §27.1 (contract §19).
 - The plugin renders no branch template and parses no branch name.
