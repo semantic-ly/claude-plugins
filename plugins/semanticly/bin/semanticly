@@ -1468,7 +1468,7 @@ class Cutoff:
             self.sock = None
             if duplicate is not None:
                 try:
-                    os.close(duplicate)
+                    socket.close(duplicate)
                 except OSError:
                     pass
 
