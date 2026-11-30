@@ -45,8 +45,9 @@ is true.
 - Every prompt in every project on this machine is sent as a search query to
   the default repository, including projects that have nothing to do with the
   organization. Setting `"prompt_recall": false` in
-  `~/.semanticly/config.json` stops these queries. It does not stop a search
-  Claude makes itself through the connector.
+  `~/.semanticly/config.json` stops these queries. Write `false` without
+  quotes. Any other value leaves per-prompt recall on. The setting does not
+  stop a search Claude makes itself through the connector.
 - Every session in every project is uploaded to the default repository for
   extraction. The first session in a project uploads that project's earlier
   transcripts, including ones from before you installed the plugin.
@@ -141,8 +142,9 @@ uninstall it.
 
 ### What is sent, and when
 
-Every request carries your sign-in, the client's name and the CLI's version.
-"Either" in a last column means a `.semanticly` file or a default.
+Every request to Semantic.ly carries your sign-in. Each tool call also sends
+the client's name and the CLI's version. "Either" in a last column means a
+`.semanticly` file or a default.
 
 #### Requests that carry your text
 
@@ -153,7 +155,7 @@ into every session.
 |---|---|---|
 | Each session start | A recall request for the repository, with the session's id and no search text. The facts that come back are added to the session's context. | Either |
 | Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
-| Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path stays on your machine. You can turn this off. | Either, and write access |
+| Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
 | Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through the plugin's connector. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. | The connector connected and signed in. No `semanticly login` is needed |
 
@@ -176,7 +178,8 @@ name.
 | `/semanticly:recall` | The text you gave the command, as a search query. In a project with no `.semanticly` file, the list request goes first, once. | Either |
 | `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
 | `/semanticly:init` | A request for your sign-in's own details, and the list request. The command sends two list requests in a project with no `.semanticly` file and one in a project with one. When your keychain holds the repository's token, it also asks for the repository's branches, with one request under a default and two under a `.semanticly` file. None of these carries a prompt, a transcript or a project's name. | Your sign-in |
-| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember`, `ingest` and `whoami`. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+| `semanticly resolve-repo` | Without `--session`, the list request, when neither `--repo` nor a `.semanticly` file names the repository. With `--session=ID`, the requests of a session start, as the last two rows of "Requests with no prompt and no transcript" list them. Under a default that `login` showed you, those include the token request and the branch requests. It also writes a record for that session under `~/.semanticly`. None of these carries a prompt, a transcript or a project's name. The plugin's session-start hook runs this command with `--session`. | Your sign-in |
 
 Under a default, a command or a hand-run CLI call sends its query or fact
 only after `semanticly login`, run in a terminal, has shown you the
@@ -185,9 +188,16 @@ statements above. Before that it prints one line that says to run
 `semanticly login`" explains that step.
 
 A transcript upload holds the text of your messages and of Claude's replies,
-verbatim, with each message's id and role. Tool calls, tool results and
-thinking blocks are left out. If a secret appears in the text of the
-conversation, it is part of the upload.
+verbatim, with each message's id and role. These are left out.
+
+- Tool calls, tool results and thinking blocks
+- Compaction summaries
+- The text of slash commands and skills that Claude Code adds to the
+  conversation
+- The output of Claude Code's built-in commands
+- The shell commands you run with `!`, and their output
+
+If a secret appears in the text of the conversation, it is part of the upload.
 
 ### When you can read the repository and cannot write to it
 
@@ -210,12 +220,16 @@ A Cowork task has no project folder, so no `.semanticly` file applies. Where
 the plugin's hooks run in a Cowork task, they use the repository that the
 task's first successful recall used, and only when one of these set it.
 
-- You or the task's project instructions named it.
+- You, the task's project instructions, or Claude in that recall named it.
 - You chose it for the connection.
 - An admin set it as a default.
 
 Each prompt in the task is then sent to that repository as a search query,
-and the task's conversation is uploaded there when you can write to it. When
+and the task's conversation is uploaded there when you can write to it. The
+upload needs two more things. A per-prompt recall in the task must have
+recorded that you can write there, so with `"prompt_recall": false` the
+conversation is not uploaded. And this computer's keychain must hold a token
+for that repository, or `SEMANTICLY_TOKEN` must hold one. When
 the server picked the repository only because it is the one repository you
 hold, the hooks send no prompt and upload nothing. When the repository is an
 admin's default, the hooks send nothing until `semanticly login` has shown
@@ -279,11 +293,18 @@ there too.
    and "Turning off per-prompt recall and capture" shows the file. Turning
    the plugin off stops everything.
 
+   If you set `SEMANTICLY_TOKEN`, unset it for this run. Under it, `login`
+   prints the statements and stops there. It records nothing, requests no
+   token for the default and creates no branch.
+
    ```bash
    semanticly login
    ```
 
-   With no organization default, `login` prints one line.
+   `login` first prints
+   `Opening your browser to sign in. If it does not open, visit:` and the
+   sign-in address on the next line. After the browser sign-in, with no
+   organization default, `login` prints one line.
 
    ```
    Signed in as dana.
@@ -311,15 +332,21 @@ there too.
    entries and the line about `"capture"` are left out.
 
    `login` prints every line but the last at once. It can then wait up to 60
-   seconds for your branch before it prints the last line, which is one of
-   four.
+   seconds for your branch before it prints the last line. These are the
+   last lines you can expect.
 
    | Last line | What it means |
    |---|---|
    | `Your branch on acme/support is agents/dana.` | Your facts and uploads land on that branch. |
    | `Your branch on acme/support is still being created. Recall reads main until it exists, and capture waits.` | You have nothing to do. Nothing is uploaded until the branch exists. The first session start after that uploads what waited. |
-   | ``This connection has no branch for `acme/support`. Choose one at <link>, or run `semanticly init` in a terminal.`` | No branch could be created for you. Open the link and choose a branch. |
+   | `No branch could be created for you on acme/support. Recall and capture are refused until this connection has a branch. Choose one at <link>.` | No branch could be created for you. Open the link and choose a branch. |
+   | A sentence from Semantic.ly that says no branch could be created, such as ``This connection has no branch for `acme/support`. Choose one at <link>, or run `semanticly init` in a terminal.`` | The same. `login` prints this form when Semantic.ly words the line itself. |
    | `You read acme/support and do not write there, so you have no branch and nothing is uploaded.` | Recall works. Nothing is uploaded. |
+
+   When Semantic.ly refuses your branch for another reason, `login` prints
+   the server's own sentence and exits with an error. When Semantic.ly cannot
+   create branches at all, `login` lists the repository's branches and asks
+   you to pick one.
 
    A branch is your own line of a repository, where the facts you and Claude
    write land. Nobody else reads them until they are reviewed, and everyone
@@ -378,8 +405,10 @@ there too.
    run with `claude -p` cannot do this sign-in, so sign in once from an
    interactive session first.
 
-The CLI reaches `https://api.semantic.ly` with no configuration, through an
-HTTP proxy when your computer uses one. You need no environment variable.
+The CLI reaches `https://api.semantic.ly` with no configuration. When the
+`HTTPS_PROXY` environment variable names a proxy, the CLI's requests go
+through it. On macOS and Windows, a proxy in the system's network settings
+counts too. On Linux, only the variable counts.
 
 ### If a command says to run `semanticly login`
 
@@ -541,7 +570,10 @@ branch agents/dana
 | `your organization's default` | An admin set it for the organization. |
 | `the default an admin of acme set for you` | An admin set it for you. |
 | ``a default not yet confirmed on this machine; run `semanticly login` in a terminal`` | An admin set a default, and `semanticly login` has not yet shown you its statements in a terminal. The hooks and commands send nothing under it. |
-| `—` | The project has no file and no default applies. The hooks recall nothing and upload nothing from it. `whoami` also prints `—` when it could not ask Semantic.ly. |
+| `—` | The project has no file and no default applies. The hooks recall nothing and upload nothing from it. `whoami` also prints `—` when its request for the list of repositories fails, and when the project's `.semanticly` file cannot be read or does not hold one `org/name` line. In those two cases the project can still have a file or a default. |
+
+`whoami` first asks Semantic.ly for your sign-in's own details. When that
+request fails, `whoami` prints an error and none of the lines above.
 
 The plugin uses the first of these for a project.
 
@@ -663,7 +695,8 @@ answers ``You hold no write on `<org>/<repo>`, so `init` cannot bind it.``
 ## Turning off per-prompt recall and capture
 
 Per-prompt recall is on at install. To turn it off, set `prompt_recall` to
-`false` in `~/.semanticly/config.json`.
+`false` in `~/.semanticly/config.json`. Write `false` without quotes. Any
+other value leaves per-prompt recall on.
 
 ```json
 {
@@ -684,6 +717,9 @@ To stop the uploads, set `capture` to `false` in the same file.
   "capture": false
 }
 ```
+
+A missing key or `true` leaves capture on. Any other value turns capture off,
+as `false` does, and the hook log says the value is not true or false.
 
 This stops all background capture, in every project on this machine. No
 session transcript, no earlier transcript and no memory entry is uploaded.
@@ -715,12 +751,20 @@ A default follows these rules.
   member no default from that organization.
 - A member who belongs to two organizations whose defaults name different
   repositories gets no default.
-- One thing comes before a default. In Claude Code it is a project's
-  `.semanticly` file. In Claude.ai, Claude Desktop and Cowork it is the
-  repository the member chose for their connection.
+- In Claude Code, a project's `.semanticly` file comes before a default for
+  the plugin's hooks and commands.
+- A call through a connector, on any surface, uses a repository named in the
+  conversation or in the project's instructions first. Next comes the
+  repository the member chose for that connection, and only then a default.
 - A member who can write gets a branch of their own. It is created from a
   template when the repository becomes the current one for the member's
   connection. A member who only reads gets no branch.
+
+A default applies at once. From then on, every call that names no repository
+from a member's Claude.ai, Claude Desktop, Claude mobile app, Cowork or
+Claude Code connector goes to the default, unless the member chose a
+repository for that connection. That includes writes, which go there without
+asking the member to confirm the repository.
 
 ### What members send once a default is set
 
@@ -759,7 +803,7 @@ their own machine.
 
 Turning the plugin off, with `claude plugin disable semanticly@semanticly`,
 or uninstalling it is the full stop. Nothing an admin sets turns either key
-off for a member.
+off for a member. Tell your members before you set a default.
 
 ## Uninstalling
 
