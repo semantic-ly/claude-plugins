@@ -15,6 +15,8 @@ import unittest
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
+from skill_blocks import BLOCKS
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "plugins" / "semanticly"
 SESSION_START = PLUGIN / "hooks" / "session-start.sh"
@@ -227,6 +229,10 @@ class PluginManifest(unittest.TestCase):
     def manifest(self) -> dict:
         return json.loads(MANIFEST.read_text(encoding="utf-8"))
 
+    @staticmethod
+    def marketplace_description() -> str:
+        return json.loads(MARKETPLACE.read_text(encoding="utf-8"))["plugins"][0]["description"]
+
     @unittest.skipIf(CLAUDE_MISSING, SKIP_REASON)
     def test_the_real_validator_accepts_the_plugin(self):
         claude_bin = shutil.which("claude")
@@ -265,6 +271,23 @@ class PluginManifest(unittest.TestCase):
         description = self.manifest()["description"].lower()
         for word in ("hook", "skill", "connector", "claude code", "cowork"):
             self.assertIn(word, description)
+
+    def test_the_description_names_both_sources_of_the_repository(self):
+        """L-06. Both manifests name the `.semanticly` file and the default an admin set."""
+
+        for where, description in (("plugin.json", self.manifest()["description"]),
+                                   ("marketplace.json", self.marketplace_description())):
+            with self.subTest(manifest=where):
+                self.assertIn(".semanticly", description)
+                self.assertIn("default an organization admin set", description)
+
+    def test_both_descriptions_are_the_planned_value(self):
+        """The planned text is in both manifests, and the old text is in neither."""
+
+        for where, description in (("plugin.json", self.manifest()["description"]),
+                                   ("marketplace.json", self.marketplace_description())):
+            with self.subTest(manifest=where):
+                self.assertEqual(description, BLOCKS["M-after"])
 
     def test_user_config_holds_api_url_alone(self):
         user_config = self.manifest()["userConfig"]
