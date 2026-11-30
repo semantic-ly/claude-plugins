@@ -15,7 +15,7 @@ are `plugins/semanticly/skills/semanticly/SKILL.md`, the three commands in
 ## How these files are used
 
 - `SKILL.md` ships inside the plugin for Claude Code and Cowork. `scripts/package.sh` also ships it unchanged as a zip for Claude.ai and Claude Desktop, where there is no CLI and there are no hooks. So the skill speaks about the five tools, and it stays true on every surface.
-- The commands run only in Claude Code. They tell Claude to run the bundled CLI through `"$CLAUDE_PLUGIN_ROOT/bin/semanticly"`.
+- The commands run only in Claude Code. They tell Claude to run the bundled CLI through `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"`, with the braces, because plugin variables are not in the Bash tool's environment and Claude Code substitutes the braced form inline.
 - The skill's `description` decides when Claude loads the skill. The platform limits its length.
 
 ## Before you write

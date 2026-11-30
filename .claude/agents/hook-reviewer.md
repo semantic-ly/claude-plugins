@@ -14,7 +14,7 @@ tests.
 ## What to read
 
 - Read `plugins/semanticly/hooks/hooks.json` and every script and helper the change touches, whole.
-- Read the CLI command each changed hook runs, in `plugins/semanticly/bin/semanticly`.
+- Read the CLI command each changed hook runs, in `plugins/semanticly/scripts/semanticly`.
 - Read `tests/plugin/test_layout.py` and the tests for each changed hook.
 
 ## Checks

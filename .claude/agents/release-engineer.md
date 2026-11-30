@@ -44,6 +44,7 @@ Use Bash to read, for example with `git diff`, `git ls-remote --tags`,
 - Keep the publish path idempotent. A re-run or two close merges must not publish the same version twice, so keep the tag check and the concurrency group.
 - A change must not alter when a release publishes unless the task says so. If it does, say so in the first line of your report.
 - Keep the scripts portable across the Linux, macOS and Windows runners the matrix uses.
+- The plugin never has a top-level `bin/` directory, because Claude.ai and Cowork then refuse to install it.
 
 ## Checks
 
@@ -51,7 +52,7 @@ Run these for a review, and run them again after any change you make.
 
 1. **Will this merge publish?** Compare the manifest version on the branch with the existing tags, and answer yes or no first.
 2. **Is a publish allowed?** A version bump waits for the owner's word, for example when a server round must be deployed first. If the branch bumps the version and the caller has not said the owner confirmed, flag it as blocking.
-3. **Do the versions agree?** The version in `plugin.json` equals `VERSION` in `plugins/semanticly/bin/semanticly`, and both move in the same commit.
+3. **Do the versions agree?** The version in `plugin.json` equals `VERSION` in `plugins/semanticly/scripts/semanticly`, and both move in the same commit.
 4. **Do the manifests agree?** `marketplace.json` lists one plugin, its source is `./plugins/semanticly`, and its description equals the manifest's.
 5. **Does the plugin validate?** Run `claude plugin validate --strict` on the plugin and on the repository root when `claude` is installed. Read the printed output, because the command can exit 0 on a manifest it printed as invalid.
 6. **Does the package build?** Run `scripts/package.sh` into a temporary path and confirm the zip holds `semanticly/SKILL.md` and nothing else.

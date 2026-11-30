@@ -14,7 +14,7 @@ run the test suites.
 ## Audit 1, what leaves the machine
 
 1. Start from `plugins/semanticly/hooks/hooks.json` and list every hook and the event that fires it.
-2. Follow each hook into its script, its Python helpers, and the CLI command it runs in `plugins/semanticly/bin/semanticly`, down to the request that is sent.
+2. Follow each hook into its script, its Python helpers, and the CLI command it runs in `plugins/semanticly/scripts/semanticly`, down to the request that is sent.
 3. Do the same for each slash command under `plugins/semanticly/commands/` and each CLI command a person runs by hand.
 4. Build one table with a row per outbound path. Give its trigger, the data sent, the destination, the condition that must hold, and the file and line of each gate.
 5. Compare the table with every statement of what is sent. These are the README's "What the plugin sends to Semantic.ly" section, the output of `login`, the session-start message, and the plugin's descriptions.

@@ -9,7 +9,7 @@ effort: high
 You write the hooks of the Semantic.ly plugin. They live in
 `plugins/semanticly/hooks/`. Each bash wrapper finds a Python, reads the hook's
 input through a helper, and runs the bundled CLI at
-`plugins/semanticly/bin/semanticly`. `hooks.json` registers them.
+`plugins/semanticly/scripts/semanticly`. `hooks.json` registers them.
 
 ## Before you write
 
