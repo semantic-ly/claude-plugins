@@ -1,6 +1,6 @@
 """Print the repository a Cowork task's own `recall` named, or nothing.
 
-Usage: session_repo.py TRANSCRIPT
+Usage: session_repo.py TRANSCRIPT [--gated]
 
 A Cowork task has no `.semanticly`, so the prompt and capture hooks take its
 repository from the transcript. The source is the first successful result of
@@ -16,13 +16,17 @@ repository that passes the CLI's `REPO_RULE`, decides. With no matching line,
 the call's own `repo` argument decides, as basis `named`, when it fits the
 CLI's `.semanticly` rule and holds no newline. The read stops at the first
 successful result, so no later result changes the answer, and it stops at the
-first row that does not parse, as the CLI's slicer does.
+first row that does not parse, as the CLI's slicer does. A row that raises
+while it is read, a `tool_use_id` that is no string and a transcript past
+MAX_BYTES with no successful recall before that point each name nothing.
 
 The script prints the repository and exits 0 under basis `named`, `chosen`,
 `member_default` or `org_default`. Under `only_repo`, the server's inference,
 it prints nothing, writes one line to stderr and exits hook_inputs.EXIT_STOP.
 With no successful `recall` yet, or an unreadable transcript, it prints
-nothing and exits 0. A CLI that does not load exits EXIT_STOP with one reason
+nothing and exits 0. With `--gated`, which the capture hook passes, a default
+basis also needs the `announced.json` entry for `write`. Without one the script
+prints nothing, writes §6.82 row 17 and exits EXIT_STOP. A CLI that does not load exits EXIT_STOP with one reason
 on stderr.
 """
 
@@ -35,7 +39,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_STOP, Stop, load_cli  # noqa: E402
+from hook_inputs import EXIT_STOP, LOG_ROWS, Stop, load_cli  # noqa: E402
 
 RECALL_TOOL = re.compile(r"mcp__(?P<server>.+)__recall")
 CONNECTOR = "semanticly"
@@ -47,6 +51,10 @@ FIRST_CALL_LINE = re.compile(
 ONLY_REPO_ROW = ("this Cowork task's repository was the server's inference and nobody set it; "
                  "nothing {verb}")
 ONLY_REPO = "only_repo"
+DEFAULT_BASES = ("member_default", "org_default")
+
+# The transcript bytes read before the parser gives up.
+MAX_BYTES = 64 * 1024 * 1024
 
 
 def is_recall_tool(name: object) -> bool:
@@ -100,16 +108,22 @@ def decide(call_repo: object, text: str, cli) -> tuple[str, str]:
 
 
 def session_repo(transcript: Path, cli) -> tuple[str, str]:
-    """The `(repo, basis)` the first successful Semantic.ly `recall` result names, or `("", "")`."""
+    """The `(repo, basis)` the first successful Semantic.ly `recall` result names, or `("", "")`.
+
+    A row that does not parse, or raises while it is read, ends the read. So
+    does the first row that takes the read past MAX_BYTES.
+    """
 
     calls: dict[str, object] = {}
+    read = 0
     try:
         with open(transcript, "rb") as handle:
-            for raw in handle:
-                try:
-                    record = json.loads(raw.decode("utf-8"))
-                except (UnicodeDecodeError, ValueError):
+            while True:
+                raw = handle.readline(MAX_BYTES - read + 1)
+                read += len(raw)
+                if not raw or read > MAX_BYTES:
                     return "", ""
+                record = json.loads(raw.decode("utf-8"))
                 role, blocks = content_blocks(record)
                 for block in blocks:
                     if (role == "assistant" and block.get("type") == "tool_use"
@@ -119,15 +133,16 @@ def session_repo(transcript: Path, cli) -> tuple[str, str]:
                         calls[block["id"]] = (arguments.get("repo")
                                               if isinstance(arguments, dict) else None)
                     elif (role == "user" and block.get("type") == "tool_result"
-                          and block.get("tool_use_id") in calls and not block.get("is_error")):
+                          and isinstance(block.get("tool_use_id"), str)
+                          and block["tool_use_id"] in calls and not block.get("is_error")):
                         return decide(calls[block["tool_use_id"]], result_text(block), cli)
-    except OSError:
+    except Exception:
         return "", ""
-    return "", ""
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
+    gated = argv[2:] == ["--gated"]
+    if len(argv) != 2 and not gated:
         return 0
     try:
         cli = load_cli()
@@ -137,6 +152,10 @@ def main(argv: list[str]) -> int:
     repo, basis = session_repo(Path(argv[1]), cli)
     if basis == ONLY_REPO:
         print(ONLY_REPO_ROW.format(verb="captured"), file=sys.stderr)
+        return EXIT_STOP
+    if gated and basis in DEFAULT_BASES and cli.announced_entry(repo, "write") is None:
+        print(LOG_ROWS["unannounced"].replace("nothing recalled", "nothing captured"),
+              file=sys.stderr)
         return EXIT_STOP
     if repo:
         print(repo)
