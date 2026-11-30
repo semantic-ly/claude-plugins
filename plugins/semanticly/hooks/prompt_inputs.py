@@ -24,7 +24,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_OFF, EXIT_STOP, Stop, load_cli, locate, log_line, read_payload  # noqa: E402
+from hook_inputs import EXIT_OFF, EXIT_STOP, Off, Stop, load_cli, locate, log_line, read_payload  # noqa: E402
 from session_repo import session_repo  # noqa: E402
 
 # `utterance_too_long`'s ceiling, in code points. A longer prompt is queried
@@ -55,7 +55,8 @@ def pick_repo(cli, cowork: bool, transcript: str, session: str) -> str:
         return repo
     answer = locate(cli, session, "prompt")
     if not answer["send"]:
-        raise Stop(log_line(answer, "prompt"))
+        line = log_line(answer, "prompt")
+        raise Stop(line) if line else Off
     return answer["repo"]
 
 
@@ -84,6 +85,10 @@ def main(argv: list[str]) -> int:
     except Stop as stop:
         print("; ".join([*notes, str(stop)]), file=sys.stderr)
         return EXIT_STOP
+    except Off:
+        if notes:
+            print("; ".join(notes), file=sys.stderr)
+        return EXIT_OFF
     query, cut = cut_query(prompt)
     if cut:
         notes.append(cut)

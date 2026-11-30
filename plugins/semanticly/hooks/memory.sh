@@ -76,7 +76,7 @@ fi
 # The log line is the answer's headline, or the last line the CLI or the
 # headline reader wrote when there is none.
 : >"$errlog"
-answer="$("$py" "$cli" ingest --repo "$repo" --session-id "$session" \
+answer="$("$py" "$cli" ingest --repo="$repo" --session-id="$session" \
   --memory-dir "$memory" --json 2>"$errlog")"
 
 said="$(printf '%s' "$answer" | "$py" "$root/hooks/headline.py" 2>>"$errlog")"

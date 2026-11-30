@@ -106,9 +106,9 @@ LOG_ROWS = {
 }
 
 # Rows that end `nothing recalled` in the prompt hook and `nothing captured`
-# in a capture hook (§6.82). Row 17 keeps its ending in both.
+# in a capture hook (§6.82).
 BY_HOOK_ROWS = ("no_default", "not_default", "old_server", "signed_out", "unusable",
-                "lookup_failed", "lookup_killed", "failed", "aged")
+                "lookup_failed", "lookup_killed", "failed", "unannounced", "aged")
 LOOKUP_DETAIL = {
     "unusable": "the default it named cannot be used",
     "lookup_failed": "the lookup got no answer",
@@ -298,31 +298,21 @@ def locate(cli, session: str, mode: str) -> dict:
     return {**answer, "note": answer["note"] or last_line(caught.getvalue())}
 
 
-def signed_out(cli) -> bool:
-    """Whether the CLI holds no token to look a default up with."""
+def neither(mode: str, record: dict | None) -> dict:
+    """The answer for no source. Only the prompt hook logs, and only for a `none` record.
 
-    try:
-        cli.token_for(cli.load_config(), None)
-    except cli.NotSignedIn:
-        return True
-    except Exception:
-        return False
-    return False
-
-
-def neither(cli, mode: str, record: dict | None) -> dict:
-    """The answer for no source. The prompt hook logs why, and a capture hook says nothing.
-
-    A `none` record that says `not_signed_in` answers row 15. With no record
-    the keychain is asked, so an unbound project costs the keychain read
-    only when session start left nothing.
+    The row follows the record's `reason`: `not_signed_in` is row 15, a lookup
+    that did not answer is row 16, and any other reason is row 14. With no
+    record, a `file` record or a capture hook the hook says nothing, and no
+    keychain is read.
     """
 
-    if mode == "capture":
+    if mode == "capture" or record is None or record.get("basis") != "none":
         return answer_for()
-    if record is not None and record.get("basis") == "none":
-        return answer_for("signed_out" if record.get("reason") == "not_signed_in" else "no_default")
-    return answer_for("signed_out" if signed_out(cli) else "no_default")
+    reason = record.get("reason")
+    if reason in WHY:
+        return answer_for(WHY[reason])
+    return answer_for("lookup_killed" if reason == "lookup_killed" else "no_default")
 
 
 def locate_record(cli, session: str, mode: str) -> dict:
@@ -344,11 +334,11 @@ def locate_record(cli, session: str, mode: str) -> dict:
         if (stored and stored.get("basis") in cli.DEFAULT_BASES
                 and time.time() - stored["written_at"] > cli.SESSION_RECORD_MAX_AGE):
             return answer_for("aged")
-        return neither(cli, mode, None)
+        return neither(mode, None)
     repo = record.get("repo")
     if (record.get("basis") not in cli.DEFAULT_BASES or not isinstance(repo, str)
             or not cli.REPO_RULE.fullmatch(repo)):
-        return neither(cli, mode, record)
+        return neither(mode, record)
     level, provision = record.get("level"), record.get("provision")
     answer = answer_for(repo=repo, send=False, basis=record["basis"],
                         level=level if level in cli.LEVELS else "",
