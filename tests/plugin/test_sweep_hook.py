@@ -83,9 +83,13 @@ class Sweep(SweepTestCase):
         self.assertEqual((result.stdout, result.stderr), ("", ""))
         self.assertEqual(self.mount.requests, [])
 
-    def test_an_unbound_project_sweeps_nothing_and_says_nothing(self):
+    def test_an_unbound_project_sweeps_nothing(self):
+        """Session start runs first, as the platform does. The sweep reads the `none` record."""
+
         self.store_token()
         self.session_file("older", record("a1", "user", "one"))
+        self.run_hook(SESSION_START)
+        self.assertEqual(self.mount.requests, [])
         result = self.run_sweep()
         self.assertEqual((result.stdout, result.stderr), ("", ""))
         self.assertEqual(self.mount.requests, [])
@@ -97,6 +101,41 @@ class Sweep(SweepTestCase):
         self.assertIn("semanticly[sweep]:", result.stderr)
         self.assertNotIn("slt_not_a_repo", result.stderr)
         self.assertEqual(self.mount.requests, [])
+
+
+class BranchPendingSweep(SweepTestCase):
+    def test_branch_pending_stops_the_sweep_and_the_next_sweep_posts_the_same_tails(self):
+        """H-56, a guard under a `.semanticly` file. Run 1 stops at the first refusal."""
+
+        self.bind()
+        self.store_token()
+        self.session_file("sa", record("a1", "user", "one"))
+        self.session_file("sb", record("b1", "user", "two"))
+        pending = ("This connection's branch in `acme/support` is still being created, so "
+                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+        state = {"refuse": True, "posts": [], "reads": []}
+
+        def ingest(arguments):
+            if "slice" not in arguments:
+                state["reads"].append(arguments["session_ref"])
+                return fakes.tool_result("cursor", {"cursor": None})
+            state["posts"].append((arguments["session_ref"], arguments["slice"]))
+            if state["refuse"]:
+                state["refuse"] = False
+                return fakes.refusal("branch_pending", pending, beside={"retry_after_seconds": 5})
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        self.mount.script["ingest"] = ingest
+        first = self.run_sweep()
+        self.assertEqual(len(first.stderr.splitlines()), 1, first.stderr)
+        self.assertEqual(state["reads"], ["sa"], "the second cursor was read")
+        refused = dict(state["posts"])
+        state["reads"].clear(), state["posts"].clear()
+        self.run_sweep()
+        self.assertEqual(state["reads"], ["sa", "sb"])
+        posted = dict(state["posts"])
+        self.assertEqual(posted["sa"], refused["sa"], "run 2 posts the tail run 1 would have")
+        self.assertIn("sb", posted)
 
 
 class SweepExitsZero(SweepTestCase):

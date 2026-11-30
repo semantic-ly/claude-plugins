@@ -69,6 +69,20 @@ class HookExitTests(ProofTestCase):
                 self.reset()
                 row(name)
 
+    def test_a_block_marker_silences_the_session_whatever_the_record_says(self):
+        """H-100, a guard. An announced `bound` record beside a `.repo.block` marker sends nothing."""
+
+        self.default()
+        self.plant_record()
+        marker = self.record_path(kind="repo.block")
+        marker.write_text("", encoding="utf-8")
+        for hook, event in (("prompt", "UserPromptSubmit"), ("prompt", "UserPromptSubmit"),
+                            ("ingest", "PreCompact"), ("memory", "PreCompact"),
+                            ("sweep", "SessionStart")):
+            self.fire(hook, event=event)
+        self.assertEqual(self.mount.requests, [])
+        self.assertEqual(self.connections(), 0)
+
     # --- the child ----------------------------------------------------------------
 
     def row_child_exits_2(self, name):

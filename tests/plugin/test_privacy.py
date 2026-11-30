@@ -39,6 +39,7 @@ from proof import (
     ProofTestCase,
     fakes,
 )
+from strings import LOOKUP_SENTENCE
 from test_session_start import COWORK_PROJECT_DIR, UNSCOPED_TOKEN, cli, closed_port_origin
 
 LOOKUP_WAIT = "waits for session start's lookup (Task 7)"
@@ -291,8 +292,10 @@ class SlowLookupTests(ProofTestCase):
                 self.plant_record()
                 result = self.fire("session-start", source=source, SEMANTICLY_START_CAP="3")
                 self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
-                self.assertEqual(json.loads(result.stdout or "{}").get(
-                    "hookSpecificOutput", {}).get("additionalContext"), ROW_12C, MESSAGE_WAIT)
+                shown = json.loads(result.stdout or "{}")
+                self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"),
+                                 ROW_12C, MESSAGE_WAIT)
+                self.assertEqual(shown.get("systemMessage"), LOOKUP_SENTENCE, MESSAGE_WAIT)
                 self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
                                                   "tools/call"])
                 record = json.loads(self.record_path().read_text(encoding="utf-8"))
@@ -309,8 +312,10 @@ class SlowLookupTests(ProofTestCase):
                 self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
                     200, {"repo": REPO, "branch": "agents/dana"})
                 result = self.fire("session-start", source=source, SEMANTICLY_START_CAP="3")
-                self.assertEqual(json.loads(result.stdout or "{}").get(
-                    "hookSpecificOutput", {}).get("additionalContext"), ROW_12C, MESSAGE_WAIT)
+                shown = json.loads(result.stdout or "{}")
+                self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"),
+                                 ROW_12C, MESSAGE_WAIT)
+                self.assertEqual(shown.get("systemMessage"), LOOKUP_SENTENCE, MESSAGE_WAIT)
                 self.assertFalse(self.record_path().exists(),
                                  f"a killed run leaves no record: {LOOKUP_WAIT}")
                 self.later_hooks_are_silent()
