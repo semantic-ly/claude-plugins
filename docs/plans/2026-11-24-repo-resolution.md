@@ -670,7 +670,7 @@ never write or change a `.semanticly` file yourself.
 | line 2 | `description: Show the Semantic.ly repositories you can write to and where to bind this project.` | `description: Show which Semantic.ly repository this project uses, the repositories you can write to, and where to bind this project.` |
 | line 5 | `Show the person where this project's Semantic.ly memory can live.` | `Show the person which repository this project's Semantic.ly memory uses, and where it can live.` |
 | lines 7 to 9 | ``Run the bundled CLI with the Bash tool, as `"$CLAUDE_PLUGIN_ROOT/bin/semanticly" init`. Leave out `--repo`, because the project's `.semanticly` file names the repository when one exists.`` | the two-command paragraph above |
-| new passage | none | the `whoami` paragraph and its three bullets |
+| new passage | none | the `whoami` paragraph and its four bullets |
 | lines 11 to 17 | the "binds nothing" paragraph | unchanged but for its last sentence, which gains `, and it creates no branch` |
 | lines 19 to 21 | ``Relay what it prints. …`` | ``Relay what both commands print. …``, and the last sentence gains ``, and never write or change a `.semanticly` file yourself`` |
 
@@ -4539,7 +4539,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 |---|---|---|---|---|
 | C-40 | `test_whoami_prints_the_repository_the_basis_and_the_bound_branch` | Under a file, an org default, a member default and neither, the three lines read as §5.62 gives them. | §5.62 | new |
 | C-41 | `test_whoami_prints_a_dash_for_a_reader_with_no_token_and_with_no_bound_row` | `branch` is `—` in each of the three cases. | §5.62 | new |
-| C-137 | `test_whoami_and_the_read_only_init_read_no_branches_of_an_unannounced_default` | With the default's token in the keychain and no announced entry, `whoami` prints `repo   —`, the unconfirmed `basis` line and `branch —`, and sends no `GET …/branches`. `init` with no TTY sends none for the default either, with no `--repo` and with `--repo` naming the default's repository. The read-only `init` prints `TERMINAL_SENTENCE` in place of the branch list. With the entry planted, `whoami` and `init --repo` read the branches. | §5.622, §4.3, controller ruling of 2026-11-28 | new |
+| C-137 | `test_whoami_and_the_read_only_init_read_no_branches_of_an_unannounced_default` | With the default's token in the keychain and no announced entry, `whoami` prints `repo   —`, the unconfirmed `basis` line and `branch —`, and sends no `GET …/branches`. `init` with no TTY sends none for the default either, with no `--repo` and with `--repo` naming the default's repository. The read-only `init` prints `TERMINAL_SENTENCE` in place of the branch list. With the entry planted, `whoami` and `init --repo` read the branches. A no-flag `init` with the entry planted reads no branches of the default, as §4.3's table gives it, because the read-only `init` reads branches only for a repository a `.semanticly` file or `--repo` names. That sends less. | §5.622, §4.3, controller ruling of 2026-11-28 | new |
 | C-42 | `test_whoami_never_provisions_and_writes_nothing` | No `…/provision` request, no keychain write and no file change. | §5.62 | new |
 | C-43 | `test_whoami_json_adds_one_resolution_key_to_the_servers_body` | The server's keys are verbatim and `resolution` is the only addition. | §5.62 | new |
 | C-44 | `test_whoami_runs_over_v1_with_the_unscoped_token` (`test_mcp_client.py:219`) | The `/v1/whoami` request, found by path, goes out under the unscoped token. The request count changes because the branch read follows. | §5.62 | changed |
@@ -5417,15 +5417,17 @@ The table holds these tests:
 
 | Guard | Break applied in the temporary copy | Must fail |
 |---|---|---|
-| P-01, P-03, P-04 | the allow-list admits `only_repo` | P-01, P-03, P-04 |
-| P-01, P-02 | the prompt hook calls `recall` before `locate` | P-01, P-02 |
-| P-06, P-12 | the start run skips the delete of the earlier record | P-06, P-12, C-20 |
+| P-01, P-03, P-04 | the CLI's `DEFAULT_BASES` admits `only_repo`, so the lookup and every hook admit it. A break in the helper's `decide()` alone leaves P-01 and P-03 green, because a real session start already answers `none` for `only_repo` | P-01, P-03, P-04 |
+| P-01, P-02 | the prompt hook sends an extra `recall` ahead of `locate` | P-01, P-02 |
+| P-06, C-20 | the start run skips the delete of the earlier record | P-06, C-20 |
+| P-12 | the start run skips the delete and writes no record for a failed lookup. With the delete skipped alone the run still writes a `none` record over the earlier one, so P-12 proves that a failed lookup leaves a record that sends nothing, and C-20 alone protects the delete | P-12, P-06 |
 | L-07, H-89 | one wrapper runs a bare `semanticly` from `PATH` | L-07, H-89 |
 | P-07, K-03 | `resolve-repo` skips the sign-in check | P-07, K-03 |
 | C-11, P-10 | `resolve` puts the default ahead of the flag and the file | C-11, P-10, H-25 |
 | C-42 | `whoami` calls `…/provision` for the repository it resolved | C-42 |
 | H-27, P-11 | the Cowork exits are removed, so `locate` runs under Cowork's directory | H-27, P-11 |
-| H-35, H-46, P-09 | the `prompt` and `capture` modes run the lookup child when the record is missing | H-35, H-46, P-09, P-05 |
+| H-35, H-46, P-09 | the `prompt` and `capture` modes run the lookup child when the record is missing | H-35, H-46, P-09 |
+| P-05 | the prompt and capture hooks run the lookup child on every call. P-05 plants a good record, so a break for a missing record alone leaves it green | P-05 |
 | H-45, H-51 | the hooks ignore `announced` | H-45, H-51 |
 | P-14 | the start run skips step 2a and mints, provisions and recalls under an unannounced default | P-14, C-28, H-14 |
 | P-13 | `session-start.sh` writes `CLAUDE_CODE_USER_EMAIL`'s value into its log line, and, in a second break, the start run writes it into the record | P-13 |
@@ -5449,7 +5451,9 @@ The table holds these tests:
 | L-03 | `memory.sh` holds the banned word `reason` | L-03 |
 | K-02 | one hook exits 1 in an unbound project | K-02 |
 
-- The table holds 31 rows.
+- The table holds 33 rows. Task 12's mutation run of 2026-11-30 split rows 3 and 9, because P-12 and P-05 bit only under a stronger break, and reworded rows 1 and 2 to the breaks that bit (`task-12-report.md`).
+- The row 18 break needs two edits to bite both classes, `own_row = True` in `init_interactive` for `InteractiveInitTests`, and `login_repo`'s `own_row` for `LoginWithRepoTests`.
+- H-33's break drops the code for every code at once. It does not show each of the seven new codes biting alone.
 - Each of H-54 to H-56 runs its own break, one wrapper at a time.
 - The rows for H-33, H-36, H-37 and H-46 use the breaks Task 8's tests report applied to its prototype, where each test failed. Those tests pass on the unchanged tree because the behaviour exists or the hooks send nothing without a file.
 - L-03 had no break in Task 8, because it passed with `memory.sh` holding neither banned word. Task 12 shows its bite with the break above.
@@ -6967,15 +6971,16 @@ Checklist for the builder.
 
 Checklist for the builder. The first three items carry from Task 3's review, and the rest from Task 4's.
 
-- [ ] C-137 gains its subtest of a no-flag `init` with the announced entry planted. It reads the default's branches as C-74 expects.
+- [x] C-137 gains its subtest of a no-flag `init` with the announced entry planted. It reads no branches of the default, as §4.3's table gives it, which sends less (`3fb63ee`).
 - [x] C-74 joins the guard table of §9.823, with a break that has the read-only `init` call `…/provision`. The plan row is in place (2026-11-30). The bite is still shown in the full run.
-- [ ] C-140 tests the poll's 2-second fallback, `PROVISION_RETRY`, for a `202` with no usable `retry_after_seconds` (§5.42).
-- [ ] The test writer's Task 4 additions take the ids of §9.2. The `clear_session_repo` test is C-147, `CapRuleTests` is C-148, the login mint-stop clear test is C-149, and C-38's login half is C-150.
-- [ ] C-151 tests the 13-second deadline and the 5-second lookup timeout at their real values, by reading them, with no wait.
-- [ ] C-152 tests the row 32 path, where the delete succeeds and the write fails.
-- [ ] The connection's `send()` repeats the deadline check, so a connect that finishes a few milliseconds late still sends no request byte (§5.92).
-- [ ] When `socket.socket(fileno=…)` raises, the code closes the duplicated descriptor it made.
-- [ ] C-142 runs on a Windows CI runner, because the cutoff and the keychain bound are unverified there. That job becomes a required check with the others of question D49 (§10.6).
+- [x] C-140 tests the poll's 2-second fallback, `PROVISION_RETRY`, for a `202` with no usable `retry_after_seconds` (§5.42, `3fb63ee`).
+- [x] The test writer's Task 4 additions take the ids of §9.2. The `clear_session_repo` test is C-147, `CapRuleTests` is C-148, the login mint-stop clear test is C-149, and C-38's login half is C-150 (`3fb63ee`).
+- [x] C-151 tests the 13-second deadline and the 5-second lookup timeout at their real values, by reading them, with no wait (`3fb63ee`).
+- [x] C-152 tests the row 32 path, where the delete succeeds and the write fails (`3fb63ee`).
+- [x] The connection's `send()` repeats the deadline check, so a connect that finishes a few milliseconds late still sends no request byte (§5.92, `3fb63ee`).
+- [x] When `socket.socket(fileno=…)` raises, the code closes the duplicated descriptor it made, with `socket.close` (`3fb63ee`, `cc1a2ff`).
+- [x] The Credential Manager calls of the start run are bounded by the deadline on Windows (`3ade778`).
+- [x] C-142 runs on a Windows CI runner (`de4d155`), because the cutoff and the keychain bound are unverified there. That job becomes a required check with the others of question D49 (§10.6).
 - [x] H-80's no-keychain row runs only where no keychain tool exists, Linux CI without `secret-tool`, and is skipped on macOS. §9.74 says so (2026-11-30).
 - [x] §9.52's marks use underscores where the harness uses them, so the plan and `tests/plugin` name the same bytes (2026-11-30).
 - [x] §9.582 quotes the proof harness's header allow-list, copied from the merged harness (2026-11-30).
