@@ -78,6 +78,14 @@ SWEEP_FRESH_SECONDS = 5.0
 # The cap on the recall when the wrapper's seconds are no usable number.
 RUN_FALLBACK_SECONDS = 1.0
 
+# The session-start hook's deadline, the value `session-start.sh` holds in its
+# own HOOK_DEADLINE. The scan of earlier transcripts ends SCAN_MARGIN seconds
+# before it, which leaves the recall its floor and covers the helper's start.
+HOOK_DEADLINE = 25.0
+SCAN_MARGIN = 2.0
+SCAN_LATE = ("the scan of earlier sessions ran past the hook's deadline; their sentence is "
+             "left out")
+
 # What the run's `reason` becomes. The wrapper never sees the run's word.
 WHY = {
     "no_default": "no_default",
@@ -299,6 +307,14 @@ def locate(cli, session: str, mode: str, began: float = 0.0) -> dict:
         raise ValueError(f"locate has no {mode!r} mode")
     caught = io.StringIO()
     with contextlib.redirect_stderr(caught):
+        # `bound_repo` and `record_file_session` run here with no time bound.
+        # `bound_repo` walks up the project path and reads one file of at most
+        # SEMANTICLY_FILE_MAX_BYTES. `record_file_session` reads, deletes and
+        # writes the session's one small record. Neither grows with the
+        # machine's history, and a worker thread to cut them short could write
+        # a record after the hook moved on. `context_line` bounds the scan,
+        # the one step that grows.
+
         repo = bound_repo(cli)
         if repo:
             if session:
@@ -457,25 +473,37 @@ def log_line(answer: dict, mode: str = "start") -> str:
     return "; ".join(part for part in (text, answer["note"]) if part)
 
 
-def transcripts_beside(transcript: str) -> list[Path]:
-    """The other `*.jsonl` files in the directory of the payload's `transcript_path`."""
+def transcripts_beside(transcript: str, until: float = float("inf")) -> list[Path] | None:
+    """The other `*.jsonl` files in the directory of the payload's `transcript_path`.
+
+    None means `time.monotonic()` passed `until` before the listing ended.
+    """
 
     if not transcript:
         return []
     own = Path(transcript)
+    found = []
     try:
-        return [path for path in own.parent.glob("*.jsonl") if path.name != own.name]
+        for path in own.parent.glob("*.jsonl"):
+            if time.monotonic() > until:
+                return None
+            if path.name != own.name:
+                found.append(path)
     except OSError:
         return []
+    return found
 
 
-def first_session(cli, others: list[Path], repo: str) -> bool:
+def first_session(cli, others: list[Path], repo: str, until: float = float("inf")) -> bool | None:
     """Whether no other transcript's record names a default session that uploaded to `repo`.
 
-    An `unannounced` record uploaded nothing, so it does not count.
+    An `unannounced` record uploaded nothing, so it does not count. None means
+    `time.monotonic()` passed `until` before the scan ended.
     """
 
     for path in others:
+        if time.monotonic() > until:
+            return None
         record = cli.stored_session_repo(path.stem)
         if (record and record.get("basis") in cli.DEFAULT_BASES and record.get("repo") == repo
                 and record.get("provision") != "unannounced"):
@@ -483,18 +511,26 @@ def first_session(cli, others: list[Path], repo: str) -> bool:
     return True
 
 
-def context_line(cli, answer: dict, transcript: str) -> str:
+def context_line(cli, answer: dict, transcript: str, until: float = float("inf")) -> str:
     """The one JSON line `session_message.py` reads, with the fields of §6.13 and no other."""
+
+    # The scan of earlier transcripts ends at `until`, on the `time.monotonic()`
+    # clock. A scan that ends early leaves `earlier` at 0, so the sentence that
+    # counts them is left out, and it writes one line to stderr.
 
     basis, repo = answer["basis"], answer["repo"]
     status = (answer["provision"] or {}).get("status")
     uploads_possible = basis in cli.DEFAULT_BASES and status not in ("failed", "unannounced")
-    others = transcripts_beside(transcript) if uploads_possible else []
+    others = transcripts_beside(transcript, until) if uploads_possible else []
+    first = first_session(cli, others, repo, until) if others else False
+    if others is None or first is None:
+        print(SCAN_LATE, file=sys.stderr)
+        others, first = [], False
     return json.dumps({
         "basis": basis,
         "capture": cli.capture_setting()[0],
         "earlier": len(others),
-        "first_session": first_session(cli, others, repo) if others else False,
+        "first_session": first,
         "foreign": answer["foreign"],
         "level": answer["level"],
         "phrase": cli.default_phrase(basis, repo),
@@ -506,13 +542,15 @@ def context_line(cli, answer: dict, transcript: str) -> str:
 
 
 def session_start(raw: str, cowork: bool) -> list[str]:
+    began = time.monotonic()
     payload = read_payload(raw, ("session_id", "transcript_path"))
     cli = load_cli()
+    until = began + cap_seconds("SEMANTICLY_HOOK_DEADLINE", HOOK_DEADLINE, cli) - SCAN_MARGIN
     answer = locate(cli, payload["session_id"], "start")
     caught = io.StringIO()
     try:
         with contextlib.redirect_stderr(caught):
-            context = context_line(cli, answer, payload["transcript_path"])
+            context = context_line(cli, answer, payload["transcript_path"], until)
     except Exception as exc:
         if payload["session_id"] and answer["basis"] != "file":
             clear_record(cli, payload["session_id"])

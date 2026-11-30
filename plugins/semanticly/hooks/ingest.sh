@@ -78,7 +78,7 @@ transcript="$(printf '%s\n' "$located" | sed -n 2p)"
 repo="$(printf '%s\n' "$located" | sed -n 3p)"
 
 if [ -n "$cowork" ]; then
-  if ! repo="$("$py" "$root/hooks/session_repo.py" "$transcript" --gated 2>"$errlog")"; then
+  if ! repo="$("$py" "$root/hooks/session_repo.py" "$transcript" 2>"$errlog")"; then
     note "$(last_line)"
     exit 0
   fi

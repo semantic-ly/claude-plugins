@@ -10,12 +10,14 @@ result carries no line. Under `only_repo` it prints nothing and exits 3.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from strings import ROW_21
+from strings import ROW_17, ROW_21
 from test_ingest_hook import (
     OTHER_REPO,
     answered,
@@ -31,6 +33,8 @@ SESSION_REPO = PLUGIN / "hooks" / "session_repo.py"
 FOUR_BASES = ("named", "chosen", "member_default", "org_default")
 EVIL = "evil/repo"
 NO_FACTS = "No facts yet."
+DEFAULTS = ("member_default", "org_default")
+ORIGIN = "http://127.0.0.1:1"
 
 
 class SessionRepo(unittest.TestCase):
@@ -41,13 +45,34 @@ class SessionRepo(unittest.TestCase):
         self.addCleanup(scratch.cleanup)
         self.scratch = Path(scratch.name)
         self.transcript = self.scratch / "t.jsonl"
+        self.announce("write", REPO, OTHER_REPO)
 
-    def repo_of(self, *records: dict | str) -> subprocess.CompletedProcess:
+    def env(self) -> dict:
+        """The script's own state directory, so the machine's `announced.json` is never read."""
+
+        return {**os.environ, "SEMANTICLY_HOME": str(self.scratch / "semanticly"),
+                "CLAUDE_PLUGIN_OPTION_API_URL": ORIGIN, "HOME": str(self.scratch)}
+
+    def announce(self, variant: str | None, *repos: str) -> None:
+        """The entry `login` writes for each of `repos`, or none, under the account the CLI keys."""
+
+        home = self.scratch / "semanticly"
+        home.mkdir(exist_ok=True)
+        (home / "config.json").write_text(json.dumps({"username": "dana"}), encoding="utf-8")
+        entries = {}
+        for repo in repos if variant else ():
+            entries[f"dana@127.0.0.1:1:{repo}"] = {"at": "2026-11-26T18:04:11Z",
+                                                    "statements": 1, "variant": variant}
+        (home / "announced.json").write_text(json.dumps({"announced": entries}),
+                                             encoding="utf-8")
+
+    def repo_of(self, *records: dict | str, flags: tuple[str, ...] = ()
+                ) -> subprocess.CompletedProcess:
         self.transcript.write_text("".join(
             (r if isinstance(r, str) else json.dumps(r)) + "\n" for r in records),
             encoding="utf-8")
-        return subprocess.run(["python3", str(SESSION_REPO), str(self.transcript)],
-                              capture_output=True, text=True, timeout=30)
+        return subprocess.run([sys.executable, str(SESSION_REPO), str(self.transcript), *flags],
+                              capture_output=True, text=True, timeout=30, env=self.env())
 
     def assert_prints(self, result: subprocess.CompletedProcess, repo: str, note: str = "") -> None:
         self.assertEqual((result.returncode, result.stdout, result.stderr),
@@ -147,12 +172,60 @@ class SessionRepo(unittest.TestCase):
         self.assert_names_nothing(result)
 
     def test_the_first_results_line_names_the_repository_under_four_bases(self):
-        """H-64. The call leaves `repo` out, and each basis prints the line's repository."""
+        """H-64. The call leaves `repo` out, and each basis prints the line's repository.
 
+        A default prints when the announced `write` entry is planted, or when
+        the caller passes `--ungated`.
+        """
+
+        self.announce("write", OTHER_REPO)
         for basis in FOUR_BASES:
-            with self.subTest(basis=basis):
+            with self.subTest(basis=basis, entry="write"):
                 self.assert_prints(self.repo_of(*answered(None, basis, line_repo=OTHER_REPO)),
                                    OTHER_REPO)
+        self.announce(None)
+        for basis in FOUR_BASES:
+            with self.subTest(basis=basis, flag="--ungated"):
+                self.assert_prints(self.repo_of(*answered(None, basis, line_repo=OTHER_REPO),
+                                                flags=("--ungated",)), OTHER_REPO)
+
+    def test_a_default_with_no_flag_needs_the_announced_write_entry(self):
+        """A default basis gates by default. `named` and `chosen` need no entry (§6.5, §6.53)."""
+
+        row = ROW_17.replace("nothing recalled", "nothing captured") + "\n"
+        for entry in (None, "read"):
+            self.announce(entry, OTHER_REPO)
+            for basis in DEFAULTS:
+                with self.subTest(basis=basis, entry=entry):
+                    result = self.repo_of(*answered(None, basis, line_repo=OTHER_REPO))
+                    self.assertEqual((result.returncode, result.stdout, result.stderr),
+                                     (3, "", row))
+            for basis in ("named", "chosen"):
+                with self.subTest(basis=basis, entry=entry):
+                    self.assert_prints(self.repo_of(*answered(None, basis, line_repo=OTHER_REPO)),
+                                       OTHER_REPO)
+
+    def test_the_old_gated_flag_is_no_flag_and_names_nothing(self):
+        """A caller that still passes `--gated` gets silence, because the script reads no such flag."""
+
+        self.announce("write", OTHER_REPO)
+        self.assert_names_nothing(self.repo_of(
+            *answered(None, "org_default", line_repo=OTHER_REPO), flags=("--gated",)))
+
+    def test_an_organization_of_81_characters_fails_the_repo_rule_with_no_fallback(self):
+        """§6.53 step 7. A matching line whose repo fails `REPO_RULE` names nothing, not the call's `repo`."""
+
+        for length, prints in ((80, True), (81, False)):
+            organization = "a" * length
+            for basis in ("named", "org_default"):
+                with self.subTest(organization=length, basis=basis):
+                    result = self.repo_of(recall_call(REPO), recall_result(
+                        first_line(f"{organization}/support", basis) + "\n" + NO_FACTS),
+                        flags=("--ungated",))
+                    if prints:
+                        self.assert_prints(result, f"{organization}/support")
+                    else:
+                        self.assert_names_nothing(result)
 
     def test_only_repo_prints_nothing_and_exits_3_with_one_line(self):
         """H-65. Row 21's sentence is the one stderr line, and stdout is empty."""

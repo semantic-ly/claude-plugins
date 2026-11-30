@@ -378,7 +378,7 @@ class FileFailureTests(DefaultTestCase):
         self.plugin_root = self.plugin_with({})
         helper = self.plugin_root / "hooks" / "hook_inputs.py"
         text = helper.read_text(encoding="utf-8")
-        probe = "def context_line(cli, answer: dict, transcript: str) -> str:\n"
+        probe = "def context_line(cli, answer: dict, transcript: str, until: float = float(\"inf\")) -> str:\n"
         self.assertIn(probe, text)
         marker = '    """The one JSON line `session_message.py` reads, with the fields of §6.13 and no other."""\n'
         self.assertIn(marker, text)
@@ -498,6 +498,17 @@ class EarlierSessionsTests(DefaultTestCase):
         self.other_record("earlier", provision="unannounced")
         _, out = self.start()
         self.assertIn(fill(SENTENCE_A, REPO, n=1), self.lines(out), WAIT)
+
+    def test_a_scan_past_the_hook_deadline_leaves_the_earlier_sessions_sentence_out(self):
+        """The scan of the transcript folder stops at the hook's deadline and says so in one log line."""
+
+        self.default()
+        self.add_transcripts(2)
+        result, out = self.start(SEMANTICLY_HOOK_DEADLINE="0.2")
+        self.assertNotIn(fill(SENTENCE_A, REPO, n=3), self.lines(out))
+        self.assertEqual(self.lines(out)[0], fill(VARIANT_1, REPO))
+        self.assertEqual(result.stderr, "semanticly[session-start]: the scan of earlier sessions "
+                         "ran past the hook's deadline; their sentence is left out\n")
 
     def test_no_earlier_sessions_sentence_unless_the_session_uploads(self):
         """Absent for a reader, an empty directory, a later session, a failed branch and more."""

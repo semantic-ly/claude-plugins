@@ -186,6 +186,18 @@ class PluginLayout(unittest.TestCase):
                     self.assertIn(session, code)
                     self.assertNotIn(session.replace("=", " "), code)
 
+    def test_the_helper_and_the_wrapper_hold_the_same_hook_deadline(self):
+        """The helper bounds its scan by the deadline the wrapper keeps, so the two numbers agree."""
+
+        wrapper = re.search(r"^HOOK_DEADLINE=(\d+)$", SESSION_START.read_text(encoding="utf-8"),
+                            re.MULTILINE)
+        helper = re.search(r"^HOOK_DEADLINE = ([\d.]+)$",
+                           (PLUGIN / "hooks" / "hook_inputs.py").read_text(encoding="utf-8"),
+                           re.MULTILINE)
+        self.assertIsNotNone(wrapper)
+        self.assertIsNotNone(helper)
+        self.assertEqual(float(wrapper.group(1)), float(helper.group(1)))
+
     def test_the_session_start_wrapper_holds_no_sentence(self):
         """`session-start.sh` has no encoder heredoc and no sentence. `session_message.py` holds each once."""
 

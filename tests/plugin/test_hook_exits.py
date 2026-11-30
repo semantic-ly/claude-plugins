@@ -210,9 +210,13 @@ class HookExitTests(ProofTestCase):
         self.check(name, ("session-start",), CLAUDE_PLUGIN_OPTION_API_URL=closed_port_origin())
 
     def row_no_keychain_tool(self, name):
-        self.default()
         path = os.pathsep.join(p for p in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
                                if p)
+        if sys.platform == "win32" or shutil.which("security", path=path) or shutil.which(
+                "secret-tool", path=path):
+            self.skipTest("this machine has a keychain tool (`security`, `secret-tool` or the "
+                          "Windows credential store), so the no-keychain row cannot run here")
+        self.default()
         self.check(name, ALL, PATH=path)
 
     def row_no_session_id(self, name):

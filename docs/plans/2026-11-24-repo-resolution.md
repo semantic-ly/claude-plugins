@@ -6979,10 +6979,10 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [x] H-80's no-keychain row runs only where no keychain tool exists, Linux CI without `secret-tool`, and is skipped on macOS. §9.74 says so (2026-11-30).
 - [x] §9.52's marks use underscores where the harness uses them, so the plan and `tests/plugin` name the same bytes (2026-11-30).
 - [x] §9.582 quotes the proof harness's header allow-list, copied from the merged harness (2026-11-30).
-- [ ] The session-start helper's own in-process work, `bound_repo`, the first-session scan and `record_file_session`, has no time bound. Bound it by the hook's deadline, or record why it needs none (Task 7 review).
+- [x] The session-start helper's first-session scan stops at the hook's deadline less 2 seconds and leaves the earlier-sessions sentence out. `bound_repo` and `record_file_session` have no bound, and a code comment in `locate` says why (2026-11-30).
 - [x] §9.823 lists as guards, each with the break that showed its bite on a prototype in Task 8's review, H-33's new codes, H-36, H-37, H-46 and L-03 (2026-11-30). L-03's bite is still shown in the full run.
 - [x] §6 records the helper's `decide`, which the prompt, capture and sweep readers share, and its constants, `SWEEP_WAIT` 20 seconds, `SWEEP_POLL_SECONDS` 0.25 seconds and the freshness window of 5 seconds (Task 9 review). §6.12 holds it (2026-11-30).
-- [ ] A test gives the Cowork parser a first-call line whose organization is 81 characters long. `cli.REPO_RULE` fails, and the parser names nothing, with no fallback to the call's argument (§6.53 step 7).
+- [x] `test_an_organization_of_81_characters_fails_the_repo_rule_with_no_fallback` in `tests/plugin/test_session_repo.py` covers it (2026-11-30).
 - [x] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree (2026-11-30).
 
 ### Task 13: The README
