@@ -21,6 +21,7 @@ import subprocess
 import sys
 import threading
 import time
+import unittest
 import urllib.parse
 from types import SimpleNamespace
 from unittest import mock
@@ -118,6 +119,7 @@ class DefaultTestCase(McpTestCase):
             self.assertNotIn(mark.encode(), sent.blob(), "the query left the machine")
 
 
+POSIX_STAND_INS = "the keychain stand-ins are POSIX scripts that Windows cannot run"
 PROVISION_PATH = "/v1/repos/acme/support/provision"
 KEYS = ["announced", "basis", "level", "origin", "provision", "reason", "repo"]
 ROW_23 = "Semantic.ly could not replace this session's record on this machine."
@@ -1269,6 +1271,8 @@ class StartRunBoundTests(ResolveRepoTestCase):
             self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
 
         with self.subTest(stall="a keychain that hangs"):
+            if sys.platform == "win32":
+                self.skipTest(POSIX_STAND_INS)
             mount = self.start_mount(repo_token=False)
             self.announce(mount)
             snippet = (
@@ -1356,6 +1360,7 @@ class StartRunBoundTests(ResolveRepoTestCase):
         self.assertEqual(len(self.said(err)), 1, err)
         self.assertIn(".semanticly", err, "the line is the refusal")
 
+    @unittest.skipIf(sys.platform == "win32", POSIX_STAND_INS)
     def test_a_keychain_write_cut_short_by_the_deadline_writes_no_mint_stop(self):
         """Drives the start run with a store that hangs past a 2 s deadline."""
 
@@ -1372,6 +1377,7 @@ class StartRunBoundTests(ResolveRepoTestCase):
         self.assertFalse(stop.exists() and REPO in stop.read_text(encoding="utf-8"),
                          "a tool that never finished is no failed store")
 
+    @unittest.skipIf(sys.platform == "win32", POSIX_STAND_INS)
     def test_a_keychain_read_that_times_out_is_not_an_empty_keychain(self):
         """Drives the start run with a read that hangs past the keychain's own timeout."""
 
@@ -1469,6 +1475,75 @@ class StartRunBoundTests(ResolveRepoTestCase):
             mount.script["list_repos"] = fakes.repos_answer(ROWS, ORG_DEFAULT)
             line, err = self.start("c145-ok")
             self.assertLessEqual(len(self.said(err)), 1, err)
+
+
+class WindowsKeychainBoundTests(ResolveRepoTestCase):
+    """The start run bounds a Credential Manager call by the deadline, as it bounds a keychain tool.
+
+    The Credential Manager calls are in-process, so no subprocess timeout
+    reaches them. Each test patches `wincred_read` or `wincred_write` to hang,
+    and `keychain_backend` to choose the Credential Manager, so it runs on
+    every OS and needs no stand-in script.
+    """
+
+    HANG = 6.0
+
+    def credential_manager(self, mount: fakes.FakeMount, *, hang_read: bool = False,
+                           hang_write: bool = False) -> dict[str, str]:
+        """Patch the backend and the two calls over a dict that holds the unscoped token."""
+
+        def target(scope: str) -> str:
+            return cli.wincred_target(cli.keychain_account(scope, origin=mount.url))
+
+        store = {target(cli.UNSCOPED): UNSCOPED_SECRET}
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def read(name: str):
+            if hang_read and name == target(REPO):
+                release.wait(self.HANG)
+            return store.get(name)
+
+        def write(name: str, account: str, secret: str) -> bool:
+            if hang_write:
+                release.wait(self.HANG)
+            store[name] = secret
+            return True
+
+        for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
+                            ("wincred_read", read), ("wincred_write", write)):
+            self.enterContext(mock.patch.object(cli, name, value))
+        return store
+
+    def test_a_credential_manager_read_that_hangs_ends_the_start_run_at_the_deadline(self):
+        """Drives the start run with a 2 s deadline and a read of the repository's token that hangs."""
+
+        self.cap("4")
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        self.credential_manager(mount, hang_read=True)
+        started = time.monotonic()
+        line, _ = self.start("w1")
+        self.assertLess(time.monotonic() - started, 3.5, "the run waited for the read")
+        self.assertEqual(line["provision"]["status"], "unanswered",
+                         "a read that never answered is not an empty keychain")
+        self.assertEqual(self.mints(mount), [], "no mint after a read cut at the deadline")
+        self.assertFalse((self.home / "mint-stop.json").exists())
+
+    def test_a_credential_manager_write_that_hangs_ends_the_start_run_and_writes_no_mint_stop(self):
+        """Drives the start run with a 2 s deadline and a store of the minted token that hangs."""
+
+        self.cap("4")
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+        self.credential_manager(mount, hang_write=True)
+        started = time.monotonic()
+        self.start("w2")
+        self.assertLess(time.monotonic() - started, 3.5, "the run waited for the store")
+        self.assertEqual(len(self.mints(mount)), 1, "the run minted")
+        stop = self.home / "mint-stop.json"
+        self.assertFalse(stop.exists() and REPO in stop.read_text(encoding="utf-8"),
+                         "a store that never finished is no failed store")
 
 
 class StartRunKillTests(ResolveRepoTestCase):
