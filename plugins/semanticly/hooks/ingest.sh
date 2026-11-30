@@ -5,9 +5,12 @@
 # tool takes.
 #
 # The repository comes from the nearest `.semanticly` at or above
-# CLAUDE_PROJECT_DIR. Cowork's project dir is /private/var/empty, so a Cowork
-# task's repository is the one its own `recall` named, which
-# `hooks/session_repo.py` reads from the transcript.
+# CLAUDE_PROJECT_DIR, else from the record session start left for a default.
+# `hooks/hook_inputs.py` reads both and leaves the repository empty when the
+# record says to send nothing. `"capture": false` ends the hook first, in
+# silence. Cowork's project dir is /private/var/empty, so a Cowork task's
+# repository is the one its own `recall` named, which `hooks/session_repo.py`
+# reads from the transcript.
 #
 # This wrapper execs the bundled CLI and speaks no HTTP of its own. The CLI
 # gates on the level the session's last recall recorded, so a session below
@@ -25,8 +28,9 @@ note() { printf 'semanticly[ingest]: %s\n' "$1" >&2; }
 
 COWORK_PROJECT_DIR=/private/var/empty
 
-# hook_inputs.py's EXIT_STOP.
+# hook_inputs.py's EXIT_STOP and EXIT_OFF.
 INPUTS_STOP=3
+INPUTS_OFF=4
 
 root="${CLAUDE_PLUGIN_ROOT:-}"
 if [ -z "$root" ]; then
@@ -65,6 +69,7 @@ reader_exit=0
 located="$("$py" "$root/hooks/hook_inputs.py" ingest "$cowork" 2>"$errlog")" || reader_exit=$?
 case "$reader_exit" in
   0) ;;
+  "$INPUTS_OFF") said="$(last_line)"; [ -n "$said" ] && note "$said"; exit 0 ;;
   "$INPUTS_STOP") note "$(last_line)"; exit 0 ;;
   *) note "the hook's input reader failed: $(last_line); nothing captured"; exit 0 ;;
 esac

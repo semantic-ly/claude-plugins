@@ -23,8 +23,9 @@ note() { printf 'semanticly[memory]: %s\n' "$1" >&2; }
 
 COWORK_PROJECT_DIR=/private/var/empty
 
-# hook_inputs.py's EXIT_STOP.
+# hook_inputs.py's EXIT_STOP and EXIT_OFF.
 INPUTS_STOP=3
+INPUTS_OFF=4
 
 if [ "${CLAUDE_PROJECT_DIR:-}" = "$COWORK_PROJECT_DIR" ]; then
   exit 0
@@ -60,6 +61,7 @@ reader_exit=0
 located="$("$py" "$root/hooks/hook_inputs.py" memory 2>"$errlog")" || reader_exit=$?
 case "$reader_exit" in
   0) ;;
+  "$INPUTS_OFF") said="$(last_line)"; [ -n "$said" ] && note "$said"; exit 0 ;;
   "$INPUTS_STOP") note "$(last_line)"; exit 0 ;;
   *) note "the hook's input reader failed: $(last_line); nothing captured"; exit 0 ;;
 esac

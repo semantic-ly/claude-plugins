@@ -4,6 +4,7 @@
 Usage: hook_inputs.py HOOK [COWORK] < PAYLOAD
        hook_inputs.py cap NAME BUILT_IN
        hook_inputs.py run SECONDS CLI_ARG...
+       hook_inputs.py clear SESSION
 
 HOOK names the hook. COWORK is `1` under Cowork's project dir and empty
 elsewhere, and only `ingest` reads it. On success the script exits 0 and
@@ -25,7 +26,13 @@ goes to stderr.
 
 `cap` prints the seconds that environment variable NAME sets, never above
 BUILT_IN. `run` starts the bundled CLI with CLI_ARG... and ends it after
-SECONDS, passing its stdout and stderr on.
+SECONDS, passing its stdout and stderr on. `clear` deletes the record of a
+session whose start printed nothing, and keeps a `file` record.
+
+`ingest` and `memory` exit EXIT_OFF when `"capture"` is false in
+`config.json`, before they read the payload. Under a default they read the
+session record through `locate` and leave the repository empty when the
+record says to send nothing.
 
 It exits EXIT_STOP with one reason on stderr when the hook should call
 nothing. Every hook's Python loads the bundled CLI through `load_cli`, so a
@@ -40,6 +47,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
@@ -55,8 +63,10 @@ if sys.platform == "win32":
 
 CLI_PATH = Path(__file__).resolve().parents[1] / "bin" / "semanticly"
 
-# The hooks read this code. Any other failure is a crash.
+# The hooks read these codes. Any other failure is a crash. EXIT_OFF is the
+# capture switch, which ends the hook in silence.
 EXIT_STOP = 3
+EXIT_OFF = 4
 
 # The cap on the recall when the wrapper's seconds are no usable number.
 RUN_FALLBACK_SECONDS = 1.0
@@ -88,7 +98,17 @@ LOG_ROWS = {
                     "machine; nothing recalled"),
     "failed": "no branch could be confirmed for this connection on `{repo}`; nothing recalled",
     "no_session": "the hook payload named no session; nothing recalled",
+    "read": "this session holds `read` on `{repo}`; nothing captured",
+    "foreign": "this session started under another repository than `{repo}`; nothing captured",
+    "no_token": "this machine holds no token for `{repo}`; nothing captured",
+    "aged": ("this session's record is more than 7 days old, so nothing is sent until its next "
+             "session start; nothing recalled"),
 }
+
+# Rows that end `nothing recalled` in the prompt hook and `nothing captured`
+# in a capture hook (§6.82). Row 17 keeps its ending in both.
+BY_HOOK_ROWS = ("no_default", "not_default", "old_server", "signed_out", "unusable",
+                "lookup_failed", "lookup_killed", "failed", "aged")
 LOOKUP_DETAIL = {
     "unusable": "the default it named cannot be used",
     "lookup_failed": "the lookup got no answer",
@@ -99,6 +119,10 @@ RECALL_LATE = "the recall did not finish inside the hook's deadline; the session
 
 class Stop(Exception):
     """A reason the hook calls nothing, worded for the hook log."""
+
+
+class Off(Exception):
+    """Capture is off, so the hook ends in silence, or with the setting's one note."""
 
 
 def load_cli():
@@ -234,14 +258,18 @@ def start_answer(cli, found: dict) -> dict | None:
 def locate(cli, session: str, mode: str) -> dict:
     """Which repository applies, on what basis and at what level, as a dict.
 
-    Only `start` mode exists. It reads `.semanticly` in process, and a file
-    ends the lookup with the `file` record written in process. With no file
-    it runs the start run of §5.52 as a child and takes its answer from the
-    JSON line. A child that passes its cap, exits with any code but 0 and 2,
-    or prints no usable line is a kill. The helper then deletes the session's
-    record and hands on basis `none` with `why` `lookup_killed`. An exit of 2
-    deletes the record and raises Stop. A failure of the helper after the run
-    deletes it too, so a session whose start printed nothing sends nothing.
+    `start` mode reads `.semanticly` in process, and a file ends the lookup
+    with the `file` record written in process. With no file it runs the start
+    run of §5.52 as a child and takes its answer from the JSON line. A child
+    that passes its cap, exits with any code but 0 and 2, or prints no usable
+    line is a kill. The helper then deletes the session's record and hands on
+    basis `none` with `why` `lookup_killed`. An exit of 2 deletes the record
+    and raises Stop. A failure of the helper after the run deletes it too, so
+    a session whose start printed nothing sends nothing.
+
+    `prompt` and `capture` modes start no child and send nothing. A live
+    `.semanticly` answers first. Otherwise only the session's record answers
+    (`locate_record`).
 
     The dict holds `repo`, `send`, `basis`, `level`, `foreign`, `why`,
     `provision`, `row`, which names the log row, and `note`, the last line
@@ -250,6 +278,9 @@ def locate(cli, session: str, mode: str) -> dict:
     answer's `repo` is then still the default's name, and nothing is sent to it.
     """
 
+    if mode in ("prompt", "capture"):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return locate_record(cli, session, mode)
     if mode != "start":
         raise ValueError(f"locate has no {mode!r} mode")
     caught = io.StringIO()
@@ -265,6 +296,80 @@ def locate(cli, session: str, mode: str) -> dict:
         else:
             answer = answer_for("no_session", why="signed_out")
     return {**answer, "note": answer["note"] or last_line(caught.getvalue())}
+
+
+def signed_out(cli) -> bool:
+    """Whether the CLI holds no token to look a default up with."""
+
+    try:
+        cli.token_for(cli.load_config(), None)
+    except cli.NotSignedIn:
+        return True
+    except Exception:
+        return False
+    return False
+
+
+def neither(cli, mode: str, record: dict | None) -> dict:
+    """The answer for no source. The prompt hook logs why, and a capture hook says nothing.
+
+    A `none` record that says `not_signed_in` answers row 15. With no record
+    the keychain is asked, so an unbound project costs the keychain read
+    only when session start left nothing.
+    """
+
+    if mode == "capture":
+        return answer_for()
+    if record is not None and record.get("basis") == "none":
+        return answer_for("signed_out" if record.get("reason") == "not_signed_in" else "no_default")
+    return answer_for("signed_out" if signed_out(cli) else "no_default")
+
+
+def locate_record(cli, session: str, mode: str) -> dict:
+    """The answer of the `.semanticly` file, else of session start's record.
+
+    A default answers only when the record passes the allow-list of §6.12.
+    The record is the one `cli.read_session_repo` returns, so another
+    account, a block marker, a malformed file and an age over 7 days leave
+    none. A capture hook adds the rows of §6.41. Rows are checked in the order
+    unannounced, failed, then the capture rows.
+    """
+
+    repo = bound_repo(cli)
+    if repo:
+        return answer_for(repo=repo, send=True, basis="file")
+    record = cli.read_session_repo(session) if session else None
+    if record is None:
+        stored = cli.stored_session_repo(session) if session else None
+        if (stored and stored.get("basis") in cli.DEFAULT_BASES
+                and time.time() - stored["written_at"] > cli.SESSION_RECORD_MAX_AGE):
+            return answer_for("aged")
+        return neither(cli, mode, None)
+    repo = record.get("repo")
+    if (record.get("basis") not in cli.DEFAULT_BASES or not isinstance(repo, str)
+            or not cli.REPO_RULE.fullmatch(repo)):
+        return neither(cli, mode, record)
+    level, provision = record.get("level"), record.get("provision")
+    answer = answer_for(repo=repo, send=False, basis=record["basis"],
+                        level=level if level in cli.LEVELS else "",
+                        foreign=record.get("origin") != repo,
+                        provision={"branch": None, "message": None, "status": provision})
+    if provision == "unannounced" or cli.announced_entry(repo, level) is None:
+        answer["row"] = "unannounced"
+    elif provision == "failed":
+        answer["row"] = "failed"
+    elif mode == "capture":
+        if answer["level"] not in ("write", "admin"):
+            answer["row"] = "read"
+        elif answer["foreign"]:
+            answer["row"] = "foreign"
+        elif provision == "no_token":
+            answer["row"] = "no_token"
+        elif provision != "pending":
+            answer["send"] = True
+    else:
+        answer["send"] = True
+    return answer
 
 
 def clear_record(cli, session: str) -> None:
@@ -297,11 +402,13 @@ def helper_failed(exc: Exception) -> str:
     return f"the hook's helper failed ({type(exc).__name__}); nothing recalled"
 
 
-def log_line(answer: dict) -> str:
-    """The one stderr line of `start` mode, the helper's row joined with the child's line."""
+def log_line(answer: dict, mode: str = "start") -> str:
+    """The one stderr line of a mode, the helper's row joined with the child's line."""
 
     row = answer["row"]
     text = LOG_ROWS.get(row, "").format(detail=LOOKUP_DETAIL.get(row, ""), repo=answer["repo"])
+    if mode == "capture" and row in BY_HOOK_ROWS:
+        text = text.replace("nothing recalled", "nothing captured")
     return "; ".join(part for part in (text, answer["note"]) if part)
 
 
@@ -377,17 +484,41 @@ def sweep(raw: str, cowork: bool) -> list[str]:
     return [repo, os.path.dirname(transcript) if transcript else ""]
 
 
+def capture_cli():
+    """The loaded CLI, once `"capture"` is on. Off raises Off, with the setting's note if it has one."""
+
+    cli = load_cli()
+    on, typo = cli.capture_setting()
+    if not on:
+        raise Off(typo)
+    return cli
+
+
+def captured_repo(cli, session: str) -> str:
+    """The repository a capture hook uploads to, or "" for silence. A row ends the hook with Stop."""
+
+    answer = locate(cli, session, "capture")
+    if answer["send"]:
+        return answer["repo"]
+    line = log_line(answer, "capture")
+    if line:
+        raise Stop(line)
+    return ""
+
+
 def ingest(raw: str, cowork: bool) -> list[str]:
+    cli = capture_cli()
     payload = read_payload(raw, ("session_id", "transcript_path"))
     require_session_and_transcript(payload)
-    repo = "" if cowork else bound_repo(load_cli())
+    repo = "" if cowork else captured_repo(cli, payload["session_id"])
     return [payload["session_id"], payload["transcript_path"], repo]
 
 
 def memory(raw: str, cowork: bool) -> list[str]:
+    cli = capture_cli()
     payload = read_payload(raw, ("session_id", "transcript_path"))
     require_session_and_transcript(payload)
-    repo = bound_repo(load_cli())
+    repo = captured_repo(cli, payload["session_id"])
     directory = os.path.join(os.path.dirname(payload["transcript_path"]), "memory")
     return [payload["session_id"], directory, repo]
 
@@ -432,6 +563,21 @@ def run(argv: list[str]) -> int:
     return 0
 
 
+def clear(argv: list[str]) -> int:
+    """Delete the record of a session whose start printed nothing, unless it is a `file` record.
+
+    A `file` record stays, because the sweep reads it to know the session ran
+    under a file.
+    """
+
+    cli = load_cli()
+    session = argv[2] if len(argv) > 2 else ""
+    record = cli.stored_session_repo(session) if session else None
+    if session and (record is None or record.get("basis") != "file"):
+        clear_record(cli, session)
+    return 0
+
+
 def main(argv: list[str]) -> int:
     name = argv[1] if len(argv) > 1 else ""
     try:
@@ -439,6 +585,8 @@ def main(argv: list[str]) -> int:
             return cap(argv)
         if name == "run":
             return run(argv)
+        if name == "clear":
+            return clear(argv)
     except Stop as stop:
         print(stop, file=sys.stderr)
         return EXIT_STOP
@@ -451,6 +599,10 @@ def main(argv: list[str]) -> int:
     except Stop as stop:
         print(stop, file=sys.stderr)
         return EXIT_STOP
+    except Off as off:
+        if str(off):
+            print(off, file=sys.stderr)
+        return EXIT_OFF
     sys.stdout.write("".join(field + "\n" for field in fields))
     return 0
 

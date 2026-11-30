@@ -11,7 +11,8 @@ succeeds, such as a cut prompt, and is empty when there is nothing to say.
 
 It exits EXIT_STOP with one reason on stderr when the hook should call
 nothing, a CLI that does not load included, and EXIT_OFF in silence when the
-person turned per-prompt recall off. The config rule and the `.semanticly`
+person turned per-prompt recall off. Outside Cowork the repository is the
+`.semanticly` file's, else the one session start's record allows. The config rule and the `.semanticly`
 rule are the bundled CLI's, loaded and read through `hook_inputs.py`, and the
 Cowork reader is `session_repo.py`'s.
 """
@@ -23,16 +24,12 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_STOP, Stop, bound_repo, load_cli, read_payload  # noqa: E402
+from hook_inputs import EXIT_OFF, EXIT_STOP, Stop, load_cli, locate, log_line, read_payload  # noqa: E402
 from session_repo import session_repo  # noqa: E402
 
 # `utterance_too_long`'s ceiling, in code points. A longer prompt is queried
 # as its head, so a long paste is never refused.
 MAX_QUERY_CHARS = 2000
-
-# prompt-recall.sh reads this code and hook_inputs.EXIT_STOP. Any other
-# failure is a crash.
-EXIT_OFF = 4
 
 
 def read_prompt(raw: str) -> tuple[str, str, str]:
@@ -44,18 +41,22 @@ def read_prompt(raw: str) -> tuple[str, str, str]:
     return payload["session_id"], payload["prompt"], payload["transcript_path"]
 
 
-def pick_repo(cli, cowork: bool, transcript: str) -> str:
-    """The Cowork task's recalled repo, or the project's `.semanticly` repo."""
+def pick_repo(cli, cowork: bool, transcript: str, session: str) -> str:
+    """The Cowork task's recalled repo, else the repo `locate` allows for the prompt.
+
+    `locate` reads `.semanticly`, then session start's record. It starts no
+    child and makes no request, and a refusal raises Stop with its log row.
+    """
 
     if cowork:
         repo = session_repo(Path(transcript), cli.SEMANTICLY_FILE_RULE) if transcript else ""
         if not repo:
             raise Stop("this Cowork task named no repository in a recall; nothing recalled")
         return repo
-    repo = bound_repo(cli)
-    if not repo:
-        raise Stop("no .semanticly at or above the project; nothing recalled")
-    return repo
+    answer = locate(cli, session, "prompt")
+    if not answer["send"]:
+        raise Stop(log_line(answer, "prompt"))
+    return answer["repo"]
 
 
 def cut_query(prompt: str) -> tuple[str, str]:
@@ -79,7 +80,7 @@ def main(argv: list[str]) -> int:
     notes = [typo] if typo else []
     try:
         session, prompt, transcript = read_prompt(sys.stdin.read())
-        repo = pick_repo(cli, argv[1:2] == ["1"], transcript)
+        repo = pick_repo(cli, argv[1:2] == ["1"], transcript, session)
     except Stop as stop:
         print("; ".join([*notes, str(stop)]), file=sys.stderr)
         return EXIT_STOP

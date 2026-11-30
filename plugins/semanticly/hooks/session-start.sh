@@ -109,6 +109,13 @@ fi
 encoded=1
 printf '%s\n%s' "$context" "$answer" | "$py" "$root/hooks/session_message.py" 2>/dev/null || encoded=0
 
+# An encoder that failed leaves a session whose start printed nothing. The
+# helper deletes its record, unless it is a `file` record, so the later hooks
+# send nothing for it.
+if [ "$encoded" = 0 ] && [ -n "$session" ]; then
+  "$py" "$root/hooks/hook_inputs.py" clear "$session" >/dev/null 2>&1
+fi
+
 # The reader's line and the recall's line share the one log line.
 message="$said_by_reader"
 if [ -n "$said" ]; then

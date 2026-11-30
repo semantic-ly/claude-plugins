@@ -8,10 +8,11 @@
 # called and written nothing. The rule is the CLI's `prompt_recall_setting`.
 #
 # The repository comes from the nearest `.semanticly` at or above
-# CLAUDE_PROJECT_DIR. Cowork's project dir is /private/var/empty, so a Cowork
-# task's repository is the one its own `recall` named, which
-# `hooks/session_repo.py` reads from the transcript. With neither, the
-# hook calls nothing. `hooks/prompt_inputs.py` reads all of this.
+# CLAUDE_PROJECT_DIR, else from the record session start left for a default.
+# Cowork's project dir is /private/var/empty, so a Cowork task's repository is
+# the one its own `recall` named, which `hooks/session_repo.py` reads from the
+# transcript. With none of these the hook calls nothing and looks nothing up.
+# `hooks/prompt_inputs.py` reads all of this.
 #
 # This wrapper execs the bundled CLI and speaks no HTTP of its own. The call
 # sends `standing: false` inside a fixed 600-token budget, because a block
