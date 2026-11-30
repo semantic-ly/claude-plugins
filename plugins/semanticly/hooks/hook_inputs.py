@@ -2,6 +2,7 @@
 """Print what a session-start or capture hook reads before it calls the CLI.
 
 Usage: hook_inputs.py HOOK [COWORK] < PAYLOAD
+       hook_inputs.py session-start COWORK SECONDS_USED < PAYLOAD
        hook_inputs.py cap NAME BUILT_IN
        hook_inputs.py run SECONDS CLI_ARG...
        hook_inputs.py clear SESSION
@@ -541,11 +542,18 @@ def context_line(cli, answer: dict, transcript: str, until: float = float("inf")
     }, sort_keys=True)
 
 
-def session_start(raw: str, cowork: bool) -> list[str]:
+def session_start(raw: str, cowork: bool, used: float = 0.0) -> list[str]:
+    """The reader of session start. `used` is the seconds the wrapper had spent when it called.
+
+    The scan of earlier transcripts ends SCAN_MARGIN seconds before the
+    hook's deadline on the wrapper's clock, so `used` comes off its budget.
+    """
+
     began = time.monotonic()
     payload = read_payload(raw, ("session_id", "transcript_path"))
     cli = load_cli()
-    until = began + cap_seconds("SEMANTICLY_HOOK_DEADLINE", HOOK_DEADLINE, cli) - SCAN_MARGIN
+    until = (began + cap_seconds("SEMANTICLY_HOOK_DEADLINE", HOOK_DEADLINE, cli)
+             - SCAN_MARGIN - used)
     answer = locate(cli, payload["session_id"], "start")
     caught = io.StringIO()
     try:
@@ -676,6 +684,16 @@ def clear(argv: list[str]) -> int:
     return 0
 
 
+def seconds_used(args: list[str]) -> float:
+    """The seconds the wrapper reports it has used, or 0 when it reports none."""
+
+    try:
+        used = float(args[0])
+    except (IndexError, ValueError):
+        return 0.0
+    return used if 0 <= used < float("inf") else 0.0
+
+
 def main(argv: list[str]) -> int:
     name = argv[1] if len(argv) > 1 else ""
     try:
@@ -693,7 +711,10 @@ def main(argv: list[str]) -> int:
         print(f"usage: hook_inputs.py {{{','.join(HOOKS)}}} [COWORK]", file=sys.stderr)
         return 2
     try:
-        fields = reader(sys.stdin.read(), argv[2:3] == ["1"])
+        if name == "session-start":
+            fields = reader(sys.stdin.read(), argv[2:3] == ["1"], seconds_used(argv[3:4]))
+        else:
+            fields = reader(sys.stdin.read(), argv[2:3] == ["1"])
     except Stop as stop:
         print(stop, file=sys.stderr)
         return EXIT_STOP

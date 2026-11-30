@@ -71,7 +71,7 @@ last_line() { grep -v '^[[:space:]]*$' "$errlog" | tail -n 1; }
 # when nothing is to be recalled. The reader's one stderr line is the log row
 # of the answer, joined with the start run's own line.
 reader_exit=0
-located="$("$py" "$root/hooks/hook_inputs.py" session-start 2>"$errlog")" || reader_exit=$?
+located="$("$py" "$root/hooks/hook_inputs.py" session-start "" "$((SECONDS + 1))" 2>"$errlog")" || reader_exit=$?
 case "$reader_exit" in
   0) ;;
   "$INPUTS_STOP") note "$(last_line)"; exit 0 ;;
@@ -89,14 +89,16 @@ if [ -n "$repo" ] && [ -z "$session" ]; then
   exit 0
 fi
 
-# The recall gets the seconds the deadline leaves, and never less than 1. Its
+# The reader bounds its scan of earlier transcripts by the seconds already
+# used, rounded up, so the scan and the recall share this wrapper's clock. The
+# recall gets the seconds the deadline leaves, and never less than 1. Its
 # helper kills it at that cap and answers `{}`, an answer with no standing line.
 answer=""
 said=""
 if [ -n "$repo" ]; then
   deadline="$("$py" "$root/hooks/hook_inputs.py" cap SEMANTICLY_HOOK_DEADLINE "$HOOK_DEADLINE" 2>/dev/null)" \
     || deadline="$HOOK_DEADLINE"
-  remaining="$(awk -v d="$deadline" -v s="$SECONDS" 'BEGIN { r = d - s; if (r < 1) r = 1; print r }' 2>/dev/null)"
+  remaining="$(awk -v d="$deadline" -v s="$((SECONDS + 1))" 'BEGIN { r = d - s; if (r < 1) r = 1; print r }' 2>/dev/null)"
   [ -n "$remaining" ] || remaining=1
   : >"$errlog"
   answer="$("$py" "$root/hooks/hook_inputs.py" run "$remaining" recall --repo="$repo" \
