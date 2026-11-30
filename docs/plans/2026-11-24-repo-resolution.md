@@ -1902,6 +1902,11 @@ The capture readers add three checks of their own (§6.41). Capture is on in `co
 - A record that reads `unannounced` sends nothing until the next session start of that session id, even after a `login` mid-session wrote the entry. A `compact` and a `resume` keep the id (§6.93), so each is such a start, and it applies the default (§5.52).
 - The session's own transcript then uploads from its beginning, the part from before `login` included. `login`'s statement "Every session in every project is uploaded" covers that upload.
 
+One function holds these checks for the record (`hook_inputs.decide` at Task 9's code).
+
+- `decide(cli, record, mode)` serves the prompt, capture and sweep readers. It checks `unannounced` first, then `failed`, then the capture and sweep rows of §6.41 and §6.43, which are level, foreign session, `no_token` and `pending`. A sweep passes a foreign session on, because the CLI passes over its transcript (§5.24).
+- The sweep's constants sit beside it. `SWEEP_WAIT` is 20 seconds, `SWEEP_POLL_SECONDS` is 0.25 seconds and `SWEEP_FRESH_SECONDS`, the freshness window, is 5 seconds (§6.43).
+
 #### 6.13 What `locate` hands the wrapper
 
 | Field | Values |
@@ -4938,15 +4943,15 @@ P-13 plants a sentinel in each of these 33 names, which are the `CLAUDE*` names 
 
 #### 9.52 Marks planted in every run
 
-Each mark is ASCII lowercase, digits and hyphens. JSON, percent and form encoding leave such a string unchanged, so one byte search covers all three.
+Each mark is ASCII lowercase, digits and underscores, as `tests/plugin/proof.py` defines them. JSON, percent and form encoding leave such a string unchanged, so one byte search covers all three.
 
 | Mark | Planted in |
 |---|---|
-| `zq7prompt-4f1c9a` | the payload's `prompt` |
-| `zq7transcript-8d02be` | a user row and an assistant row of the transcript, and of one earlier transcript |
-| `zq7memory-51e7c3` | a `project` entry in the memory directory |
-| `zq7session-a93f10` | the payload's `session_id` |
-| `zq7project-6b2e44` | the last component of the project path and of the transcript path |
+| `zq7prompt_4f1c9a` | the payload's `prompt` |
+| `zq7transcript_8d02be` | a user row and an assistant row of the transcript, and of one earlier transcript |
+| `zq7memory_51e7c3` | a `project` entry in the memory directory |
+| `zq7session_a93f10` | the payload's `session_id` |
+| `zq7project_6b2e44` | the last component of the project path and of the transcript path |
 
 #### 9.53 The search
 
@@ -4982,7 +4987,7 @@ Each case runs `session-start.sh` first, because session start alone looks a def
 | Unknown basis | `resolved.repo_basis` is `team_default` | one MCP session | none |
 | Malformed answer | `resolved.repo` fails the rule, or has no row in `repos` | one MCP session | none |
 | Lookup refused | `list_repos` answers `isError`, `401`, `429`, `500`, or a body that is no JSON-RPC | the requests up to the failure | none |
-| Server unreachable | a closed port | none | none |
+| Server unreachable | a front on the mount's own host that resets session start's first connections, then lets later hooks reach the live mount | two connections, the lookup and its one retry, and no request | none |
 | No session start | an `org_default` at `write` on the server, and no `session-start.sh` run, as in a fork | not run | none |
 | Default never announced | a default record planted with no `announced.json` entry, and no `session-start.sh` run | not run | none |
 | Failed branch | a default record planted with `provision` `failed` | not run | none |
@@ -5011,7 +5016,7 @@ P-02 runs the same harness under an announced `org_default`.
 
 P-05 runs a plugin copy whose CLI appends its argv and its stdin to a file before `main` runs (F10). The copy changes nothing else. The test runs all five hooks under an unannounced default, then under an announced one.
 
-- Session start's lookup entry has the argv `resolve-repo --session=zq7session-a93f10`, and its stdin is empty. It is session start's one `resolve-repo` entry, under an unannounced default and under an announced one.
+- Session start's lookup entry has the argv `resolve-repo --session=zq7session_a93f10`, and its stdin is empty. It is session start's one `resolve-repo` entry, under an unannounced default and under an announced one.
 - Under the unannounced default session start adds no `recall` entry.
 - The prompt hook, the capture hooks and the sweep add no `resolve-repo` entry in any case. Their only entries are the `recall` and `ingest` calls an announced default allows.
 - No `resolve-repo` entry holds the prompt mark, the transcript mark or the memory mark.
@@ -5060,7 +5065,7 @@ The test asserts the whole record, request by request.
 
 - The record holds four requests and no fifth.
 - Each `initialize` body equals an expected object, the client name, the CLI version, the protocol version and empty capabilities. No other key rides in it.
-- Each request's bearer is the unscoped token. The header names fall inside a fixed allow-list.
+- Each request's bearer is the unscoped token. The header names fall inside a fixed allow-list, `ALLOWED_HEADERS` in `tests/plugin/proof.py`, which is `authorization`, `accept`, `content-type`, `content-length`, `host`, `user-agent`, `accept-encoding`, `connection`, `mcp-session-id` and `mcp-protocol-version`.
 - `assert_absent` holds for all five marks, the session id and the project path included.
 - No request goes to `/mcp/cli-token` or `…/provision`, and the keychain record holds no store.
 - stdout from `session-start.sh` is the reminder plus the row 12b context. Every other hook prints nothing.
@@ -5340,6 +5345,7 @@ A scripted list would only replay what the test wrote. This server lets the test
 | Two children both fail | a start run that could not write its record and a refused recall | `session-start.sh` (H-28) |
 
 - Each subtest also asserts that stderr holds no `Traceback`.
+- The "No keychain tool" row runs only where no keychain tool exists, which is Linux CI without `secret-tool`. On macOS `security` is always present and an empty `PATH` entry does not remove it, so the row is skipped there.
 - `test_hook_loader.py:45` stays unchanged and still covers a CLI that does not load.
 
 ### 9.8 Constraints and order
@@ -5435,9 +5441,19 @@ The table holds these tests:
 | H-100 | `read_session_repo` ignores the `.repo.block` marker | H-100, C-127 |
 | L-02 | one `.sh` hook file runs `curl` | L-02 |
 | L-04 | one `hooks/*.py` file holds `import urllib.request` | L-04 |
+| C-74 | the read-only `init` calls `…/provision` | C-74 |
+| H-33's seven new codes | the refusal's code is dropped from the prompt hook's log line | H-33 |
+| H-36 | the session record wins over a `.semanticly` file written mid-session | H-36 |
+| H-37 | the prompt hook ignores `"prompt_recall": false` | H-37 |
+| H-46 | a capture hook with no record falls back to the default | H-46 |
+| L-03 | `memory.sh` holds the banned word `reason` | L-03 |
+| K-02 | one hook exits 1 in an unbound project | K-02 |
 
-- The table holds 24 rows.
+- The table holds 31 rows.
 - Each of H-54 to H-56 runs its own break, one wrapper at a time.
+- The rows for H-33, H-36, H-37 and H-46 use the breaks Task 8's tests report applied to its prototype, where each test failed. Those tests pass on the unchanged tree because the behaviour exists or the hooks send nothing without a file.
+- L-03 had no break in Task 8, because it passed with `memory.sh` holding neither banned word. Task 12 shows its bite with the break above.
+- K-02 moves here from the list of new tests that pass when written, because it passes on the unchanged tree.
 
 ### 9.9 Findings, gaps and counts
 
@@ -6952,7 +6968,7 @@ Checklist for the builder.
 Checklist for the builder. The first three items carry from Task 3's review, and the rest from Task 4's.
 
 - [ ] C-137 gains its subtest of a no-flag `init` with the announced entry planted. It reads the default's branches as C-74 expects.
-- [ ] C-74 joins the guard table of §9.823, with a break that has the read-only `init` call `…/provision`.
+- [x] C-74 joins the guard table of §9.823, with a break that has the read-only `init` call `…/provision`. The plan row is in place (2026-11-30). The bite is still shown in the full run.
 - [ ] C-140 tests the poll's 2-second fallback, `PROVISION_RETRY`, for a `202` with no usable `retry_after_seconds` (§5.42).
 - [ ] The test writer's Task 4 additions take the ids of §9.2. The `clear_session_repo` test is C-147, `CapRuleTests` is C-148, the login mint-stop clear test is C-149, and C-38's login half is C-150.
 - [ ] C-151 tests the 13-second deadline and the 5-second lookup timeout at their real values, by reading them, with no wait.
@@ -6960,14 +6976,14 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [ ] The connection's `send()` repeats the deadline check, so a connect that finishes a few milliseconds late still sends no request byte (§5.92).
 - [ ] When `socket.socket(fileno=…)` raises, the code closes the duplicated descriptor it made.
 - [ ] C-142 runs on a Windows CI runner, because the cutoff and the keychain bound are unverified there. That job becomes a required check with the others of question D49 (§10.6).
-- [ ] H-80's no-keychain row runs only where no keychain tool exists, Linux CI without `secret-tool`, and is skipped on macOS. §9.74 says so.
-- [ ] §9.52's marks use underscores where the harness uses them, so the plan and `tests/plugin` name the same bytes.
-- [ ] §9.582 quotes the proof harness's header allow-list, copied from the merged harness.
+- [x] H-80's no-keychain row runs only where no keychain tool exists, Linux CI without `secret-tool`, and is skipped on macOS. §9.74 says so (2026-11-30).
+- [x] §9.52's marks use underscores where the harness uses them, so the plan and `tests/plugin` name the same bytes (2026-11-30).
+- [x] §9.582 quotes the proof harness's header allow-list, copied from the merged harness (2026-11-30).
 - [ ] The session-start helper's own in-process work, `bound_repo`, the first-session scan and `record_file_session`, has no time bound. Bound it by the hook's deadline, or record why it needs none (Task 7 review).
-- [ ] §9.823 lists as guards, each with the break that showed its bite on a prototype in Task 8's review, H-33's new codes, H-36, H-37, H-46 and L-03.
-- [ ] §6 records the helper's `decide`, which the prompt, capture and sweep readers share, and its constants, `SWEEP_WAIT` 20 seconds, `SWEEP_POLL_SECONDS` 0.25 seconds and the freshness window of 5 seconds (Task 9 review).
+- [x] §9.823 lists as guards, each with the break that showed its bite on a prototype in Task 8's review, H-33's new codes, H-36, H-37, H-46 and L-03 (2026-11-30). L-03's bite is still shown in the full run.
+- [x] §6 records the helper's `decide`, which the prompt, capture and sweep readers share, and its constants, `SWEEP_WAIT` 20 seconds, `SWEEP_POLL_SECONDS` 0.25 seconds and the freshness window of 5 seconds (Task 9 review). §6.12 holds it (2026-11-30).
 - [ ] A test gives the Cowork parser a first-call line whose organization is 81 characters long. `cli.REPO_RULE` fails, and the parser names nothing, with no fallback to the call's argument (§6.53 step 7).
-- [ ] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree.
+- [x] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree (2026-11-30).
 
 ### Task 13: The README
 
