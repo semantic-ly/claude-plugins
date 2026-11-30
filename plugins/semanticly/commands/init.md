@@ -6,8 +6,8 @@ Show the person which repository this project's Semantic.ly memory uses, and
 where it can live.
 
 Run the bundled CLI with the Bash tool, twice. Run
-`"$CLAUDE_PLUGIN_ROOT/bin/semanticly" whoami` first, then
-`"$CLAUDE_PLUGIN_ROOT/bin/semanticly" init`. Leave out `--repo`, because the
+`"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" whoami` first, then
+`"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" init`. Leave out `--repo`, because the
 project's `.semanticly` file names the repository when one exists.
 
 `whoami` prints the repository this project uses on its `repo` line and the

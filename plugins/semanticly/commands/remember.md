@@ -14,7 +14,7 @@ Do it in four steps.
    name the thing rather than pointing at it.
 2. Choose a topic. Prefer a topic the repository already uses where one fits.
 3. Run the bundled CLI with the Bash tool, as
-   `"$CLAUDE_PLUGIN_ROOT/bin/semanticly" remember --topic <topic> "<fact>"`.
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" remember --topic <topic> "<fact>"`.
    Leave out `--repo`. The CLI takes the repository from the project's
    `.semanticly` file, or else from the default an organization admin set for
    the person, and it never guesses one.

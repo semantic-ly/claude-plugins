@@ -8,7 +8,7 @@ Recall this from the Semantic.ly repository this project uses.
 $ARGUMENTS
 
 Run the bundled CLI with the Bash tool, as
-`"$CLAUDE_PLUGIN_ROOT/bin/semanticly" recall "<query>"`. Leave out `--repo`.
+`"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" recall "<query>"`. Leave out `--repo`.
 The CLI takes the repository from the project's `.semanticly` file, or else
 from the default an organization admin set for the person, and it never
 guesses one. Add `--token-budget <n>` to cap how much comes back, or
