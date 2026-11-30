@@ -707,6 +707,8 @@ class CaptureThroughTheHooksTests(ProofTestCase):
             "content": "<local-command-caveat>Caveat {mark}</local-command-caveat>"},
         "built-in command output": {
             "content": "<local-command-stdout>Output {mark}</local-command-stdout>"},
+        "built-in command errors": {
+            "content": "<local-command-stderr>Error {mark}</local-command-stderr>"},
         "a shell input": {"content": "<bash-input>echo {mark}</bash-input>"},
         "a shell output": {
             "content": "<bash-stdout>{mark}</bash-stdout><bash-stderr></bash-stderr>"},
@@ -733,6 +735,19 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                        "<command-args>{mark}</command-args>"},
     }
 
+    # Blocks inside a person's row. Claude Code attaches the IDE blocks, which
+    # carry file paths and contents; the person pasted the pasted block.
+
+    ATTACHED_BLOCKS = {
+        "an IDE opened-file block":
+            "<ide_opened_file>Opened /Users/someone/{mark}.py</ide_opened_file>",
+        "an IDE selection block": "<ide_selection>Selected lines: {mark}</ide_selection>",
+    }
+    PERSON_BLOCKS = {
+        "a pasted block": "<pasted_content>Pasted {mark}</pasted_content>",
+        "the typed text beside attached blocks": "Fix this {mark}",
+    }
+
     @staticmethod
     def user_row(uuid: str, shape: dict, mark: str) -> dict:
         content = shape["content"]
@@ -747,7 +762,7 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                 **flags, "message": {"role": "user", "content": content}}
 
     def test_a_slice_through_the_hook_holds_only_typed_messages_and_replies(self):
-        """Drives `ingest.sh` over a transcript holding every `type: user` row the person did not type."""
+        """Drives `ingest.sh` over every `type: user` row and block the person did not type."""
 
         self.announced_default()
         typed, reply = "zq7typed_5a1c", "zq7reply_6b2d"
@@ -761,6 +776,16 @@ class CaptureThroughTheHooksTests(ProofTestCase):
             rows.append(self.user_row(f"n{n}", shape, planted[kind]))
         for n, (kind, shape) in enumerate(self.TYPED_COMMANDS.items()):
             rows.append(self.user_row(f"c{n}", shape, commands[kind]))
+        attached = {kind: f"zq7attached_{n:02d}_{secrets.token_hex(3)}"
+                    for n, kind in enumerate(self.ATTACHED_BLOCKS)}
+        person = {kind: f"zq7person_{n:02d}_{secrets.token_hex(3)}"
+                  for n, kind in enumerate(self.PERSON_BLOCKS)}
+        blocks = [{"type": "text", "text": text.format(mark=marks[kind])}
+                  for texts, marks in ((self.ATTACHED_BLOCKS, attached),
+                                       (self.PERSON_BLOCKS, person))
+                  for kind, text in texts.items()]
+        rows.append(self.user_row("b1", {"origin": {"kind": "human"}, "promptSource": "sdk",
+                                         "content": blocks}, ""))
         rows.append({"parentUuid": "t1", "isSidechain": False, "type": "assistant", "uuid": "a1",
                      "sessionId": "x", "message": {"role": "assistant", "content": [
                          {"type": "text", "text": f"Answer {reply}"}]}})
@@ -769,10 +794,11 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         posted = self.posts()
         self.assertTrue(posted, "the hook posted no slice")
         body = json.dumps(posted)
-        for kind, mark in {"a typed message": typed, "a reply": reply, **commands}.items():
+        kept = {"a typed message": typed, "a reply": reply, **commands, **person}
+        for kind, mark in kept.items():
             with self.subTest(kept=kind):
                 self.assertIn(mark, body, f"{kind} did not reach the slice")
-        for kind, mark in planted.items():
+        for kind, mark in {**planted, **attached}.items():
             with self.subTest(dropped=kind):
                 self.assertFalse(mark in body, f"{kind} was uploaded as a message")
                 self.assert_absent(mark)
