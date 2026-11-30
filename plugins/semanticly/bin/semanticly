@@ -100,6 +100,14 @@ CAPTURE_LEVELS = ("write", "admin")
 TRANSCRIPT_ROLES = ("user", "assistant")
 ACCEPTED_STATUSES = ("queued", "extracting", "done")
 
+# The opening tags of text Claude Code writes into a `type: user` row that the
+# person did not type. A row that opens with one is dropped, and so is a text
+# block in a kept row that opens with an attached tag.
+UNTYPED_ROW_TAGS = ("<local-command-stdout>", "<local-command-stderr>",
+                    "<local-command-caveat>", "<bash-input>", "<bash-stdout>",
+                    "<bash-stderr>", "<task-notification>")
+ATTACHED_BLOCK_TAGS = ("<ide_opened_file>", "<ide_selection>")
+
 # The refusals that end a sweep, because they hold for every session in it.
 # Any other refusal skips its own session and the sweep goes on.
 SWEEP_STOP_STATUSES = (401, 403, 503)
@@ -3159,7 +3167,8 @@ def read_document(path: Path) -> str:
 # `{uuid, role, content: [{type: text, text}]}` when its `type` is `user` or
 # `assistant`, it has a `uuid` the server takes, and its content holds
 # non-blank text. A row the server would refuse is dropped, so one odd row
-# cannot stall a session's capture. Every
+# cannot stall a session's capture. A `type: user` row the person did not type
+# is dropped, as is an IDE block attached to one they did. Every other
 # text block goes verbatim and every other block is dropped. Trimming, joining
 # and dropping empty blocks are the server's flatten.
 
@@ -3201,9 +3210,26 @@ def wire_message(record: object) -> dict | None:
     if not isinstance(uuid, str) or uuid_refused(uuid) or not isinstance(message, dict):
         return None
     content = wire_content(message.get("content"))
+    if record["type"] == "user":
+        if untyped_row(record, content):
+            return None
+        content = [block for block in content
+                   if not block["text"].lstrip().startswith(ATTACHED_BLOCK_TAGS)]
     if not any(block["text"].strip() for block in content):
         return None
     return {"uuid": uuid, "role": record["type"], "content": content}
+
+
+def untyped_row(record: dict, content: list[dict]) -> bool:
+    """Whether a `type: user` row holds text the person did not type.
+
+    A meta row, a compaction summary, and a row whose first text block opens
+    with an UNTYPED_ROW_TAGS tag are untyped. A slash command the person typed
+    opens with `<command-name>` or `<command-message>` and is kept.
+    """
+
+    return (record.get("isMeta") is True or record.get("isCompactSummary") is True
+            or (bool(content) and content[0]["text"].lstrip().startswith(UNTYPED_ROW_TAGS)))
 
 
 def uuid_refused(uuid: str) -> bool:
