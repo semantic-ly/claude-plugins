@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 266 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 269 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -2512,6 +2512,7 @@ The context sentence under `.semanticly` (§6.263) changes the expected output o
 
 - `pick_repo`'s Cowork arm (`prompt_inputs.py:50-54`) calls the new `session_repo` in §6.5.
 - The prompt is sent when the first-call line's basis is `named`, `chosen`, `member_default` or `org_default`, and never under `only_repo` (question A9).
+- Under `member_default` or `org_default` the prompt is sent only when `cli.announced_entry(repo, "read")` returns an entry. Without it the hook sends nothing and logs row 17 (§6.53, controller ruling of 2026-11-30).
 
 #### 6.38 The injected header
 
@@ -2655,8 +2656,8 @@ A session captured under a `.semanticly` file is not swept to the default. Quest
 4. Skip a result flagged `is_error`. A refused `recall` carries no line (contract §5.1).
 5. Take the first remaining result. Take its first text and split off the first line at the first `\n`.
 6. Match that line with `re.fullmatch` against the contract §5.1 expression.
-7. On a match, return the repository and the basis, after `cli.REPO_RULE` also passes.
-8. With no match, return the remembered `input.repo` with basis `named` when it passes `SEMANTICLY_FILE_RULE`, and nothing otherwise (question A12).
+7. On a match, return the repository and the basis, after `cli.REPO_RULE` also passes. When `cli.REPO_RULE` fails, return nothing, with no fallback to the call's argument.
+8. With no match, return the remembered `input.repo` with basis `named` when it passes `SEMANTICLY_FILE_RULE` and holds no newline, and nothing otherwise (question A12).
 9. Stop. No later row is read.
 
 ```
@@ -2673,6 +2674,16 @@ A session captured under a `.semanticly` file is not swept to the default. Quest
 - `session_repo(transcript, cli)` returns `(repo, basis)`. `prompt_inputs.pick_repo` applies the same table.
 - Step 8 is not limited to an old server. The contract keys the first-call line on the MCP transport session (contract §5.1), so a task whose first `recall` rides a reused session gets no line on a server with this round. The call's `repo` argument then counts as `named`.
 - Failing closed at step 8 sends less. The fallback keeps today's behaviour on an old server. Question A12 asks the owner to choose.
+- Step 2 remembers a `tool_use_id` only when it is a string. A list or a dict as the id is skipped, and the parser does not crash (controller ruling of 2026-11-30, test H-116).
+- A row that raises while it is parsed, a `RecursionError` from deep nesting among them, ends the read, and the parser names nothing (test H-116).
+- The parser stops after 64 MB of transcript. With no successful `recall` before that point it names nothing (controller ruling of 2026-11-30, test H-117).
+
+The hooks add one check to the table above under a default basis (controller ruling of 2026-11-30).
+
+- Under `member_default` or `org_default` from the parser, the prompt hook sends only when `cli.announced_entry(repo, "read")` returns an entry, and the capture hook only when `cli.announced_entry(repo, "write")` does.
+- Without the entry each sends nothing and logs §6.82 row 17, ending `nothing recalled` or `nothing captured` by hook (test H-38).
+- The reason is rule 3 of §2 and the owner's answer to A10. Nothing goes under a default until `login` has shown its statements, and §6.5 had not applied that to Cowork. It sends less.
+- `named` and `chosen` are unchanged, because a person set each. The connector's own calls are unaffected.
 
 #### 6.54 Why the parser cannot be fooled
 
@@ -2814,7 +2825,7 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | 18 | log, capture at `read` under a default | none | ``this session holds `read` on `{repo}`; nothing captured`` | log | no | none |
 | 19 | withdrawn on 2026-11-28. No session shows the statements, so the sweep has no such skip (§6.43) | none | none | none | no | none |
 | 20 | log, Cowork, no successful recall | `this Cowork task named no repository in a recall; nothing recalled` | `this Cowork task has no successful recall yet; nothing recalled` | log | no | none |
-| 21 | log, Cowork, `only_repo` | none | `this Cowork task's repository was the server's inference and nobody set it; nothing captured` | log | no | none |
+| 21 | log, Cowork, `only_repo` | none | `this Cowork task's repository was the server's inference and nobody set it; nothing captured`. The prompt hook's form ends `nothing recalled` | log | no | none |
 | 22 | log, `branch_pending` | none | the server's sentence, relayed by the CLI (§6.6) | log | yes, send the same call again | the client's. The next slice or sweep does it |
 | 23 | log, sweep, no fresh record inside its wait | none | `session start left no fresh record for this session within {seconds} seconds; nothing swept`. `{seconds}` is the wait the sweep used, 20 unless `SEMANTICLY_SWEEP_WAIT` lowered it, printed as the `cap` mode prints a number, `format(seconds, "g")` (controller ruling of 2026-11-30, derived format) | log | no | none |
 | 24 | log, failed branch, session start, prompt, capture and sweep | none | ``no branch could be confirmed for this connection on `{repo}`; nothing recalled`` | log | no | none |
@@ -2826,7 +2837,7 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | 30 | log, session start, the encoder failed | none | `could not read the recall answer; the session starts without it` | log | no | none |
 | 31 | log, session start, the helper raised after the start run, `helper_failed` | none | `the hook's helper failed ({type}); nothing recalled`. `{type}` is the exception's class name alone, with no message (`hook_inputs.py` at `95b18ce`) | log | no | none |
 
-- Rows 16 to 18, 24, 26, 27 and 29 end `nothing recalled`, `nothing captured` or `nothing swept` by hook, as today's lines do. Rows 28 and 30 end `the session starts without it`, because the session-start message still prints. Row 31 ends `nothing recalled`. Row 17's capture form ends `nothing captured`, because `unannounced` is in the helper's `BY_HOOK_ROWS` (controller ruling of 2026-11-30, H-45). Every row the sweep logs ends `nothing swept`. Rows 6, 7 and 19 are withdrawn, and their numbers are kept.
+- Rows 16 to 18, 24, 26, 27 and 29 end `nothing recalled`, `nothing captured` or `nothing swept` by hook, as today's lines do. Rows 28 and 30 end `the session starts without it`, because the session-start message still prints. Row 31 ends `nothing recalled`. Row 17's capture form ends `nothing captured`, because `unannounced` is in the helper's `BY_HOOK_ROWS` (controller ruling of 2026-11-30, H-45). Every row the sweep logs ends `nothing swept`. Row 21's prompt form ends `nothing recalled`. Rows 6, 7 and 19 are withdrawn, and their numbers are kept.
 - `"capture": false` adds no log line. The capture hooks exit in silence, as the prompt hook does for `"prompt_recall": false`.
 - Row 20's capture form ends `nothing captured`.
 - Row 12b is emitted for `no_default` and `basis_not_default` alone. A `default_unusable` answer takes row 12c and the row 16 log line (§6.265).
@@ -3337,7 +3348,9 @@ task's first successful recall used, and only when one of these set it.
 Each prompt in the task is then sent to that repository as a search query,
 and the task's conversation is uploaded there when you can write to it. When
 the server picked the repository only because it is the one repository you
-hold, the hooks send no prompt and upload nothing. A task in which no recall
+hold, the hooks send no prompt and upload nothing. When the repository is an
+admin's default, the hooks send nothing until `semanticly login` has shown
+you its statements in a terminal on that computer. A task in which no recall
 ran sends nothing through the hooks. `"capture": false` stops the upload
 there too.
 ~~~~
@@ -3364,7 +3377,7 @@ These notes are for Phase B.
 - "A plugin's hooks do not run in a chat" is the documented fact (§8.43, the component table). The earlier wording, "No hook runs in Claude Desktop", was unchecked, because the desktop app also hosts Cowork.
 - The Cowork paragraph opens with "Where the plugin's hooks run in a Cowork task". The sentence is exact whether or not gate G2 passes.
 - The third bullet under the read heading describes code that exists today. `ingest_sweep` calls `token_for` and then `read_cursor` before any level check (`bin/semanticly:1542-1547`, `1579`, `1627-1633`). A person who ran `semanticly login` in a project they only read holds a repository token (`bin/semanticly:2422`), so the cursor read goes out and is refused. Under a default the hook exits before the CLI (§6.4).
-- The last paragraph of the Cowork text follows §6.37 and §6.5, and question A9.
+- The last paragraph of the Cowork text follows §6.37 and §6.5, and question A9. Its sentence on an admin's default follows §6.53's announced check (controller ruling of 2026-11-30). With it, the README's rule that nothing goes under a default before `login` holds in Cowork with no exception, and so does sentence 12d.
 
 #### 8.22 Claude Code
 
@@ -4391,7 +4404,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 266 tests and changes 31. It deletes none (§9.93).
+- The plan adds 269 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4786,7 +4799,10 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | H-95 | `test_a_record_older_than_7_days_sends_nothing` | With an announced default record whose `written_at` is 8 days old, two prompts, a slice and a memory run open no connection and log §6.82 row 26. A session start then writes a fresh record, and the next prompt recalls. | §5.35, §6.34, question A15 | new |
 | H-36 | `test_a_file_written_mid_session_applies_at_the_next_prompt` | After a `.semanticly` appears, the next prompt goes to its repository. | §6.3 | new |
 | H-37 | `test_prompt_recall_false_reads_nothing_under_a_default` | No request, no record and no output. | §6.3 | new |
-| H-38 | `test_cowork_sends_the_prompt_under_the_four_bases_and_never_under_only_repo` | Each of the four bases recalls, and `only_repo` sends nothing. | §6.37, question A9 | new |
+| H-38 | `test_cowork_sends_the_prompt_under_the_four_bases_and_never_under_only_repo` | Each of the four bases recalls, and `only_repo` sends nothing. A subtest gives a `member_default` and an `org_default` line with no `announced.json` entry. The prompt hook and `ingest.sh` each send nothing and log §6.82 row 17 in their own form. | §6.37, §6.53, question A9 | new |
+| H-115 | `test_a_call_with_no_result_yet_names_nothing` (`test_session_repo.py`) | A transcript whose Semantic.ly `recall` call has no result yet makes the parser name nothing, and the hooks send nothing. Written in Task 10. | §6.53 | new |
+| H-116 | `test_a_malformed_tool_use_id_or_a_row_that_raises_names_nothing` | A `tool_use_id` that is a list or a dict is skipped with no crash. A row nested deep enough to raise `RecursionError` ends the read, and the parser names nothing. | §6.53 | new |
+| H-117 | `test_the_parser_stops_after_64_mb` | The limit is a module constant of `session_repo.py`. With it lowered for the test, a successful `recall` placed past the limit is never read and the parser names nothing. One placed before it is read. | §6.53 | new |
 | H-39 | `test_a_failed_branch_sends_no_prompt` | With a default record whose `provision` reads `failed`, two prompts open no connection and the log line is §6.82 row 24. | §6.12, §6.253 | new |
 
 #### `tests/plugin/test_ingest_hook.py`, `test_memory_hook.py`, `test_sweep_hook.py`
@@ -5466,7 +5482,7 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 266 |
+| New | 269 |
 | Changed | 31 |
 | Deleted | 0 |
 
@@ -5475,13 +5491,13 @@ The table holds these tests:
 | C | 124 | 7 |
 | L | 5 | 2 |
 | S | 22 | 3 |
-| H | 95 | 17 |
+| H | 98 | 17 |
 | P | 17 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 297 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 300 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
 - The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
@@ -5491,6 +5507,7 @@ The table holds these tests:
 - Task 7's fix round of 2026-11-30 added H-104 to H-107.
 - Task 8's fix round of 2026-11-30 added H-108, H-109 and H-112, and gave ids H-110 and H-111 to tests Tasks 7 and 8 wrote. It extended H-26, H-30, H-35, H-45, H-103 and L-05.
 - Task 9's fix round of 2026-11-30 added H-114 and gave id H-113 to a test Task 9 wrote.
+- Task 10's fix round of 2026-11-30 added H-116 and H-117, gave id H-115 to a test Task 10 wrote, and extended H-38.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -5806,7 +5823,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | rd-21 | `README.md` (§8.2) | person | "a session start can send one request that asks how far one earlier session was uploaded" (read, `.semanticly`) | no | none | allowed |
 | rd-22 | `README.md` (§8.2) | person | "Semantic.ly receives what Claude puts in a tool call" | no | none | allowed |
 | rd-23 | `README.md` (§8.2) | person | The Cowork paragraph and its three bullets | no | none | allowed |
-| rd-24 | `README.md` (§8.2) | person | "the hooks send no prompt and upload nothing" (Cowork, only repository) | no | none | allowed |
+| rd-24 | `README.md` (§8.2) | person | "the hooks send no prompt and upload nothing" (Cowork, only repository), and "When the repository is an admin's default, the hooks send nothing until `semanticly login` has shown you its statements in a terminal on that computer." | yes, run `semanticly login` in a terminal | the person's | allowed. Rests on question A10 and the controller ruling of 2026-11-30 |
 | rd-25 | `README.md` (§8.2) | person | Admin section, "What members send once a default is set", five bullets, with the connector caveat and the memory bullet | yes, in one bullet, set `"prompt_recall": false` | the member's | allowed |
 | rd-26 | `README.md` (§8.2) | person | "Under a default it stops the hooks' per-prompt queries in every project on this machine. It does not stop a search Claude makes itself through the connector." | no | none | allowed |
 | rd-27 | `README.md` (§8.28) | person | "To stop the uploads, set `capture` to `false` in the same file." with its block, and "It does not stop a `remember` or an `ingest` call that Claude makes itself through the connector, and it does not stop a `semanticly ingest` you run by hand." | yes, set a key | the person's | allowed. Rests on question A1 |
@@ -5983,6 +6000,7 @@ These points are decided. Each line states its cost.
 | Every `200` from `…/provision` is final, and only a `202` polls (§5.46). It sends less | the controller's ruling of 2026-11-29 | a `200` with no `branch` prints the Pending line, and `login` does not wait for the branch |
 | `login`'s description in `--help` says the binding and the default's set-up happen in a terminal. Its two sentences open "In a terminal, with a repository named" and "In a terminal with neither" (§5.91 row 17). It sends nothing more | the controller's ruling of 2026-11-29 | none |
 | The sweep accepts a record no older than its own start minus 5 seconds, where the window was 30 (§6.43). It sends less, because a record from an earlier start of the same session id no longer qualifies | the controller's ruling of 2026-11-30 | a sweep that starts more than 5 seconds after session start wrote its record uploads nothing in that session, and logs row 23 |
+| In a Cowork task under a default basis, the prompt hook needs `announced_entry(repo, "read")` and the capture hook `announced_entry(repo, "write")` before either sends (§6.53). It sends less | the controller's ruling of 2026-11-30, following rule 3 of §2 and the owner's answer to A10 | a Cowork task under an admin's default sends nothing through the hooks until `semanticly login` ran in a terminal on that computer |
 | A `401` on the repository token gets no new mint (§5.52) | the controller's ruling of 2026-11-27. It sends less | a token that merely expired silences capture under the default until the person runs `semanticly login` |
 | No model-read string names a new Claude Code session as a step (§4.1, §4.2, §5.912) | the controller's ruling of 2026-11-27. It sends less | none since question A10's answer of 2026-11-28. `login` is the one step, and no new session clears the refusal |
 | The session-start lookup is sent once more after a transport error (§5.52 step 2). It sends more | the review of 2026-11-27 | one more argument-less `list_repos` read at a session start whose first read got no answer |
@@ -6895,7 +6913,7 @@ Checklist for the builder.
 |---|---|
 | Files | `plugins/semanticly/hooks/session_repo.py`, and the Cowork arms of `hook_inputs.py` and `prompt_inputs.py`. Tests in `tests/plugin/test_session_repo.py` (new), `test_prompt_recall.py` and `test_ingest_hook.py` |
 | Implements | §6.5, §6.37 |
-| Tests | H-31, H-32, H-38, H-40, H-41 and H-60 to H-78, written first and shown red except the guards |
+| Tests | H-31, H-32, H-38, H-40, H-41, H-60 to H-78 and H-115, written first and shown red except the guards. The fix round of 2026-11-30 adds H-38's announced subtest, H-116 and H-117 |
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 9 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6948,6 +6966,7 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [ ] The session-start helper's own in-process work, `bound_repo`, the first-session scan and `record_file_session`, has no time bound. Bound it by the hook's deadline, or record why it needs none (Task 7 review).
 - [ ] §9.823 lists as guards, each with the break that showed its bite on a prototype in Task 8's review, H-33's new codes, H-36, H-37, H-46 and L-03.
 - [ ] §6 records the helper's `decide`, which the prompt, capture and sweep readers share, and its constants, `SWEEP_WAIT` 20 seconds, `SWEEP_POLL_SECONDS` 0.25 seconds and the freshness window of 5 seconds (Task 9 review).
+- [ ] A test gives the Cowork parser a first-call line whose organization is 81 characters long. `cli.REPO_RULE` fails, and the parser names nothing, with no fallback to the call's argument (§6.53 step 7).
 - [ ] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree.
 
 ### Task 13: The README
@@ -7070,7 +7089,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 | The fallback against an old server and how it was tested | §7, §9.71 |
 | The two privacy tests and their results | §9.5, tests P-01 to P-17 |
 | Open questions | Every question in §12 that is still open |
-| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs |
+| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs. In Cowork, any MCP server whose name contains `semanticly` counts as the connector (§6.54). A `repo` argument the model chose counts as `named` when the first result carries no first-call line (§6.53 step 8, H-60). A model that can write the transcript file could plant a `recall` the parser reads |
 | Owner's steps with no task | Question D49, the CI jobs as required checks on `main`. Question B7, one scrubbed Cowork transcript |
 | What was left as it was | §14 |
 
