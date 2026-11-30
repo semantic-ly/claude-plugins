@@ -689,6 +689,94 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         for other in (self.TOOL_USE, self.TOOL_RESULT, self.THINKING):
             self.assertNotIn(other, body, "a block that is no message text was uploaded")
 
+    # Rows Claude Code writes as `type: user` that the person did not type. The
+    # shapes mirror real transcripts; the text is invented.
+
+    NOT_TYPED = {
+        "a compaction summary": {
+            "isCompactSummary": True, "isVisibleInTranscriptOnly": True,
+            "content": "This session is being continued. Summary: {mark}"},
+        "an isMeta skill body": {
+            "isMeta": True, "content": "Base directory for this skill. Steps: {mark}"},
+        "an isMeta text block": {
+            "isMeta": True, "content": [{"type": "text", "text": "Expanded command {mark}"}]},
+        "an isMeta system reminder": {
+            "isMeta": True, "content": "<system-reminder>Reminder {mark}</system-reminder>"},
+        "a local command caveat": {
+            "isMeta": True,
+            "content": "<local-command-caveat>Caveat {mark}</local-command-caveat>"},
+        "built-in command output": {
+            "content": "<local-command-stdout>Output {mark}</local-command-stdout>"},
+        "a shell input": {"content": "<bash-input>echo {mark}</bash-input>"},
+        "a shell output": {
+            "content": "<bash-stdout>{mark}</bash-stdout><bash-stderr></bash-stderr>"},
+        "a shell error": {
+            "content": "<bash-stdout></bash-stdout><bash-stderr>{mark}</bash-stderr>"},
+        "a task notification": {
+            "origin": {"kind": "task-notification"}, "promptSource": "system",
+            "content": "<task-notification>\n<task-id>b1</task-id>\n"
+                       "<result>Subagent result {mark}</result>\n</task-notification>"},
+    }
+
+    # The slash command the person typed. Claude Code marks the skill form
+    # `origin.kind: human` and writes the skill body as a separate isMeta row.
+
+    TYPED_COMMANDS = {
+        "a typed skill command": {
+            "origin": {"kind": "human"},
+            "content": "<command-message>review is running…</command-message>\n"
+                       "<command-name>/review</command-name>\n"
+                       "<command-args>{mark}</command-args>"},
+        "a typed built-in command": {
+            "content": "<command-name>/add-dir</command-name>\n"
+                       "<command-message>add-dir</command-message>\n"
+                       "<command-args>{mark}</command-args>"},
+    }
+
+    @staticmethod
+    def user_row(uuid: str, shape: dict, mark: str) -> dict:
+        content = shape["content"]
+        if isinstance(content, str):
+            content = content.format(mark=mark)
+        else:
+            content = [{**block, "text": block["text"].format(mark=mark)} for block in content]
+        flags = {k: v for k, v in shape.items() if k != "content"}
+        return {"parentUuid": None, "isSidechain": False, "userType": "external",
+                "cwd": "/Users/someone", "sessionId": "x", "version": "2.0.0",
+                "type": "user", "uuid": uuid, "timestamp": "2026-11-30T00:00:00.000Z",
+                **flags, "message": {"role": "user", "content": content}}
+
+    def test_a_slice_through_the_hook_holds_only_typed_messages_and_replies(self):
+        """Drives `ingest.sh` over a transcript holding every `type: user` row the person did not type."""
+
+        self.announced_default()
+        typed, reply = "zq7typed_5a1c", "zq7reply_6b2d"
+        planted = {kind: f"zq7untyped_{n:02d}_{secrets.token_hex(3)}"
+                   for n, kind in enumerate(self.NOT_TYPED)}
+        commands = {kind: f"zq7command_{n:02d}_{secrets.token_hex(3)}"
+                    for n, kind in enumerate(self.TYPED_COMMANDS)}
+        rows = [self.user_row("t1", {"origin": {"kind": "human"}, "promptSource": "typed",
+                                     "content": "Question {mark}"}, typed)]
+        for n, (kind, shape) in enumerate(self.NOT_TYPED.items()):
+            rows.append(self.user_row(f"n{n}", shape, planted[kind]))
+        for n, (kind, shape) in enumerate(self.TYPED_COMMANDS.items()):
+            rows.append(self.user_row(f"c{n}", shape, commands[kind]))
+        rows.append({"parentUuid": "t1", "isSidechain": False, "type": "assistant", "uuid": "a1",
+                     "sessionId": "x", "message": {"role": "assistant", "content": [
+                         {"type": "text", "text": f"Answer {reply}"}]}})
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.fire("ingest", event="SessionEnd")
+        posted = self.posts()
+        self.assertTrue(posted, "the hook posted no slice")
+        body = json.dumps(posted)
+        for kind, mark in {"a typed message": typed, "a reply": reply, **commands}.items():
+            with self.subTest(kept=kind):
+                self.assertIn(mark, body, f"{kind} did not reach the slice")
+        for kind, mark in planted.items():
+            with self.subTest(dropped=kind):
+                self.assertFalse(mark in body, f"{kind} was uploaded as a message")
+                self.assert_absent(mark)
+
     def test_the_memory_upload_is_labelled_with_a_hash(self):
         """Drives `memory.sh` under an announced default, then reads the label and every byte."""
 
