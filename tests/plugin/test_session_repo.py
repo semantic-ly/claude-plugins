@@ -70,7 +70,7 @@ class SessionRepo(unittest.TestCase):
                     self.repo_of(recall_call(repo), recall_result(NO_FACTS)))
 
     def test_a_call_with_no_result_yet_names_nothing(self):
-        """A `recall` call with no result is no successful recall yet (§6.53, table row 3)."""
+        """H-115. A `recall` call with no result is no successful recall yet (§6.53, table row 3)."""
 
         self.assert_names_nothing(self.repo_of(recall_call(REPO)))
 
@@ -106,6 +106,40 @@ class SessionRepo(unittest.TestCase):
         with self.subTest(order="the broken row between call and result"):
             self.assert_names_nothing(self.repo_of(
                 recall_call(REPO), "{partial", recall_result(first_line(REPO, "org_default"))))
+
+    def test_a_malformed_tool_use_id_or_a_row_that_raises_names_nothing(self):
+        """H-116. A list or dict id is skipped, and a row nested past the recursion limit ends the read."""
+
+        line = first_line(REPO, "org_default") + "\n" + NO_FACTS
+        for shape, bad in (("list", ["toolu_1"]), ("dict", {"id": "toolu_1"})):
+            with self.subTest(call_id=shape):
+                call = recall_call(REPO)
+                call["message"]["content"][1]["id"] = bad
+                self.assert_names_nothing(self.repo_of(call, recall_result(line)))
+            with self.subTest(result_id=shape):
+                result_row = recall_result(line)
+                result_row["message"]["content"][0]["tool_use_id"] = bad
+                self.assert_names_nothing(self.repo_of(recall_call(REPO), result_row))
+        with self.subTest(row="a malformed id, then a good call and result"):
+            bad_call, bad_result = recall_call(REPO), recall_result(line)
+            bad_call["message"]["content"][1]["id"] = ["x"]
+            bad_result["message"]["content"][0]["tool_use_id"] = ["x"]
+            self.assert_prints(self.repo_of(
+                bad_call, bad_result, recall_call(None, tool_id="toolu_2"),
+                recall_result(line, tool_use_id="toolu_2")), REPO)
+        with self.subTest(row="nested 200000 deep"):
+            deep = "[" * 200_000 + "]" * 200_000
+            self.assert_names_nothing(self.repo_of(
+                deep, *answered(REPO, "org_default")))
+
+    def test_the_parser_stops_after_64_mb(self):
+        """H-117. A recall past 64 MB of transcript is never read, and one before it is."""
+
+        big = json.dumps(record("u1", "user", "x" * 68_000_000))
+        found = answered(REPO, "org_default")
+        self.assert_prints(self.repo_of(*found, big), REPO, "a recall before the limit")
+        self.assert_names_nothing(self.repo_of(big, *found), "a recall past the limit")
+
 
     def test_a_missing_transcript_prints_nothing(self):
         result = subprocess.run(["python3", str(SESSION_REPO), str(self.scratch / "none")],

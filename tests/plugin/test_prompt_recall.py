@@ -16,7 +16,7 @@ import subprocess
 import sys
 import unittest
 
-from test_ingest_hook import OTHER_REPO, answered, recall_call, recall_result, record
+from test_ingest_hook import OTHER_REPO, announce_under, answered, recall_call, recall_result, record
 from test_session_start import (
     SESSION_START,
     COWORK_PROJECT_DIR,
@@ -28,7 +28,7 @@ from test_session_start import (
     fakes,
 )
 
-from strings import ROW_15, ROW_20, logged  # noqa: E402
+from strings import ROW_15, ROW_17, ROW_20, logged  # noqa: E402
 
 PROMPT_RECALL = PLUGIN / "hooks" / "prompt-recall.sh"
 
@@ -232,6 +232,7 @@ class Cowork(PromptRecallTestCase):
 
         self.bind(OTHER_REPO)
         self.store_token(REPO)
+        announce_under(self, "write")
         self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
         self.write_transcript(record("c1", "user", "refunds?"),
                               *answered(None, "org_default", line_repo=REPO))
@@ -248,6 +249,7 @@ class Cowork(PromptRecallTestCase):
 
         self.bind(OTHER_REPO)
         self.store_token(REPO)
+        announce_under(self, "write")
         for basis in ("named", "chosen", "member_default", "org_default"):
             with self.subTest(basis=basis):
                 self.mount.requests.clear()
@@ -275,6 +277,28 @@ class Cowork(PromptRecallTestCase):
             self.assertEqual(self.mount.requests, [])
             self.assertEqual(len(result.stderr.splitlines()), 1)
             self.assertIn("the server's inference and nobody set it", result.stderr)
+
+    def test_cowork_under_a_default_waits_for_an_announced_entry(self):
+        """H-38's default subtest. No entry sends nothing and logs row 17. A read entry lets the prompt go."""
+
+        self.bind(OTHER_REPO)
+        self.store_token(REPO)
+        for basis in ("member_default", "org_default"):
+            for entry, sends in ((None, False), ("read", True), ("write", True)):
+                with self.subTest(basis=basis, entry=entry):
+                    self.mount.requests.clear()
+                    self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
+                    announce_under(self, entry)
+                    self.write_transcript(record("c1", "user", "refunds?"),
+                                          *answered(None, basis, line_repo=REPO))
+                    result = self.recall_cowork()
+                    if sends:
+                        self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
+                        self.assertIn("Refunds run 30 days.", self.context_text(result))
+                    else:
+                        self.assertEqual(result.stdout, "")
+                        self.assertEqual(self.mount.requests, [])
+                        self.assertEqual(result.stderr, logged(ROW_17, "prompt"))
 
 
 class Failures(PromptRecallTestCase):

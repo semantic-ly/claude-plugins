@@ -23,11 +23,12 @@ import subprocess
 import threading
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from proof import ORG_DEFAULT, ProofTestCase
-from strings import ROW_20, ROW_21, logged
+from strings import ROW_17, ROW_20, ROW_21, logged
 from test_session_start import (
     CLI_NO_BRANCH,
     CLI_PATH,
@@ -118,6 +119,20 @@ def cursor(value: str | None) -> dict:
 
 THREE = (record("u1", "user", "one"), record("u2", "assistant", [text("two")]),
          record("u3", "user", "three"))
+
+
+def announce_under(case: SessionStartTestCase, variant: str | None, repo: str = REPO) -> None:
+    """The entry `login` writes for `repo`, `read` or `write`, or none, as the CLI keys it."""
+
+    home = case.home / "semanticly"
+    home.mkdir(exist_ok=True)
+    (home / "config.json").write_text(json.dumps({"username": "dana"}), encoding="utf-8")
+    entries = {}
+    if variant:
+        host = urllib.parse.urlsplit(case.origin).netloc
+        entries[f"dana@{host}:{repo}"] = {"at": "2026-11-26T18:04:11Z", "statements": 1,
+                                          "variant": variant}
+    (home / "announced.json").write_text(json.dumps({"announced": entries}), encoding="utf-8")
 
 
 class IngestHookTestCase(SessionStartTestCase):
@@ -352,6 +367,7 @@ class Cowork(IngestHookTestCase):
         self.bind(OTHER_REPO)
         self.store_token(REPO)
         self.record_level("write", REPO)
+        announce_under(self, "write")
         self.write_transcript(record("c1", "user", "What is the refund window?"),
                               *answered(None, "org_default", line_repo=REPO),
                               record("c2", "assistant", "Thirty days."))
@@ -391,6 +407,7 @@ class Cowork(IngestHookTestCase):
                 self.mount.requests.clear()
                 self.ready()
                 self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
+                announce_under(self, "write")
                 self.write_transcript(record("c1", "user", "hello"),
                                       *answered(None, basis, line_repo=REPO),
                                       record("c2", "assistant", "Thirty days."))
@@ -399,6 +416,39 @@ class Cowork(IngestHookTestCase):
                 self.assertEqual({c["repo"] for c in calls}, {REPO})
                 self.assertEqual({c["source_surface"] for c in calls}, {"cowork"})
                 self.assertEqual([m["uuid"] for m in self.posted_slice()], ["c1", "t1", "c2"])
+
+    def test_cowork_capture_under_a_default_needs_an_announced_write_entry(self):
+        """H-38's capture half. A `member_default` or `org_default` line sends nothing until `login` ran."""
+
+        for basis in ("member_default", "org_default"):
+            for entry, posts in ((None, False), ("read", False), ("write", True)):
+                with self.subTest(basis=basis, entry=entry):
+                    self.mount.requests.clear()
+                    self.ready()
+                    self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
+                    announce_under(self, entry)
+                    self.write_transcript(record("c1", "user", "hello"),
+                                          *answered(None, basis, line_repo=REPO))
+                    result = self.run_cowork()
+                    if posts:
+                        self.assertEqual({c["repo"] for c in self.ingest_calls()}, {REPO})
+                    else:
+                        self.assertEqual(self.mount.requests, [])
+                        self.assertEqual(result.stderr, logged(ROW_17, "ingest"))
+
+    def test_a_cowork_capture_under_named_or_chosen_needs_no_entry(self):
+        """The announcement rule is for a default alone."""
+
+        for basis in ("named", "chosen"):
+            with self.subTest(basis=basis):
+                self.mount.requests.clear()
+                self.ready()
+                self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
+                announce_under(self, None)
+                self.write_transcript(record("c1", "user", "hello"),
+                                      *answered(None, basis, line_repo=REPO))
+                self.run_cowork()
+                self.assertEqual({c["repo"] for c in self.ingest_calls()}, {REPO})
 
 
 class ExitsZero(IngestHookTestCase):
