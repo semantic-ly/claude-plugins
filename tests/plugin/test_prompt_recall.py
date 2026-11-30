@@ -27,6 +27,8 @@ from test_session_start import (
     fakes,
 )
 
+from strings import ROW_15  # noqa: E402
+
 PROMPT_RECALL = PLUGIN / "hooks" / "prompt-recall.sh"
 
 sys.path.insert(0, str(PLUGIN / "hooks"))
@@ -183,11 +185,13 @@ class Request(PromptRecallTestCase):
         self.recall()
         self.assertEqual(self.recall_arguments()[1]["exclude_facts"], ["a1"])
 
-    def test_an_unbound_project_calls_nothing(self):
+    def test_a_signed_out_unbound_project_calls_nothing(self):
+        """With no unscoped token the log line is row 15, and the mount sees nothing."""
+
         self.store_token()
         result = self.recall()
         self.assertEqual(result.stdout, "")
-        self.assertIn(".semanticly", result.stderr)
+        self.assertEqual(result.stderr, "semanticly[prompt-recall]: " + ROW_15 + "\n")
         self.assertEqual(self.mount.requests, [])
 
 
@@ -262,6 +266,13 @@ class Failures(PromptRecallTestCase):
             "utterance_too_long": {"recall": refusal("utterance_too_long")},
             "embedding_failed": {"recall": refusal("embedding_failed")},
             "embedding_busy": {"recall": refusal("embedding_busy")},
+            "branch_pending": {"recall": refusal("branch_pending")},
+            "repo_unresolved": {"recall": refusal("repo_unresolved")},
+            "repo_unconfirmed": {"recall": refusal("repo_unconfirmed")},
+            "no_such_repo": {"recall": refusal("no_such_repo")},
+            "insufficient_level": {"recall": refusal("insufficient_level")},
+            "missing_scope": {"recall": refusal("missing_scope")},
+            "picker_only": {"recall": refusal("picker_only")},
         }
         for code, script in answers.items():
             with self.subTest(code=code):

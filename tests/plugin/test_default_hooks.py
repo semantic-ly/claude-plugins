@@ -1,0 +1,378 @@
+"""The prompt, slice and memory hooks under a default (§6.3, §6.41, §6.42, §6.6).
+
+Each test runs the real hook as a subprocess against the real bundled CLI and
+`fakes.FakeMount`. The hooks read the session record that session start
+leaves (§5.35), so a test plants one, as a start run writes it. The assertions
+that a hook sends nothing read the mount's own record of every request and
+every connection, and never an exit code alone.
+
+The tests sit in their own file beside the per-hook files because they share
+the proof harness, which imports `test_session_start`.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import time
+import unittest
+from pathlib import Path
+
+from proof import (
+    HOOKS,
+    ORG_DEFAULT,
+    ROWS,
+    SESSION_MARK,
+    ProofTestCase,
+    fakes,
+)
+from strings import (
+    CAPTURE_OFF,
+    ROW_14,
+    ROW_17,
+    ROW_18,
+    ROW_24,
+    ROW_25,
+    ROW_26,
+    ROW_27,
+    VARIANT_2,
+    fill,
+    logged,
+)
+from test_session_start import COWORK_PROJECT_DIR, REPO, cli, context
+
+OTHER = "acme/other"
+GATE_WAIT = "waits for the prompt and capture readers (Task 8)"
+PENDING_REFUSAL = ("This connection's branch in `acme/support` is still being created, so "
+                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+
+
+def rows_at(level: str) -> list[dict]:
+    return [{**ROWS[0], "level": level}, ROWS[1]]
+
+
+class RecordHooks(ProofTestCase):
+    """A machine with a default, an announced entry and a session record planted."""
+
+    def serve(self, resolved=ORG_DEFAULT, rows=None) -> None:
+        super().serve(resolved, rows)
+        self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
+            200, {"repo": REPO, "branch": "agents/dana"})
+
+    def ready(self, *, level: str = "write", announced: bool = True, **record) -> None:
+        self.sign_in(repo_token=True)
+        if announced:
+            self.announce(variant="read" if level == "read" else "write")
+        self.serve(ORG_DEFAULT, rows_at(level))
+        self.plant_record(level=level, **record)
+        self.recorded_level(level)
+
+    def recorded_level(self, level: str, repo: str = REPO) -> None:
+        """What the session-start recall leaves for the CLI's capture gate."""
+
+        path = self.record_path("injected.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"repo": repo, "level": level, "standing": [],
+                                    "fact_ids": []}), encoding="utf-8")
+
+    def nothing_sent(self, message: str = "") -> None:
+        self.assertEqual(self.mount.requests, [], message)
+        self.assertEqual(self.connections(), 0, message)
+
+    def assert_sends_nothing(self, hook: str, line: str | None, event: str = "SessionEnd") -> None:
+        """`hook` opens no connection, prints nothing, and logs `line` (or nothing)."""
+
+        before = self.connections()
+        result = self.fire(hook, event=event)
+        self.assertEqual(result.stdout, "", f"{hook} printed")
+        self.assertEqual(self.connections(), before, f"{hook} opened a connection")
+        self.assertEqual(result.stderr, line or "", f"{hook}: {GATE_WAIT}")
+
+    def posts(self) -> list[dict]:
+        return [c["arguments"] for c in self.tool_calls()
+                if c["name"] == "ingest" and "slice" in c["arguments"]]
+
+
+class PromptTests(RecordHooks):
+    def test_a_default_with_a_record_recalls_without_a_lookup(self):
+        """One MCP session, the `recall`, and no `list_repos`."""
+
+        self.ready()
+        self.fire("prompt")
+        self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
+                                          "tools/call", "DELETE"], GATE_WAIT)
+        self.assertEqual(self.tool_names(), ["recall"])
+        self.assertEqual(self.tool_calls()[0]["arguments"]["repo"], REPO)
+
+    def test_a_missing_record_sends_nothing_and_looks_nothing_up(self):
+        """With no record and no file, two prompts open no connection and start no child."""
+
+        log, _ = self.argv_recorder()
+        self.sign_in(repo_token=True)
+        self.serve(ORG_DEFAULT)
+        for _ in range(2):
+            self.assert_sends_nothing("prompt", logged(ROW_14, "prompt"))
+        self.assertEqual([e for e in self.logged(log) if e["argv"][:1] == ["resolve-repo"]], [])
+
+    def test_a_file_written_mid_session_applies_at_the_next_prompt(self):
+        """A `.semanticly` that appears sends the next prompt to its repository."""
+
+        self.ready()
+        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin),
+                          "slt_checkout")
+        self.bind("acme/checkout")
+        self.fire("prompt")
+        recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
+        self.assertEqual(recalls, ["acme/checkout"])
+        self.assertNotIn("list_repos", self.tool_names())
+
+    def test_prompt_recall_false_reads_nothing_under_a_default(self):
+        """No request, no record and no output."""
+
+        self.ready()
+        (self.sem / "config.json").write_text(
+            json.dumps({"username": "dana", "prompt_recall": False}), encoding="utf-8")
+        before = {p: t for p, t in self.files_under_sem().items()}
+        result = self.fire("prompt")
+        self.assertEqual((result.stdout, result.stderr), ("", ""))
+        self.nothing_sent()
+        self.assertEqual(self.files_under_sem(), before, "a file under ~/.semanticly changed")
+
+    def test_a_failed_branch_sends_no_prompt(self):
+        """With a `failed` record two prompts open no connection, and the line is row 24."""
+
+        self.ready(provision="failed")
+        for _ in range(2):
+            self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
+
+    def test_a_record_older_than_7_days_sends_nothing(self):
+        """Two prompts, a slice and a memory run open no connection and log row 26."""
+
+        self.ready(written_at=time.time() - 8 * 86400)
+        self.assert_sends_nothing("prompt", logged(ROW_26, "prompt"))
+        self.assert_sends_nothing("prompt", logged(ROW_26, "prompt"))
+        self.assert_sends_nothing("ingest", logged(ROW_26, "ingest"))
+        self.assert_sends_nothing("memory", logged(ROW_26, "memory"))
+        self.nothing_sent()
+
+        self.run_start_with_a_fresh_record()
+        before = len(self.tool_calls())
+        self.fire("prompt")
+        self.assertIn("recall", [c["name"] for c in self.tool_calls()][before:])
+
+    def run_start_with_a_fresh_record(self) -> None:
+        self.fire("session-start", source="compact")
+
+    def test_a_record_that_reads_unannounced_sends_nothing_even_after_an_entry_appears(self):
+        """The record, not the entry planted after it, decides until the next session start."""
+
+        self.ready(announced=False, provision="unannounced")
+        self.announce()
+        for hook in ("prompt", "ingest", "memory"):
+            self.assert_sends_nothing(hook, logged(ROW_17, hook))
+        self.nothing_sent()
+
+    def test_a_foreign_session_captures_nothing_under_the_default(self):
+        """`ingest.sh` and `memory.sh` log row 25. The prompt hook still recalls."""
+
+        self.ready(origin=OTHER)
+        for hook in ("ingest", "memory"):
+            self.assert_sends_nothing(hook, logged(ROW_25, hook))
+        self.nothing_sent()
+        self.fire("prompt")
+        self.assertIn("recall", self.tool_names(), GATE_WAIT)
+
+
+class CaptureTests(RecordHooks):
+    def test_a_default_at_write_posts_the_slice_with_the_repository_named(self):
+        self.ready()
+        self.fire("ingest")
+        posts = self.posts()
+        self.assertEqual(len(posts), 1, GATE_WAIT)
+        self.assertEqual((posts[0]["repo"], posts[0]["session_ref"]), (REPO, SESSION_MARK))
+
+    def test_a_default_at_read_ends_before_the_cli(self):
+        """The hook logs row 18 and the mount sees nothing."""
+
+        self.ready(level="read")
+        self.assert_sends_nothing("ingest", logged(ROW_18, "ingest"))
+        self.nothing_sent()
+
+    def test_a_default_that_was_never_shown_captures_nothing(self):
+        """With a record and no entry, `ingest.sh` and `memory.sh` log row 17."""
+
+        self.ready(announced=False)
+        for hook in ("ingest", "memory"):
+            self.assert_sends_nothing(hook, logged(ROW_17, hook))
+        self.nothing_sent()
+
+    def test_a_capture_hook_with_no_record_posts_nothing(self):
+        self.sign_in(repo_token=True)
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        for hook in ("ingest", "memory"):
+            self.assert_sends_nothing(hook, None)
+        self.nothing_sent()
+
+    def test_the_memory_hook_posts_to_the_default_under_the_projects_session_ref(self):
+        self.ready()
+        self.fire("memory")
+        posts = self.posts()
+        self.assertEqual(len(posts), 1, GATE_WAIT)
+        self.assertEqual((posts[0]["repo"], posts[0]["kind"]), (REPO, "session"))
+        self.assertRegex(posts[0]["session_ref"], r"^claude-code-memory:[0-9a-f]{32}$")
+
+    def test_the_capture_hooks_send_nothing_while_the_branch_is_pending(self):
+        """No connection, no CLI process and no output. After `bound` the tail posts from the cursor."""
+
+        log, _ = self.argv_recorder()
+        self.ready(provision="pending")
+        for hook in ("ingest", "memory"):
+            self.assert_sends_nothing(hook, None)
+        self.nothing_sent()
+        self.assertEqual(self.logged(log), [], "a CLI process started")
+        self.plant_record(provision="bound")
+        self.fire("ingest")
+        posts = self.posts()
+        self.assertEqual(len(posts), 1, GATE_WAIT)
+        self.assertNotIn("after", posts[0], "the cursor never moved while the branch was pending")
+
+    def test_a_failed_branch_sends_nothing_from_the_capture_hooks(self):
+        """H-87 for `ingest.sh` and `memory.sh`: no connection, and row 24."""
+
+        self.ready(provision="failed")
+        for hook in ("ingest", "memory"):
+            self.assert_sends_nothing(hook, logged(ROW_24, hook))
+        self.nothing_sent()
+
+    def test_capture_off_stops_the_capture_hooks_and_leaves_recall_on(self):
+        """With `"capture": false` the readers read no record and send nothing, under all three sources."""
+
+        for source in ("a file", "a default", "Cowork"):
+            with self.subTest(source=source):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.announce()
+                self.serve(ORG_DEFAULT)
+                (self.sem / "config.json").write_text(
+                    json.dumps({"username": "dana", "capture": False}), encoding="utf-8")
+                env = {}
+                if source == "a file":
+                    self.bind()
+                elif source == "a default":
+                    self.plant_record()
+                    self.recorded_level("write")
+                else:
+                    env["CLAUDE_PROJECT_DIR"] = COWORK_PROJECT_DIR
+                for hook in ("ingest", "memory"):
+                    result = self.fire(hook, **env)
+                    self.assertEqual((result.stdout, result.stderr), ("", ""), hook)
+                self.nothing_sent(f"{source}: a capture hook sent with capture off")
+
+        with self.subTest(source="recall stays on"):
+            self.reset()
+            self.sign_in(repo_token=True)
+            self.announce()
+            self.serve(ORG_DEFAULT)
+            (self.sem / "config.json").write_text(
+                json.dumps({"username": "dana", "capture": False}), encoding="utf-8")
+            result = self.fire("session-start")
+            lines = json.loads(result.stdout or "{}").get("systemMessage", "").split("\n")
+            self.assertEqual(lines[:2], [fill(VARIANT_2, REPO), CAPTURE_OFF])
+            self.fire("prompt")
+            self.assertIn("recall", self.tool_names())
+
+
+class GuardTests(RecordHooks):
+    def test_a_sign_in_as_another_user_mid_session_silences_the_session(self):
+        """A record written for `dana` stops being read once `config.json` names `lee`."""
+
+        self.ready()
+        self.announce_for("lee")
+        (self.sem / "config.json").write_text(json.dumps({"username": "lee"}), encoding="utf-8")
+        for hook in ("prompt", "ingest", "memory", "sweep"):
+            self.fire(hook)
+        self.nothing_sent("another account's record was read")
+
+    def announce_for(self, user: str) -> None:
+        path = self.sem / "announced.json"
+        entries = json.loads(path.read_text(encoding="utf-8"))["announced"]
+        entry = next(iter(entries.values()))
+        entries[f"{user}@{self.host()}:{REPO}"] = entry
+        path.write_text(json.dumps({"announced": entries}), encoding="utf-8")
+
+    def test_the_next_session_start_under_the_new_user_takes_the_default_up(self):
+        """A start under `lee` writes a record with `lee`'s account, and the next prompt recalls."""
+
+        self.ready()
+        self.announce_for("lee")
+        (self.sem / "config.json").write_text(json.dumps({"username": "lee"}), encoding="utf-8")
+        self.fire("session-start", source="compact")
+        record = json.loads(self.record_path().read_text(encoding="utf-8"))
+        self.assertEqual(record["account"], f"lee@{self.host()}")
+        before = len(self.tool_calls())
+        self.fire("prompt")
+        self.assertIn("recall", [c["name"] for c in self.tool_calls()][before:], GATE_WAIT)
+
+    def test_a_record_with_an_empty_username_is_honoured_while_the_name_stays_empty(self):
+        self.ready()
+        (self.sem / "config.json").write_text(json.dumps({"username": ""}), encoding="utf-8")
+        self.plant_record(account=f"@{self.host()}")
+        entry = {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}
+        (self.sem / "announced.json").write_text(
+            json.dumps({"announced": {f"@{self.host()}:{REPO}": entry}}), encoding="utf-8")
+        self.fire("prompt")
+        self.assertIn("recall", self.tool_names(), GATE_WAIT)
+
+    def test_a_changed_host_or_a_broken_config_makes_the_record_absent(self):
+        """A record for another host, and a `config.json` that does not parse, send nothing and raise nothing."""
+
+        with self.subTest(case="another host"):
+            self.reset()
+            self.ready()
+            self.plant_record(account=f"dana@127.0.0.1:1")
+            for hook in ("prompt", "ingest", "memory"):
+                self.fire(hook)
+            self.nothing_sent()
+        with self.subTest(case="a config that does not parse"):
+            self.reset()
+            self.ready()
+            (self.sem / "config.json").write_text("{not json", encoding="utf-8")
+            for hook in ("prompt", "ingest", "memory", "sweep"):
+                result = self.fire(hook)
+                self.assertNotIn("Traceback", result.stderr)
+            self.nothing_sent()
+
+
+class FileRemovedTests(RecordHooks):
+    def test_removing_the_file_mid_session_sends_nothing_until_the_next_session_start(self):
+        """A `file` record answers no hook. A `compact` start moves prompts to the default alone."""
+
+        self.sign_in(repo_token=True)
+        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin),
+                          "slt_checkout")
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.bind("acme/checkout")
+        self.fire("session-start")
+        record = json.loads(self.record_path().read_text(encoding="utf-8"))
+        self.assertEqual((record["basis"], record["origin"]), ("file", "acme/checkout"))
+        (self.project / ".semanticly").unlink()
+        before = self.connections()
+        for hook in ("prompt", "ingest", "memory"):
+            self.fire(hook)
+        self.assertEqual(self.connections(), before, "a hook sent with only a file record on disk")
+
+        self.recorded_level("write")
+        self.fire("session-start", source="compact")
+        calls = len(self.tool_calls())
+        self.fire("prompt")
+        self.assertIn("recall", [c["name"] for c in self.tool_calls()][calls:], GATE_WAIT)
+        self.fire("ingest")
+        self.fire("memory")
+        self.assertEqual([c for c in self.posts() if c["repo"] == REPO], [],
+                         "a foreign session posted to the default")
+
+
+if __name__ == "__main__":
+    unittest.main()

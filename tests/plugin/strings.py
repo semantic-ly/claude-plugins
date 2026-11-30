@@ -133,3 +133,22 @@ def default_header(repo: str = "acme/support", basis: str = "org_default") -> st
     """Contract §11.4's sentence, then today's header after one space."""
 
     return fill(CONTEXT_SENTENCE, repo, basis) + " " + fill(HEADER, repo, basis)
+
+
+# More §6.82 log rows, for the prompt and capture hooks. A row that ends `nothing recalled`
+# ends `nothing captured` in a capture hook (§6.82 notes). Rows 18, 25 and 27 are capture rows.
+ROW_18 = "this session holds `read` on `{repo}`; nothing captured"
+ROW_25 = "this session started under another repository than `{repo}`; nothing captured"
+ROW_26 = ("this session's record is more than 7 days old, so nothing is sent until its next "
+          "session start; nothing recalled")
+ROW_27 = "this machine holds no token for `{repo}`; nothing captured"
+
+
+def logged(row: str, hook: str, repo: str = "acme/support") -> str:
+    """The hook's one stderr line for `row`, with the tag and the verb its hook ends in."""
+
+    tag = {"prompt": "prompt-recall"}.get(hook, hook)
+    verb = "recalled" if hook == "prompt" else "captured"
+    if row not in (ROW_18, ROW_25, ROW_27, ROW_17):
+        row = row.replace("nothing recalled", f"nothing {verb}")
+    return f"semanticly[{tag}]: " + row.format(repo=repo, detail="") + "\n"

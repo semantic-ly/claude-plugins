@@ -240,3 +240,24 @@ class Cowork(MemoryHookTestCase):
                                  CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
         self.assertEqual((result.stdout, result.stderr), ("", ""))
         self.assertEqual(self.mount.requests, [])
+
+class BranchPending(MemoryHookTestCase):
+    def test_branch_pending_on_the_memory_post_exits_0_and_the_next_run_posts_the_same_entries(self):
+        """Run 1 relays the gap refusal in one line, and run 2 posts the same entries and uuids."""
+
+        self.ready()
+        self.write_memory("notes.md", entry("project", "One.", "one") + entry("feedback", "Two.", "two"))
+        pending = ("This connection's branch in `acme/support` is still being created, so "
+                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+        self.mount.script["ingest"] = [
+            fakes.refusal("branch_pending", pending, beside={"retry_after_seconds": 5}),
+            fakes.tool_result("Accepted.", ACCEPTED)]
+        first = self.run_memory()
+        self.assertEqual((first.stdout, first.stderr),
+                         ("", f"semanticly[memory]: branch_pending — {pending}\n"))
+        refused = self.ingest_calls()[0]["slice"]
+        self.mount.requests.clear()
+        self.run_memory()
+        posted = self.ingest_calls()[0]["slice"]
+        self.assertEqual([m["uuid"] for m in posted], [m["uuid"] for m in refused])
+        self.assertEqual(posted, refused)

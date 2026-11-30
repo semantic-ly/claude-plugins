@@ -21,6 +21,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -485,6 +486,43 @@ class ExitsZero(IngestHookTestCase):
         self.run_ingest(PATH=f"{shims}{os.pathsep}{self.env()['PATH']}")
         self.assertEqual(len(self.ingest_calls()), 2)
         self.assertNotIn("/dev/null", log.read_text(encoding="utf-8") if log.exists() else "")
+
+
+class BranchPendingTests(IngestHookTestCase):
+    """The gap refusal of §6.6, under a `.semanticly` file."""
+
+    def test_branch_pending_on_a_slice_holds_the_cursor_and_exits_0(self):
+        """Run 1 relays the refusal in one line, run 2 posts the same slice, run 3 finds nothing new."""
+
+        self.ready()
+        self.write_transcript(*THREE)
+        pending = ("This connection's branch in `acme/support` is still being created, so "
+                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+        server = {"cursor": None, "refuse": True, "posts": []}
+
+        def ingest(arguments):
+            if "slice" not in arguments:
+                return cursor(server["cursor"])
+            server["posts"].append(arguments)
+            if server["refuse"]:
+                server["refuse"] = False
+                return fakes.refusal("branch_pending", pending, beside={"retry_after_seconds": 5})
+            server["cursor"] = arguments["slice"][-1]["uuid"]
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        self.mount.script["ingest"] = ingest
+        started = time.monotonic()
+        first = self.run_ingest()
+        self.assertLess(time.monotonic() - started, 5, "the hook waited")
+        self.assertEqual((first.stdout, first.stderr),
+                         ("", f"semanticly[ingest]: branch_pending — {pending}\n"))
+        self.assertEqual(len(server["posts"]), 1)
+        second = self.run_ingest()
+        self.assertEqual(len(server["posts"]), 2)
+        self.assertEqual(server["posts"][1], server["posts"][0], "the same slice, `after` included")
+        self.assertEqual(second.stdout, "")
+        third = self.run_ingest()
+        self.assertIn("nothing new after u3", third.stderr)
 
 
 class DecoyOnPath(ProofTestCase):

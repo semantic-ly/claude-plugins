@@ -193,7 +193,11 @@ class PluginLayout(unittest.TestCase):
             self.assertEqual(module.count(literal), 1, f"{literal[:60]!r} is not held once")
 
     def test_no_hook_script_reads_the_unconfirmed_input_fields(self):
-        for script in (SESSION_START, SWEEP, INGEST, PROMPT_RECALL):
+        """The glob covers `memory.sh` and any later script. `reason` stays banned in every wrapper."""
+
+        scripts = sorted((PLUGIN / "hooks").glob("*.sh"))
+        self.assertGreaterEqual(len(scripts), 6, scripts)
+        for script in scripts:
             body = "\n".join(
                 line for line in script.read_text(encoding="utf-8").splitlines()
                 if not line.lstrip().startswith("#"))
