@@ -83,7 +83,7 @@ if [ -n "$cowork" ]; then
     exit 0
   fi
   if [ -z "$repo" ]; then
-    note "this Cowork task named no repository in a recall; nothing captured"
+    note "this Cowork task has no successful recall yet; nothing captured"
     exit 0
   fi
 fi

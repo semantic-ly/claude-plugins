@@ -25,7 +25,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 
 from hook_inputs import EXIT_OFF, EXIT_STOP, Off, Stop, load_cli, locate, log_line, read_payload  # noqa: E402
-from session_repo import session_repo  # noqa: E402
+from session_repo import ONLY_REPO, ONLY_REPO_ROW, session_repo  # noqa: E402
 
 # `utterance_too_long`'s ceiling, in code points. A longer prompt is queried
 # as its head, so a long paste is never refused.
@@ -49,9 +49,11 @@ def pick_repo(cli, cowork: bool, transcript: str, session: str) -> str:
     """
 
     if cowork:
-        repo = session_repo(Path(transcript), cli.SEMANTICLY_FILE_RULE) if transcript else ""
+        repo, basis = session_repo(Path(transcript), cli) if transcript else ("", "")
+        if basis == ONLY_REPO:
+            raise Stop(ONLY_REPO_ROW.format(verb="recalled"))
         if not repo:
-            raise Stop("this Cowork task named no repository in a recall; nothing recalled")
+            raise Stop("this Cowork task has no successful recall yet; nothing recalled")
         return repo
     answer = locate(cli, session, "prompt")
     if not answer["send"]:
