@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 255 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 259 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -1849,6 +1849,8 @@ It replaces `bound_repo` (`hook_inputs.py:78-89`) as the lookup every reader cal
 - A run that passes its cap is killed. It deleted the earlier record as its first act. The run can also have written its new record and been killed before it printed its JSON line.
 - After a kill the helper therefore deletes the session record itself, through `cli.clear_session_repo(session)`, which wraps the CLI's own writer functions (§5.35, §5.38). The session has no record and sends nothing until the next session start. The helper writes no record of its own.
 - After a kill the helper reads no JSON line, even one the run printed before the kill. It hands the wrapper basis `none` with `why` `lookup_killed`, and the message module then emits the lookup sentence and context sentence 12c (§6.24, §6.265). A kill never ends in a `none` record on disk. It ends in no record, so the lookup sentence's "nothing is sent" holds.
+- On an exit 2 from the start run, the helper calls `cli.clear_session_repo(session)` before it raises `Stop` (controller ruling of 2026-11-30, test H-106).
+- When the helper fails after the start run wrote its record, for example on an exception in building the context line, it clears the record the same way. The later hooks then send nothing for a session whose start printed nothing. It sends less (controller ruling of 2026-11-30, test H-107).
 - A delete the helper cannot make, on Windows, follows §5.35. `clear_session_repo` writes the block marker, and the session stays silent.
 - A session whose start run failed or was killed therefore sends nothing. So does a session that has no session start at all, such as a fork (§6.7).
 - One residual remains. A repeated session id keeps its earlier record when the platform kills the hook before the writer's first act, or never launches the hook, or when Windows refuses both the delete and the replace (§5.35). The record's 7-day age bounds it (question A15).
@@ -2003,6 +2005,7 @@ The whole hook has a deadline. Before this revision the plan capped the lookup c
 - The start run keeps its own 13-second deadline and the helper's 15-second kill cap (§5.52, §6.11).
 - The wrapper passes the remaining seconds to the recall. It runs the recall as `"$py" "$root/hooks/hook_inputs.py" run "$remaining" recall --repo="$repo" …`, and the helper's `run` mode starts `[sys.executable, CLI_PATH, …]` with `subprocess.run(..., timeout=remaining)`.
 - `remaining` is `HOOK_DEADLINE` less `SECONDS`, and never below 1.
+- The wrapper learns the deadline from the helper's `cap` mode, `"$py" "$root/hooks/hook_inputs.py" cap SEMANTICLY_HOOK_DEADLINE "$HOOK_DEADLINE"`. It prints the seconds the variable sets under the rule of §6.11, never above the built-in value. A failed `cap` call leaves the built-in 25 seconds. `run` mode takes 1 second when the seconds it is given are no usable number (`RUN_FALLBACK_SECONDS` at `90a53a2`).
 - A recall killed at the deadline leaves an empty answer. The encoder then prints every part that does not need the recall (§6.25).
 - `hooks.json` gains no `timeout` (§6.7, question D25). The platform's default for a synchronous command hook is 600 seconds, and it discards the output of a hook it times out (§6.93). A platform kill would therefore drop the message and the context, and the inner deadline keeps the hook far from it.
 - Claude's first response waits for `SessionStart` hooks (§6.93). Session start can therefore delay Claude's first reply by up to the hook deadline, 25 seconds, against a slow or silent server. It never fails the session, because every path exits 0 (§6.81).
@@ -2358,6 +2361,8 @@ This project's .semanticly file names `{repo}` as its Semantic.ly repository. Th
 
 - With no standing line the first sentence is emitted alone.
 - It is also emitted when the recall was refused. The file still names the repository, and a connector call that names it meets the same refusal in the server's own words.
+- A recall refused with `401` (`invalid_token`) is such a refusal. The sentence prints, followed by the refusal's tail (owner's ruling of 2026-11-30, question D38, test H-104). The model then names the file's repository on its connector calls, and nothing more is sent.
+- An empty recall answer, as a recall killed at the hook's deadline leaves, counts as no standing line, and the sentence still prints alone (controller ruling of 2026-11-30, test H-105).
 - It is not emitted when the recall answer cannot be parsed, where the hook prints nothing today (line 112).
 
 ##### 6.264 After, under a default
@@ -2421,6 +2426,9 @@ This project has no Semantic.ly repository the plugin can use. No .semanticly fi
 - The hook now has two children that can write stderr. Their last lines are joined with `; ` into one `note`, as `prompt-recall.sh:124-131` does.
 - The start run is the helper's child, so the helper reads its stderr. In `start` mode the helper joins its own log row with the start run's last line, if any, with `; `, and writes that one line to its stderr. The row is 14, 15 or 16 for `none`, 24 for `failed` and 17 for `unannounced` (§6.12).
 - The wrapper takes the helper's stderr line as one child line, whenever one exists. It holds no rule of its own for `none`, `failed` or `unannounced`.
+- The join order is fixed. The helper's own row comes first, then the start run's line. In the wrapper's one `note` the helper's line comes first, then the recall's line with its `semanticly: ` prefix dropped (`session-start.sh` at `90a53a2`).
+- The recall's helper, `run` mode, writes §6.82 row 28 when it kills the recall at the deadline. The wrapper writes row 30 when the encoder fails and the recall wrote no line.
+- The encoder's own stderr goes to `/dev/null`. A failed encoder is reported by row 30 alone.
 
 #### 6.28 Existing tests the new context sentence changes
 
@@ -2434,7 +2442,7 @@ The context sentence under `.semanticly` (§6.263) changes the expected output o
 | H-05 | `test_no_branch_is_relayed_verbatim_and_no_fact_is_injected` | `tests/plugin/test_session_start.py:289` | The `systemMessage` is the server's sentence, and the context is the sentence alone |
 | H-42 | the message-less `no_branch` test | `tests/plugin/test_sweep_hook.py:182` | No `systemMessage` key, and the context is the sentence alone |
 
-- `test_a_revoked_token_exits_0_with_one_line` (`tests/plugin/test_session_start.py:323`) stays unchanged. A `401` at `initialize` leaves no answer to parse, so the hook prints nothing on stdout, as today (question D38).
+- `test_a_revoked_token_exits_0_with_one_line` (`tests/plugin/test_session_start.py:323`) keeps its one log line and its exit 0. Its stdout changes. The owner ruled on 2026-11-30 that a `401` under a `.semanticly` file still prints sentence 12a and the refusal tail (§6.263, question D38), and H-104 asserts that output.
 - `test_the_request_is_an_empty_query_with_standing_and_no_budget` (`:216`) stays unchanged and guards "a `.semanticly` makes no lookup".
 
 ### 6.3 `prompt-recall.sh`
@@ -2793,7 +2801,7 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | 13 | `additionalContext` header, prompt hook | lines 80-82 | unchanged | model | no | none |
 | 14 | log, neither, session start and prompt | `no .semanticly at or above the project; nothing recalled` | `no .semanticly at or above the project and no organization default; nothing recalled` | log | no | none |
 | 15 | log, neither, signed out | same as 14 | `no .semanticly at or above the project, and no sign-in to look up a default; nothing recalled` | log | no | none |
-| 16 | log, lookup failed or timed out | none | `the organization default could not be looked up ({detail}); nothing recalled` | log | no | none |
+| 16 | log, lookup failed or timed out | none | `the organization default could not be looked up ({detail}); nothing recalled`. `{detail}` is one of three phrases by `why`. `unusable` gives `the default it named cannot be used`, `lookup_failed` gives `the lookup got no answer`, and `lookup_killed` gives `the lookup did not finish` (`LOOKUP_DETAIL` at `90a53a2`) | log | no | none |
 | 17 | log, default never announced, session start, prompt, capture and sweep | none | ``the organization default waits for `semanticly login` in a terminal on this machine; nothing recalled`` | log | yes, run `semanticly login` in a terminal | the person's |
 | 18 | log, capture at `read` under a default | none | ``this session holds `read` on `{repo}`; nothing captured`` | log | no | none |
 | 19 | withdrawn on 2026-11-28. No session shows the statements, so the sweep has no such skip (§6.43) | none | none | none | no | none |
@@ -2805,8 +2813,11 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | 25 | log, a foreign session, capture | none | ``this session started under another repository than `{repo}`; nothing captured`` | log | no | none |
 | 26 | log, a record older than 7 days, prompt and capture | none | `this session's record is more than 7 days old, so nothing is sent until its next session start; nothing recalled` | log | no | none |
 | 27 | log, no repository token, capture and sweep | none | ``this machine holds no token for `{repo}`; nothing captured`` | log | no | none |
+| 28 | log, session start, the recall killed at the hook's deadline, `RECALL_LATE` | none | `the recall did not finish inside the hook's deadline; the session starts without it` | log | no | none |
+| 29 | log, session start, the payload named no session id | none | `the hook payload named no session; nothing recalled` | log | no | none |
+| 30 | log, session start, the encoder failed | none | `could not read the recall answer; the session starts without it` | log | no | none |
 
-- Rows 16 to 18, 24, 26 and 27 end `nothing recalled`, `nothing captured` or `nothing swept` by hook, as today's lines do. Rows 6, 7 and 19 are withdrawn, and their numbers are kept.
+- Rows 16 to 18, 24, 26, 27 and 29 end `nothing recalled`, `nothing captured` or `nothing swept` by hook, as today's lines do. Rows 28 and 30 end `the session starts without it`, because the session-start message still prints. Rows 6, 7 and 19 are withdrawn, and their numbers are kept.
 - `"capture": false` adds no log line. The capture hooks exit in silence, as the prompt hook does for `"prompt_recall": false`.
 - Row 20's capture form ends `nothing captured`.
 - Row 12b is emitted for `no_default` and `basis_not_default` alone. A `default_unusable` answer takes row 12c and the row 16 log line (§6.265).
@@ -4371,7 +4382,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 255 tests and changes 31. It deletes none (§9.93).
+- The plan adds 259 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4738,8 +4749,14 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | H-96 | `test_no_hook_writes_announced_json` | Under an unannounced default at `read` and at `write`, all five hooks run on the F10 copy of §9.56. `announced.json` stays absent, and every other file under `~/.semanticly` but the session's record is byte-identical. Every CLI argv the copy records is on an allow-list, which holds the start run, `resolve-repo --session=ID`, and nothing else. | §6.252, §5.52 step 2a, question A10 | new |
 | H-98 | `test_the_encoder_reads_the_context_and_the_recall_from_stdin` | `session_message.py` run with no argument composes the same output from stdin for a context line that holds quotes, a backslash and non-ASCII text. A context line that does not parse gives exit 1 and no output. | §6.22, §6.256 | new |
 
+| H-104 | `test_a_revoked_token_under_a_file_still_names_the_files_repository` | Under a `.semanticly` file, the session-start recall is refused `401` `invalid_token`. The context is sentence 12a, the `systemMessage` is the refusal's tail, the hook exits 0 with one log line, and no request follows the refused one. | §6.263, §6.28, question D38 | new |
+| H-105 | `test_a_recall_killed_at_the_deadline_still_prints_the_file_sentence` | Under a `.semanticly` file with the recall's answer stalled past a lowered `SEMANTICLY_HOOK_DEADLINE`, the context is sentence 12a alone and the hook's one log line holds §6.82 row 28. | §6.263, §6.27 | new |
+| H-106 | `test_an_exit_2_start_run_leaves_no_record` | A start run that exits 2 after it wrote nothing, and one patched to exit 2 after it wrote its record, each leave no record on disk. The helper cleared it before it raised `Stop`, and the later hooks send nothing. | §6.11 | new |
+| H-107 | `test_a_helper_that_fails_after_the_start_run_clears_the_record` | With `context_line` patched to raise after the start run wrote an announced default record, no record is on disk afterwards. Two prompts, a slice and a memory run open no connection. | §6.11 | new |
+
+- These tests and the other Task 7 tests live in `tests/plugin/test_session_default.py`, beside `test_session_start.py` (`95b65ae`).
 - `test_the_request_is_an_empty_query_with_standing_and_no_budget` (`:216`) stays unchanged. It asserts the mount saw one `tools/call`, so it guards "a `.semanticly` makes no lookup".
-- `test_a_revoked_token_exits_0_with_one_line` (`:323`) asserts empty stdout. A `401` leaves no answer to parse, so the hook prints nothing and the test stays as it is (§6.28, question D38).
+- `test_a_revoked_token_exits_0_with_one_line` (`:323`) keeps its exit 0 and its one log line. Its stdout expectation changes to H-104's, by the owner's change to question D38 (§6.28).
 
 #### `tests/plugin/test_prompt_recall.py`
 
@@ -5433,7 +5450,7 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 255 |
+| New | 259 |
 | Changed | 31 |
 | Deleted | 0 |
 
@@ -5442,19 +5459,20 @@ The table holds these tests:
 | C | 124 | 7 |
 | L | 5 | 2 |
 | S | 22 | 3 |
-| H | 84 | 17 |
+| H | 88 | 17 |
 | P | 17 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 286 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 290 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
 - The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
 - The Task 4 fix round of 2026-11-29 added C-141 to C-152 and C-24's `SEMANTICLY_TOKEN` subtest. C-147 to C-150 give ids to tests Task 4 wrote with no row. C-151 and C-152 are written in Task 12.
 - Task 4's fix rounds 2 and 3 added C-153 to C-158, the tests the report names D1 to D5 and E1. No test was written for E2's 50 ms floor or E3's kept socket, because neither can be made deterministic from outside the process.
 - Task 6's fix round of 2026-11-29 added P-15 to P-17, which close the gaps in the coverage list of §9.53.
+- Task 7's fix round of 2026-11-30 added H-104 to H-107.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -5731,7 +5749,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | hk-13 | `additionalContext` header, prompt hook | model | unchanged | no | none | allowed |
 | hk-14 | log, neither, session start and prompt | person, in the hook log | `no .semanticly at or above the project and no organization default; nothing recalled` | no | none | allowed |
 | hk-15 | log, neither, signed out | person, in the hook log | `no .semanticly at or above the project, and no sign-in to look up a default; nothing recalled` | no | none | allowed |
-| hk-16 | log, lookup failed or timed out | person, in the hook log | `the organization default could not be looked up ({detail}); nothing recalled` | no | none | allowed |
+| hk-16 | log, lookup failed or timed out | person, in the hook log | `the organization default could not be looked up ({detail}); nothing recalled`, with `{detail}` one of `the default it named cannot be used`, `the lookup got no answer` and `the lookup did not finish` | no | none | allowed |
 | hk-17 | log, default never announced, session start, prompt, capture and sweep | person, in the hook log | ``the organization default waits for `semanticly login` in a terminal on this machine; nothing recalled`` | yes, run `semanticly login` in a terminal | the person's | allowed. The model does not read the hook log. Rests on question A10 |
 | hk-18 | log, capture at `read` under a default | person, in the hook log | ``this session holds `read` on `{repo}`; nothing captured`` | no | none | allowed |
 | hk-19 | withdrawn on 2026-11-28. The sweep has no announcing-session skip (§6.43) | none | none | no | none | not applicable |
@@ -5743,6 +5761,9 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | hk-25 | log, a foreign session, capture | person, in the hook log | ``this session started under another repository than `{repo}`; nothing captured`` | no | none | allowed |
 | hk-26 | log, a record older than 7 days, prompt and capture | person, in the hook log | `this session's record is more than 7 days old, so nothing is sent until its next session start; nothing recalled` | no | none | allowed |
 | hk-27 | log, no repository token, capture and sweep | person, in the hook log | ``this machine holds no token for `{repo}`; nothing captured`` | no | none | allowed |
+| hk-28 | log, the session-start recall killed at the deadline | person, in the hook log | `the recall did not finish inside the hook's deadline; the session starts without it` | no | none | allowed |
+| hk-29 | log, a payload with no session id | person, in the hook log | `the hook payload named no session; nothing recalled` | no | none | allowed |
+| hk-30 | log, the session-start encoder failed | person, in the hook log | `could not read the recall answer; the session starts without it` | no | none | allowed |
 | rd-1 | `README.md` (§8.2) | person | "The plugin's hooks and its three commands send nothing before you sign in with `semanticly login`. … Claude's own tool calls go through the plugin's connector, which has its own sign-in." | no | none | allowed |
 | rd-2 | `README.md` (§8.21) | person | "With neither, the hooks recall nothing and upload nothing from that project." | no | none | allowed |
 | rd-3 | `README.md` (§8.2) | person | "Every prompt in every project on this machine is sent as a search query to the default repository, including projects that have nothing to do with the organization." | no | none | allowed |
@@ -6492,7 +6513,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D35 | What does `whoami` print on stderr when its default lookup fails? | Nothing. It prints `—` on the three new lines and exits 0. | Test C-05. |
 | D36 | Can the owner give the SHA-256 of the server's two fixture files at `89802fdb`? | C-118 pins this repository's two hashes at `046ddd5`. | §9.62. |
 | D37 | May the tests lower `PROVISION_WAIT`, the resend total, the 15-second cap on the start run, the sweep's 20-second wait and the hook's deadline? | Yes. The three hook figures are lowered through environment variables that can only lower them. | §6.11, §9.14. |
-| D38 | Does a `401` at `initialize` count as a refused recall that still emits the `.semanticly` context sentence? | No. A transport failure prints nothing on stdout, as today. | §6.28. |
+| D38 | Does a `401` at `initialize` count as a refused recall that still emits the `.semanticly` context sentence? | **Changed by the owner on 2026-11-30. Yes.** Under a `.semanticly` file a recall refused with `401` (`invalid_token`) prints sentence 12a and the refusal tail, as §6.263 says for a refused recall. The model then names the file's repository on connector calls. It sends nothing more. The earlier default was no. | §6.263, §6.28, test H-104. |
 | D39 | Should the 3.9 `floor` job run `resolve-repo` once? | No. C-121 covers the lookup on 3.9 in the macOS job, and no workflow changes this round. | One line in `ci.yml`. |
 | D40 | Should one test pin that the README carries the "what is sent" sentences of contract §10.3? | Yes, as `tests/plugin/test_readme.py`, written with the README. | One test file. |
 | D41 | Should the smoke suite prove the signed-out case against the real OS keychain on all three systems? | Yes (K-03). It is the only privacy cover Windows gets. | One smoke test. |
@@ -6514,7 +6535,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D59 | After a mint whose token the keychain refused, or a `401` on the repository token, does session start stop minting for that repository until `login` or `init` stores a token? While the stop stands, does `token_for` skip the keychain token for that account? | Yes to both, through `~/.semanticly/mint-stop.json`, which holds no token. The stop has no expiry. A transient `401` then silences capture under the default until the person runs `login`. | §5.52, §5.55, tests C-65 and C-66. An expiry would add one field and one comparison. A "no" to the skip lets the hooks send with a refused token. |
 | D60 | Are `unsupported`, `unanswered` and `no_token` the right names and meanings for the three new `provision` statuses? | Yes. Under `no_token` recall proceeds, the capture hooks send nothing, and the message says why. | §5.53, §6.41, §6.255. |
 | D61 | When Windows refuses the delete of the session's earlier record, does the session send nothing? The fifth session-start variant then says "until this connection has a branch", which is loose in that state. | Yes. The run reports `failed` with the row 23 line, and the fifth variant keeps its accepted bytes. | §5.35, §6.253, test C-127. A stricter answer adds a sixth variant for the local cause. |
-| D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 17, 23, 25 to 37 lines of §5.91, the two new log lines, §6.82 row 17's log line, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
+| D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 17, 23, 25 to 37 lines of §5.91, the two new log lines, §6.82 row 17's log line and rows 28 to 30, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
 | D63 | Are the hook's figures right? They are a 25-second deadline for the whole session-start hook, a 5-second timeout and one retry after 2 seconds for the start run's lookup, and a 30-second freshness window for the sweep. | Yes. The three hook caps can be lowered through the environment and never raised. | §5.52, §6.11, §6.22, §6.43. |
 | D64 | May `login` print the statements right after the mint, before the provision calls and the poll? Contract §10.1 lists the print as step 6, after the poll. The printed bytes and their order are unchanged. | Yes. A person reads the statements while `login` waits, and the announced entry is written at that moment. | §5.42, tests C-51 and C-60. |
 | D65 | Does `"capture": false` cover a project under a `.semanticly` file and a Cowork task as well as a default, and does any value that is neither `true` nor missing turn capture off? Does a hand-run `semanticly ingest` stay ungated? | Yes to all three. The switch fails toward sending less, and a person's explicit post is the person's own. | §5.49, §6.41, tests C-130 and H-91. |
@@ -6787,7 +6808,7 @@ Checklist for the builder.
 |---|---|
 | Files | `plugins/semanticly/hooks/hook_inputs.py` (`locate` and its `start` mode, the allow-list, `cap_seconds` as a call to the CLI's `env_cap_seconds`, the kill handling), `session_message.py` (new), `session-start.sh`. `hooks.json` is not touched (§6.7). Tests in `tests/plugin/test_session_start.py`, `test_sweep_hook.py` (H-42 alone), `test_hook_exits.py` and `test_layout.py` |
 | Implements | §6.1, §6.2, §7.4 for session start |
-| Tests | H-01 to H-29, H-42, H-81 to H-84, H-92 to H-94, H-96, H-98, H-101, H-102 and L-08, written first and shown red except the guards. H-101 and H-102 load the CLI in process and run `session-start.sh` as a subprocess (§9.811). Their CLI subtests pass when written, because Task 4 lands `env_cap_seconds`. Each is shown red through its `session-start.sh` subtest (derived) |
+| Tests | H-01 to H-29, H-42, H-81 to H-84, H-92 to H-94, H-96, H-98, H-101, H-102 and L-08, written first and shown red except the guards. The fix round of 2026-11-30 adds H-104 to H-107, written red first. H-101 and H-102 load the CLI in process and run `session-start.sh` as a subprocess (§9.811). Their CLI subtests pass when written, because Task 4 lands `env_cap_seconds`. Each is shown red through its `session-start.sh` subtest (derived) |
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 6 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6806,6 +6827,7 @@ Checklist for the builder.
 - [ ] After a kill the helper calls `clear_session_repo` and reads no JSON line (§6.11, P-06).
 - [ ] `hook_inputs.cap_seconds` returns `cli.env_cap_seconds(name, built_in)` and repeats no part of the cap rule (§6.11).
 - [ ] The helper treats any exit of `resolve-repo` other than 0 and 2, a traceback's exit 1 included, as it treats a kill. It calls `clear_session_repo` and hands on basis `none` with `why` `lookup_killed` (§6.11, H-93).
+- [ ] Fix round of 2026-11-30. Under a file a `401` recall prints 12a and the refusal tail (H-104), and an empty recall answer prints 12a alone (H-105). The helper clears the record on an exit 2 (H-106) and on its own failure after the start run wrote one (H-107). §6.82 rows 28 to 30 match their bytes.
 - [ ] Session start can delay Claude's first reply by up to the hook deadline and never fails the session (§6.22, H-94).
 
 ### Task 8: The hooks, the prompt and capture readers
@@ -6818,7 +6840,7 @@ Checklist for the builder.
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 7 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
-| Done-check | The tests above pass, and so do P-01, P-02, P-04, P-09, P-16, P-17 and P-15's `ingest.sh` and `memory.sh` subtests. A record that reads `unannounced` sends nothing from the prompt and capture hooks, even with an entry planted after it (§6.12). Every prompt and capture string in §6.82 matches its after-text byte for byte |
+| Done-check | The tests above pass, and H-15 is fully green. So do P-01, P-02, P-04, P-09, P-16, P-17 and P-15's `ingest.sh` and `memory.sh` subtests. A record that reads `unannounced` sends nothing from the prompt and capture hooks, even with an entry planted after it (§6.12). Every prompt and capture string in §6.82 matches its after-text byte for byte |
 
 Checklist for the builder.
 
@@ -6903,6 +6925,7 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [ ] H-80's no-keychain row runs only where no keychain tool exists, Linux CI without `secret-tool`, and is skipped on macOS. §9.74 says so.
 - [ ] §9.52's marks use underscores where the harness uses them, so the plan and `tests/plugin` name the same bytes.
 - [ ] §9.582 quotes the proof harness's header allow-list, copied from the merged harness.
+- [ ] The session-start helper's own in-process work, `bound_repo`, the first-session scan and `record_file_session`, has no time bound. Bound it by the hook's deadline, or record why it needs none (Task 7 review).
 - [ ] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree.
 
 ### Task 13: The README
