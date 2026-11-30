@@ -240,7 +240,8 @@ def locate(cli, session: str, mode: str) -> dict:
     JSON line. A child that passes its cap, exits with any code but 0 and 2,
     or prints no usable line is a kill. The helper then deletes the session's
     record and hands on basis `none` with `why` `lookup_killed`. An exit of 2
-    raises Stop.
+    deletes the record and raises Stop. A failure of the helper after the run
+    deletes it too, so a session whose start printed nothing sends nothing.
 
     The dict holds `repo`, `send`, `basis`, `level`, `foreign`, `why`,
     `provision`, `row`, which names the log row, and `note`, the last line
@@ -266,18 +267,34 @@ def locate(cli, session: str, mode: str) -> dict:
     return {**answer, "note": answer["note"] or last_line(caught.getvalue())}
 
 
+def clear_record(cli, session: str) -> None:
+    """Delete the session's record, so a start that failed leaves a session that sends nothing."""
+
+    with contextlib.redirect_stderr(io.StringIO()):
+        cli.clear_session_repo(session)
+
+
 def start_lookup(cli, session: str) -> dict:
     cap = cap_seconds("SEMANTICLY_START_CAP", cli.START_CAP, cli)
     code, out, err = run_cli(["resolve-repo", f"--session={session}"], cap)
     said = last_line(err.decode("utf-8", "replace"))
     if code == 2:
+        clear_record(cli, session)
         raise Stop(said or "the lookup was refused")
-    found = json_line(out) if code == 0 else None
-    answer = start_answer(cli, found) if found is not None else None
+    try:
+        found = json_line(out) if code == 0 else None
+        answer = start_answer(cli, found) if found is not None else None
+    except Exception as exc:
+        clear_record(cli, session)
+        raise Stop(helper_failed(exc)) from exc
     if answer is None:
-        cli.clear_session_repo(session)
+        clear_record(cli, session)
         answer = answer_for("lookup_killed")
     return {**answer, "note": said}
+
+
+def helper_failed(exc: Exception) -> str:
+    return f"the hook's helper failed ({type(exc).__name__}); nothing recalled"
 
 
 def log_line(answer: dict) -> str:
@@ -341,8 +358,13 @@ def session_start(raw: str, cowork: bool) -> list[str]:
     cli = load_cli()
     answer = locate(cli, payload["session_id"], "start")
     caught = io.StringIO()
-    with contextlib.redirect_stderr(caught):
-        context = context_line(cli, answer, payload["transcript_path"])
+    try:
+        with contextlib.redirect_stderr(caught):
+            context = context_line(cli, answer, payload["transcript_path"])
+    except Exception as exc:
+        if payload["session_id"] and answer["basis"] != "file":
+            clear_record(cli, payload["session_id"])
+        raise Stop(helper_failed(exc)) from exc
     line = log_line(answer) or last_line(caught.getvalue())
     if line:
         print(line, file=sys.stderr)
@@ -388,7 +410,8 @@ def cap(argv: list[str]) -> int:
 def run(argv: list[str]) -> int:
     """Run the bundled CLI for at most SECONDS and pass its output on.
 
-    A CLI that passes the cap is killed and leaves an empty answer.
+    A CLI that passes the cap is killed. It leaves the answer `{}`, which is
+    an answer with no standing line, and one log line.
     """
 
     try:
@@ -400,6 +423,7 @@ def run(argv: list[str]) -> int:
     code, out, err = run_cli(argv[3:], seconds)
     if code is None:
         print(RECALL_LATE, file=sys.stderr)
+        print("{}")
         return 0
     sys.stdout.buffer.write(out)
     sys.stdout.buffer.flush()

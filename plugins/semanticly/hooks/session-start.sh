@@ -90,7 +90,7 @@ if [ -n "$repo" ] && [ -z "$session" ]; then
 fi
 
 # The recall gets the seconds the deadline leaves, and never less than 1. Its
-# helper kills it at that cap and leaves an empty answer.
+# helper kills it at that cap and answers `{}`, an answer with no standing line.
 answer=""
 said=""
 if [ -n "$repo" ]; then

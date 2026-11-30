@@ -134,12 +134,12 @@ def with_message(output: dict, parts: list[str]) -> dict:
 def file_output(ctx: dict, body: object) -> dict:
     """A `.semanticly` project, today's message with the file sentence ahead of the context.
 
-    A refusal still leaves the file sentence. A refused token ends the run at
-    its first request, so it leaves no recall answer and the hook prints nothing.
+    The sentence prints whatever the recall answered, a refusal included, and
+    alone when the recall left no standing line, as `{}` does. A recall that
+    printed nothing or an answer that does not parse prints nothing.
     """
 
-    error = body.get("error") if isinstance(body, dict) else None
-    if not isinstance(body, dict) or (isinstance(error, dict) and error.get("code") == "invalid_token"):
+    if not isinstance(body, dict):
         raise Unreadable
     return with_message(context_output(say("12a", ctx), ctx, body), [tail(ctx, body)])
 
