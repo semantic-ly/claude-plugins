@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -26,7 +27,7 @@ SWEEP = PLUGIN / "hooks" / "sweep.sh"
 MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
 MARKETPLACE = REPO_ROOT / ".claude-plugin" / "marketplace.json"
 MCP_CONFIG = PLUGIN / ".mcp.json"
-CLI_PATH = PLUGIN / "bin" / "semanticly"
+CLI_PATH = PLUGIN / "scripts" / "semanticly"
 
 # `claude plugin validate` can exit 0 on a manifest it printed as invalid, so
 # the printed failure marker decides the result.
@@ -149,13 +150,20 @@ class PluginLayout(unittest.TestCase):
                 self.assertNotIn(banned, body, f"{module.name} names {banned}")
 
     def test_every_hook_names_the_bundled_cli_and_no_other(self):
-        """Each wrapper runs `"$root/bin/semanticly"`, and nothing looks for one on PATH."""
+        """L-07. Each wrapper runs `"$root/scripts/semanticly"`, and nothing looks for one on PATH."""
 
         wrappers = [PLUGIN / "hooks" / name for name in (
             "session-start.sh", "prompt-recall.sh", "ingest.sh", "memory.sh", "sweep.sh")]
         for script in wrappers:
             text = script.read_text(encoding="utf-8")
-            self.assertIn('cli="$root/bin/semanticly"', text, script.name)
+            self.assertIn('cli="$root/scripts/semanticly"', text, script.name)
+        self.assertIn('CLI_PATH = Path(__file__).resolve().parents[1] / "scripts" / "semanticly"\n',
+                      (PLUGIN / "hooks" / "hook_inputs.py").read_text(encoding="utf-8"))
+        for script in [*sorted((PLUGIN / "hooks").glob("*.sh")),
+                       *sorted((PLUGIN / "hooks").glob("*.py"))]:
+            text = script.read_text(encoding="utf-8")
+            self.assertNotIn("bin/semanticly", text, script.name)
+            self.assertNotIn('"bin"', text, script.name)
         # A command word opens a shell command. A backtick opens a quoted name inside a
         # sentence, so it is no boundary.
         bare = re.compile(r'(^|[\s|;&(])semanticly\s+(recall|remember|ingest|resolve-repo|'
@@ -169,6 +177,27 @@ class PluginLayout(unittest.TestCase):
             self.assertNotIn('shutil.which("semanticly")', code, script.name)
             self.assertNotIn("shutil.which('semanticly')", code, script.name)
             self.assertIsNone(bare.search(code), f"{script.name} runs a bare `semanticly`")
+
+    def test_the_plugin_has_no_top_level_bin_directory(self):
+        """L-09. Claude.ai and Cowork refuse a plugin with a top-level `bin/`.
+
+        An empty folder or an ignored `__pycache__` may stay on disk, because no
+        checkout carries either (D73).
+        """
+
+        top = PLUGIN / "bin"
+        if top.exists():
+            self.assertLessEqual({p.name for p in top.iterdir()}, {"__pycache__"})
+
+    def test_the_cli_is_at_scripts_semanticly_and_executable(self):
+        """L-10. The hooks and commands run this file by its path, so it must run as it is."""
+
+        self.assertTrue(CLI_PATH.is_file(), CLI_PATH)
+        self.assertFalse(CLI_PATH.is_symlink(), CLI_PATH)
+        self.assertTrue(CLI_PATH.stat().st_mode & stat.S_IXUSR, oct(CLI_PATH.stat().st_mode))
+        self.assertTrue(os.access(CLI_PATH, os.X_OK), CLI_PATH)
+        with CLI_PATH.open(encoding="utf-8") as handle:
+            self.assertEqual(handle.readline(), "#!/bin/sh\n")
 
     def test_every_wrapper_passes_the_repository_in_one_word(self):
         """Each wrapper holds `--repo="$repo"`, and the session as one word too (L-05)."""

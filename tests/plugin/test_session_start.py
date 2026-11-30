@@ -24,7 +24,7 @@ from tempfile import TemporaryDirectory
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "plugins" / "semanticly"
 SESSION_START = PLUGIN / "hooks" / "session-start.sh"
-CLI_PATH = PLUGIN / "bin" / "semanticly"
+CLI_PATH = PLUGIN / "scripts" / "semanticly"
 
 sys.path.insert(0, str(REPO_ROOT / "tests" / "cli"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -135,11 +135,11 @@ class SessionStartTestCase(unittest.TestCase):
 
         copied = self.home / "plugin"
         shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
-        source = (copied / "bin" / "semanticly").read_text(encoding="utf-8")
+        source = (copied / "scripts" / "semanticly").read_text(encoding="utf-8")
         for probe, replacement in replacements.items():
             assert probe in source, probe
             source = source.replace(probe, replacement)
-        (copied / "bin" / "semanticly").write_text(source, encoding="utf-8")
+        (copied / "scripts" / "semanticly").write_text(source, encoding="utf-8")
         return copied
 
     def plugin_that_finds_the_binding_anywhere(self) -> Path:
@@ -408,7 +408,7 @@ class ExitsZero(SessionStartTestCase):
     def test_a_cli_that_is_not_executable_exits_0_with_one_line(self):
         copied = self.home / "plugin"
         shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
-        (copied / "bin" / "semanticly").chmod(0o644)
+        (copied / "scripts" / "semanticly").chmod(0o644)
         self.plugin_root = copied
         self.bind()
         result = self.run_hook(copied / "hooks" / "session-start.sh")

@@ -33,6 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "plugins" / "semanticly"
 SKILL = PLUGIN / "skills" / "semanticly" / "SKILL.md"
 COMMANDS = {name: PLUGIN / "commands" / f"{name}.md" for name in ("recall", "remember", "init")}
+CLI_CALL = '"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"'
 
 NAME_MAX = 64
 DESCRIPTION_MAX = 1024
@@ -193,7 +194,8 @@ class Teaching(unittest.TestCase):
 
     def test_the_skill_names_no_host_only_path(self):
         text = skill_text()
-        for path in ("CLAUDE_PLUGIN_ROOT", "bin/semanticly", "~/.semanticly", "checkpoints/"):
+        for path in ("CLAUDE_PLUGIN_ROOT", "bin/semanticly", "scripts/semanticly", "~/.semanticly",
+                     "checkpoints/"):
             self.assertNotIn(path, text, path)
 
     def test_no_file_names_a_withdrawn_variable_or_a_widening_remedy(self):
@@ -218,10 +220,22 @@ class Commands(unittest.TestCase):
     def test_each_command_runs_the_bundled_cli_without_naming_a_repo(self):
         for name, path in COMMANDS.items():
             text = path.read_text(encoding="utf-8")
-            self.assertIn(f'"$CLAUDE_PLUGIN_ROOT/bin/semanticly" {name}', text, name)
+            self.assertIn(f'{CLI_CALL} {name}', text, name)
             # Naming the flag to say leave it out is the instruction. Passing
             # it, with a value, is what this catches.
             self.assertNotRegex(text, r"--repo[ =]", name)
+
+    def test_every_cli_call_uses_the_braced_plugin_root(self):
+        """S-26. Claude Code fills in `${CLAUDE_PLUGIN_ROOT}` in a command body, braces and all."""
+
+        for name, calls in (("recall", 1), ("remember", 1), ("init", 2)):
+            with self.subTest(command=name):
+                text = COMMANDS[name].read_text(encoding="utf-8")
+                self.assertEqual(text.count(CLI_CALL), calls)
+                self.assertEqual(text.count("${CLAUDE_PLUGIN_ROOT}"),
+                                 text.count("${CLAUDE_PLUGIN_ROOT}/scripts/semanticly\""))
+                self.assertNotIn("$CLAUDE_PLUGIN_ROOT", text)
+                self.assertNotIn("bin/semanticly", text)
 
     def test_init_says_it_binds_nothing_without_a_terminal(self):
         text = COMMANDS["init"].read_text(encoding="utf-8")
@@ -458,8 +472,8 @@ class CommandText(unittest.TestCase):
         """S-18. The two commands in that order, and a bullet that leaves an unconfirmed default to the person."""
 
         text = command("init")
-        whoami_call = '"$CLAUDE_PLUGIN_ROOT/bin/semanticly" whoami'
-        init_call = '"$CLAUDE_PLUGIN_ROOT/bin/semanticly" init'
+        whoami_call = f"{CLI_CALL} whoami"
+        init_call = f"{CLI_CALL} init"
         self.assertIn(whoami_call, text, "init.md names no `whoami` run")
         self.assertLess(text.index(whoami_call), text.index(init_call))
         said = flat(text)

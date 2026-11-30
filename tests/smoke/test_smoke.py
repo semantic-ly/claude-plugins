@@ -30,7 +30,7 @@ from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "plugins" / "semanticly"
-CLI_PATH = PLUGIN / "bin" / "semanticly"
+CLI_PATH = PLUGIN / "scripts" / "semanticly"
 HOOKS = ("session-start.sh", "sweep.sh", "prompt-recall.sh", "ingest.sh", "memory.sh")
 WINDOWS = sys.platform == "win32"
 SECRET = "slt_0123456789abcdef0123456789abcdef"

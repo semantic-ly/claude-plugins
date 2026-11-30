@@ -173,7 +173,7 @@ class SweepExitsZero(SweepTestCase):
     def test_a_cli_that_is_not_executable_exits_0_with_one_line(self):
         copied = self.home / "plugin"
         shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
-        (copied / "bin" / "semanticly").chmod(0o644)
+        (copied / "scripts" / "semanticly").chmod(0o644)
         self.plugin_root = copied
         self.bind()
         result = self.run_hook(copied / "hooks" / "sweep.sh")

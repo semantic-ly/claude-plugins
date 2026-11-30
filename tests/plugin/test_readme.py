@@ -22,7 +22,7 @@ import contract  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 README = REPO_ROOT / "README.md"
-CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "bin" / "semanticly"
+CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "scripts" / "semanticly"
 
 # §5.48 and §5.49, the two client-owned lines `login` prints after the statements at `write`.
 MEMORY_LINE = ("- The project and feedback entries in Claude Code's own memory directory are "

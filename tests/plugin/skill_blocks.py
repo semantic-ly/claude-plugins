@@ -143,7 +143,7 @@ Recall this from the Semantic.ly repository this project uses.
 $ARGUMENTS
 
 Run the bundled CLI with the Bash tool, as
-`"$CLAUDE_PLUGIN_ROOT/bin/semanticly" recall "<query>"`. Leave out `--repo`.
+`"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" recall "<query>"`. Leave out `--repo`.
 The CLI takes the repository from the project's `.semanticly` file, or else
 from the default an organization admin set for the person, and it never
 guesses one. Add `--token-budget <n>` to cap how much comes back, or
@@ -184,7 +184,7 @@ Do it in four steps.
    name the thing rather than pointing at it.
 2. Choose a topic. Prefer a topic the repository already uses where one fits.
 3. Run the bundled CLI with the Bash tool, as
-   `"$CLAUDE_PLUGIN_ROOT/bin/semanticly" remember --topic <topic> "<fact>"`.
+   `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" remember --topic <topic> "<fact>"`.
    Leave out `--repo`. The CLI takes the repository from the project's
    `.semanticly` file, or else from the default an organization admin set for
    the person, and it never guesses one.
@@ -230,8 +230,8 @@ Show the person which repository this project's Semantic.ly memory uses, and
 where it can live.
 
 Run the bundled CLI with the Bash tool, twice. Run
-`"$CLAUDE_PLUGIN_ROOT/bin/semanticly" whoami` first, then
-`"$CLAUDE_PLUGIN_ROOT/bin/semanticly" init`. Leave out `--repo`, because the
+`"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" whoami` first, then
+`"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" init`. Leave out `--repo`, because the
 project's `.semanticly` file names the repository when one exists.
 
 `whoami` prints the repository this project uses on its `repo` line and the

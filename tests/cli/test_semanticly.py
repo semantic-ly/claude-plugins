@@ -1,4 +1,4 @@
-"""Tests for the CLI at `plugins/semanticly/bin/semanticly`.
+"""Tests for the CLI at `plugins/semanticly/scripts/semanticly`.
 
 Stdlib `unittest`, run from the repo root:
 
@@ -35,7 +35,7 @@ from tempfile import TemporaryDirectory
 import fakes
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "bin" / "semanticly"
+CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "scripts" / "semanticly"
 
 
 def load_cli():

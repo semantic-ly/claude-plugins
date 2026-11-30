@@ -19,7 +19,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "bin" / "semanticly"
+CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "scripts" / "semanticly"
 HOOKS = REPO_ROOT / "plugins" / "semanticly" / "hooks"
 FLOOR = (3, 9)
 STOCK_PYTHON = Path("/usr/bin/python3")
@@ -51,7 +51,7 @@ TYPE_NAMES = {"int", "str", "bytes", "float", "bool", "dict", "list", "tuple", "
 def sources() -> dict[str, str]:
     """The CLI, each hook's Python file and each `<<'PY'` heredoc, by label."""
 
-    found = {"bin/semanticly": CLI_PATH.read_text(encoding="utf-8")}
+    found = {"scripts/semanticly": CLI_PATH.read_text(encoding="utf-8")}
     for path in sorted(HOOKS.glob("*.py")):
         found[f"hooks/{path.name}"] = path.read_text(encoding="utf-8")
     for path in sorted(HOOKS.glob("*.sh")):

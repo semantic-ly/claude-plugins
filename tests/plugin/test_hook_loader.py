@@ -39,7 +39,7 @@ class BrokenLoader(SessionStartTestCase):
     def plugin_with_a_broken_cli(self) -> Path:
         copied = self.home / "plugin"
         shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
-        (copied / "bin" / "semanticly").write_text(BROKEN_CLI, encoding="utf-8")
+        (copied / "scripts" / "semanticly").write_text(BROKEN_CLI, encoding="utf-8")
         return copied
 
     def test_a_cli_that_does_not_load_costs_each_hook_one_line(self):

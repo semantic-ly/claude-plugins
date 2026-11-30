@@ -84,6 +84,25 @@ class HookExitTests(ProofTestCase):
         self.assertEqual(self.mount.requests, [])
         self.assertEqual(self.connections(), 0)
 
+    def test_a_cli_without_its_execute_bit_costs_each_hook_one_line(self):
+        """H-118. A mode-0644 `scripts/semanticly` stops each wrapper before anything is sent."""
+
+        copied = self.home / "plugin"
+        shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
+        (copied / "scripts" / "semanticly").chmod(0o644)
+        self.plugin_root = copied
+        self.default()
+        self.bind()
+        for hook in ALL:
+            with self.subTest(hook=hook):
+                result = self.check("H-118", (hook,))[0]
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+                self.assertIn("no runnable CLI at <plugin root>/scripts/semanticly",
+                              result.stderr)
+        self.assertEqual(self.mount.requests, [])
+        self.assertEqual(self.connections(), 0)
+
     # --- the child ----------------------------------------------------------------
 
     def row_child_exits_2(self, name):
