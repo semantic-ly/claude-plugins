@@ -1360,10 +1360,26 @@ def refuse_past_deadline(connection: http.client.HTTPConnection) -> None:
         raise TransportError("The connection completed after the deadline.")
 
 
+def send_before_deadline(connection: http.client.HTTPConnection, send, data) -> None:
+    """Connect if needed, check the deadline, then `send(data)`.
+
+    The check sits right before the first byte, so a connect that finished a
+    few milliseconds late still sends nothing.
+    """
+
+    if connection.sock is None and connection.auto_open:
+        connection.connect()
+    refuse_past_deadline(connection)
+    send(data)
+
+
 class DeadlineHTTPConnection(http.client.HTTPConnection):
     def connect(self) -> None:
         super().connect()
         refuse_past_deadline(self)
+
+    def send(self, data) -> None:
+        send_before_deadline(self, super().send, data)
 
 
 class DeadlineHTTPHandler(urllib.request.HTTPHandler):
@@ -1380,6 +1396,9 @@ if hasattr(http.client, "HTTPSConnection"):
         def connect(self) -> None:
             super().connect()
             refuse_past_deadline(self)
+
+        def send(self, data) -> None:
+            send_before_deadline(self, super().send, data)
 
     class DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
         def https_open(self, req):
@@ -1421,10 +1440,17 @@ class Cutoff:
         self.finish()
         if self.deadline is None:
             return
+        duplicate = None
         try:
-            self.sock = socket.socket(fileno=socket.dup(response.fileno()))
+            duplicate = socket.dup(response.fileno())
+            self.sock = socket.socket(fileno=duplicate)
         except (AttributeError, OSError, ValueError):
             self.sock = None
+            if duplicate is not None:
+                try:
+                    os.close(duplicate)
+                except OSError:
+                    pass
 
     def release(self) -> None:
         """Shut the held connection down, for both directions. A failure is ignored."""

@@ -146,7 +146,7 @@ class WhoamiRepositoryTests(WhoamiTestCase):
 
 class UnannouncedDefaultTests(WhoamiTestCase):
     def test_whoami_and_the_read_only_init_read_no_branches_of_an_unannounced_default(self):
-        """Drives `cmd_whoami` and `init_read_only` under a default with no announced entry."""
+        """C-137: drives `cmd_whoami` and `init_read_only` under a default with no announced entry."""
 
         for basis, resolved in (("org_default", ORG_DEFAULT), ("member_default", MEMBER_DEFAULT)):
             with self.subTest(command="whoami", basis=basis):
@@ -201,3 +201,16 @@ class UnannouncedDefaultTests(WhoamiTestCase):
             self.assertEqual(code, 0, err)
             [branches] = self.requests_to(mount, BRANCHES_PATH)
             self.assertEqual(branches["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+            lines = out.splitlines()
+            self.assertEqual(lines[lines.index(GUIDANCE) + 1], "  1. agents/team/shared",
+                             "the numbering starts at the route's first row, as C-74 reads it")
+            self.assertNotIn(contract.OWN_BRANCH_ROW, out)
+            self.assertEqual([r for r in mount.requests if r["method"] == "PUT"
+                              or r["path"].endswith("/provision")], [])
+            mount.requests.clear()
+            code, out, err = self.run_cli(["init"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [],
+                             "no flag and no file reads no branch list, announced or not")
+            self.assertNotIn(TERMINAL_SENTENCE, out, "the sentence is for an unannounced default")
+            self.assertIn(f"  1. {REPO} · write", out)
