@@ -159,6 +159,18 @@ class SweepUploadTests(SweepCase):
         self.assertEqual(child.returncode, 0, stderr)
         self.assertIn("earlier", self.refs(), "a record written during the wait was not acted on")
 
+    def test_the_sweep_ignores_a_record_10_seconds_old_and_accepts_one_1_second_old(self):
+        """H-114: the record window is short, and row 23 names the wait the sweep used."""
+
+        self.ready(written_at=time.time() - 10)
+        self.swept_nothing(logged(ROW_23, "sweep", seconds=2))
+        self.assertEqual(self.mount.requests, [])
+
+        self.reset()
+        self.ready(written_at=time.time() - 1)
+        self.fire("sweep")
+        self.assertIn("earlier", self.refs(), "a record 1 second old was not acted on")
+
     def test_the_sweep_waits_while_the_branch_is_pending(self):
         self.ready(provision="pending")
         self.swept_nothing(None)
@@ -242,7 +254,7 @@ class SweepGateTests(SweepCase):
                 self.assertEqual(self.connections(), 0)
 
     def test_a_reader_is_not_swept(self):
-        """A record at `read` logs row 18 and sends nothing."""
+        """H-113: a record at `read` logs row 18 and sends nothing."""
 
         self.ready(level="read")
         self.swept_nothing(logged(ROW_18, "sweep"))

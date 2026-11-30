@@ -145,12 +145,13 @@ ROW_27 = "this machine holds no token for `{repo}`; nothing captured"
 ROW_31 = "the hook's helper failed ({type}); nothing recalled"
 
 
-def logged(row: str, hook: str, repo: str = "acme/support") -> str:
+def logged(row: str, hook: str, repo: str = "acme/support", seconds: float = 2) -> str:
     """The hook's one stderr line for `row`, with the tag and the verb its hook ends in.
 
     A prompt hook ends `nothing recalled`, a sweep `nothing swept`, and the
     slice and memory hooks `nothing captured`. Rows 25 and 27 are capture rows
-    and keep `nothing captured` outside the sweep (§6.82 notes).
+    and keep `nothing captured` outside the sweep (§6.82 notes). Row 23 names
+    `seconds`, the wait the test gave the sweep (the harness gives 2).
     """
 
     tag = {"prompt": "prompt-recall"}.get(hook, hook)
@@ -160,8 +161,8 @@ def logged(row: str, hook: str, repo: str = "acme/support") -> str:
                                                                         "nothing swept")
     elif row not in (ROW_18, ROW_25, ROW_27):
         row = row.replace("nothing recalled", f"nothing {verb}")
-    return f"semanticly[{tag}]: " + row.format(repo=repo, detail="") + "\n"
+    return f"semanticly[{tag}]: " + row.format(repo=repo, detail="", seconds=format(seconds, "g")) + "\n"
 
 
-ROW_23 = ("session start left no fresh record for this session within 20 seconds; "
+ROW_23 = ("session start left no fresh record for this session within {seconds} seconds; "
           "nothing swept")
