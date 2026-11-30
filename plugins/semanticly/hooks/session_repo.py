@@ -1,6 +1,6 @@
 """Print the repository a Cowork task's own `recall` named, or nothing.
 
-Usage: session_repo.py TRANSCRIPT [--gated]
+Usage: session_repo.py TRANSCRIPT [--ungated]
 
 A Cowork task has no `.semanticly`, so the prompt and capture hooks take its
 repository from the transcript. The source is the first successful result of
@@ -24,10 +24,16 @@ The script prints the repository and exits 0 under basis `named`, `chosen`,
 `member_default` or `org_default`. Under `only_repo`, the server's inference,
 it prints nothing, writes one line to stderr and exits hook_inputs.EXIT_STOP.
 With no successful `recall` yet, or an unreadable transcript, it prints
-nothing and exits 0. With `--gated`, which the capture hook passes, a default
-basis also needs the `announced.json` entry for `write`. Without one the script
-prints nothing, writes §6.82 row 17 and exits EXIT_STOP. A CLI that does not load exits EXIT_STOP with one reason
-on stderr.
+nothing and exits 0.
+
+A default basis also needs the `announced.json` entry for `write`. Without
+one the script prints nothing, writes §6.82 row 17 and exits EXIT_STOP. The
+gate is the default, so a caller that passes no flag is gated. `--ungated`
+turns it off for a caller that checks the level itself. The prompt hook calls
+`session_repo` in process and checks `read` itself. No other argument is read,
+and an unknown one prints nothing and exits 0.
+
+A CLI that does not load exits EXIT_STOP with one reason on stderr.
 """
 
 from __future__ import annotations
@@ -52,6 +58,7 @@ ONLY_REPO_ROW = ("this Cowork task's repository was the server's inference and n
                  "nothing {verb}")
 ONLY_REPO = "only_repo"
 DEFAULT_BASES = ("member_default", "org_default")
+UNGATED = "--ungated"
 
 # The transcript bytes read before the parser gives up.
 MAX_BYTES = 64 * 1024 * 1024
@@ -141,8 +148,8 @@ def session_repo(transcript: Path, cli) -> tuple[str, str]:
 
 
 def main(argv: list[str]) -> int:
-    gated = argv[2:] == ["--gated"]
-    if len(argv) != 2 and not gated:
+    ungated = argv[2:] == [UNGATED]
+    if len(argv) != 2 and not ungated:
         return 0
     try:
         cli = load_cli()
@@ -153,7 +160,7 @@ def main(argv: list[str]) -> int:
     if basis == ONLY_REPO:
         print(ONLY_REPO_ROW.format(verb="captured"), file=sys.stderr)
         return EXIT_STOP
-    if gated and basis in DEFAULT_BASES and cli.announced_entry(repo, "write") is None:
+    if not ungated and basis in DEFAULT_BASES and cli.announced_entry(repo, "write") is None:
         print(LOG_ROWS["unannounced"].replace("nothing recalled", "nothing captured"),
               file=sys.stderr)
         return EXIT_STOP
