@@ -118,7 +118,7 @@ jobs:
 
       - name: Compile the CLI and the hooks
         run: |
-          python3 - plugins/semanticly/bin/semanticly plugins/semanticly/hooks/*.py <<'PY'
+          python3 - plugins/semanticly/scripts/semanticly plugins/semanticly/hooks/*.py <<'PY'
           import sys
 
           for path in sys.argv[1:]:
@@ -129,8 +129,8 @@ jobs:
 
       - name: Run the CLI
         run: |
-          python3 plugins/semanticly/bin/semanticly --help
-          plugins/semanticly/bin/semanticly --help
+          python3 plugins/semanticly/scripts/semanticly --help
+          plugins/semanticly/scripts/semanticly --help
 
   build:
     name: Build release assets
@@ -142,7 +142,7 @@ jobs:
       - name: Build
         run: |
           scripts/package.sh dist/semanticly-skill.zip
-          cp -p plugins/semanticly/bin/semanticly dist/semanticly
+          cp -p plugins/semanticly/scripts/semanticly dist/semanticly
           cd dist
           sha256sum semanticly semanticly-skill.zip > SHA256SUMS
           cat SHA256SUMS
