@@ -196,6 +196,12 @@ verbatim, with each message's id and role. These are left out.
   conversation
 - The output of Claude Code's built-in commands
 - The shell commands you run with `!`, and their output
+- The results of background tasks and subagents that Claude Code reports
+  back to Claude
+- The file path and the selected code that an IDE attaches to a message
+
+A slash command you type goes as your message, with its arguments. Text you
+paste into a message goes too.
 
 If a secret appears in the text of the conversation, it is part of the upload.
 
@@ -274,6 +280,9 @@ there too.
 
    If the last command is not found, add the folder to your `PATH` and open
    a new terminal.
+
+   This is the copy that a bare `semanticly` runs, in your terminal and inside
+   Claude Code. The plugin does not put its own copy on your `PATH`.
 
    ```bash
    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
@@ -456,8 +465,8 @@ If you installed before this release, do all three.
 3. If you use Claude.ai, download `semanticly-skill.zip` again and upload it
    under Customize > Skills in place of the old skill.
 
-The plugin's hooks run the copy of the CLI inside the plugin, so step 1
-updates them together. Step 2 updates the `semanticly` you run in a terminal.
+The plugin's hooks and its `/semanticly:` commands run the copy of the CLI
+inside the plugin, so step 1 updates them together. Step 2 updates the `semanticly` you run in a terminal.
 Until step 2, that `login` prints none of the statements above, and the
 plugin's hooks and commands send nothing under an organization default.
 
@@ -662,8 +671,9 @@ This table says how to change the repository.
 | Another repository for this conversation | Tell Claude its name, as `org/name`. Nothing is stored, and the next conversation starts from the list above again. |
 | Another repository for every conversation | Open `https://app.semantic.ly/settings/connections` and choose the repository for the connection. Claude's message carries a link to the console's page for this when it asks you to choose. |
 
-A project's instructions that name a repository override your stored choice
-and any default, for conversations in that project.
+A repository you name in the conversation overrides your stored choice and
+any default. So does a repository that a project's instructions name, for
+conversations in that project.
 
 ### If you only read a repository
 
@@ -840,7 +850,7 @@ Python 3.9.
 
 CI runs the tests on every pull request. To release, set the new version in
 `plugins/semanticly/.claude-plugin/plugin.json` and in `VERSION` in
-`plugins/semanticly/bin/semanticly`, and merge. When a merge to `main` carries
+`plugins/semanticly/scripts/semanticly`, and merge. When a merge to `main` carries
 a version that has no tag yet, the release workflow tags it `v<version>` and
 publishes `semanticly`, `semanticly-skill.zip` and `SHA256SUMS`. A merge that
 leaves the version alone publishes nothing.
