@@ -385,7 +385,13 @@ class ExitsZero(SessionStartTestCase):
         self.store_token()
         self.mount.script["initialize"] = fakes.http_answer(
             401, {"error": {"code": "invalid_token", "message": "The token was revoked."}})
-        self.assert_one_line(self.run_hook(), "invalid_token")
+        result = self.run_hook()
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn("invalid_token", result.stderr)
+        out = json.loads(result.stdout or "{}")
+        self.assertEqual(out.get("hookSpecificOutput", {}).get("additionalContext"),
+                         fill(SENTENCE_12A, REPO),
+                         "a revoked token under a file still names the file's repository")
         self.assert_only_the_file_record()
 
     def test_no_stored_token_exits_0_with_one_line(self):

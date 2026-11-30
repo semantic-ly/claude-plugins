@@ -26,6 +26,9 @@ from proof import (
     ORG_DEFAULT,
     ROWS,
     SESSION_MARK,
+    TRANSCRIPT_MARK,
+    MEMORY_MARK,
+    PROMPT_MARK,
     ProofTestCase,
 )
 from strings import (
@@ -41,6 +44,7 @@ from strings import (
     ROW_16,
     ROW_17,
     ROW_24,
+    SENTENCE_12A,
     SENTENCE_12B,
     SENTENCE_12C,
     SENTENCE_12D,
@@ -270,6 +274,103 @@ class DeadlineTests(DefaultTestCase):
         out = json.loads(stdout or "{}")
         self.assertEqual(self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)],
                          WAIT)
+
+
+class FileFailureTests(DefaultTestCase):
+    """Under a `.semanticly` file, and when the helper or the start run fails."""
+
+    ROW_28 = "the recall did not finish inside the hook's deadline; the session starts without it"
+
+    def test_a_revoked_token_under_a_file_still_names_the_files_repository(self):
+        """A `401` recall leaves sentence 12a, one log line, and no request after the refused one."""
+
+        self.sign_in(repo_token=True)
+        self.bind()
+        message = "The token was revoked."
+        self.mount.script["initialize"] = fakes.http_answer(
+            401, {"error": {"code": "invalid_token", "message": message}})
+        result, out = self.start()
+        self.assertEqual(self.additional(out), fill(SENTENCE_12A, REPO), "waits for the file path's 401 rule")
+        shown = self.system(out)
+        self.assertTrue(shown is None or message in shown, shown)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn("invalid_token", result.stderr)
+        self.assertEqual(len(self.mount.requests), 1, "a request followed the refused one")
+
+    def test_a_recall_killed_at_the_deadline_still_prints_the_file_sentence(self):
+        """With the recall stalled past `SEMANTICLY_HOOK_DEADLINE`, the context is 12a alone."""
+
+        self.sign_in(repo_token=True)
+        self.bind()
+        self.mount.script["recall"] = fakes.stalled(fakes.tool_result("", context([])))
+        self._payload = self.payload_for("session-start")
+        child = subprocess.Popen(
+            [str(HOOKS["session-start"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, cwd=str(self.home),
+            env=self.hook_env(SEMANTICLY_HOOK_DEADLINE="2"))
+        try:
+            stdout, stderr = child.communicate(self._payload, timeout=12)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.communicate()
+            self.fail("the hook outlived its deadline")
+        self.assertEqual(child.returncode, 0, stderr)
+        out = json.loads(stdout or "{}")
+        self.assertEqual(out, {"hookSpecificOutput": {
+            "hookEventName": "SessionStart", "additionalContext": fill(SENTENCE_12A, REPO)}},
+            "waits for an empty recall answer to count as no standing line")
+        self.assertEqual(len(stderr.splitlines()), 1, stderr)
+        self.assertIn(self.ROW_28, stderr)
+
+    def later_hooks_send_nothing(self) -> None:
+        before = self.connections()
+        self.fire("sweep")
+        for _ in range(2):
+            self.fire("prompt")
+        self.fire("ingest", event="PreCompact")
+        self.fire("memory", event="PreCompact")
+        self.assertEqual(self.connections(), before, "a later hook opened a connection")
+        self.assert_absent(TRANSCRIPT_MARK, MEMORY_MARK, PROMPT_MARK)
+
+    def test_an_exit_2_start_run_leaves_no_record(self):
+        """A start run that exits 2 with nothing written, and one that exits 2 after its record."""
+
+        with self.subTest(case="after it wrote nothing"):
+            self.reset()
+            self.default()
+            self.plant_record()
+            (self.sem / "config.json").write_text("{not json", encoding="utf-8")
+            self.start()
+            self.assertFalse(self.record_path().exists(), "a record stands after exit 2")
+            self.later_hooks_send_nothing()
+        with self.subTest(case="after it wrote its record"):
+            self.reset()
+            self.child_plugin("exit2")
+            self.default()
+            self.start()
+            self.assertTrue((self.home / "wrapper.log").exists(),
+                            "the start run was never started (Task 7)")
+            self.assertFalse(self.record_path().exists(),
+                             "the helper left the record the run wrote before exit 2")
+            self.later_hooks_send_nothing()
+
+    def test_a_helper_that_fails_after_the_start_run_clears_the_record(self):
+        """With `context_line` raising after the run wrote its record, no record stays."""
+
+        self.default()
+        self.plugin_root = self.plugin_with({})
+        helper = self.plugin_root / "hooks" / "hook_inputs.py"
+        text = helper.read_text(encoding="utf-8")
+        probe = "def context_line(cli, answer: dict, transcript: str) -> str:\n"
+        self.assertIn(probe, text)
+        marker = '    """The one JSON line `session_message.py` reads, with the fields of §6.13 and no other."""\n'
+        self.assertIn(marker, text)
+        helper.write_text(text.replace(marker, marker + '    raise RuntimeError("boom")\n', 1),
+                          encoding="utf-8")
+        self.start()
+        self.assertTrue(self.tool_names(), "the start run never ran")
+        self.assertFalse(self.record_path().exists(), "a record stands after the helper failed")
+        self.later_hooks_send_nothing()
 
 
 class UnannouncedTests(DefaultTestCase):

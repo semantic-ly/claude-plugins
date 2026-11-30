@@ -243,6 +243,7 @@ class ProofTestCase(SessionStartTestCase):
             "killed": "    code = _real(args)\n    sys.stdout.flush()\n    time.sleep(30)\n"
                       "    return code\n",
             "no_json": "    print('not json')\n    return 0\n",
+            "exit2": "    _real(args)\n    sys.stdout.flush()\n    return 2\n",
         }
         tail = '\n\nif __name__ == "__main__":\n    sys.exit(main())'
         override = (
