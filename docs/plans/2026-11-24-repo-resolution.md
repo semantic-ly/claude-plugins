@@ -51,7 +51,7 @@
 | Hooks | `session_repo.py` reads the first-call line of a Cowork task's first successful `recall`. `hooks.json` does not change | §6.5, §6.7 |
 | Old server | The CLI detects an old server by the missing `resolved` key. No road prints an error for it. The hooks run the bundled CLI alone, so an old downloaded CLI is never a hook's child | §7 |
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
-| Tests | 264 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
+| Tests | 266 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -1011,7 +1011,7 @@ These rules govern the record.
 - A `file` record never answers a lookup, because the hooks read `.semanticly` live. The record exists so that later sweeps, and later starts of the same id, know the session ran under a file.
 - A default record answers the prompt and capture hooks when the allow-list passes (§6.12). Capture also needs `origin` to equal `repo` (§6.41).
 - `provision` gates sending. The hooks send nothing on `failed`. The capture hooks and the sweep also send nothing on `no_token` and on `pending` (§6.12, §6.41, §6.43).
-- `written_at` gates the sweep and the age rule below. The sweep accepts a record written no earlier than 30 seconds before the sweep's own start (§6.43).
+- `written_at` gates the sweep and the age rule below. The sweep accepts a record written no earlier than 5 seconds before the sweep's own start (§6.43).
 - A `none` answer is recorded for every reason, `unavailable` and `not_signed_in` included.
 - A record that fails to parse, or whose `repo` fails the §5.1 rule, counts as absent.
 - The start run also deletes `.repo.json` files older than 30 days. It keeps every record whose `basis` is `file`, and every record whose `origin` differs from its `repo`, because the sweep's rule for foreign transcripts reads them (§5.24, question D55).
@@ -1024,7 +1024,7 @@ The record has a maximum age of 7 days (question A15, the owner's answer of 2026
 - The prompt and capture hooks then send nothing until a session start renews the record. The log line is §6.82 row 26.
 - The cost is that a session open for a week with no resume, clear or compaction goes quiet. Its prompts stop being sent as queries, and its transcript waits for a later session start's sweep.
 - A record with no numeric `written_at` counts as absent. So does one whose `written_at` is not finite, `NaN` or an infinity, because `usable_record` requires `math.isfinite(written_at)` (controller ruling of 2026-11-29, test C-143).
-- A record whose `written_at` lies more than 60 seconds after the reader's own `time.time()` counts as absent too. Without this rule a record from a clock set ahead would pass the 7-day rule and the sweep's 30-second rule for as long as the clock error lasts. The 60 seconds allow for small clock steps (derived).
+- A record whose `written_at` lies more than 60 seconds after the reader's own `time.time()` counts as absent too. Without this rule a record from a clock set ahead would pass the 7-day rule and the sweep's 5-second rule for as long as the clock error lasts. The 60 seconds allow for small clock steps (derived).
 - The age rule does not apply to the `origin` reads of §5.24, to the first-session flag of §6.22, or to the start run's read of the earlier record. Those go through `stored_session_repo`, which returns the record at any age.
 
 Deleting and replacing can fail on Windows.
@@ -1855,7 +1855,7 @@ It replaces `bound_repo` (`hook_inputs.py:78-89`) as the lookup every reader cal
 - A session whose start run failed or was killed therefore sends nothing. So does a session that has no session start at all, such as a fork (§6.7).
 - One residual remains. A repeated session id keeps its earlier record when the platform kills the hook before the writer's first act, or never launches the hook, or when Windows refuses both the delete and the replace (§5.35). The record's 7-day age bounds it (question A15).
 - From the record, only a default basis answers. A `file` record with no `.semanticly` file in place means the file was removed mid-session, and the answer is "neither" until the next session start (§6.43).
-- In `sweep` mode the helper notes `time.time()` as its first statement. It then polls the record every 0.25 seconds for up to 20 seconds. It accepts a record whose `written_at` is no older than that note minus 30 seconds (§6.43).
+- In `sweep` mode the helper notes `time.time()` as its first statement. It then polls the record every 0.25 seconds for up to 20 seconds. It accepts a record whose `written_at` is no older than that note minus 5 seconds (§6.43).
 - When the wait runs out the sweep ends with one log line and uploads nothing. The earlier transcripts wait for the next session start.
 - The 20 seconds cover the start run's 13-second deadline and its 15-second kill cap, which hold the lookup, a mint and the provision calls (§5.52).
 - A missing session id skips steps 2 and 3 in every mode, and writes no record. In `start` mode the helper still runs step 1, so the wrapper tells a file from "neither". Its existing exits apply, the reminder at `session-start.sh:159-167` and the no-session exit at `:169-172`. Nothing is sent.
@@ -2556,7 +2556,7 @@ The capture check comes first, in all three readers.
 |---|---|---|
 | `ingest.sh` | `hook_inputs.ingest` (lines 108-112) calls `locate(mode="capture")` | `ingest --repo=R --session-id ID --transcript T --surface S --json` |
 | `memory.sh` | `hook_inputs.memory` (lines 115-120) calls `locate(mode="capture")` | `ingest --repo=R --session-id ID --memory-dir D --json` |
-| `sweep.sh` | `hook_inputs.sweep` (lines 102-105) reads `session_id` too and calls `locate(mode="sweep")`. It prints a third line, `under-default` or empty | `ingest --repo=R --sweep DIR --surface claude-code`, with `--under-default --session-id ID` when the third line says so |
+| `sweep.sh` | `hook_inputs.sweep` (lines 102-105) reads `session_id` too and calls `locate(mode="sweep")`. It prints four lines, the repository, the transcript's directory, `under-default` or empty, then the session id (`25f9743`) | `ingest --repo=R --sweep DIR --surface claude-code`, with `--under-default --session-id ID` when the third line says so |
 
 - A capture hook with no record captures nothing and makes no request. A later session start's sweep uploads that transcript, unless §5.24 passes it over.
 - The memory `session_ref` stays `claude-code-memory:<digest>` (`bin/semanticly:1513-1522`).
@@ -2571,20 +2571,24 @@ The sweep reads session start's record and looks nothing up.
 The sweep's freshness rule works whichever hook the platform starts first.
 
 - The platform runs matching hooks in parallel and leaves their start order unspecified (§6.93). The earlier rule, "accept only a record written after the sweep's own start", uploaded nothing whenever the platform started the `async` sweep after session start had finished. Sentences A and B would then promise an upload that never came.
-- The new rule has two parts. The sweep polls for up to 20 seconds. It accepts a record whose `written_at` is no older than the sweep's own start minus 30 seconds.
+- The new rule has two parts. The sweep polls for up to 20 seconds. It accepts a record whose `written_at` is no older than the sweep's own start minus 5 seconds.
+- The window was 30 seconds until the Task 9 fix round of 2026-11-30, and the controller narrowed it to 5 (test H-114).
+  - Gate G1 found that the two hooks start within 4 ms of each other in every run, in no fixed order (§6.93). Session start writes its record after its lookup, so the record of the current start is always written after the sweep's start minus 5 seconds.
+  - A record from an earlier start of the same session id, a `compact` or a `resume` soon after, no longer qualifies. That closes the gap in which a post could go to the earlier start's repository before the new start deletes its record.
+  - It sends less. The cost is that a sweep that starts more than 5 seconds after session start wrote its record waits and uploads nothing, with §6.82 row 23.
 - When the sweep starts first, it finds no record, because session start deletes the earlier one as its first act. It polls until session start writes the new one.
-- When session start finishes first, the sweep finds the new record at once. The record is less than 30 seconds old, because the hook ends inside its 25-second deadline (§6.22).
-- Gate G1 found that the two hooks start within 4 ms of each other in every run, in no fixed order (§6.93). No observed delay approaches the 30-second window, so the window holds.
-- A record older than the 30 seconds belongs to an earlier session start, and the sweep does not act on it.
+- When session start finishes first, the sweep finds the new record at once when it starts inside 5 seconds of the write. G1's 4 ms gap keeps it well inside. H-90 runs the sweep right after session start exits, with a recall that answers at once.
+- A record older than the 5 seconds belongs to an earlier session start, or to a sweep the platform started late, and the sweep does not act on it.
 - When the 20 seconds run out the sweep ends with one log line (§6.82 row 23) and uploads nothing. The transcripts wait for the next session start, which is what sentence A's "or a later one" says.
 - A failed or killed start run leaves no record, so it silences the sweep too.
-- Two session starts of one session id inside 30 seconds can let the second sweep read the first start's record before the second start deletes it. When the second start's lookup then fails, that sweep would act on a record its own session start no longer holds.
+- Two session starts of one session id inside 5 seconds can let the second sweep read the first start's record before the second start deletes it. When the second start's lookup then fails, that sweep would act on a record its own session start no longer holds.
 - The sweep therefore re-reads the record just before each upload. The sweep call carries `--session-id ID` beside `--under-default`, and `ingest_sweep` reads `read_session_repo(ID)` before each transcript's cursor read. It stops, with the §5.91 row 26 line on stderr and exit 0, when the record is absent or changed. Changed means its `basis` is no longer a default, its `repo` is not the sweep's repository, or a row of the skip table below now applies.
 - The CLI's re-read checks the record's rows of the skip table, `provision` and `level`, and `"capture"` through `capture_setting()` (§5.24). The `announced_entry` row stays with the hook, which checks it before the sweep starts (Task 9).
 - The row 26 stop exits 0 and wins over any earlier skip in the same sweep. The hooks ignore the exit status, so the code reports what the run did and changes nothing that sends.
 - `--under-default` with no `--session-id` posts nothing (§5.24).
-- One post can still go when the second start deletes the record between the re-read and the post. That post goes to the repository the first start looked up less than 30 seconds earlier (derived).
-- If the platform starts the `async` hook more than 30 seconds after session start wrote its record, the sweep uploads nothing in that session. Gate G1 observed a gap of 4 ms at most (§6.93).
+- One post can still go when the second start deletes the record between the re-read and the post. That post goes to the repository the first start looked up less than 5 seconds earlier (derived).
+- If the platform starts the `async` hook more than 5 seconds after session start wrote its record, the sweep uploads nothing in that session. Gate G1 observed a gap of 4 ms at most (§6.93).
+- With no `.semanticly` file, no record and no session id in the payload, the sweep exits 0 in silence and makes no request (Task 9 at `25f9743`).
 - An `async` hook has no enforced timeout, and a `claude -p` run kills `async` hooks still running at teardown (§6.93). A headless run can therefore end the sweep mid-way. The server's cursor has moved only for the posts it accepted, so the next sweep goes on from there.
 
 The sweep then skips in each of these cases.
@@ -2812,7 +2816,7 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | 20 | log, Cowork, no successful recall | `this Cowork task named no repository in a recall; nothing recalled` | `this Cowork task has no successful recall yet; nothing recalled` | log | no | none |
 | 21 | log, Cowork, `only_repo` | none | `this Cowork task's repository was the server's inference and nobody set it; nothing captured` | log | no | none |
 | 22 | log, `branch_pending` | none | the server's sentence, relayed by the CLI (§6.6) | log | yes, send the same call again | the client's. The next slice or sweep does it |
-| 23 | log, sweep, no fresh record inside the 20 seconds | none | `session start left no fresh record for this session within 20 seconds; nothing swept` | log | no | none |
+| 23 | log, sweep, no fresh record inside its wait | none | `session start left no fresh record for this session within {seconds} seconds; nothing swept`. `{seconds}` is the wait the sweep used, 20 unless `SEMANTICLY_SWEEP_WAIT` lowered it, printed as the `cap` mode prints a number, `format(seconds, "g")` (controller ruling of 2026-11-30, derived format) | log | no | none |
 | 24 | log, failed branch, session start, prompt, capture and sweep | none | ``no branch could be confirmed for this connection on `{repo}`; nothing recalled`` | log | no | none |
 | 25 | log, a foreign session, capture | none | ``this session started under another repository than `{repo}`; nothing captured`` | log | no | none |
 | 26 | log, a record older than 7 days, prompt and capture | none | `this session's record is more than 7 days old, so nothing is sent until its next session start; nothing recalled` | log | no | none |
@@ -2822,7 +2826,7 @@ semanticly[ingest]: branch_pending — This connection's branch in `acme/support
 | 30 | log, session start, the encoder failed | none | `could not read the recall answer; the session starts without it` | log | no | none |
 | 31 | log, session start, the helper raised after the start run, `helper_failed` | none | `the hook's helper failed ({type}); nothing recalled`. `{type}` is the exception's class name alone, with no message (`hook_inputs.py` at `95b18ce`) | log | no | none |
 
-- Rows 16 to 18, 24, 26, 27 and 29 end `nothing recalled`, `nothing captured` or `nothing swept` by hook, as today's lines do. Rows 28 and 30 end `the session starts without it`, because the session-start message still prints. Row 31 ends `nothing recalled`. Row 17's capture form ends `nothing captured`, because `unannounced` is in the helper's `BY_HOOK_ROWS` (controller ruling of 2026-11-30, H-45). Rows 6, 7 and 19 are withdrawn, and their numbers are kept.
+- Rows 16 to 18, 24, 26, 27 and 29 end `nothing recalled`, `nothing captured` or `nothing swept` by hook, as today's lines do. Rows 28 and 30 end `the session starts without it`, because the session-start message still prints. Row 31 ends `nothing recalled`. Row 17's capture form ends `nothing captured`, because `unannounced` is in the helper's `BY_HOOK_ROWS` (controller ruling of 2026-11-30, H-45). Every row the sweep logs ends `nothing swept`. Rows 6, 7 and 19 are withdrawn, and their numbers are kept.
 - `"capture": false` adds no log line. The capture hooks exit in silence, as the prompt hook does for `"prompt_recall": false`.
 - Row 20's capture form ends `nothing captured`.
 - Row 12b is emitted for `no_default` and `basis_not_default` alone. A `default_unusable` answer takes row 12c and the row 16 log line (§6.265).
@@ -2900,7 +2904,7 @@ The owner ran gate G1 on 2026-11-28 on Claude Code 2.1.311, macOS (§13, Task 1)
 |---|---|---|
 | 1. Where a `SessionStart` `systemMessage` is shown | Not shown at `startup` or `resume` in the terminal, in VS Code or in the desktop app. VS Code and the desktop app show it on `compact`, as "SessionStart:compact says: …". `claude -p` shows nothing. The terminal case is a known platform bug, anthropics/claude-code issue #41285 (duplicate #52708), closed by a stale bot and not fixed | Session start cannot announce a default. The owner answered question A10 on this result, and only `login` announces (§6.252). Every session-start message is best effort, and sentence 12d in `additionalContext` is how the model learns of an unannounced default. The skill has the model pass it on to the person once (§3.3) |
 | 1, environment | Terminal runs have `CLAUDE_CODE_ENTRYPOINT=cli` and `CLAUDE_CODE_SESSION_ATTENDED=1`. `claude -p` has `sdk-cli` and `0`. VS Code has `claude-vscode` and `1`. Both variables are undocumented. The desktop app passes `CLAUDE_CODE_ACCOUNT_UUID`, the person's email and the org id among its `CLAUDE*` variables | Nothing in the design reads either variable. Task 1's open branch on telling a `claude -p` run apart is closed, because no hook marks an announcement. The desktop app passes them as `CLAUDE_CODE_ACCOUNT_UUID`, `CLAUDE_CODE_USER_EMAIL` and `CLAUDE_CODE_ORGANIZATION_UUID`. They ground the allow-list of §6.81, under which no other variable's value reaches any output, file or request (test P-13) |
-| 2. Start order and delay of the two `SessionStart` hooks | The synchronous and the `async` hook start within 4 ms of each other in every run, in no fixed order. The hooks run under `claude -p` too | The sweep's 30-second window holds (§6.43) |
+| 2. Start order and delay of the two `SessionStart` hooks | The synchronous and the `async` hook start within 4 ms of each other in every run, in no fixed order. The hooks run under `claude -p` too | The sweep's freshness window holds. The controller narrowed it from 30 seconds to 5 on 2026-11-30, and 4 ms stays well inside it (§6.43) |
 | 3. Which events keep the `session_id` | `compact` and `resume` keep it. `clear`, `claude --resume <id> --fork-session` and `/branch` each give a new one | Nothing unsafe. A kept id has its record replaced, and a new id has none (§5.35). The README's wording follows it (§8.21, §8.27) |
 | 4. A fork's `source` | Both fork forms fire `SessionStart` with `source` `fork` under a matcher that names it | Confirms §6.7. The plugin's matcher still omits `fork` (question A11, unchanged) |
 | B15, the shell | `$HOME` expanded in the hook command, so the platform runs hook commands through a shell | The fourth point of question B15 is answered |
@@ -4358,7 +4362,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | 5 | `SessionStart`, `session-start.sh` | `list_repos` with `{}`, once per session start. A transport error repeats it once after 2 seconds | the unscoped token, or `SEMANTICLY_TOKEN` | nothing | no `.semanticly`, signed in, not Cowork |
 | 6 | The same, under a default | the mint when no repository token is held and no mint stop applies, at any level. `POST …/provision` with `{}` in every session at `write`. `{"client_id"}` in the run that minted. A `401` on the `{}` call gets no new mint and no second call, and the run reports `no_token` | the unscoped token, then the repository token | the repository name, the client id | a default resolved, with an `announced.json` entry that covers the level. `login` in a terminal wrote that entry after it showed the statements (§5.52 step 2a) |
 | 7 | The same | `recall` with `{repo, standing, session_ref}` | the repository token, else the unscoped token | the repository name and the session id | a `.semanticly` file. Or an announced default, with the branch not failed (§6.12) |
-| 8 | `SessionStart`, `sweep.sh` | no `list_repos` read. Per earlier transcript an `ingest` cursor read and the slice | the repository token | earlier session ids and message text | `capture` not false. A `.semanticly` file. Or a default at `write`, announced by `login` before this session start, in a record no older than the sweep's start minus 30 seconds, with the branch neither pending nor failed and a repository token held. Under a default a transcript that belongs to another repository is passed over (§5.24) |
+| 8 | `SessionStart`, `sweep.sh` | no `list_repos` read. Per earlier transcript an `ingest` cursor read and the slice | the repository token | earlier session ids and message text | `capture` not false. A `.semanticly` file. Or a default at `write`, announced by `login` before this session start, in a record no older than the sweep's start minus 5 seconds, with the branch neither pending nor failed and a repository token held. Under a default a transcript that belongs to another repository is passed over (§5.24) |
 | 9 | `UserPromptSubmit` | `recall` with `{repo, query, session_ref, exclude_facts, token_budget}` | the repository token, else the unscoped token | the prompt's first 2,000 characters and the session id | `prompt_recall` not false. A `.semanticly` file, or an announced default in session start's record, no older than 7 days, with the branch not failed. Cowork follows question A9 |
 | 10 | `PreCompact` and `SessionEnd`, `ingest.sh` | an `ingest` cursor read, then the slice | the repository token | the transcript tail and the session id | `capture` not false. A `.semanticly` file. Or an announced default at `write` in session start's record, no older than 7 days, with the branch neither pending nor failed, a repository token held and the record's `origin` equal to its `repo` |
 | 11 | The same events, `memory.sh` | `ingest` with the ref `claude-code-memory:<sha256[:32]>` | the repository token | the `project` and `feedback` memory entries and a hashed label, and no path | as row 10, and never in Cowork |
@@ -4387,7 +4391,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | Layout test | `tests/plugin/test_layout.py` |
 
 - All four suites pass today. The smoke suite skips three Windows-only tests.
-- The plan adds 264 tests and changes 31. It deletes none (§9.93).
+- The plan adds 266 tests and changes 31. It deletes none (§9.93).
 - Both privacy proofs assert on a record of every byte the fake server received, and one positive control proves the search can find the prompt.
 - One finding needs action before any CLI change lands. After this round the smoke suite can reach the real keychain and the real server on a signed-in machine (§9.91, finding 1). Task 0 closes it.
 - No new test needs a workflow change.
@@ -4810,7 +4814,9 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | H-99 | `test_the_capture_hooks_send_nothing_while_the_branch_is_pending` | With an announced default record at `write` whose `provision` reads `pending`, `ingest.sh` and `memory.sh` open no connection, start no CLI process and print nothing. After the record turns `bound`, the next `ingest.sh` run posts the tail from the server's cursor, which did not move. | §6.41, §5.53 | new |
 | H-58 | `test_removing_the_file_mid_session_sends_nothing_until_the_next_session_start` | A session starts under `.semanticly` and the file is deleted under a default. With the session's `file` record on disk, the prompt and capture hooks open no connection. A `compact` start for the same session id then sends prompts to the default, and that session's slice and memory run post nothing. | §6.43, §6.41, §8.27 | new |
 | H-59 | `test_a_foreign_session_captures_nothing_under_the_default` | With a default record whose `origin` is another repository, `ingest.sh` and `memory.sh` log §6.82 row 25 and open no connection, and the prompt hook still recalls from the default. | §6.41 | new |
-| H-85 | `test_the_sweep_accepts_a_record_no_older_than_its_start_minus_30_seconds` | A default record whose `written_at` is 60 seconds old is not acted on. With `SEMANTICLY_SWEEP_WAIT` lowered, the sweep logs §6.82 row 23 and opens no connection. A record session start writes during the wait is acted on. | §6.11, §6.43 | new |
+| H-85 | `test_the_sweep_accepts_a_record_no_older_than_its_start_minus_30_seconds` | A default record whose `written_at` is 60 seconds old is not acted on. With `SEMANTICLY_SWEEP_WAIT` lowered, the sweep logs §6.82 row 23 and opens no connection. A record session start writes during the wait is acted on. The test's name keeps "30_seconds" from the earlier window, and its 60-second record stays outside the 5-second one. Row 23's line names the lowered wait. | §6.11, §6.43 | new |
+| H-113 | `test_a_reader_is_not_swept` (`test_sweep_default.py:244`) | Under an announced default at `read`, `sweep.sh` makes no cursor read and posts nothing, and logs §6.82 row 18 in its sweep form. Written in Task 9. | §6.43 | new |
+| H-114 | `test_the_sweep_window_is_five_seconds` | A default record whose `written_at` is 10 seconds before the sweep's start is not acted on, and the sweep waits and logs row 23. One written 1 second before is accepted at once. | §6.43, controller ruling of 2026-11-30 | new |
 | H-90 | `test_the_sweep_uploads_when_session_start_finished_first` | `session-start.sh` runs to its end under an announced default. `sweep.sh` starts only after it has exited. The sweep finds the record at once, makes no `list_repos` read and posts the earlier transcripts. | §6.43, §6.93 | new |
 | H-91 | `test_capture_off_stops_the_three_capture_hooks_and_leaves_recall_on` | With `"capture": false`, `ingest.sh`, `memory.sh` and `sweep.sh` open no connection, read no record and print nothing, under a file, under a default and under Cowork's directory. `session-start.sh` and `prompt-recall.sh` still recall. The session-start message is variant 2 and the capture-off sentence. Task 8 writes the `ingest.sh` and `memory.sh` subtests and the recall assertions. Task 9 adds the `sweep.sh` subtests (§13). | §5.49, §6.41, §6.251, question A1 | new |
 | H-89 | `test_no_hook_runs_a_semanticly_found_on_path` (`test_ingest_hook.py`) | A decoy named `semanticly` that exits 97 and writes a marker file sits first on `PATH`. All five hooks run under a file, under a default and with neither. Each exits 0 with at most one stderr line, and the marker file is never written. | §7.44 | new, guard |
@@ -5460,7 +5466,7 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 264 |
+| New | 266 |
 | Changed | 31 |
 | Deleted | 0 |
 
@@ -5469,13 +5475,13 @@ The table holds these tests:
 | C | 124 | 7 |
 | L | 5 | 2 |
 | S | 22 | 3 |
-| H | 93 | 17 |
+| H | 95 | 17 |
 | P | 17 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 295 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 297 rows. The retired ids L-01 and C-131 are in none of them.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
 - The Task 3 fix round of 2026-11-29 added C-138, C-139 and C-140. It extended C-54, C-59, C-120, C-132 and C-137. C-140 and C-137's no-flag `init` subtest are written in Task 12.
@@ -5484,6 +5490,7 @@ The table holds these tests:
 - Task 6's fix round of 2026-11-29 added P-15 to P-17, which close the gaps in the coverage list of §9.53.
 - Task 7's fix round of 2026-11-30 added H-104 to H-107.
 - Task 8's fix round of 2026-11-30 added H-108, H-109 and H-112, and gave ids H-110 and H-111 to tests Tasks 7 and 8 wrote. It extended H-26, H-30, H-35, H-45, H-103 and L-05.
+- Task 9's fix round of 2026-11-30 added H-114 and gave id H-113 to a test Task 9 wrote.
 - The earlier count of H new tests was one short. The tables held 79 new H rows before the fix pass of 2026-11-27, not 78.
 - The fix pass of 2026-11-27 added eight rows and one conditional row. The eight are C-132, C-134 to C-136 and H-99 to H-102. The conditional row is withdrawn, and its id is not reused.
 - The revision of 2026-11-27 added 24 rows. They are C-63 to C-66, C-86, C-87, C-105, C-126 to C-131, L-07, L-08, H-89 to H-96 and H-98. The id H-97 is unused, and so is H-79. C-131 is withdrawn since.
@@ -5767,7 +5774,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | hk-20 | log, Cowork, no successful recall | person, in the hook log | `this Cowork task has no successful recall yet; nothing recalled` | no | none | allowed |
 | hk-21 | log, Cowork, `only_repo` | person, in the hook log | `this Cowork task's repository was the server's inference and nobody set it; nothing captured` | no | none | allowed |
 | hk-22 | log, `branch_pending` | person, in the hook log | the server's sentence, relayed by the CLI (§6.6) | yes, send the same call again | the client's. The next slice or sweep does it | allowed. The plugin resends on the same repository, branch and token |
-| hk-23 | log, sweep, no fresh record inside the 20 seconds | person, in the hook log | `session start left no fresh record for this session within 20 seconds; nothing swept` | no | none | allowed |
+| hk-23 | log, sweep, no fresh record inside its wait | person, in the hook log | `session start left no fresh record for this session within {seconds} seconds; nothing swept`, with `{seconds}` the wait the sweep used | no | none | allowed |
 | hk-24 | log, failed branch, prompt, capture and sweep | person, in the hook log | ``no branch could be confirmed for this connection on `{repo}`; nothing recalled`` | no | none | allowed |
 | hk-25 | log, a foreign session, capture | person, in the hook log | ``this session started under another repository than `{repo}`; nothing captured`` | no | none | allowed |
 | hk-26 | log, a record older than 7 days, prompt and capture | person, in the hook log | `this session's record is more than 7 days old, so nothing is sent until its next session start; nothing recalled` | no | none | allowed |
@@ -5975,6 +5982,7 @@ These points are decided. Each line states its cost.
 | `login` under a default with no terminal and no `SEMANTICLY_TOKEN` says on stderr that it recorded nothing (§5.91 row 28). It sends nothing more | the controller's ruling of 2026-11-29 | one more client-owned line |
 | Every `200` from `…/provision` is final, and only a `202` polls (§5.46). It sends less | the controller's ruling of 2026-11-29 | a `200` with no `branch` prints the Pending line, and `login` does not wait for the branch |
 | `login`'s description in `--help` says the binding and the default's set-up happen in a terminal. Its two sentences open "In a terminal, with a repository named" and "In a terminal with neither" (§5.91 row 17). It sends nothing more | the controller's ruling of 2026-11-29 | none |
+| The sweep accepts a record no older than its own start minus 5 seconds, where the window was 30 (§6.43). It sends less, because a record from an earlier start of the same session id no longer qualifies | the controller's ruling of 2026-11-30 | a sweep that starts more than 5 seconds after session start wrote its record uploads nothing in that session, and logs row 23 |
 | A `401` on the repository token gets no new mint (§5.52) | the controller's ruling of 2026-11-27. It sends less | a token that merely expired silences capture under the default until the person runs `semanticly login` |
 | No model-read string names a new Claude Code session as a step (§4.1, §4.2, §5.912) | the controller's ruling of 2026-11-27. It sends less | none since question A10's answer of 2026-11-28. `login` is the one step, and no new session clears the refusal |
 | The session-start lookup is sent once more after a transport error (§5.52 step 2). It sends more | the review of 2026-11-27 | one more argument-less `list_repos` read at a session start whose first read got no answer |
@@ -6387,8 +6395,8 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
   - Matching hooks "run in parallel", and their start order is unspecified.
   - `/clear` produces a new `session_id`. Whether `resume` and `compact` keep the id is undocumented. A fork gets its own id.
 - The rule this question asked about is replaced. It accepted only a record written after the sweep's own start, and it uploaded nothing whenever the platform started the sweep after session start had finished.
-- The sweep now polls for up to 20 seconds and accepts a record whose `written_at` is no older than the sweep's start minus 30 seconds. That works in either order, because session start deletes the earlier record first (§6.43). Test H-90 pins the reversed order.
-- The rule no longer rests on a claim about which direction it fails in. §6.43 states its two remaining cases, the 30-second window and a headless run that kills the sweep at teardown.
+- The sweep now polls for up to 20 seconds and accepts a record whose `written_at` is no older than the sweep's start minus 5 seconds. That works in either order, because session start deletes the earlier record first (§6.43). Test H-90 pins the reversed order. The window was 30 seconds until the controller narrowed it on 2026-11-30 (§12.0).
+- The rule no longer rests on a claim about which direction it fails in. §6.43 states its two remaining cases, the 5-second window and a headless run that kills the sweep at teardown.
 - Gate G1 recorded all three on 2026-11-28 (§6.93). The two hooks start within 4 ms of each other in no fixed order. `resume` and `compact` keep the session id, and a fork gets a new one.
 
 **B15. For `claude-platform-expert`. Four platform points this revision could not confirm.**
@@ -6548,7 +6556,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D60 | Are `unsupported`, `unanswered` and `no_token` the right names and meanings for the three new `provision` statuses? | Yes. Under `no_token` recall proceeds, the capture hooks send nothing, and the message says why. | §5.53, §6.41, §6.255. |
 | D61 | When Windows refuses the delete of the session's earlier record, does the session send nothing? The fifth session-start variant then says "until this connection has a branch", which is loose in that state. | Yes. The run reports `failed` with the row 23 line, and the fifth variant keeps its accepted bytes. | §5.35, §6.253, test C-127. A stricter answer adds a sixth variant for the local cause. |
 | D62 | Are the client-owned strings this revision wrote or reworded the right wording? They are the lookup sentence, the capture-off sentence, the no-token sentence (loose after a `401`, §6.255), `export`'s refusal, the row 20 line, the rows 17, 23, 25 to 37 lines of §5.91, the two new log lines, §6.82 row 17's log line and rows 28 to 31, the §6.252 unannounced line, context sentence 12d, `whoami`'s unconfirmed `basis` line of §5.622, and the README's "Tell your members before you set a default." | Yes, as written. | The strings in §5.91, §5.622, §6.82 and §8.29, and the literals in `tests/cli/contract.py` and `tests/plugin`. |
-| D63 | Are the hook's figures right? They are a 25-second deadline for the whole session-start hook, a 5-second timeout and one retry after 2 seconds for the start run's lookup, and a 30-second freshness window for the sweep. | Yes. The three hook caps can be lowered through the environment and never raised. | §5.52, §6.11, §6.22, §6.43. |
+| D63 | Are the hook's figures right? They are a 25-second deadline for the whole session-start hook, a 5-second timeout and one retry after 2 seconds for the start run's lookup, and a freshness window for the sweep, 30 seconds when asked. | Yes. The three hook caps can be lowered through the environment and never raised. The controller narrowed the window to 5 seconds on 2026-11-30 (§12.0). | §5.52, §6.11, §6.22, §6.43. |
 | D64 | May `login` print the statements right after the mint, before the provision calls and the poll? Contract §10.1 lists the print as step 6, after the poll. The printed bytes and their order are unchanged. | Yes. A person reads the statements while `login` waits, and the announced entry is written at that moment. | §5.42, tests C-51 and C-60. |
 | D65 | Does `"capture": false` cover a project under a `.semanticly` file and a Cowork task as well as a default, and does any value that is neither `true` nor missing turn capture off? Does a hand-run `semanticly ingest` stay ungated? | Yes to all three. The switch fails toward sending less, and a person's explicit post is the person's own. | §5.49, §6.41, tests C-130 and H-91. |
 | D66 | What is the README's definition of a branch for a tester? No governing document words one. | "A branch is your own line of a repository, where the facts you and Claude write land. Nobody else reads them until they are reviewed, and everyone reads `main`." It is drafted from rulings §26.8 and §26.9 and needs the owner's wording. | Two sentences in §8.22 and §8.27. |
@@ -6866,7 +6874,7 @@ Checklist for the builder.
 |---|---|
 | Files | `plugins/semanticly/hooks/hook_inputs.py` (the `sweep` reader, and `locate`'s `sweep` mode), `sweep.sh`. Tests in `tests/plugin/test_sweep_hook.py`, `test_ingest_hook.py`, `test_memory_hook.py`, `test_hook_exits.py` (H-100) and `test_layout.py` (L-05) |
 | Implements | §6.42 for `sweep.sh`, §6.43, §6.44 |
-| Tests | H-48 to H-53, H-56, H-57, H-85, H-86, H-88, H-90, H-100, L-05, and the `sweep.sh` subtests of H-87 and H-91, written first and shown red except the guards. H-56 and H-100 are guards (§9.823) |
+| Tests | H-48 to H-53, H-56, H-57, H-85, H-86, H-88, H-90, H-100, H-113, L-05, and the fix round's H-114, and the `sweep.sh` subtests of H-87 and H-91, written first and shown red except the guards. H-56 and H-100 are guards (§9.823) |
 | Agent | test-engineer for the tests, then hook-developer for the code |
 | Waits on | Task 8 |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
@@ -6939,6 +6947,7 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 - [ ] §9.582 quotes the proof harness's header allow-list, copied from the merged harness.
 - [ ] The session-start helper's own in-process work, `bound_repo`, the first-session scan and `record_file_session`, has no time bound. Bound it by the hook's deadline, or record why it needs none (Task 7 review).
 - [ ] §9.823 lists as guards, each with the break that showed its bite on a prototype in Task 8's review, H-33's new codes, H-36, H-37, H-46 and L-03.
+- [ ] §6 records the helper's `decide`, which the prompt, capture and sweep readers share, and its constants, `SWEEP_WAIT` 20 seconds, `SWEEP_POLL_SECONDS` 0.25 seconds and the freshness window of 5 seconds (Task 9 review).
 - [ ] K-02 moves to the guard table of §9.823, because it passes on the unchanged tree.
 
 ### Task 13: The README
