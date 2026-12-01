@@ -176,6 +176,8 @@ class Origin(SmokeTestCase):
 
         The origin names are the two that `resolve_host` reads. A runner's own
         `*_API_URL`, such as `GITHUB_API_URL`, never picks the CLI's origin.
+
+        Windows upper-cases environment names, so its child sees one `NO_PROXY`.
         """
 
         probe = ("import json, os; print(json.dumps({k: v for k, v in os.environ.items() "
@@ -183,8 +185,8 @@ class Origin(SmokeTestCase):
                  "'SEMANTICLY_TOKEN') or k.lower().endswith('_proxy')}))")
         done = self.run_command([sys.executable, "-c", probe])
         received = json.loads(done.stdout)
-        self.assertEqual(received, {"SEMANTICLY_API_URL": self.listener.url,
-                                    "no_proxy": "*", "NO_PROXY": "*"})
+        no_proxy = {"NO_PROXY": "*"} if WINDOWS else {"no_proxy": "*", "NO_PROXY": "*"}
+        self.assertEqual(received, {"SEMANTICLY_API_URL": self.listener.url, **no_proxy})
         host = urlsplit(received["SEMANTICLY_API_URL"])
         self.assertIn(host.hostname, ("127.0.0.1", "localhost", "::1"))
         with socket.create_connection((host.hostname, host.port), timeout=5):
