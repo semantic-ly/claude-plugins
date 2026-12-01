@@ -591,15 +591,15 @@ class CommandText(unittest.TestCase):
                 self.assertEqual(said.count("outside Claude Code"), 1)
                 self.assertEqual(said.count("A `!` command inside Claude Code does not count"), 1)
 
-    def test_each_command_is_for_the_person_to_run(self):
-        """S-33. The frontmatter keeps Claude from running a command on its own."""
+    def test_no_command_frontmatter_disables_model_invocation(self):
+        """S-33. Cowork runs a typed command through the Skill tool, so the flag blocks the person (D89)."""
 
         for name in COMMANDS:
             with self.subTest(command=name):
                 text = command(name)
                 self.assertTrue(text.startswith("---\n"))
                 front = text.split("---\n", 2)[1]
-                self.assertEqual(front.splitlines().count("disable-model-invocation: true"), 1)
+                self.assertNotIn("disable-model-invocation", front)
 
     def test_init_says_the_scopes_line_is_the_read_only_sign_in(self):
         """S-31. The account token is unscoped by design, so `scopes read` is no write problem."""

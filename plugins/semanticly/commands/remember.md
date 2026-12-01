@@ -1,7 +1,6 @@
 ---
 description: Write one fact to the Semantic.ly repository this project uses.
 argument-hint: [what to remember]
-disable-model-invocation: true
 ---
 
 Write this to the Semantic.ly repository this project uses, as one fact.

@@ -3,7 +3,8 @@
 The name does not start with `test`, so discovery never runs this module. Each
 value is one `~~~~text` block of the plan, byte for byte. A `-before` block is
 text the change removes, and an `-after` block is text it puts in place. The
-three command files and the manifest description are whole values.
+three command files and the manifest description are whole values. The command
+blocks omit the plan's `disable-model-invocation: true` line (D89).
 """
 
 from __future__ import annotations
@@ -155,7 +156,6 @@ to start a new task or conversation.
     "recall.md": r"""---
 description: Recall what Semantic.ly knows about something, from the repository this project uses.
 argument-hint: [what to look for]
-disable-model-invocation: true
 ---
 
 Recall this from the Semantic.ly repository this project uses.
@@ -210,7 +210,6 @@ When nothing matches, say so instead of answering from the conversation.""",
     "remember.md": r"""---
 description: Write one fact to the Semantic.ly repository this project uses.
 argument-hint: [what to remember]
-disable-model-invocation: true
 ---
 
 Write this to the Semantic.ly repository this project uses, as one fact.
@@ -286,7 +285,6 @@ outside Claude Code. A `!` command inside Claude Code does not count, because
 there `login` and `init` bind nothing and turn no default on.""",
     "init.md": r"""---
 description: Show which Semantic.ly repository this project uses, the repositories you can write to, and where to bind this project.
-disable-model-invocation: true
 ---
 
 Show the person which repository this project's Semantic.ly memory uses, and

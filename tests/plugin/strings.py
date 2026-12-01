@@ -34,12 +34,13 @@ VARIANT_3 = (
     "Semantic.ly is recalling from {org}/{slug}, {phrase}. This session is uploaded to it for "
     'extraction. Prompts are not sent as search queries, because "prompt_recall" is false in '
     "~/.semanticly/config.json. Claude can still search Semantic.ly itself through the "
-    "connector. A .semanticly file in this project would send the session elsewhere.")
+    "connector or `/semanticly:recall`. A .semanticly file in this project would send the "
+    "session elsewhere.")
 VARIANT_4 = (
     "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts are not sent as search "
     'queries, because "prompt_recall" is false in ~/.semanticly/config.json. Claude can still '
-    "search Semantic.ly itself through the connector. A .semanticly file in this project would "
-    "recall from the repository it names.")
+    "search Semantic.ly itself through the connector or `/semanticly:recall`. A .semanticly "
+    "file in this project would recall from the repository it names.")
 VARIANT_5 = (
     "Semantic.ly sends nothing from this session, because it could not confirm a branch for you "
     "on {org}/{slug}, {phrase}. No prompt is sent and nothing is recalled or uploaded until "

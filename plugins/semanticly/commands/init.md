@@ -1,6 +1,5 @@
 ---
 description: Show which Semantic.ly repository this project uses, the repositories you can write to, and where to bind this project.
-disable-model-invocation: true
 ---
 
 Show the person which repository this project's Semantic.ly memory uses, and
