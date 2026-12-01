@@ -19,15 +19,18 @@ system's network settings counts too. `semanticly login` also talks to the
 sign-in service named by the host you set. Each recall and each upload is for
 one repository.
 
-In Claude Code, the plugin's hooks and its three commands send nothing before
-you sign in with `semanticly login`. A token in the `SEMANTICLY_TOKEN`
-environment variable counts as signed in. Claude's own tool calls go through
-the plugin's connector, which has its own sign-in. In Cowork or a Claude.ai
-chat, the three commands go through the plugin's connector too. There they
-need only the connector's sign-in, and they send under a repository you or
-the project's instructions named, or else the one Semantic.ly finds for the
-connection in the order "Which repository Claude uses" gives. They send no
-search text and no fact until a repository applies.
+In Claude Code, the plugin's hooks and its three commands send nothing
+before you sign in with `semanticly login`. A token in the
+`SEMANTICLY_TOKEN` environment variable counts as signed in. Claude's own
+tool calls go through the plugin's connector, which has its own sign-in.
+Claude can also run `/semanticly:recall` or `/semanticly:remember` itself,
+which sends through the CLI and needs `semanticly login`. In Cowork or a
+Claude.ai chat, the three commands go through the plugin's connector too.
+There they need only the connector's sign-in, and they send under a
+repository you or the project's instructions named, or else the one
+Semantic.ly finds for the connection in the order "Which repository Claude
+uses" gives. They send no search text and no fact until a repository
+applies.
 
 In Claude Code, the repository for a project comes from the first of two
 places.
@@ -50,11 +53,12 @@ After you sign in, when an organization default applies to you, all of this
 is true.
 
 - Every prompt in every project on this machine is sent as a search query to
-  the default repository, including projects that have nothing to do with the
-  organization. Setting `"prompt_recall": false` in
+  the default repository, including projects that have nothing to do with
+  the organization. Setting `"prompt_recall": false` in
   `~/.semanticly/config.json` stops these queries. Write `false` without
   quotes. Any other value leaves per-prompt recall on. The setting does not
-  stop a search Claude makes itself through the connector.
+  stop a search Claude makes itself through the connector or with
+  `/semanticly:recall`.
 - Every session in every project is uploaded to the default repository for
   extraction. The first session in a project uploads that project's earlier
   transcripts, including ones from before you installed the plugin.
@@ -168,7 +172,7 @@ into every session.
 | Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
 | Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
-| Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through the plugin's connector. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. | The connector connected and signed in. No `semanticly login` is needed |
+| Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through the plugin's connector. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. | The connector connected and signed in. No `semanticly login` is needed |
 
 #### Requests with no prompt and no transcript
 
@@ -182,15 +186,18 @@ name.
 | Each session start in a project with no `.semanticly` file, while you are signed in | A request for the list of repositories you can read, which also says whether a default applies. It has no arguments, so no session id is in it either. It is sent once at each session start, and a second time only when the first got no answer. The plugin sends it before anything else, so it knows the repository before a prompt or a transcript leaves the machine. | No `.semanticly` file |
 | The same moments, under a default that `semanticly login` showed you | A request for a token for the default repository, at any session start where this machine holds none, whether you read the repository or write to it. When you can write to it, a request to create your branch or to report it, at every session start. With each new token, a second branch request for Claude Code's connector. Under a default that `login` has not shown you, a session start sends the list request alone. When the server refuses the token, or your keychain would not store one, no new token is requested until you run `semanticly login`. | A default |
 
-#### Commands you run
+#### Commands
 
 In Claude Code, the `/semanticly:` commands run the CLI, as this table says.
 In Cowork or a Claude.ai chat they go through the plugin's connector instead,
 as "In Claude.ai, Claude Desktop and Cowork", later in this section, says.
 
+Claude can also run one of these commands itself, without your asking, and
+it then sends what the command sends when you run it.
+
 | When | What is sent | Needs |
 |---|---|---|
-| `/semanticly:recall` | The text you gave the command, as a search query. In a project with no `.semanticly` file, the list request goes first, once. | Either |
+| `/semanticly:recall` | The text given to the command, by you or by Claude when it runs the command itself, as a search query. In a project with no `.semanticly` file, the list request goes first, once. | Either |
 | `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
 | `/semanticly:init` | A request for your sign-in's own details, and the list request. The command sends two list requests in a project with no `.semanticly` file and one in a project with one. When your keychain holds the repository's token, it also asks for the repository's branches, with one request under a default and two under a `.semanticly` file. None of these carries a prompt, a transcript or a project's name. | Your sign-in |
 | `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
@@ -251,13 +258,13 @@ for `remember`, the text or terms for `resolve_terms` and the text Claude
 chose to send for `ingest`. A `list_repos` call carries nothing. Claude can
 make the same calls in Claude Code, beside what the hooks send.
 
-A `/semanticly:` command you run in Cowork or a Claude.ai chat has Claude
-make the matching call, `recall` for `/semanticly:recall`, `remember` for
-`/semanticly:remember` and `list_repos` for `/semanticly:init`, and any call
-the skill's refusal rules add. When nobody named a repository,
-`/semanticly:recall` and `/semanticly:remember` first make a `list_repos`
-call, and they send your search text or your fact only once a repository
-applies. The command needs only the connector's sign-in.
+A `/semanticly:` command, run by you or by Claude, in Cowork or a Claude.ai
+chat has Claude make the matching call, `recall` for `/semanticly:recall`,
+`remember` for `/semanticly:remember` and `list_repos` for
+`/semanticly:init`, and any call the skill's refusal rules add. When nobody
+named a repository, `/semanticly:recall` and `/semanticly:remember` first
+make a `list_repos` call, and they send your search text or your fact only
+once a repository applies. The command needs only the connector's sign-in.
 
 A Cowork task has no project folder, so no `.semanticly` file applies. On
 Windows the hooks may still use one, as the last paragraph of this section
@@ -683,7 +690,7 @@ you name in conversation, or that the project's instructions name, changes
 the calls Claude makes itself. It does not change where the hooks send.
 
 `/semanticly:init` and `semanticly whoami` show what the plugin's hooks use.
-The calls Claude makes itself go through the connector. With no `.semanticly`
+Claude's own tool calls go through the connector. With no `.semanticly`
 file, those calls can use another repository, the one you chose for Claude
 Code's connection at `https://app.semantic.ly/settings/connections`. Claude
 names the repository it used when you ask. To make the two agree, open that
@@ -773,10 +780,11 @@ other value leaves per-prompt recall on.
 ```
 
 `semanticly login` creates this file, so add the key to what is already
-there. The change needs no reinstall and applies at your next prompt. Under a
-default it stops the hooks' per-prompt queries in every project on this
-machine. It does not stop a search Claude makes itself through the
-connector. The session-start recall and the uploads keep running.
+there. The change needs no reinstall and applies at your next prompt. Under
+a default it stops the hooks' per-prompt queries in every project on this
+machine. It does not stop a search Claude makes itself through the connector
+or with `/semanticly:recall`. The session-start recall and the uploads keep
+running.
 
 To stop the uploads, set `capture` to `false` in the same file.
 
@@ -793,7 +801,8 @@ This stops all background capture, in every project on this machine. No
 session transcript, no earlier transcript and no memory entry is uploaded.
 Recall keeps running. The change applies the next time a hook runs. It does
 not stop a `remember` or an `ingest` call that Claude makes itself through
-the connector, and it does not stop a `semanticly ingest` you run by hand.
+the connector or with `/semanticly:remember`, and it does not stop a
+`semanticly ingest` you run by hand.
 
 With both keys set to `false`, the hooks send the session-start recall and
 the requests under "Requests with no prompt and no transcript", and nothing
@@ -863,11 +872,13 @@ A member can switch two things off, each in `~/.semanticly/config.json` on
 their own machine.
 
 - `"prompt_recall": false` stops the per-prompt search queries. It does not
-  stop a search Claude makes itself through the connector.
+  stop a search Claude makes itself through the connector or with
+  `/semanticly:recall`.
 - `"capture": false` stops the plugin's background uploads, which are the
   sessions, the earlier transcripts and the memory entries. Recall keeps
   running. It does not stop a write Claude makes itself through the
-  connector, or a `semanticly ingest` the member runs by hand.
+  connector or with `/semanticly:remember`, or a `semanticly ingest` the
+  member runs by hand.
 
 Turning the plugin off, with `claude plugin disable semanticly@semanticly`,
 or uninstalling it is the full stop. Nothing an admin sets turns either key
