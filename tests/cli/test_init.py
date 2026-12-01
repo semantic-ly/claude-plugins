@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
 
 import contract
 import fakes
+from test_resolve import ORG_DEFAULT, USERNAME, DefaultTestCase
 from test_semanticly import REPO_ROOT, CliTestCase, cli
 
 UNSCOPED_SECRET = "slt_unscoped_00112233445566778899aabbccdd"
@@ -556,3 +558,60 @@ class NewServerInitTests(InitTestCase):
         self.assertEqual(self.provisions(mount), [])
         self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
                          [{"branch": "agents/jordan/claude-code"}])
+
+
+# --- the connections link with no named repository -------------------------
+
+
+class ConnectionsLinkTests(DefaultTestCase):
+    def test_read_only_init_with_no_named_repository_prints_the_connections_link(self):
+        """C-161: drives `init_read_only` with no `--repo` and no `.semanticly` file."""
+
+        console = "https://app.example"
+        link = f"Bind a connection to a branch at {console}/settings/connections."
+        cases = (("neither", None, False, [link]),
+                 ("an announced default", ORG_DEFAULT, True, [link]),
+                 ("an unannounced default", ORG_DEFAULT, False, [TERMINAL_SENTENCE, link]))
+        for name, resolved, announced, tail in cases:
+            with self.subTest(case=name):
+                mount = self.start_mount(resolved=resolved)
+                self.write_console(console)
+                if announced:
+                    self.announce(mount)
+
+                code, out, err = self.run_cli(["init"])
+
+                self.assertEqual(code, 0, err)
+                lines = out.splitlines()
+                self.assertEqual(lines[-len(tail):], tail)
+                self.assertLess(lines.index("  1. acme/support · write"), lines.index(link),
+                                "the link follows the writable repositories")
+                self.assertEqual(self.tool_names(mount), ["list_repos"])
+                self.assertEqual([r for r in mount.requests if r["path"] != "/mcp"], [],
+                                 "the link adds no request")
+
+        with self.subTest(case="no console_url"):
+            self.start_mount(resolved=None)
+            self.write_console("")
+            code, out, err = self.run_cli(["init"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out.splitlines()[-1],
+                             "Bind a connection to a branch at /settings/connections.")
+
+        with self.subTest(case="a .semanticly file"):
+            self.start_mount(resolved=None, repo_token=False)
+            self.write_console(console)
+            marker = self.project / ".semanticly"
+            marker.write_text("acme/support\n", encoding="utf-8")
+            self.addCleanup(marker.unlink, missing_ok=True)
+            code, out, err = self.run_cli(["init"])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(out.splitlines()[-1],
+                             f"Bind a connection to a branch at {console}/acme/support/connections.")
+            self.assertNotIn("/settings/connections", out)
+
+    def write_console(self, console: str) -> None:
+        """The `config.json` `login` leaves, with `console` as its `console_url`."""
+
+        (self.home / "config.json").write_text(
+            json.dumps({"username": USERNAME, "console_url": console}), encoding="utf-8")

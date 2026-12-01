@@ -171,7 +171,9 @@ When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
 so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
-do not take that step yourself.
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.
 When nothing matches, say so instead of answering from the conversation.""",
     "remember.md": r"""---
 description: Write one fact to the Semantic.ly repository this project uses.
@@ -231,7 +233,9 @@ When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
 so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
-do not take that step yourself.""",
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.""",
     "init.md": r"""---
 description: Show which Semantic.ly repository this project uses, the repositories you can write to, and where to bind this project.
 ---
@@ -250,7 +254,9 @@ Run the bundled CLI with the Bash tool, twice. Run
 project's `.semanticly` file names the repository when one exists.
 
 `whoami` prints the repository this project uses on its `repo` line and the
-reason on its `basis` line.
+reason on its `basis` line. Its `scopes` line describes the account sign-in,
+which is read-only by design. Writes use each repository's own token, which
+carries the person's level, so do not report `scopes read` as a problem.
 
 - A basis of `.semanticly` means the project's own file names the repository.
 - A basis that speaks of a default means the project has no file, and the
@@ -275,7 +281,9 @@ needs `semanticly init` or `semanticly login` in a terminal. It writes no
 
 Relay what both commands print. Then tell the person they choose the
 repository and the branch themselves, either at that console link or by
-running `semanticly init` in a terminal. Never choose either for them, and
+running `semanticly init` in their own terminal, outside Claude Code. A `!`
+command inside Claude Code does not count, because there `login` and `init`
+bind nothing and turn no default on. Never choose either for them, and
 never write or change a `.semanticly` file yourself.""",
     "M-before": r"""Hooks recall a repo's remembered facts into each session and post the transcript for fact extraction, a skill teaches when to recall and remember, and a connector reaches the Semantic.ly MCP mount. Installs in Claude Code and in Cowork.""",
     "M-after": r"""Hooks recall remembered facts into each session and post the transcript for fact extraction, against the repository a project's .semanticly file names or the default an organization admin set. A skill teaches when to recall and remember, and a connector reaches the Semantic.ly MCP mount. Installs in Claude Code and in Cowork.""",

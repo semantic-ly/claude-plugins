@@ -517,6 +517,23 @@ class CommandText(unittest.TestCase):
                 for pattern in WITHDRAWN:
                     self.assertIsNone(re.search(pattern, command(name), re.IGNORECASE), pattern)
 
+    def test_each_command_says_a_terminal_is_outside_claude_code(self):
+        """S-30. A `!` command runs under `CLAUDECODE`, so `login` and `init` bind nothing there."""
+
+        for name in COMMANDS:
+            with self.subTest(command=name):
+                said = flat(command(name))
+                self.assertEqual(said.count("outside Claude Code"), 1)
+                self.assertEqual(said.count("A `!` command inside Claude Code does not count"), 1)
+
+    def test_init_says_the_scopes_line_is_the_read_only_sign_in(self):
+        """S-31. The account token is unscoped by design, so `scopes read` is no write problem."""
+
+        said = flat(paragraph(command("init"), "`whoami` prints the repository"))
+        self.assertIn("Its `scopes` line describes the account sign-in, which is read-only by design",
+                      said)
+        self.assertIn("do not report `scopes read` as a problem", said)
+
 
 class Prose(unittest.TestCase):
     def test_the_skill_never_mentions_governance(self):
