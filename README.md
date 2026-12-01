@@ -243,8 +243,9 @@ If a secret appears in the text of the conversation, it is part of the upload.
 
 ### In Claude.ai, Claude Desktop and Cowork
 
-A plugin's hooks do not run in a chat, in Claude.ai or in the Claude desktop
-app, so nothing is sent in the background there. Semantic.ly receives what
+A plugin's hooks do not run in a Claude.ai chat, on the web or in the
+desktop app, so a chat sends nothing in the background. They do run in a
+Cowork task, as the rest of this section says. Semantic.ly receives what
 Claude puts in a tool call. That is the search text for `recall`, the facts
 for `remember`, the text or terms for `resolve_terms` and the text Claude
 chose to send for `ingest`. A `list_repos` call carries nothing. Claude can
@@ -288,7 +289,9 @@ Code instead. They then use the "In Claude Code" order of "Which repository
 Claude uses", send what "What is sent, and when" lists from the task's
 start, and pass over the repository the task names and the limits above.
 `"prompt_recall": false` and `"capture": false` still stop what they stop in
-Claude Code.
+Claude Code. There the session-start message may say the plugin's commands
+send nothing under a default. That does not hold in Cowork, because the
+`/semanticly:` commands there go through the plugin's connector.
 
 ## Prerequisites
 
@@ -309,14 +312,14 @@ Claude Code.
    /plugin install semanticly@semanticly
    ```
 
-   The second command opens the plugin's details and asks for a scope. Choose
-   "Install for you (user scope)". The plugin then runs in every project on
-   this machine. If the install asks for "Semantic.ly API host", keep the
-   default, `https://api.semantic.ly`. Another host moves the hooks and the
-   commands there. The plugin's connector stays on
-   `https://api.semantic.ly/mcp`, so Claude's own calls still go there. They
-   name the repository your project's `.semanticly` file names, when there is
-   one.
+   The second command opens the plugin's details and asks for a scope.
+   Choose "Install for you (user scope)". The plugin then runs in every
+   project on this machine. If the install asks for "Semantic.ly API host",
+   keep the default, `https://api.semantic.ly`. Another host moves the hooks
+   and the commands there. The plugin's connector stays on
+   `https://api.semantic.ly/mcp`, so Claude's own calls still go there.
+   Those calls name the repository your project's `.semanticly` file names,
+   when there is one.
 
 2. Download the `semanticly` file from the
    [latest release](https://github.com/semantic-ly/claude-plugins/releases/latest),
@@ -515,9 +518,10 @@ If you installed before this release, do both.
    and put it where the old one was. Then run `semanticly login` once.
 
 The plugin's hooks and its `/semanticly:` commands run the copy of the CLI
-inside the plugin, so step 1 updates them together. Step 2 updates the `semanticly` you run in a terminal.
-Until step 2, that `login` prints none of the statements above, and the
-plugin's hooks and commands send nothing under an organization default.
+inside the plugin, so step 1 updates them together. Step 2 updates the
+`semanticly` you run in a terminal. Until step 2, that `login` prints none
+of the statements above, and the plugin's hooks, and its commands in Claude
+Code, send nothing under an organization default.
 
 ### Windows
 
@@ -558,7 +562,8 @@ plugin's connector, and the plugin's skill teaches it when to recall and
 remember.
 
 1. Add the plugin and connect Semantic.ly, as steps 1 to 3 of "Cowork" below
-   say.
+   say. In a chat, start a new conversation where step 3 says to start a new
+   task.
 2. Turn on Code execution and file creation under Settings > Capabilities.
    Skills need it. On a Team or Enterprise plan the setting is in
    Organization settings.
@@ -585,11 +590,12 @@ signs in with their own account. Each member still adds the marketplace and
 installs the plugin for themselves.
 
 A Cowork task has no project folder, so no `.semanticly` file applies. On
-Windows the plugin's hooks may still find one and tell Claude to use it for
-its calls. A repository you name in a task applies to that task. To use one
-repository for every task in a Cowork project, name it as `org/name` in that
-project's instructions. When neither names one, Claude uses a repository you
-chose for the connection, or a default your organization's admin set. "Which
+Windows the plugin's hooks may still find one, tell Claude to use it for its
+calls, and send to it, as "What the plugin sends to Semantic.ly" says. A
+repository you name in a task applies to that task. To use one repository
+for every task in a Cowork project, name it as `org/name` in that project's
+instructions. When neither names one, Claude uses a repository you chose for
+the connection, or a default your organization's admin set. "Which
 repository Claude uses" gives the full order.
 
 If Claude says the Semantic.ly tools are not available in a task, step 3 is
