@@ -108,6 +108,14 @@ UNTYPED_ROW_TAGS = ("<local-command-stdout>", "<local-command-stderr>",
                     "<bash-stderr>", "<task-notification>")
 ATTACHED_BLOCK_TAGS = ("<ide_opened_file>", "<ide_selection>")
 
+# The IDE elements that open a person's string content, the notices Claude
+# Code writes when the person interrupts, and the model of a reply Claude
+# Code writes itself. Each marks text the person or the model did not write.
+LEADING_IDE_ELEMENTS = re.compile(r"(?:\s*<(ide_opened_file|ide_selection)>.*?</\1>)+", re.S)
+INTERRUPT_NOTICES = ("[Request interrupted by user]",
+                     "[Request interrupted by user for tool use]")
+SYNTHETIC_MODEL = "<synthetic>"
+
 # The refusals that end a sweep, because they hold for every session in it.
 # Any other refusal skips its own session and the sweep goes on.
 SWEEP_STOP_STATUSES = (401, 403, 503)
@@ -3167,25 +3175,27 @@ def read_document(path: Path) -> str:
 # `{uuid, role, content: [{type: text, text}]}` when its `type` is `user` or
 # `assistant`, it has a `uuid` the server takes, and its content holds
 # non-blank text. A row the server would refuse is dropped, so one odd row
-# cannot stall a session's capture. A `type: user` row the person did not type
-# is dropped, as is an IDE block attached to one they did. Every other
-# text block goes verbatim and every other block is dropped. Trimming, joining
-# and dropping empty blocks are the server's flatten.
+# cannot stall a session's capture. A sidechain row, a synthetic reply and a
+# `type: user` row the person did not type are dropped, as is an IDE block
+# attached to a row they did. Every other text block goes verbatim and every
+# other block is dropped. Trimming, joining and dropping empty blocks are the
+# server's flatten. The cursor is found among every row, dropped ones too.
 
 
 def slice_transcript(path: Path, after: str | None) -> list[dict]:
-    """The wire messages in `path` that follow the message `after` names."""
+    """The wire messages in `path` that follow the row `after` names."""
 
     return cut_after(read_wire(path), after)
 
 
-def read_wire(path: Path) -> list[dict]:
-    """Every wire message in a transcript, up to the first line that does not parse.
+def read_wire(path: Path) -> list[tuple[object, dict | None]]:
+    """Each transcript row's uuid beside its wire message, or None when it is dropped.
 
-    A line still being written does not parse, so the read stops before it.
+    The read stops at the first line that does not parse, because a line
+    still being written does not parse.
     """
 
-    messages: list[dict] = []
+    rows: list[tuple[object, dict | None]] = []
     try:
         with open(path, "rb") as handle:
             for raw in handle:
@@ -3193,23 +3203,28 @@ def read_wire(path: Path) -> list[dict]:
                     record = json.loads(raw.decode("utf-8"))
                 except (UnicodeDecodeError, ValueError):
                     break
-                message = wire_message(record)
-                if message is not None:
-                    messages.append(message)
+                uuid = record.get("uuid") if isinstance(record, dict) else None
+                rows.append((uuid, wire_message(record)))
     except OSError as exc:
         raise TranscriptError(f"Could not read {path}: {exc.strerror or exc}") from exc
-    return messages
+    return rows
 
 
 def wire_message(record: object) -> dict | None:
     """One transcript row as a wire message, or None when it carries no conversation."""
 
-    if not isinstance(record, dict) or record.get("type") not in TRANSCRIPT_ROLES:
+    if (not isinstance(record, dict) or record.get("type") not in TRANSCRIPT_ROLES
+            or record.get("isSidechain")):
         return None
     uuid, message = record.get("uuid"), record.get("message")
     if not isinstance(uuid, str) or uuid_refused(uuid) or not isinstance(message, dict):
         return None
-    content = wire_content(message.get("content"))
+    if record["type"] == "assistant" and message.get("model") == SYNTHETIC_MODEL:
+        return None
+    content = message.get("content")
+    if record["type"] == "user" and isinstance(content, str):
+        content = without_leading_ide_elements(content)
+    content = wire_content(content)
     if record["type"] == "user":
         if untyped_row(record, content):
             return None
@@ -3223,13 +3238,25 @@ def wire_message(record: object) -> dict | None:
 def untyped_row(record: dict, content: list[dict]) -> bool:
     """Whether a `type: user` row holds text the person did not type.
 
-    A meta row, a compaction summary, and a row whose first text block opens
-    with an UNTYPED_ROW_TAGS tag are untyped. A slash command the person typed
+    A meta row, a compaction summary, a row from an `origin` other than a
+    human, a row whose only text is an interrupt notice, and a row whose first
+    text block opens with an UNTYPED_ROW_TAGS tag are untyped. A row with no
+    `origin` is judged by the other rules. A slash command the person typed
     opens with `<command-name>` or `<command-message>` and is kept.
     """
 
-    return (record.get("isMeta") is True or record.get("isCompactSummary") is True
-            or (bool(content) and content[0]["text"].lstrip().startswith(UNTYPED_ROW_TAGS)))
+    origin = record.get("origin")
+    return bool(record.get("isMeta") or record.get("isCompactSummary")
+                or (isinstance(origin, dict) and origin.get("kind") != "human")
+                or "".join(block["text"] for block in content).strip() in INTERRUPT_NOTICES
+                or (content and content[0]["text"].lstrip().startswith(UNTYPED_ROW_TAGS)))
+
+
+def without_leading_ide_elements(text: str) -> str:
+    """`text` past the IDE elements it opens with. The rest goes verbatim."""
+
+    lead = LEADING_IDE_ELEMENTS.match(text)
+    return text[lead.end():] if lead else text
 
 
 def uuid_refused(uuid: str) -> bool:
@@ -3255,21 +3282,21 @@ def wire_content(content: object) -> list[dict]:
             and isinstance(block.get("text"), str)]
 
 
-def cut_after(messages: list[dict], after: str | None) -> list[dict]:
-    """The messages after the one `after` names, or all of them.
+def cut_after(rows: list[tuple[object, dict | None]], after: str | None) -> list[dict]:
+    """The kept messages after the row `after` names, or all of them.
 
-    A cursor the transcript does not hold keeps every message, and the miss is
-    said on stderr.
+    The cursor is found among every row, so a cursor on a dropped row resends
+    nothing before it. A cursor the transcript does not hold keeps every
+    message, and the miss is said on stderr.
     """
 
-    if after is None:
-        return messages
-    for index, message in enumerate(messages):
-        if message["uuid"] == after:
-            return messages[index + 1:]
-    print(f"semanticly: the cursor `{after}` is not in this transcript, so this run "
-          "posts the whole transcript.", file=sys.stderr)
-    return messages
+    start = 0
+    if after is not None:
+        start = next((index + 1 for index, (uuid, _) in enumerate(rows) if uuid == after), 0)
+        if not start:
+            print(f"semanticly: the cursor `{after}` is not in this transcript, so this run "
+                  "posts the whole transcript.", file=sys.stderr)
+    return [message for _, message in rows[start:] if message is not None]
 
 
 # --- the memory reader ---------------------------------------------------
@@ -4461,7 +4488,8 @@ def build_parser() -> argparse.ArgumentParser:
                         help=("Claude Code's memory directory. Posts its project and "
                               "feedback entries as claude-code-memory."))
     source.add_argument("--file", help=("A prepared wire slice as a JSON list of messages, "
-                                        "or with --kind document the whole document."))
+                                        "posted as written and unfiltered, or with --kind "
+                                        "document the whole document."))
     p.add_argument("--kind", choices=["session", "document"], default="session",
                    help="What --file holds. A document is confirmed in the console.")
     add_surface_flag(p)
