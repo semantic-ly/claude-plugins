@@ -878,12 +878,15 @@ class CaptureThroughTheHooksTests(ProofTestCase):
     def test_a_row_holding_only_an_interrupt_notice_is_not_uploaded(self):
         """Drives `ingest.sh` over the notices Claude Code writes when the person interrupts.
 
-        The notice's text is fixed, so each dropped row's uuid is its mark.
+        The notice's text is fixed, so each notice row's uuid is its mark. The
+        longer notice padded with 65 spaces is one past INTERRUPT_SPAN, so it is
+        not compared and goes.
         """
 
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply"),
-                "a typed message that opens with a notice": self.planted("afternotice")}
+                "a typed message that opens with a notice": self.planted("afternotice"),
+                "the tool-use notice padded past the span": self.planted("pastspan")}
         shapes = {
             "the notice as a string": self.INTERRUPTS[0],
             "the tool-use notice as a string": self.INTERRUPTS[1],
@@ -902,6 +905,8 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         rows.append(beside)
         rows.append(self.user_row("t2", {"content": self.INTERRUPTS[0] + " Then {mark}"},
                                   kept["a typed message that opens with a notice"]))
+        rows.append(self.user_row(kept["the tool-use notice padded past the span"],
+                                  {"content": self.INTERRUPTS[1] + " " * 65}, ""))
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -1035,8 +1040,9 @@ class CaptureThroughTheHooksTests(ProofTestCase):
             "<ide_selection>Selected lines: {ide}</ide_selection>{leak}</ide_selection>",),
     }
 
-    def test_a_string_row_opening_with_ide_elements_is_not_uploaded_typed_text_and_all(self):
-        """Drives `ingest.sh` over string content whose IDE elements precede what was typed."""
+    def test_a_string_row_holding_ide_elements_is_not_uploaded_typed_text_and_all(self):
+        """Drives `ingest.sh` over string content that holds IDE elements before or after
+        what was typed."""
 
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
@@ -1055,23 +1061,34 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                                                 "promptSource": "typed",
                                                 "content": content.replace("{", "{{")
                                                                   .replace("}", "}}")}, ""))
+        typed, ide = self.planted("typedbefore"), self.planted("idetrailing")
+        dropped["the text typed before a selection element"] = typed
+        dropped["a selection element after typed text"] = ide
+        rows.append(self.user_row("j1", {"origin": {"kind": "human"}, "promptSource": "typed",
+                                         "content": f"Fix this {typed} <ide_selection>Selected "
+                                                    f"lines: {ide}</ide_selection>"}, ""))
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
-    def test_a_list_row_is_judged_after_its_ide_blocks_are_removed(self):
-        """Drives `ingest.sh` over list content whose IDE block precedes the row's other text.
+    def test_a_list_row_is_judged_after_its_ide_and_blank_blocks_are_removed(self):
+        """Drives `ingest.sh` over list content whose IDE or blank block precedes the row's
+        other text, and over a typed block that holds an IDE element.
 
         The interrupt notice's text is fixed, so that row's uuid is its mark.
         """
 
         self.announced_default()
         kept = {"a reply": self.planted("reply"),
-                "the text typed after an IDE block": self.planted("typedafter")}
+                "the text typed after an IDE block": self.planted("typedafter"),
+                "a typed block beside one holding an IDE element": self.planted("typedbeside")}
         dropped = {"an interrupt notice after an IDE block": self.planted("interrupt"),
                    "the IDE block before an interrupt notice": self.planted("ideinterrupt"),
                    "a shell output after an IDE block": self.planted("shell"),
                    "the IDE block before a shell output": self.planted("ideshell"),
-                   "the IDE block before typed text": self.planted("idetyped")}
+                   "the IDE block before typed text": self.planted("idetyped"),
+                   "a shell output after a blank block": self.planted("blankshell"),
+                   "the typed text in a block holding an IDE element": self.planted("typedide"),
+                   "an IDE element after typed text in a block": self.planted("idetrailing")}
         ide = self.ATTACHED_BLOCKS["an IDE selection block"]
         opened = self.ATTACHED_BLOCKS["an IDE opened-file block"]
         shell = self.NOT_TYPED["a shell output"]["content"]
@@ -1089,6 +1106,11 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                     shell.format(mark=dropped["a shell output after an IDE block"])),
                 row("k1", ide.format(mark=dropped["the IDE block before typed text"]),
                     f"Fix this {kept['the text typed after an IDE block']}"),
+                row("w1", " \n\t ",
+                    shell.format(mark=dropped["a shell output after a blank block"])),
+                row("k2", f"Fix this {dropped['the typed text in a block holding an IDE element']} "
+                    + ide.format(mark=dropped["an IDE element after typed text in a block"]),
+                    f"Also {kept['a typed block beside one holding an IDE element']}"),
                 self.reply_row("a1", kept["a reply"])]
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
