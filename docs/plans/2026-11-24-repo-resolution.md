@@ -464,6 +464,7 @@ The check ran on 2026-11-26 against a copy of the tree at `046ddd5`, outside the
 - Each command section shows three projects, one with `.semanticly`, one under a default, and one with neither.
 - The three blocks below carry the CLI call as Task 17 sets it, `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"`. Task 11 built them with `"$CLAUDE_PLUGIN_ROOT/bin/semanticly"`, and Task 17 changes that token alone (owner's ruling of 2026-11-30). `tests/plugin/skill_blocks.py` copies these blocks byte for byte.
 - Each block also carries the owner's answer to question B17 of 2026-11-30, one paragraph that says the command works only in Claude Code. It sits before the first CLI call, so Claude reads it first. In `recall.md` and `remember.md` it follows `$ARGUMENTS`, and in `init.md` it follows the opening paragraph. Task 19 builds it, and test S-29 pins it.
+- Task 19's fix round of 2026-11-30 adds two things the owner's check of Task 17.8 showed missing. `recall.md`, `remember.md` and `init.md` say a terminal means the person's own terminal outside Claude Code, and that a `!` command inside Claude Code does not count (§5.613). `init.md`'s `whoami` paragraph says the `scopes` line describes the read-only account sign-in. `SKILL.md` names neither `semanticly login` nor a terminal, so it does not change.
 
 ### 4.1 `recall.md`
 
@@ -510,7 +511,9 @@ When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
 so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
-do not take that step yourself.
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.
 When nothing matches, say so instead of answering from the conversation.
 ~~~~
 
@@ -605,7 +608,9 @@ When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
 so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
-do not take that step yourself.
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.
 ~~~~
 
 | Passage | Before | After |
@@ -659,7 +664,9 @@ Run the bundled CLI with the Bash tool, twice. Run
 project's `.semanticly` file names the repository when one exists.
 
 `whoami` prints the repository this project uses on its `repo` line and the
-reason on its `basis` line.
+reason on its `basis` line. Its `scopes` line describes the account sign-in,
+which is read-only by design. Writes use each repository's own token, which
+carries the person's level, so do not report `scopes read` as a problem.
 
 - A basis of `.semanticly` means the project's own file names the repository.
 - A basis that speaks of a default means the project has no file, and the
@@ -684,7 +691,9 @@ needs `semanticly init` or `semanticly login` in a terminal. It writes no
 
 Relay what both commands print. Then tell the person they choose the
 repository and the branch themselves, either at that console link or by
-running `semanticly init` in a terminal. Never choose either for them, and
+running `semanticly init` in their own terminal, outside Claude Code. A `!`
+command inside Claude Code does not count, because there `login` and `init`
+bind nothing and turn no default on. Never choose either for them, and
 never write or change a `.semanticly` file yourself.
 ~~~~
 
@@ -1720,6 +1729,7 @@ The platform facts behind the constant were read on 2026-11-26 and 2026-11-27.
 | 35 | `resolve-repo --session` help | none | `Run as session start for this session id. Replaces the session's record.` | person, model | no | none |
 | 36 | `resolve-repo --repo` help | none | `org/slug. Defaults to the nearest .semanticly file, then to the default an organization admin set for you, and is never guessed. Not with --session.` | person, model | no | none |
 | 37 | stderr, a request failed with a raw `OSError` (§5.34), `say_failure` | none | ``semanticly: Could not reach {origin}: {reason}`` | log, person, model | no | none |
+| 38 | stdout, `init_read_only` when neither `--repo` nor a `.semanticly` file names a repository, in every default state, after `TERMINAL_SENTENCE` when that prints | none | ``Bind a connection to a branch at {console_url}/settings/connections.`` With no `console_url` in `config.json` the path alone prints, ``Bind a connection to a branch at /settings/connections.``, as `console_link` does | person, model | yes, bind a connection at the console | the person's |
 
 - `--under-default` carries no help text. It is hidden from `--help`, so it adds no string a person or a model reads.
 - Row 23 reaches the person through the session-start `systemMessage` (§6.253). Row 25 reaches the hook log. Row 22 is withdrawn, and its number is kept.
@@ -4766,6 +4776,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-135 | `test_the_sweep_re_reads_the_record_before_each_upload` | `ingest --sweep --under-default --session-id ID` over two earlier transcripts posts the first. The fake deletes the record when it receives that post, and the run makes no cursor read for the second, writes the §5.91 row 26 line and exits 0. The same holds when the record is replaced by a `none` record, by a default record for another repository, and by one whose `provision` reads `pending` or `reader`. Two subtests follow. When `"capture"` turns false after the first post, the second transcript gets no cursor read. With `--under-default` and no `--session-id`, and with `--session-id=`, the run posts nothing, makes no cursor read and names no hidden flag on stderr. | §6.43, §5.24 | new |
 | C-159 | `test_a_cursor_on_a_dropped_row_sends_only_the_kept_rows_after_it` | A transcript holds typed rows `u1` and `u2` with an `isMeta` row `m1` and a sidechain row `s1` between them. With the server's cursor at `m1`, and again at `s1`, `ingest --transcript` posts `u2` alone, with `after` set to the cursor, and stderr holds no "is not in this transcript" line. A cursor the transcript does not hold still posts every kept row, as today. Written in `a6067bd` | §12.01 rule 6 | new |
 | C-160 | `test_the_ingest_help_says_file_posts_its_list_unfiltered` (`tests/cli/test_semanticly.py`) | `ingest --help` holds TF1-help-after exactly. Written in `cfbd8e2` as a pattern match, and Task 18's fix round pins the exact text | §12.01 rule 7 | new |
+| C-161 | `test_read_only_init_with_no_named_repository_prints_the_connections_link` (`tests/cli/test_init.py`) | With no TTY, no `--repo` and no `.semanticly` file, `init` prints the writable repositories, then `Bind a connection to a branch at https://app.example/settings/connections.` with the `console_url` the fake's `config.json` holds. It prints the same line with neither source, under an announced default, and after `TERMINAL_SENTENCE` under an unannounced default. With an empty `console_url` the line reads `Bind a connection to a branch at /settings/connections.`. With a `.semanticly` file the line stays `console_link`'s repository page. No request is added | §5.91 row 38, Task 19 | new |
 | C-105 | `test_the_folder_rule_row_by_row` | One table drives the test. Each row gives a transcript's record, its injected file and what else the directory holds, and names the outcome of §5.24, passed over or uploaded. The rows cover rules 1 to 4, and a record older than 7 days and older than 30 days. Each row runs twice, once with `--under-default` and once as a hand-run sweep that resolved the default at §5.1 step 3, and the outcomes match. The row for a `.semanticly` file that named the default's own repository lives in C-104 as a hand run, because the hook passes no flag under a file. | §5.24, question A16 | new |
 
 #### `tests/cli/test_contract.py` and `tests/cli/test_refusals.py` (new files)
@@ -4877,6 +4888,8 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | S-27 | `test_the_skill_names_no_host_only_path` (`:194`) | The banned tuple gains `scripts/semanticly`, so the skill names neither the old CLI path nor the new one. | Task 17, §14.1 | changed, guard |
 | S-28 | `test_each_command_runs_the_bundled_cli_without_naming_a_repo` (`:218`) | Each command holds `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" {name}`, and none passes `--repo` with a value. | Task 17, §4 | changed |
 | S-29 | `test_each_command_says_it_works_only_in_claude_code` | Each of `recall.md`, `remember.md` and `init.md` holds its B17 paragraph of §4.1 to §4.3 once, compared with line breaks folded to spaces, ahead of its first `${CLAUDE_PLUGIN_ROOT}` call. `recall.md` names the connector's `recall` tool, `remember.md` its `remember` tool, and `init.md` names `/semanticly:init` and `semanticly init` and no connector tool. No command matches a `WITHDRAWN` pattern. | question B17, §4, Task 19 | new |
+| S-30 | `test_each_command_says_a_terminal_is_outside_claude_code` | `recall.md`, `remember.md` and `init.md` each hold "outside Claude Code" and "A `!` command inside Claude Code does not count", compared with line breaks folded to spaces. Each holds it once. | §5.613, Task 19 | new |
+| S-31 | `test_init_says_the_scopes_line_is_the_read_only_sign_in` | `init.md`'s `whoami` paragraph holds "Its `scopes` line describes the account sign-in, which is read-only by design" and "do not report `scopes read` as a problem". | Task 19, contract `POST /mcp/cli-token` rows | new |
 
 - The `Commands` class docstring (`:206`) is reworded to name the default. That edit changes no test.
 - `tests/package/` needs no change. `test_the_packaged_skill_is_byte_identical_to_the_plugins_authored_skill` covers the new skill text.
@@ -5653,23 +5666,23 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 279 |
+| New | 282 |
 | Changed | 33 |
 | Deleted | 0 |
 
 | Suite letter | New | Changed |
 |---|---|---|
-| C | 126 | 7 |
+| C | 127 | 7 |
 | L | 7 | 2 |
-| S | 24 | 5 |
+| S | 26 | 5 |
 | H | 99 | 17 |
 | P | 20 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 312 rows. The retired ids L-01 and C-131 are in none of them.
-- The owner's answer to question B17 of 2026-11-30 added S-29.
+- The counts come from the tables in §9.2 to §9.4, which hold 315 rows. The retired ids L-01 and C-131 are in none of them.
+- The owner's answer to question B17 of 2026-11-30 added S-29. Task 19's fix round added S-30, S-31 and C-161.
 - Ruling TF-1 of 2026-11-30 added P-18, the id for the test at `test_privacy.py:764`, and P-19, P-20, C-159 and C-160 for round 2. P-19 names seven tests in one row (§12.01).
 - Task 17 of 2026-11-30 added L-09, L-10, S-26 and H-118, and changed S-27 and S-28, two tests that existed before this round. It also rewrote L-07 and S-18, which stay counted as new. Its path-constant edits in twelve test files change no behaviour and are not counted.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
@@ -5894,6 +5907,8 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | cm-49b | command files (§4.3) | model | `init.md`. "Never choose either for them, and never write or change a `.semanticly` file yourself." | yes, a restraint | the model's | allowed, narrows |
 | cm-50 | command files (§4) | model | The three command descriptions | no | none | allowed |
 | cm-51 | command files (§4.1 to §4.3) | model | "This command runs the bundled CLI on this computer and works only in Claude Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell the person …", ending with the connector's `recall` or `remember` tool or Claude Code, and for `init.md` with `/semanticly:init` in Claude Code or `semanticly init` in a terminal | yes, say so, run no CLI, and name the alternatives | the model's, a restraint. The alternatives are the person's | allowed. It narrows what the model runs. It names no repository, no credential and no remedy that widens reach. The connector's tool goes only at the person's ask, under the skill's rules. Rests on question B17 |
+| cm-52 | command files (§4.1 to §4.3) | model | "The step needs the person's own terminal, outside Claude Code. A `!` command inside Claude Code does not count, because there `login` and `init` bind nothing and turn no default on.", and its form in `init.md` | yes, a restraint on where the step runs | the person's | allowed. It narrows. The model is told the step is the person's and where it counts |
+| cm-53 | command files (§4.3) | model | `init.md`. "Its `scopes` line describes the account sign-in, which is read-only by design. Writes use each repository's own token, which carries the person's level, so do not report `scopes read` as a problem." | yes, a restraint | the model's | allowed. It names no remedy and no credential to try |
 | mf-51 | `plugin.json`, `marketplace.json` (§4.4) | person | The `description` in `plugin.json` and `marketplace.json` | no. A person reads it before install | none | allowed |
 | cli-1 | `resolve_repo` refusal, lines 768 to 772 | both | the after-text in §5.911 | yes, run `semanticly init` in a terminal | the person's | allowed. The step is the person's, and the imperative `Pass --repo org/slug` is dropped |
 | cli-1b | `cmd_export`, no flag and no file | both | the row 1b line in §5.911, "… `export` does not read an organization default. Run `semanticly init` in a terminal …" | yes, run `semanticly init` in a terminal | the person's | allowed. The line names no repository and drops `Pass --repo org/slug` |
@@ -6087,6 +6102,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | rd-110 | `README.md` (§8.29) | person | The two bullets on what comes before a default | no | none | allowed |
 | rd-111 | `README.md` (Development) | person | The release paragraph's `plugins/semanticly/scripts/semanticly` | yes, edit two version lines | the maintainer's | allowed |
 | cli-38 | `scripts/semanticly` `ingest --help` (§12.01 rule 7) | person | `ingest --file` help, TF1-help-after | no | none | allowed. The person reads it |
+| cli-39 | stdout, read-only `init` (§5.91 row 38) | person, model | "Bind a connection to a branch at {console_url}/settings/connections." | yes, bind at the console | the person's | allowed. It names the person's own connections page of contract §21, which the owner opened on 2026-11-30 |
 | rd-112 | `README.md` (§12.01 rule 8) | person | TF1-readme-after, the catch-all bullet and the SDK sentence | no | none | allowed. Rests on ruling TF-1 |
 
 ### 11.3 Result
@@ -7586,13 +7602,14 @@ The owner makes both checks.
 
 | # | Check | What it proves | A pass | A failure |
 |---|---|---|---|---|
-| 1 | In Claude Code on macOS, with the plugin installed from this branch, run `/semanticly:init` | Claude Code substituted `${CLAUDE_PLUGIN_ROOT}` in the command body (question B16) | Claude's Bash call shows an absolute path that ends `/scripts/semanticly whoami`, and `whoami` prints its `repo` line | the call shows the literal `${CLAUDE_PLUGIN_ROOT}` or fails to find the file. The command form returns to the owner |
+| 1 | **Passed on 2026-11-30.** In Claude Code on macOS, with the plugin installed from this branch, run `/semanticly:init` | Claude Code substituted `${CLAUDE_PLUGIN_ROOT}` in the command body (question B16) | Claude's Bash call shows an absolute path that ends `/scripts/semanticly whoami`, and `whoami` prints its `repo` line | the call shows the literal `${CLAUDE_PLUGIN_ROOT}` or fails to find the file. The command form returns to the owner |
 | 2 | After step 7 and Task 13's fix round have landed, merge the branch to `main` (question D70). In Cowork, open Customize > Plugins > Add > Add marketplace with the browser's developer tools open on the `create-org-marketplace` request, and add `semantic-ly/claude-plugins` | Cowork accepts the plugin without a top-level `bin/` | Task 14's "The install worked" row applies (below) | the 400's response body names the next cause. The owner brings the body back, and the next step is a new ruling |
 
 - The owner answered question D70 on 2026-11-30. The retry merges to `main`, because no one uses the plugin yet.
 - The merge publishes no release. The manifest still says `0.1.0`, and tag `v0.1.0` exists, so the Release workflow's `version` job sets `release=false` (`release.yml:35-37`). CI still runs on the push.
 - The merge puts all of Phase B on `main` at `0.1.0` before Tasks 15 and 16. release-engineer confirms before the merge that the manifest version is unchanged.
 - Check 1 runs before the merge, from the branch, so a broken command form never reaches `main`.
+- The owner ran check 1 on 2026-11-30, and it passed. Claude's Bash call was `"/Users/…/plugins/semanticly/scripts/semanticly" whoami`, then the same path with `init`, so the braced form was substituted. `whoami` printed an org, `token cli`, `scopes read`, and `—` on `repo`, `basis` and `branch`. `init`, with no terminal, printed only the list of writable repositories, one row. Claude's reply showed three faults, which Task 19's fix round mends. `init` printed no console link with no repository named, Claude suggested `! semanticly init`, and Claude read `scopes read` as a possible write problem.
 - Check 2 waits on step 7 and on Task 13's fix round, so the README that reaches `main` is the fixed one and names the CLI's new path.
 
 When check 2 passes, Task 14's "worked" row applies.
@@ -7654,18 +7671,30 @@ The owner answered question B17 yes on 2026-11-30. Each command gains one paragr
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/commands/recall.md`, `remember.md`, `init.md`. Tests in `tests/plugin/skill_blocks.py` and `tests/plugin/test_skill.py` |
-| Implements | §4.1 to §4.3 as revised, question B17 |
-| Tests | S-29, written first and shown red. `skill_blocks.py` takes the three §4 blocks byte for byte, which turns the whole-file check at `test_skill.py:293` red until the commands change |
-| Agent | test-engineer for the tests, then skill-author for the text |
+| Files | `plugins/semanticly/commands/recall.md`, `remember.md`, `init.md`. `plugins/semanticly/scripts/semanticly`, `init_read_only` and a new `settings_link(cfg, page)`. Tests in `tests/plugin/skill_blocks.py`, `tests/plugin/test_skill.py` and `tests/cli/test_init.py` |
+| Implements | §4.1 to §4.3 as revised, question B17, and the fix round's rulings A, B and C of 2026-11-30 below |
+| Tests | S-29, written first and shown red. `skill_blocks.py` takes the three §4 blocks byte for byte, which turns the whole-file check at `test_skill.py:293` red until the commands change. The fix round adds S-30, S-31 and C-161, written red first |
+| Agent | test-engineer for the tests, then skill-author for the text, and cli-developer for ruling A |
 | Waits on | Task 17 step 6 |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | `tests/plugin` passes. Each command file equals its §4 block byte for byte. S-26 still counts one braced call in `recall.md` and `remember.md` and two in `init.md`. Task 15 reads `cm-51` as merged |
+| Done-check | `tests/plugin` passes. Each command file equals its §4 block byte for byte. S-26 still counts one braced call in `recall.md` and `remember.md` and two in `init.md`. Task 15 reads `cm-51` to `cm-53` and `cli-39` as merged. Read-only `init` with no named repository prints §5.91 row 38 |
 
 Checklist for the builder.
 
 - [ ] The paragraph lands where §4 puts it, with no other byte changed and no line rewrapped.
 - [ ] The paragraph names no repository, no credential and no tool Claude calls without the person's ask.
+
+The owner's check 1 of Task 17.8 found three faults. The controller ruled the fixes on 2026-11-30, and they form this task's fix round.
+
+| Ruling | Fault | Fix |
+|---|---|---|
+| A | `init.md` says read-only `init` prints the console link where a connection is bound. `init_read_only` (`scripts/semanticly:3514-3540` at `94c5519`) prints none when neither `--repo` nor a `.semanticly` file names a repository | `init_read_only` prints §5.91 row 38 in that case, in every default state, after `TERMINAL_SENTENCE` when that prints. A new `settings_link(cfg, page)` returns `f"{cfg.console_url}/settings/{page}"`, the path alone with no `console_url`, as `console_link` does. The page is contract §21's `/settings/connections`, and the owner opened it on 2026-11-30. Test C-161 |
+| B | Claude told the person to run `! semanticly init`. Inside Claude Code `!` runs under `CLAUDECODE`, so `in_terminal()` is false and `init` binds nothing (§5.613) | `init.md`, `recall.md` and `remember.md` say the step needs the person's own terminal outside Claude Code, and that `!` inside Claude Code does not count (§4.1 to §4.3). `SKILL.md` names neither `semanticly login` nor a terminal and does not change. Test S-30 |
+| C | Claude read `scopes read` as a possible write problem. The account `cli` token is unscoped by design, and a repository's own `cli` token carries the level (contract `POST /mcp/cli-token` rows) | `init.md`'s `whoami` paragraph gains two sentences that say so (§4.3). Test S-31 |
+
+- [ ] Ruling A. Row 38 prints after the writable repositories whenever no repository is named, the unannounced and announced default cases included. With a named repository the existing `console_link` line stays. No request is added (C-161).
+- [ ] Ruling A applies a rule this plan derived. It prints the line under a default too, because no repository was named and the connections page lists every connection.
+- [ ] Rulings B and C land in the §4 blocks byte for byte, and `skill_blocks.py` copies them (S-30, S-31).
 
 ### 13.2 Closing verification
 
