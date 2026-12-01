@@ -1,7 +1,6 @@
 ---
 description: Recall what Semantic.ly knows about something, from the repository this project uses.
 argument-hint: [what to look for]
-disable-model-invocation: true
 ---
 
 Recall this from the Semantic.ly repository this project uses.
