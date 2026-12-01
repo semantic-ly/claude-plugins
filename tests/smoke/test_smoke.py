@@ -172,11 +172,15 @@ class Origin(SmokeTestCase):
     """The suite never reaches the real server, so a signed-in machine sends it nothing."""
 
     def test_the_suite_points_at_a_loopback_origin(self):
-        """Reads the environment a subprocess receives, and the config the CLI would read."""
+        """Reads the environment a subprocess receives, and the config the CLI would read.
+
+        The origin names are the two that `resolve_host` reads. A runner's own
+        `*_API_URL`, such as `GITHUB_API_URL`, never picks the CLI's origin.
+        """
 
         probe = ("import json, os; print(json.dumps({k: v for k, v in os.environ.items() "
-                 "if 'API_URL' in k or k == 'SEMANTICLY_TOKEN' "
-                 "or k.lower().endswith('_proxy')}))")
+                 "if k in ('SEMANTICLY_API_URL', 'CLAUDE_PLUGIN_OPTION_API_URL', "
+                 "'SEMANTICLY_TOKEN') or k.lower().endswith('_proxy')}))")
         done = self.run_command([sys.executable, "-c", probe])
         received = json.loads(done.stdout)
         self.assertEqual(received, {"SEMANTICLY_API_URL": self.listener.url,
