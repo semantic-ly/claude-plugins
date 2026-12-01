@@ -198,13 +198,23 @@ verbatim, with each message's id and role. These are left out.
 - The shell commands you run with `!`, and their output
 - The results of background tasks and subagents that Claude Code reports
   back to Claude
-- The file path and the selected code that an IDE attaches to a message
+- The file path and the selected code that an IDE attaches to a message,
+  and any text in the same part of that message
 - Other text that Claude Code adds to the conversation, such as reminders
   and messages between agents
 
 A slash command you type goes as your message, with its arguments. Text you
 paste into a message goes too. A prompt that a program writes through the
 Claude Agent SDK is uploaded like one you type.
+
+Some of what you type is left out with them. A message that opens with the
+output of a built-in command, a shell command run with `!` or its output, or
+the report of a background task or subagent is left out whole. So is a
+message that holds only Claude Code's interrupt notice, such as
+"[Request interrupted by user]". Claude Code stores a message as one part or
+as several. A part that holds an IDE's file path or selected code is left out
+whole, including what you typed in it. When the message is one part, all of
+it is left out.
 
 If a secret appears in the text of the conversation, it is part of the upload.
 
