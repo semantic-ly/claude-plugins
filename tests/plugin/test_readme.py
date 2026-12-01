@@ -148,7 +148,7 @@ class ReadmeCaptureKeyTest(unittest.TestCase):
 
 
 class ReadmeCoworkTest(unittest.TestCase):
-    """The Cowork road of rulings D75 to D77 (Task 20.5).
+    """The Cowork road of rulings D75 to D77, and the retired skill zip of D84 (Task 20.5).
 
     The expected sentences are literals of the plan. `.mcp.json` is read only
     for R-03's cross-check.
@@ -172,7 +172,11 @@ class ReadmeCoworkTest(unittest.TestCase):
             self.assertIn(phrase, connect)
         said = flat(body)
         self.assertIn("name it as `org/name` in that project's instructions", said)
+        self.assertIn("A repository you name in a task applies to that task", said)
+        self.assertIn("On Windows the plugin's hooks may still find one and tell Claude to use it "
+                      "for its calls.", said)
         self.assertIn("In Cowork they call the Semantic.ly tools instead", said)
+        self.assertNotIn("the one Semantic.ly picks", said)
 
     def test_no_line_offers_an_organization_marketplace(self):
         """R-02. The repository is public, so an organization-wide add is refused (D75, D78)."""
@@ -197,6 +201,81 @@ class ReadmeCoworkTest(unittest.TestCase):
         number, step = numbered_steps(section(self.text, "## Claude Code"))[0]
         self.assertEqual(number, "1")
         self.assertIn("The plugin's connector stays on `https://api.semantic.ly/mcp`", flat(step))
+        self.assertIn("so Claude's own calls still go there", flat(step))
+
+    def test_the_readme_scopes_the_commands_sign_in_to_claude_code(self):
+        """R-04. The CLI's sign-in and default rules bind the commands in Claude Code alone (F1, F4, F7)."""
+
+        readme = flat(self.text)
+        for sentence in (
+            "The plugin's hooks, and its commands in Claude Code, send to "
+            "`https://api.semantic.ly`",
+            "In Claude Code, the plugin's hooks and its three commands send nothing before "
+            "you sign in",
+            "In Cowork or a Claude.ai chat, the three commands go through the plugin's "
+            "connector too",
+            "They send no search text and no fact until a repository applies",
+            "In Claude Code and in your own terminal, the plugin's hooks and its `semanticly` "
+            "commands send nothing under a default",
+            "In Claude Code, the plugin's hooks and commands then send nothing under it",
+            "Every request to Semantic.ly carries your sign-in, except the requests that start "
+            "a sign-in",
+            "Claude Code may contact `https://api.semantic.ly/mcp` at the start of a session",
+            "In Claude Code, the `/semanticly:` commands run the CLI, as this table says",
+            "Under a default, a command in Claude Code or a hand-run CLI call",
+            "and any call the skill's refusal rules add",
+            "first make a `list_repos` call",
+            "the plugin's hooks, and its commands in Claude Code, send nothing under the default",
+        ):
+            with self.subTest(scoped=sentence[:40]):
+                self.assertIn(sentence, readme)
+
+        # Case for case, so the scoped sentences' lower-case "the plugin's" does not match.
+        for sentence in (
+            "The plugin sends to `https://api.semantic.ly`",
+            "The plugin's hooks and its three commands send nothing",
+            "The plugin's hooks and its `semanticly` commands send nothing under a default",
+            "The plugin's hooks and commands then send nothing",
+            "Under a default, a command or a hand-run CLI call",
+            "with one likely exception",
+            "the plugin's hooks and commands send nothing under the default",
+        ):
+            with self.subTest(unscoped=sentence[:40]):
+                self.assertNotIn(sentence, readme)
+
+    def test_no_line_sends_a_reader_to_the_skill_zip_or_a_custom_connector(self):
+        """R-05. The skill zip and the custom connector are retired (D80 as overridden, D84)."""
+
+        readme = flat(self.text)
+        for banned in ("semanticly-skill.zip", "Add custom connector", "Customize > Connectors",
+                       "Customize > Skills", "Upload a skill", "scripts/package.sh",
+                       "tests/package"):
+            with self.subTest(banned=banned):
+                self.assertNotIn(banned, readme)
+        self.assertIn('as steps 1 to 3 of "Cowork" below say',
+                      flat(section(self.text, "## Claude.ai and Claude Desktop")))
+        self.assertIn("publishes `semanticly` and `SHA256SUMS`",
+                      flat(section(self.text, "## Development")))
+
+    def test_the_readme_says_windows_cowork_hooks_may_follow_the_claude_code_order(self):
+        """R-07. The hooks' Cowork test is a macOS path, so Windows may not match it (D87)."""
+
+        sends = section(self.text, "## What the plugin sends to Semantic.ly")
+        said = flat(section(sends, "### In Claude.ai, Claude Desktop and Cowork"))
+        for sentence in (
+            "The hooks recognise a Cowork task by a folder path that only a Mac uses.",
+            "On Windows, when this computer is signed in, with `semanticly login` or a token in "
+            "`SEMANTICLY_TOKEN`, a Cowork task's hooks may act as they do in Claude Code instead.",
+            'They then use the "In Claude Code" order of "Which repository Claude uses", send '
+            'what "What is sent, and when" lists from the task\'s start, and pass over the '
+            "repository the task names and the limits above.",
+            '`"prompt_recall": false` and `"capture": false` still stop what they stop in '
+            "Claude Code.",
+            "A Cowork task has no project folder, so no `.semanticly` file applies. On Windows "
+            "the hooks may still use one, as the last paragraph of this section says.",
+        ):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertIn(sentence, said)
 
 
 if __name__ == "__main__":
