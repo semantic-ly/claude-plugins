@@ -395,7 +395,9 @@ class SkillText(unittest.TestCase):
 
         connecting = flat(paragraph(text, "In Cowork or a Claude.ai chat"))
         for phrase in ("`list_repos`", "Customize > Plugins > Semanticly > Connectors",
-                       "start a new task or conversation"):
+                       "start a new task or conversation",
+                       "In Cowork or a chat, when no Semantic.ly tool is available, "
+                       "Semantic.ly is not connected there."):
             self.assertIn(phrase, connecting)
 
         for said in (naming, connecting):

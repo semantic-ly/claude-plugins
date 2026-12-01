@@ -173,8 +173,9 @@ class ReadmeCoworkTest(unittest.TestCase):
         said = flat(body)
         self.assertIn("name it as `org/name` in that project's instructions", said)
         self.assertIn("A repository you name in a task applies to that task", said)
-        self.assertIn("On Windows the plugin's hooks may still find one and tell Claude to use it "
-                      "for its calls.", said)
+        self.assertIn("On Windows the plugin's hooks may still find one, tell Claude to use it "
+                      'for its calls, and send to it, as "What the plugin sends to Semantic.ly" '
+                      "says.", said)
         self.assertIn("In Cowork they call the Semantic.ly tools instead", said)
         self.assertNotIn("the one Semantic.ly picks", said)
 
@@ -226,6 +227,8 @@ class ReadmeCoworkTest(unittest.TestCase):
             "and any call the skill's refusal rules add",
             "first make a `list_repos` call",
             "the plugin's hooks, and its commands in Claude Code, send nothing under the default",
+            "the plugin's hooks, and its commands in Claude Code, send nothing under an "
+            "organization default.",
         ):
             with self.subTest(scoped=sentence[:40]):
                 self.assertIn(sentence, readme)
@@ -239,6 +242,7 @@ class ReadmeCoworkTest(unittest.TestCase):
             "Under a default, a command or a hand-run CLI call",
             "with one likely exception",
             "the plugin's hooks and commands send nothing under the default",
+            "the plugin's hooks and commands send nothing under an organization default",
         ):
             with self.subTest(unscoped=sentence[:40]):
                 self.assertNotIn(sentence, readme)
@@ -273,9 +277,16 @@ class ReadmeCoworkTest(unittest.TestCase):
             "Claude Code.",
             "A Cowork task has no project folder, so no `.semanticly` file applies. On Windows "
             "the hooks may still use one, as the last paragraph of this section says.",
+            "A plugin's hooks do not run in a Claude.ai chat, on the web or in the desktop app, "
+            "so a chat sends nothing in the background. They do run in a Cowork task, as the "
+            "rest of this section says.",
+            "There the session-start message may say the plugin's commands send nothing under "
+            "a default. That does not hold in Cowork, because the `/semanticly:` commands there "
+            "go through the plugin's connector.",
         ):
             with self.subTest(sentence=sentence[:40]):
                 self.assertIn(sentence, said)
+        self.assertNotIn("so nothing is sent in the background there", said)
 
 
 if __name__ == "__main__":

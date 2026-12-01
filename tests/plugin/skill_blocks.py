@@ -145,11 +145,11 @@ into a project's instructions yourself.
 
 In Cowork or a Claude.ai chat the plugin's commands run no CLI, and the
 Semantic.ly tools are the way to Semantic.ly. When the person asks which
-repositories they can use, call `list_repos` and show its list. When no
-Semantic.ly tool is available, Semantic.ly is not connected there. Tell the
-person to connect Semantic.ly on the Semanticly plugin's Connectors tab,
-under Customize > Plugins > Semanticly > Connectors, and then to start a new
-task or conversation.
+repositories they can use, call `list_repos` and show its list. In Cowork or
+a chat, when no Semantic.ly tool is available, Semantic.ly is not connected
+there. Tell the person to connect Semantic.ly on the Semanticly plugin's
+Connectors tab, under Customize > Plugins > Semanticly > Connectors, and then
+to start a new task or conversation.
 
 ## Which repository a call used""",
     "recall.md": r"""---
