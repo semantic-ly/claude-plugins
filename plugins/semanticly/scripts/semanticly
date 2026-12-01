@@ -101,19 +101,21 @@ TRANSCRIPT_ROLES = ("user", "assistant")
 ACCEPTED_STATUSES = ("queued", "extracting", "done")
 
 # The opening tags of text Claude Code writes into a `type: user` row that the
-# person did not type. A row that opens with one is dropped, and so is a text
-# block in a kept row that opens with an attached tag.
+# person did not type. A text block that opens with an attached tag is
+# dropped first, and then a row whose first remaining block opens with an
+# untyped tag is dropped.
 UNTYPED_ROW_TAGS = ("<local-command-stdout>", "<local-command-stderr>",
                     "<local-command-caveat>", "<bash-input>", "<bash-stdout>",
                     "<bash-stderr>", "<task-notification>")
 ATTACHED_BLOCK_TAGS = ("<ide_opened_file>", "<ide_selection>")
 
-# The IDE elements that open a person's string content, the notices Claude
-# Code writes when the person interrupts, and the model of a reply Claude
-# Code writes itself. Each marks text the person or the model did not write.
-LEADING_IDE_ELEMENTS = re.compile(r"(?:\s*<(ide_opened_file|ide_selection)>.*?</\1>)+", re.S)
+# The notices Claude Code writes when the person interrupts, and the model of
+# a reply Claude Code writes itself. Each marks text the person or the model
+# did not write. Text longer than INTERRUPT_SPAN is no notice, so it is never
+# joined to be compared.
 INTERRUPT_NOTICES = ("[Request interrupted by user]",
                      "[Request interrupted by user for tool use]")
+INTERRUPT_SPAN = max(len(notice) for notice in INTERRUPT_NOTICES) + 64
 SYNTHETIC_MODEL = "<synthetic>"
 
 # The refusals that end a sweep, because they hold for every session in it.
@@ -3175,11 +3177,13 @@ def read_document(path: Path) -> str:
 # `{uuid, role, content: [{type: text, text}]}` when its `type` is `user` or
 # `assistant`, it has a `uuid` the server takes, and its content holds
 # non-blank text. A row the server would refuse is dropped, so one odd row
-# cannot stall a session's capture. A sidechain row, a synthetic reply and a
-# `type: user` row the person did not type are dropped, as is an IDE block
-# attached to a row they did. Every other text block goes verbatim and every
-# other block is dropped. Trimming, joining and dropping empty blocks are the
-# server's flatten. The cursor is found among every row, dropped ones too.
+# cannot stall a session's capture. A sidechain row and a synthetic reply are
+# dropped. In a `type: user` row the IDE blocks are dropped first, so string
+# content that opens with an IDE element is dropped whole. The row is then
+# dropped when what remains is text the person did not type. Every other text
+# block goes verbatim and every other block is dropped. Trimming, joining and
+# dropping empty blocks are the server's flatten. The cursor is found among
+# every row, dropped ones too.
 
 
 def slice_transcript(path: Path, after: str | None) -> list[dict]:
@@ -3221,15 +3225,12 @@ def wire_message(record: object) -> dict | None:
         return None
     if record["type"] == "assistant" and message.get("model") == SYNTHETIC_MODEL:
         return None
-    content = message.get("content")
-    if record["type"] == "user" and isinstance(content, str):
-        content = without_leading_ide_elements(content)
-    content = wire_content(content)
+    content = wire_content(message.get("content"))
     if record["type"] == "user":
-        if untyped_row(record, content):
-            return None
         content = [block for block in content
                    if not block["text"].lstrip().startswith(ATTACHED_BLOCK_TAGS)]
+        if untyped_row(record, content):
+            return None
     if not any(block["text"].strip() for block in content):
         return None
     return {"uuid": uuid, "role": record["type"], "content": content}
@@ -3243,20 +3244,25 @@ def untyped_row(record: dict, content: list[dict]) -> bool:
     text block opens with an UNTYPED_ROW_TAGS tag are untyped. A row with no
     `origin` is judged by the other rules. A slash command the person typed
     opens with `<command-name>` or `<command-message>` and is kept.
+    `content` comes with its IDE blocks already dropped.
     """
 
     origin = record.get("origin")
     return bool(record.get("isMeta") or record.get("isCompactSummary")
                 or (isinstance(origin, dict) and origin.get("kind") != "human")
-                or "".join(block["text"] for block in content).strip() in INTERRUPT_NOTICES
+                or interrupt_notice(content)
                 or (content and content[0]["text"].lstrip().startswith(UNTYPED_ROW_TAGS)))
 
 
-def without_leading_ide_elements(text: str) -> str:
-    """`text` past the IDE elements it opens with. The rest goes verbatim."""
+def interrupt_notice(content: list[dict]) -> bool:
+    """Whether a row's only text is an interrupt notice.
 
-    lead = LEADING_IDE_ELEMENTS.match(text)
-    return text[lead.end():] if lead else text
+    The lengths are summed first, so text longer than INTERRUPT_SPAN is
+    never joined.
+    """
+
+    return (sum(len(block["text"]) for block in content) <= INTERRUPT_SPAN
+            and "".join(block["text"] for block in content).strip() in INTERRUPT_NOTICES)
 
 
 def uuid_refused(uuid: str) -> bool:
