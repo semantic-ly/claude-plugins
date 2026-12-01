@@ -199,9 +199,12 @@ verbatim, with each message's id and role. These are left out.
 - The results of background tasks and subagents that Claude Code reports
   back to Claude
 - The file path and the selected code that an IDE attaches to a message
+- Other text that Claude Code adds to the conversation, such as reminders
+  and messages between agents
 
 A slash command you type goes as your message, with its arguments. Text you
-paste into a message goes too.
+paste into a message goes too. A prompt that a program writes through the
+Claude Agent SDK is uploaded like one you type.
 
 If a secret appears in the text of the conversation, it is part of the upload.
 
