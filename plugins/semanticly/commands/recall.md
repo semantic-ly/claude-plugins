@@ -7,6 +7,11 @@ Recall this from the Semantic.ly repository this project uses.
 
 $ARGUMENTS
 
+This command runs the bundled CLI on this computer and works only in Claude
+Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell
+the person they can ask you to use the Semantic.ly connector's `recall` tool
+or run this command in Claude Code.
+
 Run the bundled CLI with the Bash tool, as
 `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" recall "<query>"`. Leave out `--repo`.
 The CLI takes the repository from the project's `.semanticly` file, or else
@@ -31,5 +36,7 @@ When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
 so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
-do not take that step yourself.
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.
 When nothing matches, say so instead of answering from the conversation.

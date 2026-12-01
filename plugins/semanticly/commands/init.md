@@ -5,13 +5,20 @@ description: Show which Semantic.ly repository this project uses, the repositori
 Show the person which repository this project's Semantic.ly memory uses, and
 where it can live.
 
+This command runs the bundled CLI on this computer and works only in Claude
+Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell
+the person to run `/semanticly:init` in Claude Code or `semanticly init` in a
+terminal.
+
 Run the bundled CLI with the Bash tool, twice. Run
 `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" whoami` first, then
 `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" init`. Leave out `--repo`, because the
 project's `.semanticly` file names the repository when one exists.
 
 `whoami` prints the repository this project uses on its `repo` line and the
-reason on its `basis` line.
+reason on its `basis` line. Its `scopes` line describes the account sign-in,
+which is read-only by design. Writes use each repository's own token, which
+carries the person's level, so do not report `scopes read` as a problem.
 
 - A basis of `.semanticly` means the project's own file names the repository.
 - A basis that speaks of a default means the project has no file, and the
@@ -36,5 +43,7 @@ needs `semanticly init` or `semanticly login` in a terminal. It writes no
 
 Relay what both commands print. Then tell the person they choose the
 repository and the branch themselves, either at that console link or by
-running `semanticly init` in a terminal. Never choose either for them, and
+running `semanticly init` in their own terminal, outside Claude Code. A `!`
+command inside Claude Code does not count, because there `login` and `init`
+bind nothing and turn no default on. Never choose either for them, and
 never write or change a `.semanticly` file yourself.

@@ -7,6 +7,11 @@ Write this to the Semantic.ly repository this project uses, as one fact.
 
 $ARGUMENTS
 
+This command runs the bundled CLI on this computer and works only in Claude
+Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell
+the person they can ask you to use the Semantic.ly connector's `remember` tool
+or run this command in Claude Code.
+
 Do it in four steps.
 
 1. Rewrite it as one standalone sentence. An agent with none of this
@@ -51,4 +56,6 @@ When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
 so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
-do not take that step yourself.
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.
