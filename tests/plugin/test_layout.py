@@ -342,11 +342,17 @@ class PluginManifest(unittest.TestCase):
         default = self.manifest()["userConfig"]["api_url"]["default"]
         self.assertEqual(default, load_cli().PUBLIC_API_ORIGIN)
 
-    def test_the_connector_names_the_service_url_from_user_config(self):
+    def test_the_connector_names_the_public_mount_literally(self):
+        """L-11. Claude.ai and Cowork substitute no `${user_config.*}`, so the URL is literal."""
+
         servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
         self.assertEqual(list(servers), ["semanticly"])
         self.assertEqual(servers["semanticly"],
-                         {"type": "http", "url": "${user_config.api_url}/mcp"})
+                         {"type": "http", "url": "https://api.semantic.ly/mcp"})
+        url = servers["semanticly"]["url"]
+        self.assertNotIn("${", url)
+        self.assertEqual(url, load_cli().PUBLIC_API_ORIGIN + "/mcp")
+        self.assertEqual(url, self.manifest()["userConfig"]["api_url"]["default"] + "/mcp")
 
 
 if __name__ == "__main__":
