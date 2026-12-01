@@ -493,6 +493,30 @@ class CommandText(unittest.TestCase):
 
         self.assertIn("never write or change a `.semanticly` file yourself", flat(command("init")))
 
+    def test_each_command_says_it_works_only_in_claude_code(self):
+        """S-29. The B17 paragraph of §4.1 to §4.3 sits once in each command, ahead of its first CLI call."""
+
+        opening = "This command runs the bundled CLI on this computer and works only in Claude"
+        names = {
+            "recall": ("the Semantic.ly connector's `recall` tool",),
+            "remember": ("the Semantic.ly connector's `remember` tool",),
+            "init": ("`/semanticly:init` in Claude Code", "`semanticly init` in a terminal"),
+        }
+        for name, phrases in names.items():
+            with self.subTest(command=name):
+                planned = flat(paragraph(BLOCKS[f"{name}.md"], opening))
+                said = flat(command(name))
+                self.assertEqual(said.count(planned), 1)
+                self.assertLess(said.index(planned), said.index("${CLAUDE_PLUGIN_ROOT}"))
+                for phrase in phrases:
+                    self.assertIn(phrase, planned)
+                if name == "init":
+                    self.assertNotIn("connector", planned)
+                    for tool in TOOLS:
+                        self.assertNotIn(f"`{tool}`", planned)
+                for pattern in WITHDRAWN:
+                    self.assertIsNone(re.search(pattern, command(name), re.IGNORECASE), pattern)
+
 
 class Prose(unittest.TestCase):
     def test_the_skill_never_mentions_governance(self):

@@ -142,6 +142,11 @@ Recall this from the Semantic.ly repository this project uses.
 
 $ARGUMENTS
 
+This command runs the bundled CLI on this computer and works only in Claude
+Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell
+the person they can ask you to use the Semantic.ly connector's `recall` tool
+or run this command in Claude Code.
+
 Run the bundled CLI with the Bash tool, as
 `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" recall "<query>"`. Leave out `--repo`.
 The CLI takes the repository from the project's `.semanticly` file, or else
@@ -176,6 +181,11 @@ argument-hint: [what to remember]
 Write this to the Semantic.ly repository this project uses, as one fact.
 
 $ARGUMENTS
+
+This command runs the bundled CLI on this computer and works only in Claude
+Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell
+the person they can ask you to use the Semantic.ly connector's `remember` tool
+or run this command in Claude Code.
 
 Do it in four steps.
 
@@ -228,6 +238,11 @@ description: Show which Semantic.ly repository this project uses, the repositori
 
 Show the person which repository this project's Semantic.ly memory uses, and
 where it can live.
+
+This command runs the bundled CLI on this computer and works only in Claude
+Code. In Cowork or a Claude.ai chat, say so without running the CLI, and tell
+the person to run `/semanticly:init` in Claude Code or `semanticly init` in a
+terminal.
 
 Run the bundled CLI with the Bash tool, twice. Run
 `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" whoami` first, then
