@@ -262,6 +262,12 @@ class HelpTests(CliTestCase):
         with self.subTest(help="login --help, --repo"):
             self.assertIn(LOGIN_REPO_HELP, self.help_text("login"))
 
+    def test_the_ingest_help_says_file_posts_its_list_unfiltered(self):
+        """Drives `semanticly ingest --help`, whose --file arm skips the transcript filter."""
+
+        self.assertRegex(self.help_text("ingest"), r"(?i)unfiltered|as written",
+                         "the help does not say --file posts its list as written")
+
 
 class ExportReadsNoDefaultTests(CliTestCase):
     """`export` takes the repository from the flag or a file, and reads no default."""

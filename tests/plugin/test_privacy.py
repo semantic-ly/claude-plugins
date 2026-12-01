@@ -21,6 +21,7 @@ import unittest
 from pathlib import Path
 
 from proof import (
+    ACCEPTED,
     ALLOWED_HEADERS,
     CONTENT_MARKS,
     HOOKS,
@@ -802,6 +803,234 @@ class CaptureThroughTheHooksTests(ProofTestCase):
             with self.subTest(dropped=kind):
                 self.assertFalse(mark in body, f"{kind} was uploaded as a message")
                 self.assert_absent(mark)
+
+    # Rows the filter drops by flag, notice, model or origin. Each test plants a
+    # typed message and a reply beside them, and both must still go.
+
+    INTERRUPTS = ("[Request interrupted by user]", "[Request interrupted by user for tool use]")
+
+    @staticmethod
+    def planted(kind: str) -> str:
+        return f"zq7{kind}_{secrets.token_hex(4)}"
+
+    def typed_row(self, uuid: str, mark: str, **flags) -> dict:
+        return self.user_row(uuid, {"origin": {"kind": "human"}, "promptSource": "typed",
+                                    "content": "Question {mark}", **flags}, mark)
+
+    @staticmethod
+    def reply_row(uuid: str, mark: str, **message) -> dict:
+        return {"parentUuid": None, "isSidechain": False, "type": "assistant", "uuid": uuid,
+                "sessionId": "x", "message": {"role": "assistant", **message, "content": [
+                    {"type": "text", "text": f"Answer {mark}"}]}}
+
+    def slice_through(self, hook: str, rows: list[dict]) -> list[dict]:
+        """The messages `hook` posted for this session, over a transcript of `rows`."""
+
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        self.fire(hook, event="SessionEnd")
+        messages = [message for posted in self.posts()
+                    if posted.get("session_ref") == SESSION_MARK
+                    for message in posted["slice"]]
+        self.assertTrue(messages, f"{hook} posted no slice for this session")
+        return messages
+
+    def assert_split(self, messages: list[dict], kept: dict, dropped: dict) -> None:
+        body = json.dumps(messages)
+        for kind, mark in kept.items():
+            with self.subTest(kept=kind):
+                self.assertIn(mark, body, f"{kind} did not reach the slice")
+        for kind, mark in dropped.items():
+            with self.subTest(dropped=kind):
+                self.assertFalse(mark in body, f"{kind} was uploaded as a message")
+                self.assert_absent(mark)
+
+    def test_a_sidechain_user_row_is_not_uploaded(self):
+        """Drives `ingest.sh` over `type: user` rows whose `isSidechain` is truthy."""
+
+        self.announced_default()
+        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
+        dropped = {f"isSidechain {flag!r}": self.planted(f"sidechain{n}")
+                   for n, flag in enumerate((True, 1, "true"))}
+        rows = [self.typed_row("t1", kept["a typed message"])]
+        rows += [self.typed_row(f"s{n}", dropped[f"isSidechain {flag!r}"], isSidechain=flag)
+                 for n, flag in enumerate((True, 1, "true"))]
+        rows.append(self.reply_row("a1", kept["a reply"]))
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
+    def test_a_meta_or_compaction_flag_drops_a_row_by_truthiness(self):
+        """Drives `ingest.sh` over `isMeta` and `isCompactSummary` set to values other than true."""
+
+        self.announced_default()
+        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
+        flags = [(flag, value) for flag in ("isMeta", "isCompactSummary") for value in (1, "true")]
+        dropped = {f"{flag} {value!r}": self.planted(f"flag{n}")
+                   for n, (flag, value) in enumerate(flags)}
+        rows = [self.typed_row("t1", kept["a typed message"])]
+        rows += [self.user_row(f"f{n}", {flag: value, "content": "Expanded {mark}"},
+                               dropped[f"{flag} {value!r}"])
+                 for n, (flag, value) in enumerate(flags)]
+        rows.append(self.reply_row("a1", kept["a reply"]))
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
+    def test_a_row_holding_only_an_interrupt_notice_is_not_uploaded(self):
+        """Drives `ingest.sh` over the notices Claude Code writes when the person interrupts.
+
+        The notice's text is fixed, so each dropped row's uuid is its mark.
+        """
+
+        self.announced_default()
+        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply"),
+                "a typed message that opens with a notice": self.planted("afternotice")}
+        shapes = {
+            "the notice as a string": self.INTERRUPTS[0],
+            "the tool-use notice as a string": self.INTERRUPTS[1],
+            "the notice padded with whitespace": f"\n  {self.INTERRUPTS[0]}  \n",
+            "the tool-use notice as a text block": [{"type": "text", "text": self.INTERRUPTS[1]}],
+        }
+        dropped = {kind: self.planted(f"interrupt{n}") for n, kind in enumerate(shapes)}
+        dropped["the notice beside a tool result"] = self.planted("interrupttool")
+        rows = [self.typed_row("t1", kept["a typed message"])]
+        rows += [self.user_row(dropped[kind], {"content": content}, "")
+                 for kind, content in shapes.items()]
+        beside = self.user_row(dropped["the notice beside a tool result"], {"content": [
+            {"type": "text", "text": self.INTERRUPTS[1]}]}, "")
+        beside["message"]["content"].insert(0, {"type": "tool_result", "tool_use_id": "t9",
+                                                "content": "stopped"})
+        rows.append(beside)
+        rows.append(self.user_row("t2", {"content": self.INTERRUPTS[0] + " Then {mark}"},
+                                  kept["a typed message that opens with a notice"]))
+        rows.append(self.reply_row("a1", kept["a reply"]))
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
+    def test_a_synthetic_assistant_reply_is_not_uploaded(self):
+        """Drives `ingest.sh` over an assistant row whose `message.model` is `<synthetic>`."""
+
+        self.announced_default()
+        kept = {"a typed message": self.planted("typed"),
+                "a model's reply": self.planted("reply"),
+                "a reply that names no model": self.planted("nomodel")}
+        dropped = {"a synthetic reply": self.planted("synthetic")}
+        rows = [self.typed_row("t1", kept["a typed message"]),
+                self.reply_row("y1", dropped["a synthetic reply"], model="<synthetic>"),
+                self.reply_row("a1", kept["a model's reply"], model="claude-opus-4-1"),
+                self.reply_row("a2", kept["a reply that names no model"])]
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
+    def test_a_user_row_from_an_origin_other_than_a_human_is_not_uploaded(self):
+        """Drives `ingest.sh` over plain `type: user` rows whose `origin.kind` is not `human`."""
+
+        self.announced_default()
+        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply"),
+                "a row with no origin": self.planted("noorigin"),
+                "a typed built-in command, which has no origin": self.planted("command")}
+        kinds = ("coordinator", "channel", "agent")
+        dropped = {f"origin.kind {kind}": self.planted(f"origin{n}")
+                   for n, kind in enumerate(kinds)}
+        rows = [self.typed_row("t1", kept["a typed message"])]
+        rows += [self.user_row(f"o{n}", {"origin": {"kind": kind}, "content": "Message {mark}"},
+                               dropped[f"origin.kind {kind}"])
+                 for n, kind in enumerate(kinds)]
+        rows.append(self.user_row("p1", {"content": "Plain {mark}"},
+                                  kept["a row with no origin"]))
+        rows.append(self.user_row("c1", self.TYPED_COMMANDS["a typed built-in command"],
+                                  kept["a typed built-in command, which has no origin"]))
+        rows.append(self.reply_row("a1", kept["a reply"]))
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
+    def test_a_cursor_on_a_dropped_row_resends_no_row_before_it(self):
+        """Drives `ingest.sh` and `sweep.sh` with the server's cursor on a command-output row."""
+
+        for hook in ("ingest", "sweep"):
+            with self.subTest(hook=hook):
+                self.reset()
+                self.announced_default()
+
+                def ingest(arguments: dict) -> dict:
+                    if "slice" in arguments:
+                        return fakes.tool_result("Accepted.", ACCEPTED)
+                    mine = arguments.get("session_ref") == SESSION_MARK
+                    return fakes.tool_result("cursor", {"cursor": "n1" if mine else None})
+
+                self.mount.script["ingest"] = ingest
+                marks = {name: self.planted(name)
+                         for name in ("before", "beforereply", "output", "after", "afterreply")}
+                rows = [self.typed_row("t1", marks["before"]),
+                        self.reply_row("a1", marks["beforereply"]),
+                        self.user_row("n1", self.NOT_TYPED["built-in command output"],
+                                      marks["output"]),
+                        self.typed_row("t2", marks["after"]),
+                        self.reply_row("a2", marks["afterreply"])]
+                messages = self.slice_through(hook, rows)
+                self.assertEqual([m["uuid"] for m in messages], ["t2", "a2"],
+                                 "the slice did not start after the cursor's row")
+                for name in ("before", "beforereply", "output"):
+                    self.assert_absent(marks[name])
+
+    SLICE_LIMIT = 524288
+
+    def test_a_cursor_on_the_exit_output_does_not_resend_a_session_too_large_to_post(self):
+        """Drives `ingest.sh` on a resumed session whose cursor is the `/exit` output row.
+
+        The fake refuses a slice over SLICE_LIMIT bytes, as the server does, and
+        the first message alone is over it, so a resend from the top is refused.
+        """
+
+        self.announced_default()
+        sizes = []
+
+        def ingest(arguments: dict) -> dict:
+            if "slice" not in arguments:
+                return fakes.tool_result("cursor", {"cursor": "o1"})
+            sizes.append(len(json.dumps(arguments["slice"]).encode("utf-8")))
+            if sizes[-1] > self.SLICE_LIMIT:
+                return fakes.refusal("slice_too_large",
+                                     f"The slice is over {self.SLICE_LIMIT} bytes.")
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        self.mount.script["ingest"] = ingest
+        early, later = self.planted("early"), self.planted("later")
+        rows = [self.typed_row("u1", early),
+                self.reply_row("a1", "x" * (self.SLICE_LIMIT + 1)),
+                self.user_row("c1", {"content": "<command-name>/exit</command-name>\n"
+                                                "<command-message>exit</command-message>\n"
+                                                "<command-args></command-args>"}, ""),
+                self.user_row("o1", {"content": "<local-command-stdout>Bye!"
+                                                "</local-command-stdout>"}, ""),
+                self.typed_row("u2", later),
+                self.reply_row("a2", later)]
+        messages = self.slice_through("ingest", rows)
+        self.assertEqual([m["uuid"] for m in messages], ["u2", "a2"],
+                         "the resumed session resent rows from before its cursor")
+        self.assertTrue(all(size <= self.SLICE_LIMIT for size in sizes),
+                        "a slice over the server's limit was posted")
+        self.assert_absent(early)
+
+    IDE_LEADS = {
+        "an opened-file element": ("<ide_opened_file>The user opened /Users/someone/{ide}.py"
+                                   "</ide_opened_file>",),
+        "a selection element": ("<ide_selection>Selected lines: {ide}</ide_selection>",),
+        "several leading elements": (
+            "<ide_opened_file>The user opened /Users/someone/{ide}.py</ide_opened_file>",
+            "\n<ide_selection>Selected lines: {ide}</ide_selection>\n"),
+    }
+
+    def test_a_string_row_opening_with_ide_elements_keeps_the_typed_text_after_them(self):
+        """Drives `ingest.sh` over string content whose IDE elements precede what was typed."""
+
+        self.announced_default()
+        kept = {"a reply": self.planted("reply")}
+        dropped = {}
+        rows = []
+        for n, (kind, leads) in enumerate(self.IDE_LEADS.items()):
+            ide, typed = self.planted(f"ide{n}"), self.planted(f"typedafter{n}")
+            dropped[f"{kind}'s IDE text"] = ide
+            kept[f"the text typed after {kind}"] = typed
+            content = "".join(lead.format(ide=ide) for lead in leads) + f"Fix this {typed}"
+            rows.append(self.user_row(f"i{n}", {"origin": {"kind": "human"},
+                                                "content": content.replace("{", "{{")
+                                                                  .replace("}", "}}")}, ""))
+        rows.append(self.reply_row("a1", kept["a reply"]))
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
     def test_the_memory_upload_is_labelled_with_a_hash(self):
         """Drives `memory.sh` under an announced default, then reads the label and every byte."""
