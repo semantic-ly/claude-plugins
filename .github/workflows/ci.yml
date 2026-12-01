@@ -50,9 +50,6 @@ jobs:
       - name: Plugin tests
         run: python3 -m unittest discover -s tests/plugin -t tests/plugin
 
-      - name: Packaging tests
-        run: python3 -m unittest discover -s tests/package -t tests/package
-
       - name: Smoke tests
         run: python3 -m unittest discover -s tests/smoke -t tests/smoke
 
@@ -141,10 +138,10 @@ jobs:
 
       - name: Build
         run: |
-          scripts/package.sh dist/semanticly-skill.zip
+          mkdir -p dist
           cp -p plugins/semanticly/scripts/semanticly dist/semanticly
           cd dist
-          sha256sum semanticly semanticly-skill.zip > SHA256SUMS
+          sha256sum semanticly > SHA256SUMS
           cat SHA256SUMS
 
       - uses: actions/upload-artifact@v4

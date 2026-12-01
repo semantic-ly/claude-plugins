@@ -28,6 +28,7 @@ MANIFEST = PLUGIN / ".claude-plugin" / "plugin.json"
 MARKETPLACE = REPO_ROOT / ".claude-plugin" / "marketplace.json"
 MCP_CONFIG = PLUGIN / ".mcp.json"
 CLI_PATH = PLUGIN / "scripts" / "semanticly"
+WORKFLOWS = REPO_ROOT / ".github" / "workflows"
 
 # `claude plugin validate` can exit 0 on a manifest it printed as invalid, so
 # the printed failure marker decides the result.
@@ -342,11 +343,52 @@ class PluginManifest(unittest.TestCase):
         default = self.manifest()["userConfig"]["api_url"]["default"]
         self.assertEqual(default, load_cli().PUBLIC_API_ORIGIN)
 
-    def test_the_connector_names_the_service_url_from_user_config(self):
+    def test_the_connector_names_the_public_mount_literally(self):
+        """L-11. Claude.ai and Cowork substitute no `${user_config.*}`, so the URL is literal."""
+
         servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
         self.assertEqual(list(servers), ["semanticly"])
         self.assertEqual(servers["semanticly"],
-                         {"type": "http", "url": "${user_config.api_url}/mcp"})
+                         {"type": "http", "url": "https://api.semantic.ly/mcp"})
+        url = servers["semanticly"]["url"]
+        self.assertNotIn("${", url)
+        self.assertEqual(url, load_cli().PUBLIC_API_ORIGIN + "/mcp")
+        self.assertEqual(url, self.manifest()["userConfig"]["api_url"]["default"] + "/mcp")
+
+
+def release_command(text: str) -> str:
+    """The `gh release create` command of `text`, its continuation lines joined."""
+
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if "gh release create" in line)
+    parts = []
+    for line in lines[start:]:
+        parts.append(line.strip().rstrip("\\").strip())
+        if not line.rstrip().endswith("\\"):
+            break
+    return " ".join(parts)
+
+
+class Release(unittest.TestCase):
+    """What a release publishes, read from the workflows as text (ruling D84)."""
+
+    def test_the_release_publishes_the_cli_and_its_checksum_alone(self):
+        """L-12. The skill zip, its build script and its suite are gone."""
+
+        self.assertFalse((REPO_ROOT / "scripts" / "package.sh").exists())
+
+        # An ignored `__pycache__` may stay on a machine that ran the old suite.
+        self.assertEqual(list((REPO_ROOT / "tests" / "package").rglob("*.py")), [])
+
+        create = release_command((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+        self.assertIn("dist/semanticly dist/SHA256SUMS", create)
+        self.assertNotIn("skill.zip", create)
+
+        ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+        for banned in ("package.sh", "tests/package", "skill.zip"):
+            self.assertNotIn(banned, ci)
+        self.assertIn("sha256sum semanticly > SHA256SUMS",
+                      [line.strip() for line in ci.splitlines()])
 
 
 if __name__ == "__main__":

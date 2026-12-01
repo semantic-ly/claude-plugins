@@ -11,6 +11,7 @@ here as literals. No expected value is read from the README or the CLI.
 from __future__ import annotations
 
 import importlib.util
+import json
 import re
 import sys
 import unittest
@@ -23,6 +24,7 @@ import contract  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parents[2]
 README = REPO_ROOT / "README.md"
 CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "scripts" / "semanticly"
+MCP_CONFIG = REPO_ROOT / "plugins" / "semanticly" / ".mcp.json"
 
 # §5.48 and §5.49, the two client-owned lines `login` prints after the statements at `write`.
 MEMORY_LINE = ("- The project and feedback entries in Claude Code's own memory directory are "
@@ -69,6 +71,28 @@ def section(text: str, heading: str) -> str:
     start = text.index(heading + "\n") + len(heading) + 1
     stop = re.compile(r"^#{1,%d} " % level, re.MULTILINE).search(text, start)
     return text[start:stop.start() if stop else len(text)]
+
+
+def numbered_steps(body: str) -> list[tuple[str, str]]:
+    """Each top-level numbered step of `body` as (number, text), its indented lines included."""
+
+    steps, current = [], None
+    for line in body.splitlines():
+        match = re.match(r"^(\d+)\. ", line)
+        if match:
+            current = [match.group(1), [line[match.end():]]]
+            steps.append(current)
+        elif current is not None and (not line or line.startswith(" ")):
+            current[1].append(line)
+        else:
+            current = None
+    return [(number, "\n".join(lines)) for number, lines in steps]
+
+
+def flat(text: str) -> str:
+    """`text` with every run of whitespace as one space, so a test ignores line wrapping."""
+
+    return " ".join(text.split())
 
 
 class ReadmeStatementsTest(unittest.TestCase):
@@ -120,6 +144,149 @@ class ReadmeCaptureKeyTest(unittest.TestCase):
         self.assertEqual(self.cli.capture_from({"capture": False})[0], False)
         self.assertEqual(self.cli.capture_from({})[0], True)
         self.assertEqual(self.cli.prompt_recall_from({"prompt_recall": False})[0], False)
+
+
+
+class ReadmeCoworkTest(unittest.TestCase):
+    """The Cowork road of rulings D75 to D77, and the retired skill zip of D84 (Task 20.5).
+
+    The expected sentences are literals of the plan. `.mcp.json` is read only
+    for R-03's cross-check.
+    """
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_cowork_section_is_three_steps_for_a_personal_add(self):
+        """R-01."""
+
+        body = section(self.text, "## Cowork")
+        steps = numbered_steps(body)
+        self.assertEqual([number for number, _ in steps], ["1", "2", "3"])
+        add, install, connect = (flat(step) for _, step in steps)
+        self.assertIn("Add marketplace", add)
+        self.assertIn("`semantic-ly/claude-plugins`", add)
+        self.assertIn("Install the `semanticly` plugin", install)
+        for phrase in ("Customize > Plugins > Semanticly > Connectors", "sign in",
+                       "start a new task"):
+            self.assertIn(phrase, connect)
+        said = flat(body)
+        self.assertIn("name it as `org/name` in that project's instructions", said)
+        self.assertIn("A repository you name in a task applies to that task", said)
+        self.assertIn("On Windows the plugin's hooks may still find one, tell Claude to use it "
+                      'for its calls, and send to it, as "What the plugin sends to Semantic.ly" '
+                      "says.", said)
+        self.assertIn("In Cowork they call the Semantic.ly tools instead", said)
+        self.assertNotIn("the one Semantic.ly picks", said)
+
+    def test_no_line_offers_an_organization_marketplace(self):
+        """R-02. The repository is public, so an organization-wide add is refused (D75, D78)."""
+
+        said = flat(section(self.text, "## Cowork"))
+        self.assertIn("Adding it for a whole organization is refused", said)
+        self.assertIn("Only private and internal repositories can be used for marketplaces", said)
+        readme = flat(self.text)
+        for banned in ('Use the "Claude.ai and Claude Desktop" steps above',
+                       "Organization settings > Plugins", "Installed by default"):
+            self.assertNotIn(banned, readme)
+
+    def test_the_readme_says_where_the_connector_sends(self):
+        """R-03. The connector's URL is literal, so another API host does not move it (D76)."""
+
+        sentence = "The plugin's connector always sends to `https://api.semantic.ly/mcp`"
+        said = flat(section(self.text, "## What the plugin sends to Semantic.ly"))
+        self.assertIn(sentence, said)
+        servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
+        self.assertEqual(re.search(r"`([^`]+)`", sentence).group(1),
+                         servers["semanticly"]["url"])
+        number, step = numbered_steps(section(self.text, "## Claude Code"))[0]
+        self.assertEqual(number, "1")
+        self.assertIn("The plugin's connector stays on `https://api.semantic.ly/mcp`", flat(step))
+        self.assertIn("so Claude's own calls still go there", flat(step))
+
+    def test_the_readme_scopes_the_commands_sign_in_to_claude_code(self):
+        """R-04. The CLI's sign-in and default rules bind the commands in Claude Code alone (F1, F4, F7)."""
+
+        readme = flat(self.text)
+        for sentence in (
+            "The plugin's hooks, and its commands in Claude Code, send to "
+            "`https://api.semantic.ly`",
+            "In Claude Code, the plugin's hooks and its three commands send nothing before "
+            "you sign in",
+            "In Cowork or a Claude.ai chat, the three commands go through the plugin's "
+            "connector too",
+            "They send no search text and no fact until a repository applies",
+            "In Claude Code and in your own terminal, the plugin's hooks and its `semanticly` "
+            "commands send nothing under a default",
+            "In Claude Code, the plugin's hooks and commands then send nothing under it",
+            "Every request to Semantic.ly carries your sign-in, except the requests that start "
+            "a sign-in",
+            "Claude Code may contact `https://api.semantic.ly/mcp` at the start of a session",
+            "In Claude Code, the `/semanticly:` commands run the CLI, as this table says",
+            "Under a default, a command in Claude Code or a hand-run CLI call",
+            "and any call the skill's refusal rules add",
+            "first make a `list_repos` call",
+            "the plugin's hooks, and its commands in Claude Code, send nothing under the default",
+            "the plugin's hooks, and its commands in Claude Code, send nothing under an "
+            "organization default.",
+        ):
+            with self.subTest(scoped=sentence[:40]):
+                self.assertIn(sentence, readme)
+
+        # Case for case, so the scoped sentences' lower-case "the plugin's" does not match.
+        for sentence in (
+            "The plugin sends to `https://api.semantic.ly`",
+            "The plugin's hooks and its three commands send nothing",
+            "The plugin's hooks and its `semanticly` commands send nothing under a default",
+            "The plugin's hooks and commands then send nothing",
+            "Under a default, a command or a hand-run CLI call",
+            "with one likely exception",
+            "the plugin's hooks and commands send nothing under the default",
+            "the plugin's hooks and commands send nothing under an organization default",
+        ):
+            with self.subTest(unscoped=sentence[:40]):
+                self.assertNotIn(sentence, readme)
+
+    def test_no_line_sends_a_reader_to_the_skill_zip_or_a_custom_connector(self):
+        """R-05. The skill zip and the custom connector are retired (D80 as overridden, D84)."""
+
+        readme = flat(self.text)
+        for banned in ("semanticly-skill.zip", "Add custom connector", "Customize > Connectors",
+                       "Customize > Skills", "Upload a skill", "scripts/package.sh",
+                       "tests/package"):
+            with self.subTest(banned=banned):
+                self.assertNotIn(banned, readme)
+        self.assertIn('as steps 1 to 3 of "Cowork" below say',
+                      flat(section(self.text, "## Claude.ai and Claude Desktop")))
+        self.assertIn("publishes `semanticly` and `SHA256SUMS`",
+                      flat(section(self.text, "## Development")))
+
+    def test_the_readme_says_windows_cowork_hooks_may_follow_the_claude_code_order(self):
+        """R-07. The hooks' Cowork test is a macOS path, so Windows may not match it (D87)."""
+
+        sends = section(self.text, "## What the plugin sends to Semantic.ly")
+        said = flat(section(sends, "### In Claude.ai, Claude Desktop and Cowork"))
+        for sentence in (
+            "The hooks recognise a Cowork task by a folder path that only a Mac uses.",
+            "On Windows, when this computer is signed in, with `semanticly login` or a token in "
+            "`SEMANTICLY_TOKEN`, a Cowork task's hooks may act as they do in Claude Code instead.",
+            'They then use the "In Claude Code" order of "Which repository Claude uses", send '
+            'what "What is sent, and when" lists from the task\'s start, and pass over the '
+            "repository the task names and the limits above.",
+            '`"prompt_recall": false` and `"capture": false` still stop what they stop in '
+            "Claude Code.",
+            "A Cowork task has no project folder, so no `.semanticly` file applies. On Windows "
+            "the hooks may still use one, as the last paragraph of this section says.",
+            "A plugin's hooks do not run in a Claude.ai chat, on the web or in the desktop app, "
+            "so a chat sends nothing in the background. They do run in a Cowork task, as the "
+            "rest of this section says.",
+            "There the session-start message may say the plugin's commands send nothing under "
+            "a default. That does not hold in Cowork, because the `/semanticly:` commands there "
+            "go through the plugin's connector.",
+        ):
+            with self.subTest(sentence=sentence[:40]):
+                self.assertIn(sentence, said)
+        self.assertNotIn("so nothing is sent in the background there", said)
 
 
 if __name__ == "__main__":

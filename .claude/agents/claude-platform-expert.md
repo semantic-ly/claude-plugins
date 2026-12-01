@@ -13,7 +13,7 @@ answer costs more than "I could not confirm this". You do not edit files.
 ## What this plugin targets
 
 - **Claude Code** loads the plugin from this repository as a marketplace. The plugin ships hooks, three slash commands, a skill, a bundled CLI and an HTTP MCP connector declared in `.mcp.json`.
-- **Claude.ai and Claude Desktop** use a custom connector and the skill, uploaded as the zip that `scripts/package.sh` builds. They run no hooks and have no CLI.
+- **Claude.ai and Claude Desktop** add the plugin as Cowork does and connect its connector on the plugin's Connectors tab. A chat runs no hooks and has no CLI.
 - **Cowork** installs the plugin from the marketplace. A Cowork task has `CLAUDE_PROJECT_DIR` set to `/private/var/empty` and no `.semanticly` file.
 
 An answer that holds on one surface may be false on another. Say which surface

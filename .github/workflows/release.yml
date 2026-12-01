@@ -2,8 +2,8 @@ name: Release
 
 # Every push to main runs CI. When the version in the plugin manifest has no
 # tag yet, the run then tags that commit `v<version>` and publishes a GitHub
-# release with the standalone CLI, the skill zip and their checksums. A merge
-# that leaves the version alone publishes nothing.
+# release with the standalone CLI and its checksum. A merge that leaves the
+# version alone publishes nothing.
 
 on:
   push:
@@ -73,5 +73,5 @@ jobs:
           COMMIT: ${{ github.sha }}
         run: |
           gh release create "$TAG" \
-            dist/semanticly dist/semanticly-skill.zip dist/SHA256SUMS \
+            dist/semanticly dist/SHA256SUMS \
             --target "$COMMIT" --title "$TAG" --generate-notes
