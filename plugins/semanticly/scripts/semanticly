@@ -101,9 +101,9 @@ TRANSCRIPT_ROLES = ("user", "assistant")
 ACCEPTED_STATUSES = ("queued", "extracting", "done")
 
 # The opening tags of text Claude Code writes into a `type: user` row that the
-# person did not type. A text block that opens with an attached tag is
-# dropped first, and then a row whose first remaining block opens with an
-# untyped tag is dropped.
+# person did not type. A text block that holds an attached tag anywhere is
+# dropped first. The row is then judged without its blank blocks, and a row
+# whose first block opens with an untyped tag is dropped.
 UNTYPED_ROW_TAGS = ("<local-command-stdout>", "<local-command-stderr>",
                     "<local-command-caveat>", "<bash-input>", "<bash-stdout>",
                     "<bash-stderr>", "<task-notification>")
@@ -111,8 +111,7 @@ ATTACHED_BLOCK_TAGS = ("<ide_opened_file>", "<ide_selection>")
 
 # The notices Claude Code writes when the person interrupts, and the model of
 # a reply Claude Code writes itself. Each marks text the person or the model
-# did not write. Text longer than INTERRUPT_SPAN is no notice, so it is never
-# joined to be compared.
+# did not write. A row longer than INTERRUPT_SPAN is not compared.
 INTERRUPT_NOTICES = ("[Request interrupted by user]",
                      "[Request interrupted by user for tool use]")
 INTERRUPT_SPAN = max(len(notice) for notice in INTERRUPT_NOTICES) + 64
@@ -3228,8 +3227,8 @@ def wire_message(record: object) -> dict | None:
     content = wire_content(message.get("content"))
     if record["type"] == "user":
         content = [block for block in content
-                   if not block["text"].lstrip().startswith(ATTACHED_BLOCK_TAGS)]
-        if untyped_row(record, content):
+                   if not any(tag in block["text"] for tag in ATTACHED_BLOCK_TAGS)]
+        if untyped_row(record, [block for block in content if block["text"].strip()]):
             return None
     if not any(block["text"].strip() for block in content):
         return None
@@ -3244,7 +3243,7 @@ def untyped_row(record: dict, content: list[dict]) -> bool:
     text block opens with an UNTYPED_ROW_TAGS tag are untyped. A row with no
     `origin` is judged by the other rules. A slash command the person typed
     opens with `<command-name>` or `<command-message>` and is kept.
-    `content` comes with its IDE blocks already dropped.
+    `content` comes with its blank and IDE blocks already dropped.
     """
 
     origin = record.get("origin")
