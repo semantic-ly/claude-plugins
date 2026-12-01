@@ -3517,7 +3517,8 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     The branch list needs the repository's own token, because this run mints
     none. Without it the run says where the list can be read. A default the
     person was never shown the statements for, named by `--repo` or by
-    nothing, reads no list and prints the same sentence.
+    nothing, reads no list and prints the same sentence. With no repository
+    named, the run ends on the person's own connections page.
     """
 
     cfg.token = token_for(cfg, None)
@@ -3528,6 +3529,7 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
         found = default_resolution(body)
         if unannounced(found["repo"], found["basis"], found["level"]):
             print(TERMINAL_SENTENCE)
+        print(f"Bind a connection to a branch at {settings_link(cfg, 'connections')}.")
         return 0
     repo, source = local
     skip = source == "flag" and unannounced_default(body, repo)
@@ -3748,6 +3750,12 @@ def console_link(cfg: Config, repo: str, page: str) -> str:
     """A console page of `repo`, or its path alone with no `console_url`."""
 
     return f"{cfg.console_url}/{repo}/{page}"
+
+
+def settings_link(cfg: Config, page: str) -> str:
+    """A console page of the person's own settings, or its path alone with no `console_url`."""
+
+    return f"{cfg.console_url}/settings/{page}"
 
 
 # --- login --------------------------------------------------------------------
