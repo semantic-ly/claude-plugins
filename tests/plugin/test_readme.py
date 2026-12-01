@@ -289,5 +289,83 @@ class ReadmeCoworkTest(unittest.TestCase):
         self.assertNotIn("so nothing is sent in the background there", said)
 
 
+class ReadmeModelInvokedCommandsTest(unittest.TestCase):
+    """R-08. Claude may run a `/semanticly:` command itself, so the README says what that sends.
+
+    Ruling D89 dropped `disable-model-invocation`, and question D91 adds the sentence under
+    "Commands". Each new phrase is Task 21's P1a to P7 wording, compared folded.
+    """
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.readme = flat(self.text)
+
+    def test_the_readme_says_claude_may_run_a_command_itself(self):
+        """R-08."""
+
+        readme = self.readme
+        recall = "Claude can also run `/semanticly:recall` or `/semanticly:remember` itself"
+
+        # P1a. Appended to the top section's connector sentence.
+        with self.subTest("P1a"):
+            sends = section(self.text, "## What the plugin sends to Semantic.ly")
+            top = flat(sends.split("\n### ")[0])
+            self.assertIn("Claude's own tool calls go through the plugin's connector, which has "
+                          f"its own sign-in. {recall}, which sends through the CLI and needs "
+                          "`semanticly login`.", top)
+
+        # P1b. Appended to the "What is sent" cell of the row for Claude's own calls.
+        with self.subTest("P1b"):
+            when = "| Whenever Claude decides to, in a Claude Code conversation |"
+            row = next(line for line in self.text.splitlines() if line.startswith(when))
+            self.assertTrue(
+                row.split(" | ")[1].endswith(
+                    f"{recall}, which sends its search text or fact through the CLI, as "
+                    '"Commands" below says, and needs `semanticly login`.'),
+                row)
+
+        # P2. The heading, its lead and the `/semanticly:recall` row.
+        with self.subTest("P2"):
+            self.assertIn("\n#### Commands\n", self.text)
+            self.assertNotIn("#### Commands you run", self.text)
+            lead = flat(section(self.text, "#### Commands").split("\n| ")[0])
+            said = "later in this section, says."
+            self.assertIn(said, lead)
+            self.assertIn("Claude can also run one of these commands itself, without your asking, "
+                          "and it then sends what the command sends when you run it.",
+                          lead[lead.index(said):])
+            self.assertIn("| `/semanticly:recall` | The text given to the command, by you or by "
+                          "Claude when it runs the command itself, as a search query.", readme)
+            self.assertNotIn("The text you gave the command, as a search query.", readme)
+
+        # P3, P4. Each "itself through the connector" names the command too.
+        for old, new, count in (
+            ("does not stop a search Claude makes itself through the connector",
+             " or with `/semanticly:recall`", 3),
+            ("a `remember` or an `ingest` call that Claude makes itself through the connector",
+             " or with `/semanticly:remember`", 1),
+            ("a write Claude makes itself through the connector",
+             " or with `/semanticly:remember`", 1),
+        ):
+            with self.subTest(phrase=old[:40]):
+                self.assertEqual(readme.count(old + new), count)
+                self.assertIsNone(re.search(re.escape(old) + "(?!" + re.escape(new) + ")",
+                                            readme))
+
+        # P6. "In Claude Code" of "Which repository Claude uses".
+        with self.subTest("P6"):
+            which = flat(section(section(self.text, "## Which repository Claude uses"),
+                                 "### In Claude Code"))
+            self.assertIn("Claude's own tool calls go through the connector.", which)
+            self.assertNotIn("The calls Claude makes itself go through the connector.", readme)
+
+        # P7.
+        with self.subTest("P7"):
+            self.assertIn("A `/semanticly:` command, run by you or by Claude, in Cowork or a "
+                          "Claude.ai chat", readme)
+            self.assertNotIn("A `/semanticly:` command you run in Cowork or a Claude.ai chat",
+                             readme)
+
+
 if __name__ == "__main__":
     unittest.main()

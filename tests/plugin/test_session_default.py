@@ -195,8 +195,8 @@ class DefaultSentenceTests(DefaultTestCase):
                 self.default(level=level, config={"prompt_recall": False})
                 _, out = self.start()
                 self.assertEqual(self.lines(out)[0], fill(template, REPO, "org_default"), WAIT)
-                self.assertIn("Claude can still search Semantic.ly itself through the connector",
-                              self.lines(out)[0])
+                self.assertIn("Claude can still search Semantic.ly itself through the connector "
+                              "or `/semanticly:recall`.", self.lines(out)[0])
 
     def test_the_context_opens_with_the_context_sentence_under_a_default(self):
         """The header starts `Semantic.ly memory from acme/support, your organization's default.`"""
