@@ -265,8 +265,9 @@ class HelpTests(CliTestCase):
     def test_the_ingest_help_says_file_posts_its_list_unfiltered(self):
         """Drives `semanticly ingest --help`, whose --file arm skips the transcript filter."""
 
-        self.assertRegex(self.help_text("ingest"), r"(?i)unfiltered|as written",
-                         "the help does not say --file posts its list as written")
+        self.assertIn("A prepared wire slice as a JSON list of messages, posted as written "
+                      "and unfiltered, or with --kind document the whole document.",
+                      self.help_text("ingest"))
 
 
 class ExportReadsNoDefaultTests(CliTestCase):

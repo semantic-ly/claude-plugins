@@ -844,8 +844,8 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                 self.assertFalse(mark in body, f"{kind} was uploaded as a message")
                 self.assert_absent(mark)
 
-    def test_a_sidechain_user_row_is_not_uploaded(self):
-        """Drives `ingest.sh` over `type: user` rows whose `isSidechain` is truthy."""
+    def test_a_sidechain_row_is_not_uploaded(self):
+        """Drives `ingest.sh` over user and assistant rows whose `isSidechain` is truthy."""
 
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
@@ -854,6 +854,9 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         rows = [self.typed_row("t1", kept["a typed message"])]
         rows += [self.typed_row(f"s{n}", dropped[f"isSidechain {flag!r}"], isSidechain=flag)
                  for n, flag in enumerate((True, 1, "true"))]
+        dropped["a sidechain assistant reply"] = self.planted("sidechainreply")
+        rows.append({**self.reply_row("s9", dropped["a sidechain assistant reply"]),
+                     "isSidechain": True})
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -922,14 +925,27 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply"),
                 "a row with no origin": self.planted("noorigin"),
-                "a typed built-in command, which has no origin": self.planted("command")}
+                "a typed built-in command, which has no origin": self.planted("command"),
+                "a row whose origin is a string": self.planted("stringorigin"),
+                "a row whose origin is a list": self.planted("listorigin")}
         kinds = ("coordinator", "channel", "agent")
         dropped = {f"origin.kind {kind}": self.planted(f"origin{n}")
                    for n, kind in enumerate(kinds)}
+        dropped["an empty origin"] = self.planted("emptyorigin")
         rows = [self.typed_row("t1", kept["a typed message"])]
         rows += [self.user_row(f"o{n}", {"origin": {"kind": kind}, "content": "Message {mark}"},
                                dropped[f"origin.kind {kind}"])
                  for n, kind in enumerate(kinds)]
+        rows.append(self.user_row("e1", {"origin": {}, "content": "Message {mark}"},
+                                  dropped["an empty origin"]))
+
+        # An origin that is not an object is judged by the other rules, as no origin is.
+
+        rows.append(self.user_row("s1", {"origin": "agent", "content": "Message {mark}"},
+                                  kept["a row whose origin is a string"]))
+        rows.append(self.user_row("l1", {"origin": [{"kind": "agent"}],
+                                         "content": "Message {mark}"},
+                                  kept["a row whose origin is a list"]))
         rows.append(self.user_row("p1", {"content": "Plain {mark}"},
                                   kept["a row with no origin"]))
         rows.append(self.user_row("c1", self.TYPED_COMMANDS["a typed built-in command"],
@@ -1005,6 +1021,9 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                         "a slice over the server's limit was posted")
         self.assert_absent(early)
 
+    # IDE elements an IDE row's string content opens with. `{leak}` stands in
+    # for selected code that holds a literal closing tag.
+
     IDE_LEADS = {
         "an opened-file element": ("<ide_opened_file>The user opened /Users/someone/{ide}.py"
                                    "</ide_opened_file>",),
@@ -1012,24 +1031,65 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         "several leading elements": (
             "<ide_opened_file>The user opened /Users/someone/{ide}.py</ide_opened_file>",
             "\n<ide_selection>Selected lines: {ide}</ide_selection>\n"),
+        "a selection holding a literal closing tag": (
+            "<ide_selection>Selected lines: {ide}</ide_selection>{leak}</ide_selection>",),
     }
 
-    def test_a_string_row_opening_with_ide_elements_keeps_the_typed_text_after_them(self):
+    def test_a_string_row_opening_with_ide_elements_is_not_uploaded_typed_text_and_all(self):
         """Drives `ingest.sh` over string content whose IDE elements precede what was typed."""
 
         self.announced_default()
-        kept = {"a reply": self.planted("reply")}
+        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
         dropped = {}
-        rows = []
+        rows = [self.typed_row("t1", kept["a typed message"])]
         for n, (kind, leads) in enumerate(self.IDE_LEADS.items()):
-            ide, typed = self.planted(f"ide{n}"), self.planted(f"typedafter{n}")
+            ide, leak = self.planted(f"ide{n}"), self.planted(f"leak{n}")
+            typed = self.planted(f"typedafter{n}")
             dropped[f"{kind}'s IDE text"] = ide
-            kept[f"the text typed after {kind}"] = typed
-            content = "".join(lead.format(ide=ide) for lead in leads) + f"Fix this {typed}"
+            dropped[f"the text typed after {kind}"] = typed
+            if any("{leak}" in lead for lead in leads):
+                dropped[f"the text past {kind}'s first closing tag"] = leak
+            content = "".join(lead.format(ide=ide, leak=leak) for lead in leads)
+            content += f"Fix this {typed}"
             rows.append(self.user_row(f"i{n}", {"origin": {"kind": "human"},
+                                                "promptSource": "typed",
                                                 "content": content.replace("{", "{{")
                                                                   .replace("}", "}}")}, ""))
         rows.append(self.reply_row("a1", kept["a reply"]))
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
+    def test_a_list_row_is_judged_after_its_ide_blocks_are_removed(self):
+        """Drives `ingest.sh` over list content whose IDE block precedes the row's other text.
+
+        The interrupt notice's text is fixed, so that row's uuid is its mark.
+        """
+
+        self.announced_default()
+        kept = {"a reply": self.planted("reply"),
+                "the text typed after an IDE block": self.planted("typedafter")}
+        dropped = {"an interrupt notice after an IDE block": self.planted("interrupt"),
+                   "the IDE block before an interrupt notice": self.planted("ideinterrupt"),
+                   "a shell output after an IDE block": self.planted("shell"),
+                   "the IDE block before a shell output": self.planted("ideshell"),
+                   "the IDE block before typed text": self.planted("idetyped")}
+        ide = self.ATTACHED_BLOCKS["an IDE selection block"]
+        opened = self.ATTACHED_BLOCKS["an IDE opened-file block"]
+        shell = self.NOT_TYPED["a shell output"]["content"]
+
+        def row(uuid: str, *texts: str) -> dict:
+            return {**self.user_row(uuid, {"origin": {"kind": "human"},
+                                           "promptSource": "typed", "content": ""}, ""),
+                    "message": {"role": "user", "content": [{"type": "text", "text": text}
+                                                            for text in texts]}}
+
+        rows = [row(dropped["an interrupt notice after an IDE block"],
+                    opened.format(mark=dropped["the IDE block before an interrupt notice"]),
+                    self.INTERRUPTS[0]),
+                row("b1", ide.format(mark=dropped["the IDE block before a shell output"]),
+                    shell.format(mark=dropped["a shell output after an IDE block"])),
+                row("k1", ide.format(mark=dropped["the IDE block before typed text"]),
+                    f"Fix this {kept['the text typed after an IDE block']}"),
+                self.reply_row("a1", kept["a reply"])]
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
     def test_the_memory_upload_is_labelled_with_a_hash(self):
