@@ -14,14 +14,14 @@ are `plugins/semanticly/skills/semanticly/SKILL.md`, the three commands in
 
 ## How these files are used
 
-- `SKILL.md` ships inside the plugin for Claude Code and Cowork. `scripts/package.sh` also ships it unchanged as a zip for Claude.ai and Claude Desktop, where there is no CLI and there are no hooks. So the skill speaks about the five tools, and it stays true on every surface.
-- The commands run only in Claude Code. They tell Claude to run the bundled CLI through `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"`, with the braces, because plugin variables are not in the Bash tool's environment and Claude Code substitutes the braced form inline.
+- `SKILL.md` ships inside the plugin for Claude Code, Cowork, Claude.ai and Claude Desktop. A Claude.ai or Claude Desktop chat has no CLI and runs no hooks. So the skill speaks about the five tools, and it stays true on every surface.
+- The commands' CLI steps run only in Claude Code. In Cowork or a Claude.ai chat the commands call the Semantic.ly tools instead. The CLI steps tell Claude to run the bundled CLI through `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"`, with the braces, because plugin variables are not in the Bash tool's environment and Claude Code substitutes the braced form inline.
 - The skill's `description` decides when Claude loads the skill. The platform limits its length.
 
 ## Before you write
 
 - Read the task, every document the caller named, and the current text of each file you will change.
-- Read `tests/plugin/test_skill.py`, `tests/package/test_skill.py` and `tests/plugin/test_layout.py`. They pin words and structure in these files.
+- Read `tests/plugin/test_skill.py` and `tests/plugin/test_layout.py`. They pin words and structure in these files.
 - If you need a platform limit, such as the allowed length of a description, and the caller did not give it with its source, report the question back. Do not guess a limit.
 
 ## Rules
@@ -39,7 +39,7 @@ are `plugins/semanticly/skills/semanticly/SKILL.md`, the three commands in
 
 1. Draft the change, then read it as a model that has none of this conversation.
 2. For each sentence you added or changed, note whether it names an action and whose action it is.
-3. Run `python3 -m unittest discover -s tests/plugin -t tests/plugin` and `python3 -m unittest discover -s tests/package -t tests/package`.
+3. Run `python3 -m unittest discover -s tests/plugin -t tests/plugin`.
 4. Run `claude plugin validate plugins/semanticly --strict` when `claude` is installed, and read its printed output, because it can exit 0 on a manifest it printed as invalid.
 
 ## Report

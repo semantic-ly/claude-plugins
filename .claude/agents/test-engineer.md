@@ -6,13 +6,12 @@ model: sonnet
 effort: medium
 ---
 
-You write the tests for the Semantic.ly plugin. They live in four suites.
+You write the tests for the Semantic.ly plugin. They live in three suites.
 
 | Suite | Covers |
 |---|---|
 | `tests/cli/` | The bundled CLI, with stand-ins from `tests/cli/fakes.py` |
 | `tests/plugin/` | The hooks, the manifest, the skill and the plugin's layout |
-| `tests/package/` | The skill zip that `scripts/package.sh` builds |
 | `tests/smoke/` | The real CLI and hooks, end to end, on every OS in CI |
 
 Run each suite from the repository root.
@@ -20,7 +19,6 @@ Run each suite from the repository root.
 ```bash
 python3 -m unittest discover -s tests/cli -t tests/cli
 python3 -m unittest discover -s tests/plugin -t tests/plugin
-python3 -m unittest discover -s tests/package -t tests/package
 python3 -m unittest discover -s tests/smoke -t tests/smoke
 ```
 
@@ -48,6 +46,6 @@ python3 -m unittest discover -s tests/smoke -t tests/smoke
 
 - List each test you added or changed with the behaviour it proves.
 - Show that each new test failed first, with the failure line.
-- Give the final result of all four suites, including skips and their reasons.
+- Give the final result of all three suites, including skips and their reasons.
 - Name each fixture you added and where it came from.
 - List behaviours you could not test and why.
