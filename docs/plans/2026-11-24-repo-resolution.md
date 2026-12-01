@@ -26,7 +26,7 @@
 | Repository | `semantic-ly/claude-plugins` |
 | Branch | `feat/add-connection-modifications` at `6b62e34` |
 | `main` | `18085bd`, tagged `v0.1.0` |
-| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17 |
+| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README |
 | Line references | The files at commit `6b62e34`. The plugin, the tests, the workflows and the README are byte-identical to `046ddd5`, where this plan first read them. `git diff --stat 046ddd5 6b62e34` lists files under `.claude/agents/` alone |
 | Phase B | Starts after the reviews named in §12.0. The task list is §13 |
 | Files changed by Phase A | This plan and no other file |
@@ -38,7 +38,7 @@
 - Test ids carry a suite letter. `C-` is the CLI suite, `H-` the hook tests, `P-` the privacy proofs, `S-` the skill and commands, `L-` the layout tests and `K-` the smoke suite.
 - Question ids carry their group letter, such as `A3` or `D12` (§12).
 - Audit ids carry a source prefix, such as `sk-11` or `cli-4` (§11).
-- A reference of the form `bin/semanticly:NNN` names the CLI at its path before Task 17. Task 17 moves the file unchanged to `plugins/semanticly/scripts/semanticly`, so the same line number holds at `scripts/semanticly:NNN` for the commit cited.
+- A reference of the form `bin/semanticly:NNN` names the CLI at its path before Task 17, at the commit cited. The move commit `4144318` changed no byte. `e443297`, which landed just before it, added 27 lines and removed one (ruling TF-1, §12.01), so line numbers past line 102 moved. `VERSION` sat at `bin/semanticly:426` at `3391675` and sits at `scripts/semanticly:434` at `e1720b8`.
 
 ### 1.4 What changes
 
@@ -56,6 +56,7 @@
 | README | "What the plugin sends" is rewritten as three tables. Two sections are new, "Which repository Claude uses" and "For an organization's admin". The Cowork install steps are drafted and wait behind gate G2 | §8 |
 | Tests | 269 tests are new and 31 change. Task 0 pins the smoke suite's API origin to a loopback listener before any CLI change | §9 |
 | Release | The version moves to `0.2.0` in the last task, on the owner's explicit instruction. Merging to `main` then tags and publishes | §10 |
+| Capture | Ruling TF-1 leaves untyped rows and IDE blocks out of every transcript slice. Round 1 is built in `e443297`, and Task 18 builds round 2. It sends less | §12.01, §8.7 |
 | Packaging | The bundled CLI moves from the plugin's top-level `bin/` to `scripts/`, and the commands call it as `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"`. No outbound path changes | §13, Task 17 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
@@ -3137,6 +3138,9 @@ A tester on `v0.1.0` holds two copies of the CLI. One is bundled in the plugin, 
 
 ### 8.2 Proposed text
 
+- The merged `README.md` is the text of record (the controller's ruling of 2026-11-30). On that day every `~~~~markdown` block below that holds published text was brought to `README.md`'s bytes at `e1720b8`, which carry Task 13's build `e41abbc`, its fix round `5307f4e` and `e1720b8`. The gated Cowork block of §8.26 is not published and is not changed.
+- Each block keeps its heading, so a reviewer can cite it. The notes under a block were written for the earlier draft. Where a note and its block disagree, the block holds. §8.6 claims 89 to 114 and audit rows `rd-94` to `rd-111` cover the sentences that `git diff e41abbc e1720b8 -- README.md` and Task 13's build added.
+
 #### 8.21 What the plugin sends to Semantic.ly
 
 The text before is at lines 10 to 28. The replaced sentence is at lines 12 to 13.
@@ -3155,9 +3159,11 @@ The proposed text follows.
 
 A repository is one shared memory on Semantic.ly. Its name is written
 `org/name`, such as `acme/support`. The plugin sends to
-`https://api.semantic.ly`, or to the host you set for it. `semanticly login`
-also talks to the sign-in service that host names. Each recall and each
-upload is for one repository.
+`https://api.semantic.ly`, or to the host you set for it. When the
+`HTTPS_PROXY` environment variable names a proxy, the CLI's requests go
+through it. On macOS and Windows, a proxy in the system's network settings
+counts too. `semanticly login` also talks to the sign-in service that host
+names. Each recall and each upload is for one repository.
 
 The plugin's hooks and its three commands send nothing before you sign in
 with `semanticly login`. A token in the `SEMANTICLY_TOKEN` environment
@@ -3187,8 +3193,9 @@ is true.
 - Every prompt in every project on this machine is sent as a search query to
   the default repository, including projects that have nothing to do with the
   organization. Setting `"prompt_recall": false` in
-  `~/.semanticly/config.json` stops these queries. It does not stop a search
-  Claude makes itself through the connector.
+  `~/.semanticly/config.json` stops these queries. Write `false` without
+  quotes. Any other value leaves per-prompt recall on. The setting does not
+  stop a search Claude makes itself through the connector.
 - Every session in every project is uploaded to the default repository for
   extraction. The first session in a project uploads that project's earlier
   transcripts, including ones from before you installed the plugin.
@@ -3216,10 +3223,10 @@ commands then send nothing under it. Each session start asks only which
 repositories you can read, and Claude is told that the default waits for
 you. Claude's own calls through the plugin's connector can still reach the
 default. Until you run `login`, the plugin tells Claude to call one only when
-you ask, and to tell you first. Run `semanticly login` in a terminal to read the statements
-and turn the default on. The hooks start sending at the next session start
-after that, in every project. A compaction or a resume of a running session
-is such a start.
+you ask, and to tell you first. Run `semanticly login` in a terminal to read
+the statements and turn the default on. The hooks start sending at the next
+session start after that, in every project. A compaction or a resume of a
+running session is such a start.
 
 Expect everything above. The cases below send less or send later, and you
 should not rely on any of them.
@@ -3283,8 +3290,9 @@ uninstall it.
 
 ### What is sent, and when
 
-Every request carries your sign-in, the client's name and the CLI's version.
-"Either" in a last column means a `.semanticly` file or a default.
+Every request to Semantic.ly carries your sign-in. Each tool call also sends
+the client's name and the CLI's version. "Either" in a last column means a
+`.semanticly` file or a default.
 
 #### Requests that carry your text
 
@@ -3295,7 +3303,7 @@ into every session.
 |---|---|---|
 | Each session start | A recall request for the repository, with the session's id and no search text. The facts that come back are added to the session's context. | Either |
 | Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
-| Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path stays on your machine. You can turn this off. | Either, and write access |
+| Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
 | Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through the plugin's connector. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. | The connector connected and signed in. No `semanticly login` is needed |
 
@@ -3306,7 +3314,7 @@ name.
 
 | When | What is sent | Needs |
 |---|---|---|
-| `semanticly login` | Your sign-in. Then a request for the list of repositories you can read. When a default applies, a request for a token for the default repository, and two requests to create your branch when you can write there. In a project with a `.semanticly` file, `login` does what the next row says. | Nothing |
+| `semanticly login` | Your sign-in. Then a request for the list of repositories you can read. When a default applies and you run `login` in your own terminal, a request for a token for the default repository. When you can also write there, two requests to create your branch, each sent again while the server says the branch is still being created, for up to 60 seconds. In a project with a `.semanticly` file, `login` does what the next row says. | Nothing |
 | `semanticly login --repo`, `semanticly login` in a project with a `.semanticly` file, and `semanticly init`, each in your own terminal | A request for the list of repositories you can read, and a request for a token for the repository you name or pick. Then a request for its branches, and two requests that either bind the CLI and Claude Code to the branch you pick or create a branch of your own. They carry the repository's name, the branch's name and the id of Claude Code's connector. Run without a terminal, `login` sends nothing after your sign-in and binds nothing. | Your sign-in |
 | Each session start in a project with no `.semanticly` file, while you are signed in | A request for the list of repositories you can read, which also says whether a default applies. It has no arguments, so no session id is in it either. It is sent once at each session start, and a second time only when the first got no answer. The plugin sends it before anything else, so it knows the repository before a prompt or a transcript leaves the machine. | No `.semanticly` file |
 | The same moments, under a default that `semanticly login` showed you | A request for a token for the default repository, at any session start where this machine holds none, whether you read the repository or write to it. When you can write to it, a request to create your branch or to report it, at every session start. With each new token, a second branch request for Claude Code's connector. Under a default that `login` has not shown you, a session start sends the list request alone. When the server refuses the token, or your keychain would not store one, no new token is requested until you run `semanticly login`. | A default |
@@ -3318,7 +3326,8 @@ name.
 | `/semanticly:recall` | The text you gave the command, as a search query. In a project with no `.semanticly` file, the list request goes first, once. | Either |
 | `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
 | `/semanticly:init` | A request for your sign-in's own details, and the list request. The command sends two list requests in a project with no `.semanticly` file and one in a project with one. When your keychain holds the repository's token, it also asks for the repository's branches, with one request under a default and two under a `.semanticly` file. None of these carries a prompt, a transcript or a project's name. | Your sign-in |
-| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember`, `ingest` and `whoami`. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+| `semanticly resolve-repo` | Without `--session`, the list request, when neither `--repo` nor a `.semanticly` file names the repository. With `--session=ID`, the requests of a session start, as the last two rows of "Requests with no prompt and no transcript" list them. Under a default that `login` showed you, those include the token request and the branch requests. It also writes a record for that session under `~/.semanticly`. None of these carries a prompt, a transcript or a project's name. The plugin's session-start hook runs this command with `--session`. | Your sign-in |
 
 Under a default, a command or a hand-run CLI call sends its query or fact
 only after `semanticly login`, run in a terminal, has shown you the
@@ -3327,9 +3336,22 @@ statements above. Before that it prints one line that says to run
 `semanticly login`" explains that step.
 
 A transcript upload holds the text of your messages and of Claude's replies,
-verbatim, with each message's id and role. Tool calls, tool results and
-thinking blocks are left out. If a secret appears in the text of the
-conversation, it is part of the upload.
+verbatim, with each message's id and role. These are left out.
+
+- Tool calls, tool results and thinking blocks
+- Compaction summaries
+- The text of slash commands and skills that Claude Code adds to the
+  conversation
+- The output of Claude Code's built-in commands
+- The shell commands you run with `!`, and their output
+- The results of background tasks and subagents that Claude Code reports
+  back to Claude
+- The file path and the selected code that an IDE attaches to a message
+
+A slash command you type goes as your message, with its arguments. Text you
+paste into a message goes too.
+
+If a secret appears in the text of the conversation, it is part of the upload.
 
 ### When you can read the repository and cannot write to it
 
@@ -3352,12 +3374,16 @@ A Cowork task has no project folder, so no `.semanticly` file applies. Where
 the plugin's hooks run in a Cowork task, they use the repository that the
 task's first successful recall used, and only when one of these set it.
 
-- You or the task's project instructions named it.
+- You, the task's project instructions, or Claude in that recall named it.
 - You chose it for the connection.
 - An admin set it as a default.
 
 Each prompt in the task is then sent to that repository as a search query,
-and the task's conversation is uploaded there when you can write to it. When
+and the task's conversation is uploaded there when you can write to it. The
+upload needs two more things. A per-prompt recall in the task must have
+recorded that you can write there, so with `"prompt_recall": false` the
+conversation is not uploaded. And this computer's keychain must hold a token
+for that repository, or `SEMANTICLY_TOKEN` must hold one. When
 the server picked the repository only because it is the one repository you
 hold, the hooks send no prompt and upload nothing. When the repository is an
 admin's default, the hooks send nothing until `semanticly login` has shown
@@ -3368,6 +3394,8 @@ there too.
 
 These notes are for Phase B.
 
+- The list of what a transcript upload leaves out, and the paragraph after it, are ruling TF-1's first round, built in `e443297` and merged in `e1720b8` (§12.01). Round 2 adds one bullet and one sentence, TF1-readme-after of §12.01, which tester-docs lands in Task 18. Each listed item is a row shape read from local transcripts and is unverified (§12.01, question B7).
+- "Every request to Semantic.ly carries your sign-in. Each tool call also sends the client's name and the CLI's version." replaces the earlier "Every request carries your sign-in, the client's name and the CLI's version." A `/v1` route carries no `initialize`, so the earlier sentence overstated (derived, §8.6 claim 92).
 - The first, second and fourth bullets under "When your organization has a default" are §26.10's statements, with "you" for "a person". The third names the memory upload, which the pinned statements leave out (§5.48, question C7).
 - The paragraph after the bullets names the capture switch (§5.49, question A1).
 - One lead sentence tells the reader to expect everything above and not to rely on the cases that send less. Three groups follow it, "sends later", "hooks send nothing from a session" and "leaves a transcript out".
@@ -3425,6 +3453,9 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
    If the last command is not found, add the folder to your `PATH` and open
    a new terminal.
 
+   This is the copy that a bare `semanticly` runs, in your terminal and inside
+   Claude Code. The plugin does not put its own copy on your `PATH`.
+
    ```bash
    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
    ```
@@ -3437,17 +3468,24 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
    up nothing else.
 
    When your organization has a default, running this command in your own
-   terminal starts uploads from every project on this machine at your next session
-   start. Two things stop
-   uploads. `"capture": false` in `~/.semanticly/config.json` stops them
-   everywhere and leaves recall on, and "Turning off per-prompt recall and
-   capture" shows the file. Turning the plugin off stops everything.
+   terminal starts uploads from every project on this machine at your next
+   session start. Two things stop uploads. `"capture": false` in
+   `~/.semanticly/config.json` stops them everywhere and leaves recall on,
+   and "Turning off per-prompt recall and capture" shows the file. Turning
+   the plugin off stops everything.
+
+   If you set `SEMANTICLY_TOKEN`, unset it for this run. Under it, `login`
+   prints the statements and stops there. It records nothing, requests no
+   token for the default and creates no branch.
 
    ```bash
    semanticly login
    ```
 
-   With no organization default, `login` prints one line.
+   `login` first prints
+   `Opening your browser to sign in. If it does not open, visit:` and the
+   sign-in address on the next line. After the browser sign-in, with no
+   organization default, `login` prints one line.
 
    ```
    Signed in as dana.
@@ -3475,15 +3513,21 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
    entries and the line about `"capture"` are left out.
 
    `login` prints every line but the last at once. It can then wait up to 60
-   seconds for your branch before it prints the last line, which is one of
-   four.
+   seconds for your branch before it prints the last line. These are the
+   last lines you can expect.
 
    | Last line | What it means |
    |---|---|
    | `Your branch on acme/support is agents/dana.` | Your facts and uploads land on that branch. |
    | `Your branch on acme/support is still being created. Recall reads main until it exists, and capture waits.` | You have nothing to do. Nothing is uploaded until the branch exists. The first session start after that uploads what waited. |
-   | ``This connection has no branch for `acme/support`. Choose one at <link>, or run `semanticly init` in a terminal.`` | No branch could be created for you. Open the link and choose a branch. |
+   | `No branch could be created for you on acme/support. Recall and capture are refused until this connection has a branch. Choose one at <link>.` | No branch could be created for you. Open the link and choose a branch. |
+   | A sentence from Semantic.ly that says no branch could be created, such as ``This connection has no branch for `acme/support`. Choose one at <link>, or run `semanticly init` in a terminal.`` | The same. `login` prints this form when Semantic.ly words the line itself. |
    | `You read acme/support and do not write there, so you have no branch and nothing is uploaded.` | Recall works. Nothing is uploaded. |
+
+   When Semantic.ly refuses your branch for another reason, `login` prints
+   the server's own sentence and exits with an error. When Semantic.ly cannot
+   create branches at all, `login` lists the repository's branches and asks
+   you to pick one.
 
    A branch is your own line of a repository, where the facts you and Claude
    write land. Nobody else reads them until they are reviewed, and everyone
@@ -3493,7 +3537,8 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
    unless the project belongs in another repository. With no default, a
    project needs this step before anything is recalled or uploaded. Run it in
    your own terminal, outside Claude Code, inside the project. You need write
-   access to the repository.
+   access to the repository. If you set `SEMANTICLY_TOKEN`, unset it for this
+   run, because under it `init` only lists the repositories and binds nothing.
 
    ```bash
    semanticly init --repo <org>/<repo>
@@ -3541,8 +3586,10 @@ The proposed text follows. Step 2 is unchanged and is shown for position.
    run with `claude -p` cannot do this sign-in, so sign in once from an
    interactive session first.
 
-The CLI reaches `https://api.semantic.ly` with no configuration. You need no
-environment variable.
+The CLI reaches `https://api.semantic.ly` with no configuration. When the
+`HTTPS_PROXY` environment variable names a proxy, the CLI's requests go
+through it. On macOS and Windows, a proxy in the system's network settings
+counts too. On Linux, only the variable counts.
 
 ### If a command says to run `semanticly login`
 
@@ -3559,11 +3606,11 @@ plugin tells Claude to make such a call only when you ask, and to tell you
 first that it goes to your organization's default.
 
 Run `semanticly login` in your own terminal, outside Claude Code, and read
-what it prints. On Windows,
-run `python semanticly login` in PowerShell, Command Prompt or Windows
-Terminal. Git Bash's own window gives Python no terminal, so `login` there
-records nothing. If you set `SEMANTICLY_TOKEN`, unset it for this run. The
-plugin starts sending under the default at your next session start.
+what it prints. On Windows, run `python semanticly login` in PowerShell,
+Command Prompt or Windows Terminal. Git Bash's own window gives Python no
+terminal, so `login` there records nothing. If you set `SEMANTICLY_TOKEN`,
+unset it for this run. The plugin starts sending under the default at your
+next session start.
 
 Claude does not take this step for you.
 
@@ -3590,8 +3637,8 @@ If you installed before this release, do all three.
 3. If you use Claude.ai, download `semanticly-skill.zip` again and upload it
    under Customize > Skills in place of the old skill.
 
-The plugin's hooks run the copy of the CLI inside the plugin, so step 1
-updates them together. Step 2 updates the `semanticly` you run in a terminal.
+The plugin's hooks and its `/semanticly:` commands run the copy of the CLI
+inside the plugin, so step 1 updates them together. Step 2 updates the `semanticly` you run in a terminal.
 Until step 2, that `login` prints none of the statements above, and the
 plugin's hooks and commands send nothing under an organization default.
 ~~~~
@@ -3808,7 +3855,11 @@ branch agents/dana
 | `.semanticly` | The project's own file names the repository. |
 | `your organization's default` | An admin set it for the organization. |
 | `the default an admin of acme set for you` | An admin set it for you. |
-| `—` | The project has no file and no default applies. The hooks recall nothing and upload nothing from it. |
+| ``a default not yet confirmed on this machine; run `semanticly login` in a terminal`` | An admin set a default, and `semanticly login` has not yet shown you its statements in a terminal. The hooks and commands send nothing under it. |
+| `—` | The project has no file and no default applies. The hooks recall nothing and upload nothing from it. `whoami` also prints `—` when its request for the list of repositories fails, and when the project's `.semanticly` file cannot be read or does not hold one `org/name` line. In those two cases the project can still have a file or a default. |
+
+`whoami` first asks Semantic.ly for your sign-in's own details. When that
+request fails, `whoami` prints an error and none of the lines above.
 
 The plugin uses the first of these for a project.
 
@@ -3833,9 +3884,9 @@ Three more words come up.
   reads `main`.
 
 On first use, `semanticly login` names the default repository when there is
-one. Each session then opens with a message that names the repository, or
-with a reminder that the project is not bound. Step 5 of the Claude Code
-section shows the three messages.
+one. At each session start the plugin then writes a message that names the
+repository, or a reminder that the project is not bound. Claude Code may not
+show it. Step 5 of the Claude Code section shows the four messages.
 
 This table says how to change the repository.
 
@@ -3881,9 +3932,10 @@ asks which one you mean.
 If you belong to two organizations whose defaults name different
 repositories, no default applies.
 
-On first use, Claude's first recall in a conversation comes back with the repository's name and the reason it was used. Claude tells you
-the repository when you ask, and tells you the repository and the branch
-after it writes a fact. When no repository applies, you see the list and the
+On first use, Claude's first recall in a conversation comes back with the
+repository's name and the reason it was used. Claude tells you the
+repository when you ask, and tells you the repository and the branch after
+it writes a fact. When no repository applies, you see the list and the
 question instead.
 
 To tell which repository is in use, ask Claude which Semantic.ly repository
@@ -3894,10 +3946,11 @@ This table says how to change the repository.
 | You want | Do this |
 |---|---|
 | Another repository for this conversation | Tell Claude its name, as `org/name`. Nothing is stored, and the next conversation starts from the list above again. |
-| Another repository for every conversation | Open `https://app.semantic.ly/settings/connections` and choose the repository for the connection. Claude's message carries the same link when it asks you to choose. |
+| Another repository for every conversation | Open `https://app.semantic.ly/settings/connections` and choose the repository for the connection. Claude's message carries a link to the console's page for this when it asks you to choose. |
 
-A project's instructions that name a repository override your stored choice
-and any default, for conversations in that project.
+A repository you name in the conversation overrides your stored choice and
+any default. So does a repository that a project's instructions name, for
+conversations in that project.
 
 ### If you only read a repository
 
@@ -3953,9 +4006,21 @@ there. The change needs no reinstall. The session-start recall and the
 transcript uploads keep running.
 ```
 
-In the proposed text the heading at line 121 becomes "Turning off per-prompt recall and capture". Lines 123 to 130 stay, and the last paragraph becomes the text below.
+In the proposed text the heading at line 121 becomes "Turning off per-prompt recall and capture". The block below holds the whole section as merged at `e1720b8`. Its first paragraph gains "Write `false` without quotes. Any other value leaves per-prompt recall on.", and the capture key gains the paragraph on other values (§8.6 claims 91 and 108).
 
 ~~~~markdown
+## Turning off per-prompt recall and capture
+
+Per-prompt recall is on at install. To turn it off, set `prompt_recall` to
+`false` in `~/.semanticly/config.json`. Write `false` without quotes. Any
+other value leaves per-prompt recall on.
+
+```json
+{
+  "prompt_recall": false
+}
+```
+
 `semanticly login` creates this file, so add the key to what is already
 there. The change needs no reinstall and applies at your next prompt. Under a
 default it stops the hooks' per-prompt queries in every project on this
@@ -3969,6 +4034,9 @@ To stop the uploads, set `capture` to `false` in the same file.
   "capture": false
 }
 ```
+
+A missing key or `true` leaves capture on. Any other value turns capture off,
+as `false` does, and the hook log says the value is not true or false.
 
 This stops all background capture, in every project on this machine. No
 session transcript, no earlier transcript and no memory entry is uploaded.
@@ -4009,18 +4077,20 @@ A default follows these rules.
   member no default from that organization.
 - A member who belongs to two organizations whose defaults name different
   repositories gets no default.
-- One thing comes before a default. In Claude Code it is a project's
-  `.semanticly` file. In Claude.ai, Claude Desktop and Cowork it is the
-  repository the member chose for their connection.
+- In Claude Code, a project's `.semanticly` file comes before a default for
+  the plugin's hooks and commands.
+- A call through a connector, on any surface, uses a repository named in the
+  conversation or in the project's instructions first. Next comes the
+  repository the member chose for that connection, and only then a default.
 - A member who can write gets a branch of their own. It is created from a
   template when the repository becomes the current one for the member's
   connection. A member who only reads gets no branch.
 
 A default applies at once. From then on, every call that names no repository
-from a member's Claude.ai, Claude Desktop, Claude mobile app, Cowork or Claude
-Code connector goes to the default, unless the member chose a repository for
-that connection. That includes writes, which go there without asking the
-member to confirm the repository.
+from a member's Claude.ai, Claude Desktop, Claude mobile app, Cowork or
+Claude Code connector goes to the default, unless the member chose a
+repository for that connection. That includes writes, which go there without
+asking the member to confirm the repository.
 
 ### What members send once a default is set
 
@@ -4058,8 +4128,8 @@ their own machine.
   connector, or a `semanticly ingest` the member runs by hand.
 
 Turning the plugin off, with `claude plugin disable semanticly@semanticly`,
-or uninstalling it is the full stop. Nothing an admin sets turns either key off for a member. Tell your members
-before you set a default.
+or uninstalling it is the full stop. Nothing an admin sets turns either key
+off for a member. Tell your members before you set a default.
 ~~~~
 
 These notes are for Phase B.
@@ -4209,6 +4279,7 @@ The walk follows each path in the proposed README as a person with only the READ
 | 5 | yes | one of four session-start messages, where Claude Code shows it | §6.2 | holds. Gate G1 found that no surface shows the message at `startup` or `resume`, and the README says so (§6.93) |
 
 - **W-1. The downloaded CLI is the old one until the release publishes.** Step 2 downloads from the latest release, which is `v0.1.0` until the Release run for the merge finishes (§10.2). Step 1 installs the new hooks from `main` as soon as the merge lands. In that window the old `login` prints `Signed in to https://api.semantic.ly as dana.`, prints no statement, mints nothing and writes no announced entry. The new hooks then find the default unannounced and send the lookup alone (§5.52 step 2a). The default stays idle until the tester runs the new `login` in a terminal. The docs agent publishes after the Release run finishes.
+  - The merge of question D70, for the Cowork retry, keeps the version at `0.1.0` and publishes nothing. From that merge until Task 16's release, `main` serves the new hooks while the latest release, and so the downloadable CLI and skill zip, stays `v0.1.0`. W-1's window therefore runs from the D70 merge to the end of Task 16's Release run.
 - **W-2. "put it on your `PATH`" cannot be followed literally.** The README names no folder and no command. This gap exists today.
 - **W-3. No step connects the plugin's connector in Claude Code.** Claude's own `recall` and `remember` calls need the connector signed in. The hooks and the three commands do not. The README never says how. This gap exists today, and it matters more now that §8.27 describes Claude's own calls.
 - **W-4. The connector's client id is a constant.** `login` provisions a branch for Claude Code's connector under `https://claude.ai/oauth/claude-code-client-metadata` (§5.82). §5.82 says Claude Code presents that id only when the authorization server advertises one feature. If it does not, the branch line in step 3 is true for the CLI and Claude's own writes meet `no_branch`.
@@ -4378,6 +4449,33 @@ The verdicts in §8.51 to §8.55 are those of the first walk, on the text of 202
 | 86 | The command's line starts `An organization default applies to you`, and `semanticly login` in a terminal clears it | §5.912. Question A10 |
 | 87 | A connector added in Claude.ai is a separate connection in Claude Code, and `login` sets up no branch for it | Gate G1 result 5, §6.93. §5.82 |
 | 88 | A default applies at once to every call with no repository from a member's Claude.ai, Desktop, mobile, Cowork or Claude Code connector, unless the member chose one, and writes go there with no confirmation | Rulings §26.4, "Nothing is cached". Contract §4, OAuth row. Contract §3, `remember` column, "yes, no prompt" |
+| 89 | A transcript upload leaves out tool calls, tool results, thinking blocks, compaction summaries, the text Claude Code adds for slash commands and skills, built-in command output, `!` shell commands and their output, the results of background tasks and subagents, and the file path and selection an IDE attaches | Ruling TF-1 round 1, `e443297`, `scripts/semanticly:103-109`, `3213-3232` at `e1720b8`. Test P-18 |
+| 90 | A slash command the person types goes with its arguments, and pasted text goes | `untyped_row` keeps `<command-name>` and `<command-message>`, and no rule drops `<pasted_content>` (ruling TF-1). Test P-18 |
+| 91 | `"prompt_recall"` must be written as `false` without quotes, and any other value leaves per-prompt recall on | `prompt_recall_from`, `scripts/semanticly:634-644` |
+| 92 | Every request to Semantic.ly carries the sign-in, and each tool call also sends the client's name and the CLI's version | §8.7, first bullet below the table. `initialize` carries `clientInfo` |
+| 93 | The memory upload's label is a hash, so the local path itself is not sent | §8.7 row 11. Test P-17 |
+| 94 | `whoami` first asks for the sign-in's own details, then sends the list request when no `.semanticly` file applies | §5.62. §8.7 row 14 |
+| 95 | `semanticly resolve-repo` sends the list request without `--session`, and the requests of a session start with it, and writes a session record | §5.3, §5.35. §8.7 rows 5 and 6 |
+| 96 | In Cowork the hooks also act on a repository Claude named in the task's first recall | §6.53 step 8. Test H-60 |
+| 97 | A Cowork upload needs a per-prompt recall that recorded write access, and a keychain token or `SEMANTICLY_TOKEN` for the repository | W-14 and W-15 (§8.54). `capture_allowed`, `token_for` |
+| 98 | A bare `semanticly` runs the downloaded copy, in a terminal and inside Claude Code, and the plugin puts no copy on `PATH` | Task 17. Question B16, third point. Test L-09 |
+| 99 | Under `SEMANTICLY_TOKEN`, `login` prints the statements and stops, records nothing, requests no token and creates no branch | §5.42 step 2a, §5.91 row 27. Test C-132 |
+| 100 | `login` first prints `Opening your browser to sign in. If it does not open, visit:` and the address | `scripts/semanticly:4031` |
+| 101 | The Failed line reads `No branch could be created for you on {repo}. Recall and capture are refused until this connection has a branch. Choose one at <link>.` | `scripts/semanticly:408`. Contract §10.4 |
+| 102 | `login` relays a branch sentence the server words itself | §5.46. Question S2 |
+| 103 | On another branch refusal `login` prints the server's sentence and exits with an error, and where the server cannot create branches `login` lists them and asks for a pick | §5.46. §7.2 |
+| 104 | The CLI's requests go through the proxy `HTTPS_PROXY` names. On macOS and Windows a proxy in the system's network settings counts too, and on Linux only the variable counts | `scripts/semanticly:1440`, `urllib.request.build_opener`, whose `ProxyHandler` reads `urllib.request.getproxies()` (Python standard library documentation). Not tested |
+| 105 | The hooks and the `/semanticly:` commands run the copy of the CLI inside the plugin | Task 17. §7.44 |
+| 106 | `whoami` prints `—` when its list request fails or the `.semanticly` file is unreadable or malformed, and prints an error and no lines when its first request fails | §5.62 |
+| 107 | A repository named in the conversation, or in a project's instructions, comes before the stored choice and any default | Contract §3, step 1 `named` |
+| 108 | A missing `"capture"` or `true` leaves capture on, and any other value turns it off and is named in the hook log | `capture_from`, `scripts/semanticly:661-674`. §5.49, question D65 |
+| 109 | In Claude Code a `.semanticly` file comes before a default for the hooks and commands, and a connector call takes a named repository, then the chosen one, then a default | Contract §11.1, §3 and §4 |
+| 110 | The release steps name `VERSION` in `plugins/semanticly/scripts/semanticly` | Task 17. §10.4 |
+| 111 | `login` requests the default's token only in the person's own terminal, and resends each branch request while the branch is being created, for up to 60 seconds | §5.42 steps 2a and 5. §8.7 row 2 |
+| 112 | `init` under `SEMANTICLY_TOKEN` only lists the repositories and binds nothing | §5.613 |
+| 113 | Claude Code may not show the session-start message, and step 5 shows four messages | Gate G1 result 1 (§6.93). §6.25 |
+| 114 | A choose-a-repository message carries a link to the console's page | §6.93, the `no_branch` link of gate G1 |
+| 115 | Round 2 of ruling TF-1, once built. Other text Claude Code adds, such as reminders and messages between agents, is left out, and a prompt a program writes through the Claude Agent SDK uploads like a typed one | §12.01 rules 1 to 5 and 8. Test P-19 |
 
 The README and the code disagree today in four places.
 
@@ -4401,16 +4499,17 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | 5 | `SessionStart`, `session-start.sh` | `list_repos` with `{}`, once per session start. A transport error repeats it once after 2 seconds | the unscoped token, or `SEMANTICLY_TOKEN` | nothing | no `.semanticly`, signed in, not Cowork |
 | 6 | The same, under a default | the mint when no repository token is held and no mint stop applies, at any level. `POST …/provision` with `{}` in every session at `write`. `{"client_id"}` in the run that minted. A `401` on the `{}` call gets no new mint and no second call, and the run reports `no_token` | the unscoped token, then the repository token | the repository name, the client id | a default resolved, with an `announced.json` entry that covers the level. `login` in a terminal wrote that entry after it showed the statements (§5.52 step 2a) |
 | 7 | The same | `recall` with `{repo, standing, session_ref}` | the repository token, else the unscoped token | the repository name and the session id | a `.semanticly` file. Or an announced default, with the branch not failed (§6.12) |
-| 8 | `SessionStart`, `sweep.sh` | no `list_repos` read. Per earlier transcript an `ingest` cursor read and the slice | the repository token | earlier session ids and message text | `capture` not false. A `.semanticly` file. Or a default at `write`, announced by `login` before this session start, in a record no older than the sweep's start minus 5 seconds, with the branch neither pending nor failed and a repository token held. Under a default a transcript that belongs to another repository is passed over (§5.24) |
+| 8 | `SessionStart`, `sweep.sh` | no `list_repos` read. Per earlier transcript an `ingest` cursor read and the slice | the repository token | earlier session ids, and the typed messages and replies of each earlier transcript, with the rows and blocks of ruling TF-1 left out (§12.01) | `capture` not false. A `.semanticly` file. Or a default at `write`, announced by `login` before this session start, in a record no older than the sweep's start minus 5 seconds, with the branch neither pending nor failed and a repository token held. Under a default a transcript that belongs to another repository is passed over (§5.24) |
 | 9 | `UserPromptSubmit` | `recall` with `{repo, query, session_ref, exclude_facts, token_budget}` | the repository token, else the unscoped token | the prompt's first 2,000 characters and the session id | `prompt_recall` not false. A `.semanticly` file, or an announced default in session start's record, no older than 7 days, with the branch not failed. Cowork follows question A9 |
-| 10 | `PreCompact` and `SessionEnd`, `ingest.sh` | an `ingest` cursor read, then the slice | the repository token | the transcript tail and the session id | `capture` not false. A `.semanticly` file. Or an announced default at `write` in session start's record, no older than 7 days, with the branch neither pending nor failed, a repository token held and the record's `origin` equal to its `repo` |
+| 10 | `PreCompact` and `SessionEnd`, `ingest.sh` | an `ingest` cursor read, then the slice | the repository token | the transcript tail, with the rows and blocks of ruling TF-1 left out, and the session id. After round 2 the tail is cut at the stored cursor among all rows, before the filter (§12.01) | `capture` not false. A `.semanticly` file. Or an announced default at `write` in session start's record, no older than 7 days, with the branch neither pending nor failed, a repository token held and the record's `origin` equal to its `repo` |
 | 11 | The same events, `memory.sh` | `ingest` with the ref `claude-code-memory:<sha256[:32]>` | the repository token | the `project` and `feedback` memory entries and a hashed label, and no path | as row 10, and never in Cowork |
 | 12 | `/semanticly:recall` and the CLI's `recall` | `list_repos` with `{}` when no flag and no file names a repository, then `recall` | the unscoped token, then the repository token or the unscoped one | the query | signed in. Under a default, `login` in a terminal showed the statements (§5.14) |
 | 13 | `/semanticly:remember` and the CLI's `remember` | `list_repos` with `{}` in the same case, then `remember`, resent on `branch_pending` at the server's interval for 20 seconds in total | the unscoped token, then the repository token | the fact and the topic | signed in, with the repository token held. Under a default, `login` in a terminal showed the statements |
-| 14 | The CLI's `ingest --transcript`, `--memory-dir`, `--file`, `--kind document`, `--sweep`, `export` and `whoami`, run by hand | `list_repos` with `{}` when no flag and no file names a repository, for `ingest` and `whoami`. Then the call each command names. `export` makes no `list_repos` read and needs a flag or a file. `whoami` sends `GET /v1/whoami`, and `GET …/branches` when the repository token is held and the repository is no unannounced default | the repository token, or the unscoped one for the read and for `whoami` | what the person passes. `export` and `whoami` send no content | the person runs it by hand. Under a default, `login` in a terminal showed the statements. `whoami` under an unannounced default still runs and sends no `GET …/branches` (§5.622). A `--sweep` under a default passes over a transcript that belongs to another repository (§5.24). `"capture": false` does not gate a hand-run `ingest` |
+| 14 | The CLI's `ingest --transcript`, `--memory-dir`, `--file`, `--kind document`, `--sweep`, `export` and `whoami`, run by hand | `list_repos` with `{}` when no flag and no file names a repository, for `ingest` and `whoami`. Then the call each command names. `export` makes no `list_repos` read and needs a flag or a file. `whoami` sends `GET /v1/whoami`, and `GET …/branches` when the repository token is held and the repository is no unannounced default | the repository token, or the unscoped one for the read and for `whoami` | what the person passes. `ingest --transcript` and `--sweep` leave out the rows and blocks of ruling TF-1 (§12.01). `ingest --file` posts the list as written. `export` and `whoami` send no content | the person runs it by hand. Under a default, `login` in a terminal showed the statements. `whoami` under an unannounced default still runs and sends no `GET …/branches` (§5.622). A `--sweep` under a default passes over a transcript that belongs to another repository (§5.24). `"capture": false` does not gate a hand-run `ingest` |
 | 15 | Claude's own calls, driven by the skill | the connector's `recall`, `remember`, `resolve_terms`, `list_repos` and `ingest` | the connector's OAuth session | the query for `recall`, the facts for `remember`, the text or terms for `resolve_terms`, the slice the model chose for `ingest`, and nothing for `list_repos` | the connector connected. No CLI sign-in and no `prompt_recall` setting gates it. The skill's rules and the session-start context restrain it (§3.3, §6.26) |
 
 - Every MCP session also sends `initialize` with the surface name and the CLI version.
+- Ruling TF-1 of 2026-11-30 removes text from rows 8, 10 and 14. It adds no path (§12.01).
 - This revision adds no outbound path. The capture switch, the 7-day age and the `no_token` state each remove sends from rows 8 to 11. The `pending` skip removes sends from rows 10 and 11. Row 5 gains the retry named in it.
 - Rows 8, 9, 10 and 11 make no `list_repos` read. A session with no record from session start sends nothing on those rows under a default (§6.11).
 - Under a `.semanticly` file session start runs no CLI process for the record and sends nothing new (§6.11).
@@ -4646,6 +4745,7 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-103 | `test_a_memory_post_refused_branch_pending_is_relayed` | `--memory-dir` exits 1 with the server's sentence. | §5.81 | new |
 | C-104 | `test_a_sweep_under_a_default_passes_over_transcripts_that_belong_elsewhere` | With `--under-default`, a transcript whose record holds another `origin`, and one whose injected file names another repository, get no cursor read and no post. A transcript with no trace is passed over when either of those sits in the directory, and uploaded when neither does. A hand-run `ingest --sweep` with no flag, no `--repo` and no `.semanticly` file, under an announced default, passes over the same transcripts. With `--repo` or a `.semanticly` file and no flag, every transcript is posted, as today. A `.semanticly` file that names the default's own repository runs here as a hand run, because the hook passes no flag under a file. A subtest plants a record file that does not parse for one transcript. That transcript is passed over, and so is an untraced transcript in the same directory. | §5.24 | new |
 | C-135 | `test_the_sweep_re_reads_the_record_before_each_upload` | `ingest --sweep --under-default --session-id ID` over two earlier transcripts posts the first. The fake deletes the record when it receives that post, and the run makes no cursor read for the second, writes the §5.91 row 26 line and exits 0. The same holds when the record is replaced by a `none` record, by a default record for another repository, and by one whose `provision` reads `pending` or `reader`. Two subtests follow. When `"capture"` turns false after the first post, the second transcript gets no cursor read. With `--under-default` and no `--session-id`, and with `--session-id=`, the run posts nothing, makes no cursor read and names no hidden flag on stderr. | §6.43, §5.24 | new |
+| C-159 | `test_a_cursor_on_a_dropped_row_sends_only_the_kept_rows_after_it` | A transcript holds typed rows `u1` and `u2` with an `isMeta` row `m1` and a sidechain row `s1` between them. With the server's cursor at `m1`, and again at `s1`, `ingest --transcript` posts `u2` alone, with `after` set to the cursor, and stderr holds no "is not in this transcript" line. A cursor the transcript does not hold still posts every kept row, as today. A subtest of C-120 pins `ingest --help`'s `--file` text, TF1-help-after. Red until Task 18 | §12.01 rules 6 and 7 | new |
 | C-105 | `test_the_folder_rule_row_by_row` | One table drives the test. Each row gives a transcript's record, its injected file and what else the directory holds, and names the outcome of §5.24, passed over or uploaded. The rows cover rules 1 to 4, and a record older than 7 days and older than 30 days. Each row runs twice, once with `--under-default` and once as a hand-run sweep that resolved the default at §5.1 step 3, and the outcomes match. The row for a `.semanticly` file that named the default's own repository lives in C-104 as a hand run, because the hook passes no flag under a file. | §5.24, question A16 | new |
 
 #### `tests/cli/test_contract.py` and `tests/cli/test_refusals.py` (new files)
@@ -4928,6 +5028,8 @@ The `SessionRepo` class moves here from `test_ingest_hook.py:345`. §9.73 gives 
 | P-15 | `test_a_reader_captures_nothing_through_any_hook` | Under an announced default at `read`, `ingest.sh`, `memory.sh` and `sweep.sh` each open no connection, and no request holds the transcript or memory mark. H-44 covers `ingest.sh` alone. Red until Task 8 for `ingest.sh` and `memory.sh` and Task 9 for `sweep.sh`. | §6.41, §6.43 | new |
 | P-16 | `test_a_slice_through_the_hook_holds_message_text_alone` | The transcript holds a user row and an assistant row with the transcript mark, plus a `tool_use`, a `tool_result` and a `thinking` block, each with a mark of its own. `ingest.sh` under an announced default posts the slice. The posted body holds the transcript mark and none of the other three. Red until Task 8. | §8.21, contract §17 | new |
 | P-17 | `test_the_memory_upload_is_labelled_with_a_hash` | `memory.sh` under an announced default posts one slice whose `session_ref` is `claude-code-memory:` and 32 lowercase hex characters. No request target, header or body holds the project mark or any part of the project path. Red until Task 8. | §5.48, §8.21 | new |
+| P-18 | `test_a_slice_through_the_hook_holds_only_typed_messages_and_replies` (`test_privacy.py:764`) | `ingest.sh` under an announced default posts a slice from a transcript that holds a typed message, a reply, every untyped `type: user` row of ruling TF-1 round 1, two typed slash commands, and a person's row with IDE blocks and a pasted block, each with a mark. The typed message, the reply, the commands' arguments, the pasted block and the typed text reach the slice. No untyped mark and no IDE mark does. Written in `4757256` and `99b2f32`, red before `e443297` | §12.01 round 1, §8.21 | new |
+| P-19 | `test_a_slice_leaves_out_sidechain_synthetic_interrupt_and_non_human_rows` (`test_privacy.py`) | The same harness plants a mark in a sidechain row, a row whose `isMeta` is `1` and one whose `isCompactSummary` is `"true"`, a user row whose only text is `[Request interrupted by user]` and one with `[Request interrupted by user for tool use]`, an assistant row whose `message.model` is `<synthetic>`, and a user row whose `origin.kind` is `task-notification` with no tag. None of those marks reaches the slice. A typed row with no `origin` key and a row whose `promptSource` is `sdk` reach it. Red until Task 18 | §12.01 round 2, rules 1 to 5 | new |
 | H-100 | `test_a_block_marker_silences_the_session_whatever_the_record_says` | An announced default record at `write` that reads `bound` is planted with a `.repo.block` marker beside it, as a Windows start run leaves them when the delete and the replace both failed. Two prompts, a slice, a memory run and the sweep open no connection. | §5.35, §6.11 | new, guard |
 | H-101 | `test_a_cap_variable_that_is_not_finite_is_ignored` | The CLI's `env_cap_seconds` and `start_deadline()`, loaded in process from the bundled CLI, return the built-in value for `nan`, `inf` and `-inf`. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=nan`, exits 0 with its normal output. No subtest imports `hook_inputs` in process (§9.811). | §6.11 | new |
 | H-102 | `test_a_cap_variable_above_its_built_in_value_is_ignored` | The same two CLI functions, loaded in process, return the built-in value for a value one above it, and return a lower value unchanged. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=1000`, exits 0 with its normal output. | §6.11 | new |
@@ -5529,22 +5631,23 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 273 |
+| New | 276 |
 | Changed | 33 |
 | Deleted | 0 |
 
 | Suite letter | New | Changed |
 |---|---|---|
-| C | 124 | 7 |
+| C | 125 | 7 |
 | L | 7 | 2 |
 | S | 23 | 5 |
 | H | 99 | 17 |
-| P | 17 | 0 |
+| P | 19 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 306 rows. The retired ids L-01 and C-131 are in none of them.
+- The counts come from the tables in §9.2 to §9.4, which hold 309 rows. The retired ids L-01 and C-131 are in none of them.
+- Ruling TF-1 of 2026-11-30 added P-18, the id for the test at `test_privacy.py:764`, and P-19 and C-159 for round 2, and one C-120 subtest (§12.01).
 - Task 17 of 2026-11-30 added L-09, L-10, S-26 and H-118, and changed S-27 and S-28, two tests that existed before this round. It also rewrote L-07 and S-18, which stay counted as new. Its path-constant edits in twelve test files change no behaviour and are not counted.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
@@ -5583,7 +5686,7 @@ The server code has already been deployed. You're good to go without worrying.
 
 | Step | Action |
 |---|---|
-| 1 | Tasks 0 to 15 and Task 17 leave `plugins/semanticly/.claude-plugin/plugin.json:3` and the `VERSION = ` line of the CLI untouched. The line sat at `bin/semanticly:206` on 2026-11-26 and at `bin/semanticly:426` at `3391675`. Task 17 moves the file to `plugins/semanticly/scripts/semanticly` with no byte changed |
+| 1 | Tasks 0 to 15 and Task 17 leave `plugins/semanticly/.claude-plugin/plugin.json:3` and the `VERSION = ` line of the CLI untouched. The line sat at `bin/semanticly:206` on 2026-11-26 and at `bin/semanticly:426` at `3391675`. The move commit `4144318` changed no byte. `e443297` added 27 lines before it, so the line sits at `scripts/semanticly:434` at `e1720b8` |
 | 2 | Task 16, the last task, moves both values to `0.2.0` in one commit that changes those two lines and nothing else. It starts only on the owner's explicit instruction |
 | 3 | `tests/plugin/test_layout.py:165-168` proves the two values agree |
 | 4 | `release-engineer` confirms that the two version lines are the only version changes on the branch, and says whether the merge would publish |
@@ -5941,6 +6044,26 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | rd-91 | `README.md` (§8.28) | person | "With both keys set to `false`, the hooks send the session-start recall and the requests under "Requests with no prompt and no transcript", and nothing else." | no | none | allowed |
 | rd-92 | `README.md` (§8.29) | person | "Setting a default changes what each signed-in member's Claude Code sends, once that member runs `semanticly login` in a terminal. … A call Claude makes through the plugin's connector can still reach the default. The plugin tells Claude to make one only when the member asks. Uploads start at the member's first session start after that `login`.", "A member can switch two things off …" and "Nothing an admin sets turns either off for a member. Tell your members before you set a default." | yes, tell the members | the admin's | allowed. Rests on questions A1, A10 and D62 |
 | rd-93 | `README.md` (§8.29) | person, an admin | "A default applies at once. From then on, every call that names no repository from a member's Claude.ai, Claude Desktop, Claude mobile app, Cowork or Claude Code connector goes to the default, unless the member chose a repository for that connection. That includes writes, which go there without asking the member to confirm the repository." | no | none | allowed. It states where calls land and names no remedy. Added by the owner's instruction of 2026-11-30, and Task 15 reads it as merged |
+| rd-94 | `README.md` (§8.21) | person | The list of what a transcript upload leaves out, and "A slash command you type goes as your message, with its arguments. Text you paste into a message goes too." | no | none | allowed. Rests on ruling TF-1 |
+| rd-95 | `README.md` (§8.21, §8.28) | person | "Write `false` without quotes. Any other value leaves per-prompt recall on." | yes, write `false` | the person's | allowed |
+| rd-96 | `README.md` (§8.21) | person | "Every request to Semantic.ly carries your sign-in. Each tool call also sends the client's name and the CLI's version." | no | none | allowed |
+| rd-97 | `README.md` (§8.21) | person | The `semanticly resolve-repo` row, and the changed `whoami` clause of the hand-run row | no | none | allowed |
+| rd-98 | `README.md` (§8.21) | person | "You, the task's project instructions, or Claude in that recall named it." and "The upload needs two more things. …" | no | none | allowed. Rests on questions A9 and B8 |
+| rd-99 | `README.md` (§8.21, §8.22) | person | The `HTTPS_PROXY` sentences | no | none | allowed |
+| rd-100 | `README.md` (§8.22) | person | "This is the copy that a bare `semanticly` runs, in your terminal and inside Claude Code. The plugin does not put its own copy on your `PATH`." | no | none | allowed. Rests on question B16 |
+| rd-101 | `README.md` (§8.22) | person | "If you set `SEMANTICLY_TOKEN`, unset it for this run. Under it, `login` prints the statements and stops there. …" | yes, unset the variable | the person's | allowed. It narrows what is sent |
+| rd-102 | `README.md` (§8.22) | person | "`login` first prints `Opening your browser to sign in. If it does not open, visit:` and the sign-in address on the next line." | no | none | allowed |
+| rd-103 | `README.md` (§8.22) | person | The last-line table's Failed row, the server-worded row, and "When Semantic.ly refuses your branch for another reason, …" | yes, open the link and choose a branch | the person's | allowed. A branch the person picks narrows nothing and widens nothing. Rests on question S2 |
+| rd-104 | `README.md` (§8.22) | person | The `login` row's "in your own terminal" and its 60-second resend, and the `init` sentence on `SEMANTICLY_TOKEN` | yes, unset the variable | the person's | allowed |
+| rd-105 | `README.md` (§8.22) | person | "The plugin's hooks and its `/semanticly:` commands run the copy of the CLI inside the plugin …" | no | none | allowed |
+| rd-106 | `README.md` (§8.27) | person | The widened `—` row of `whoami`'s table and "`whoami` first asks Semantic.ly for your sign-in's own details. …" | no | none | allowed |
+| rd-107 | `README.md` (§8.27) | person | "At each session start the plugin then writes a message … Claude Code may not show it." | no | none | allowed |
+| rd-108 | `README.md` (§8.27) | person | "A repository you name in the conversation overrides your stored choice and any default. So does a repository that a project's instructions name …" | yes, name a repository | the person's | allowed. The person names it, so the model widens nothing |
+| rd-109 | `README.md` (§8.28) | person | "A missing key or `true` leaves capture on. Any other value turns capture off, as `false` does, …" | no | none | allowed. It fails toward sending less |
+| rd-110 | `README.md` (§8.29) | person | The two bullets on what comes before a default | no | none | allowed |
+| rd-111 | `README.md` (Development) | person | The release paragraph's `plugins/semanticly/scripts/semanticly` | yes, edit two version lines | the maintainer's | allowed |
+| cli-38 | `scripts/semanticly` `ingest --help` (§12.01 rule 7) | person | `ingest --file` help, TF1-help-after | no | none | allowed. The person reads it |
+| rd-112 | `README.md` (§12.01 rule 8) | person | TF1-readme-after, the catch-all bullet and the SDK sentence | no | none | allowed. Rests on ruling TF-1 |
 
 ### 11.3 Result
 
@@ -6036,6 +6159,9 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 | Task 13's fix round adds a contract §3 sentence to the admin section. It says a default applies at once to members' Claude.ai, Desktop and Cowork calls that name no repository, and that writes there need no prompt | §8.29 holds the bytes, with their sources in rulings §26.4, contract §3 and contract §4. Audit row `rd-93`, §8.6 claim 88, Task 13 | one README paragraph of three sentences |
 | "Bump the version to the next logical increment" | Task 16. The number is `0.2.0`, as question B9 accepted. The bump is held until Task 17 and Task 15 are done | none beyond §10 |
 | The Cowork retry merges the branch to `main`, because no one uses the plugin yet. At `0.1.0` the Release workflow publishes nothing, because tag `v0.1.0` exists (`release.yml:35-37`). It sends nothing more. The merge waits on Task 17 step 7 and Task 13's fix round | question D70, Task 17.8 check 2 | all of Phase B reaches `main` at `0.1.0` before Tasks 15 and 16, and `main` then differs from tag `v0.1.0` |
+| Ruling TF-1, the transcript filter. Round 1 is built in `e443297`, and round 2 is ruled and waits for Task 18. Both send less. The commits call it "B1", which collides with plan question B1, so the plan names it TF-1 | §12.01, Task 18, §8.7 rows 8, 10 and 14, §8.21 | a typed message that opens with one of the dropped tags is left out. The row shapes come from local transcripts and not from a documented interface |
+| Task 17 steps 2 to 5 stay as four commits, `d405cce`, `4144318`, `e022439` and `5db1281`, with no squash. `e443297` sits between step 1 and step 2 | the controller's ruling of 2026-11-30, Task 17 step 6 | three commits point at a file the tree lacks, which Task 17 step 6 names |
+| The merged `README.md` is the text of record. §8.2's blocks hold its bytes at `e1720b8`, which carry `5307f4e` and `e1720b8` | the controller's ruling of 2026-11-30, §8.2, §8.6 claims 89 to 114, audit rows `rd-94` to `rd-111`, Task 13. Claim 115, `rd-112` and `cli-38` are ruling TF-1's round 2 | none. The plan follows the README |
 | A new subagent, `agent-maintainer`, owns `.claude/agents/` and makes the path change there in its own commits | question D72, Task 17 step 9. Done in `a308211`, which changed the eight lines and added the bullet "The plugin never has a top-level `bin/` directory, because Claude.ai and Cowork then refuse to install it." at `cli-developer.md:32` and `release-engineer.md:47` | the agent files name `scripts/semanticly` before the CLI moves there, so every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly` until Task 17 step 6 |
 
 These points are decided. Each line states its cost.
@@ -6127,6 +6253,67 @@ The review changed these accepted answers of Group D. Every other row of §12.4 
 | D37 | Tests lower the caps by a source replace | Tests lower them through three environment variables (§6.11, §9.14) |
 | D47 | The README says neither where the hook log is nor how to put a file on `PATH` | The README says both (§8.22) |
 | D52 | `export` rides the default | No. `export` stays off the default path and keeps a `No repo.` refusal of its own (§5.14) |
+
+#### 12.01 Ruling TF-1, the transcript filter
+
+The controller ruled on 2026-11-30, from scope-keeper's review of Task 17. The commits `4757256`, `99b2f32` and `e443297` call the ruling "B1". That name collides with plan question B1 (§12.2), so this plan calls it **TF-1**. It narrows rows 8, 10 and 14 of §8.7, so it sends less.
+
+Round 1 is built in `e443297`, at `scripts/semanticly:103-109` and `3213-3232` at `e1720b8`. It applies to every slice the CLI cuts from a transcript, for `ingest.sh`, the sweep and a hand-run `ingest --transcript` or `--sweep`.
+
+- A `type: user` row is dropped when `isMeta` or `isCompactSummary` is `true`.
+- A `type: user` row is dropped when its first text block opens with `<local-command-stdout>`, `<local-command-stderr>`, `<local-command-caveat>`, `<bash-input>`, `<bash-stdout>`, `<bash-stderr>` or `<task-notification>`.
+- In a kept `type: user` row, a text block that opens with `<ide_opened_file>` or `<ide_selection>` is dropped.
+- A row that opens with `<command-name>` or `<command-message>` is kept, because the person typed the slash command. A `<pasted_content>` block is kept, because the person pasted it.
+
+Round 2 is ruled now and waits for Task 18. Each rule sends less.
+
+| # | Rule | Who builds it |
+|---|---|---|
+| 1 | A row whose `isSidechain` is truthy is dropped, whatever its `type` | cli-developer |
+| 2 | `isMeta` and `isCompactSummary` are checked by truthiness, so `1` or `"true"` drops the row as `true` does | cli-developer |
+| 3 | A `type: user` row whose only text is `[Request interrupted by user]` or `[Request interrupted by user for tool use]` is dropped | cli-developer |
+| 4 | A `type: assistant` row whose `message.model` is `<synthetic>` is dropped | cli-developer |
+| 5 | A `type: user` row whose `origin` is a dict with a `kind` other than `human` is dropped. A row with no `origin` key is judged by the other rules alone | cli-developer |
+| 6 | `transcript_tail` and `cut_after` find the stored cursor among all rows, before the filter, and send only the kept rows after it. A cursor that names a dropped row no longer resends the whole transcript | cli-developer |
+| 7 | `ingest --file`'s help says the command posts the list as written, unfiltered | cli-developer |
+| 8 | The README gains a catch-all bullet for other text Claude Code adds, and a sentence that a prompt a program writes through the SDK uploads like a typed one | tester-docs |
+
+Rule 7's help text, as `ingest --help` renders it from the `--file` argument in `scripts/semanticly`, becomes this. The source splits it across two string literals.
+
+~~~~text TF1-help-before
+A prepared wire slice as a JSON list of messages, or with --kind document the whole document.
+~~~~
+
+~~~~text TF1-help-after
+A prepared wire slice as a JSON list of messages, posted as written and unfiltered, or with --kind document the whole document.
+~~~~
+
+Rule 8 changes the README's list of what a transcript upload leaves out, under "What is sent, and when". The last bullet and the paragraph after it change from the first block to the second. The wording is derived, and the owner confirms it.
+
+~~~~markdown TF1-readme-before
+- The file path and the selected code that an IDE attaches to a message
+
+A slash command you type goes as your message, with its arguments. Text you
+paste into a message goes too.
+~~~~
+
+~~~~markdown TF1-readme-after
+- The file path and the selected code that an IDE attaches to a message
+- Other text that Claude Code adds to the conversation, such as reminders
+  and messages between agents
+
+A slash command you type goes as your message, with its arguments. Text you
+paste into a message goes too. A prompt that a program writes through the
+Claude Agent SDK is uploaded like one you type.
+~~~~
+
+The ruling has three costs.
+
+- A message the person typed that opens with one of the dropped tags is left out.
+- The row shapes come from local transcripts of Claude Code, not from a documented interface. Each shape is unverified, and a new Claude Code version can change one (derived).
+- Question B7's request to the owner gains one more transcript, a session in which an IDE attached a selection.
+
+The ruling adds no outbound path. A slice holds fewer messages, and a cursor on a dropped row no longer resends the whole transcript.
 
 ### 12.1 Group A, what leaves the machine and where a write lands
 
@@ -6421,6 +6608,7 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
 - The hooks detect Cowork by `CLAUDE_PROJECT_DIR` being `/private/var/empty`. The value is undocumented and is a macOS path, so a Cowork task on Windows would follow the Claude Code order.
 - No Cowork transcript was available, so the parser's reading of `tool_result` blocks and `is_error` is an assumption (§6.53).
 - If unanswered, the literal stays, the parser accepts a result's text as a string or as text blocks (H-76), and the owner is asked for one scrubbed Cowork transcript and for the experiment in §6.93.
+- Ruling TF-1 adds one more request. The owner is asked for one scrubbed Claude Code transcript of a session in which an IDE attached a file and a selection, because the filter's row shapes are unverified (§12.01).
 - Each confirmed fact can change §6.5 and the Cowork paragraphs in §8.21 and §8.26.
 
 **B8. Should the README state the two Cowork capture gaps the walk found?**
@@ -6697,6 +6885,7 @@ The server is in a private repository, so the contract is the one source for wha
 - Session start can delay Claude's first reply by up to the hook deadline, 25 seconds, and it never fails the session (§6.22). Tasks 4, 7 and 12 check this against the merged code.
 - No task commits to `main`, tags or publishes. The owner merges to `main` for the Cowork retry of Task 17.8, at `0.1.0`, which publishes nothing (question D70). That merge waits on Task 17 step 7 and Task 13's fix round.
 - Task 17 was added on 2026-11-30, after gate G2's first attempt was refused. Its number comes last, and it runs before Tasks 15 and 16. Its README step waits on Task 13's fix round (question D71). `agent-maintainer` changed the `.claude/agents/` lines in `a308211` (question D72). Until Task 17 step 6, every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly`.
+- Task 18 was added on 2026-11-30 for ruling TF-1's second round (§12.01). It waits on Task 17 step 6, and Task 15 waits on it.
 
 | Task | Name | Waits on |
 |---|---|---|
@@ -6715,9 +6904,10 @@ The server is in a private repository, so the contract is the one source for wha
 | 12 | The full run and the mutation checks | Tasks 2 to 11 |
 | 13 | The README | Task 12 |
 | 14 | Gate G2, the Cowork install attempt | nothing for the attempt. It gates the Cowork text of Task 13 alone |
-| 15 | The string re-audit, the closing summary and the handoff | Tasks 13 and 17 |
+| 15 | The string re-audit, the closing summary and the handoff | Tasks 13, 17 and 18 |
 | 16 | The version bump | Tasks 15 and 17, and the owner's explicit instruction, given on 2026-11-30 (§12.0) |
 | 17 | Move the bundled CLI to `scripts/` and call it through `${CLAUDE_PLUGIN_ROOT}` | Task 12. Step 7 waits on Task 13's fix round, and Task 17.8 check 2 waits on step 7. Step 9 is done (`a308211`) |
+| 18 | Ruling TF-1 round 2, the transcript filter | Task 17 step 6 |
 
 ### Task 0: Test harness and the smoke origin pin
 
@@ -7067,7 +7257,7 @@ Checklist for the builder. The first three items carry from Task 3's review, and
 | Agent | tester-docs, with test-engineer for the one test |
 | Waits on | Task 12 |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | Each `~~~~markdown` block in §8.2 is in place, but for the gated Cowork block of §8.26. The published Cowork section is the two sentences, and the README holds no "untested" note. Each row of §8.6 was checked against the merged code. Each string the README quotes from the CLI and the hooks equals the merged code's string. The shell form of step 6 and the two `claude plugin` commands of the upgrade note were checked against `claude mcp --help` and `claude plugin --help` (question B15). The first Windows bullet names `whoami` (§8.23). `tests/plugin` passes |
+| Done-check | Each `~~~~markdown` block in §8.2 is in place, but for the gated Cowork block of §8.26. The published Cowork section is the two sentences, and the README holds no "untested" note. Each row of §8.6 was checked against the merged code. Each string the README quotes from the CLI and the hooks equals the merged code's string. The shell form of step 6 and the two `claude plugin` commands of the upgrade note were checked against `claude mcp --help` and `claude plugin --help` (question B15). The first Windows bullet names `whoami` (§8.23). `tests/plugin` passes. The blocks were brought to `README.md`'s bytes at `e1720b8` on 2026-11-30, so each published block is in place by construction, and the README is the text of record (§8.2) |
 
 Checklist for the builder. Each item is already in the §8.2 text, and the builder confirms it against the merged code.
 
@@ -7131,13 +7321,15 @@ The first attempt was refused on 2026-11-30.
 | Implements | §11, §13.2, §13.3 |
 | Tests | No new test. The four suites and the validator run as §13.2 lists them |
 | Agent | tester-docs writes the summary and hands the README over |
-| Waits on | Tasks 13 and 17 |
+| Waits on | Tasks 13, 17 and 18 |
 | Reviews after | privacy-auditor, scope-keeper |
 | Done-check | The privacy-auditor re-read every string in §11 as merged, and every string an owner's answer changed, against the rule in §11.1. It traced every row of §8.7 in the merged code. The summary holds every item in §13.3 and says that the version bump waits for the owner's instruction. The docs agent has the merged README and the note to publish after the Release run |
 
 Checklist for the builder.
 
 - [ ] Audit rows `rd-2` and `rd-46` quote the merged README, whose wording §8.21 and §8.27 hold. Every other `rd-` row is checked the same way.
+- [ ] The re-audit reads the README sentences that `5307f4e` and `e1720b8` added, audit rows `rd-93` to `rd-111`, against the merged README, and traces §8.6 claims 88 to 114 in the merged code.
+- [ ] The re-audit reads ruling TF-1's strings as merged. They are the transcript list and its paragraph (`rd-94`), round 2's README bytes (`rd-112`) and `ingest --file`'s help (`cli-38`). It traces §8.7 rows 8, 10 and 14 against the merged filter and cut, and claims 89, 90 and 115.
 - [ ] The re-audit reads the strings this fix pass changed or added, §5.91 rows 4, 20, 22 and 26 and `cm-39`, against §11.1.
 - [ ] The closing summary lists question D49, the CI jobs as required checks on `main`, as an owner's step with no task.
 - [ ] The closing summary lists question B7's request to the owner for one scrubbed Cowork transcript, which no task obtains.
@@ -7167,7 +7359,7 @@ The owner ruled on 2026-11-30 that the bundled CLI leaves the plugin's top-level
 | Agent | test-engineer writes Task 17.4 first. Then cli-developer makes the move, hook-developer changes the hooks, skill-author changes the commands and release-engineer changes `ci.yml`. tester-docs changes the README line. `agent-maintainer` changed the `.claude/agents/` lines in `a308211` (question D72). The owner runs Task 17.8 |
 | Waits on | Task 12, which left the four suites green. Step 7 also waits on Task 13's fix round (question D71). Task 17.8 check 2 waits on step 7 and Task 13's fix round (question D70) |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper, release-engineer |
-| Done-check | `git ls-files plugins/semanticly/bin` prints nothing. `git ls-files -s plugins/semanticly/scripts/semanticly` prints mode `100755`. `git diff -M --summary 3391675 HEAD -- plugins/semanticly` shows `rename plugins/semanticly/{bin => scripts}/semanticly (100%)`. `git grep -n 'bin/semanticly' -- plugins tests .github scripts README.md` prints nothing. `git grep -n '\$CLAUDE_PLUGIN_ROOT' -- plugins` prints nothing. The four suites pass. Both validator runs of §13.2 print "Validation passed". The `VERSION = ` line is unchanged. The owner has reported the result of Task 17.8 |
+| Done-check | `git ls-files plugins/semanticly/bin` prints nothing. `git ls-files -s plugins/semanticly/scripts/semanticly` prints mode `100755`. `git diff -M --summary 4144318^ 4144318 -- plugins/semanticly` shows `rename plugins/semanticly/{bin => scripts}/semanticly (100%)`. `git grep -n 'bin/semanticly' -- plugins .github scripts README.md` prints nothing. Under `tests/` the only hits are the guard literals that ban the string, `tests/plugin/test_layout.py:165` (L-07) and `tests/plugin/test_skill.py:197` (S-27) and `:238` (S-26). `git grep -n '\$CLAUDE_PLUGIN_ROOT' -- plugins` prints nothing. The four suites pass. Both validator runs of §13.2 print "Validation passed". The `VERSION = ` line is unchanged. The owner has reported the result of Task 17.8 |
 
 #### 17.1 Why, and what is confirmed
 
@@ -7325,13 +7517,19 @@ Nothing in the plugin relies on `bin/` being on Claude Code's `PATH`.
 
 #### 17.7 Steps
 
-1. test-engineer writes Task 17.4 and moves the path constants of Task 17.2 rows 13 to 24. One commit. The suites are red for the stated reasons.
+1. test-engineer writes Task 17.4 and moves the path constants of Task 17.2 rows 13 to 24. One commit, `8223e49`. The suites are red for the stated reasons.
 2. cli-developer runs `git mv plugins/semanticly/bin/semanticly plugins/semanticly/scripts/semanticly`, then deletes the ignored `plugins/semanticly/bin/__pycache__/` from the working tree, so no `bin/` folder is left on disk.
 3. hook-developer changes Task 17.2 rows 2 to 7.
 4. skill-author changes Task 17.2 rows 8 to 10.
 5. release-engineer changes Task 17.2 row 11.
-6. The main session commits steps 2 to 5 together, so no commit on the branch has hooks or commands that point at a missing file (derived). The four suites pass, and both validator runs print "Validation passed".
-7. tester-docs changes `README.md` line 799, after Task 13's fix round has committed. If that round is still open when step 6 lands, the line joins that round instead (question D71). Either way the line lands after step 6, so the README never names a path the tree lacks.
+6. The plan asked for one commit of steps 2 to 5, so that no commit on the branch pointed at a missing file. They landed as four commits, and the controller ruled on 2026-11-30 that they stay as they are, with no squash (§12.0).
+   - `d405cce` is step 4, the commands. Its commands call `scripts/semanticly`, which does not exist until `4144318`.
+   - `4144318` is step 2, the rename, at 100%. Its hooks, `hook_inputs.py`, `ci.yml` and `README.md:799` name `bin/semanticly`, which no longer exists.
+   - `e022439` is step 3, the hooks. Its `ci.yml` and `README.md:799` still name `bin/semanticly`.
+   - `5db1281` is step 5, `ci.yml`. Its `README.md:799` still names `bin/semanticly` until `e1720b8`. Nothing runs that line.
+   - `e443297` sits between step 1 (`8223e49`) and step 2. It is ruling TF-1's first round, not a Task 17 step (§12.01).
+   - At `5db1281` the four suites pass and both validator runs print "Validation passed".
+7. tester-docs changed `README.md` line 799 in `e1720b8`, after Task 13's fix round `5307f4e`, as question D71 asked. From `4144318` to `5db1281` the line named the old path, as step 6 records. The same commit added the round-1 transcript exclusions to the README (§12.01).
 8. The owner runs Task 17.8.
 9. `agent-maintainer` changed the eight `.claude/agents/` lines of Task 17.2 and added the `bin/` bullet in `a308211`, on 2026-11-30 (question D72). Done. No other agent edits those files, and no test covers them.
 
@@ -7369,7 +7567,7 @@ When check 2 fails again, the README's two published sentences stay. The manifes
 
 Checklist for the builder.
 
-- [ ] The move is a `git mv`, so the history follows the file, and the CLI's bytes and `VERSION` are unchanged.
+- [x] The move is a `git mv`, so the history follows the file. The move commit `4144318` changed no byte, and `VERSION` is unchanged. `e443297` changed the CLI before the move under its own ruling, TF-1 (§12.01).
 - [ ] No `plugins/semanticly/bin/` folder is left on disk or in the index.
 - [ ] The commands and `skill_blocks.py` each hold the 17-cmd-after token four times and the 17-cmd-before token nowhere. No line is rewrapped.
 - [ ] `hooks.json`, `SKILL.md`, `release.yml` and `scripts/package.sh` are not in the diff.
@@ -7379,6 +7577,27 @@ Checklist for the builder.
 - [x] `agent-maintainer` changed the eight `.claude/agents/` lines and added the `bin/` bullet in `a308211`. `git grep -n 'bin/semanticly' -- .claude/agents` prints nothing.
 - [ ] Until step 6 lands, every reviewer brief says the CLI is still at `plugins/semanticly/bin/semanticly`.
 - [ ] Before the merge of Task 17.8 check 2, release-engineer confirms that `plugin.json:3` still reads `0.1.0`.
+
+### Task 18: Ruling TF-1 round 2, the transcript filter
+
+The controller ruled round 2 of the transcript filter on 2026-11-30 (§12.01). Round 1 is built in `e443297`. Round 2 sends less.
+
+| Key | Value |
+|---|---|
+| Files | `plugins/semanticly/scripts/semanticly` (`wire_message`, `untyped_row`, `read_wire`, `cut_after`, `transcript_tail`, and the `--file` help). `README.md`, the transcript list under "What is sent, and when". Tests in `tests/plugin/test_privacy.py` (P-19), `tests/cli/test_ingest.py` (C-159) and C-120's `ingest --help` subtest |
+| Implements | §12.01 round 2, rules 1 to 8 |
+| Tests | P-19, C-159 and the C-120 subtest, written first and shown red. P-18 stays green |
+| Agent | test-engineer for the tests, then cli-developer for rules 1 to 7, then tester-docs for rule 8 |
+| Waits on | Task 17 step 6, so the code lands at `scripts/semanticly` |
+| Reviews after | privacy-auditor, scope-keeper |
+| Done-check | `tests/cli`, `tests/plugin` and `tests/smoke` pass. P-18, P-19 and C-159 pass. `ingest --help` shows TF1-help-after. The README holds TF1-readme-after byte for byte, and §8.21's block is brought to the merged README. A cursor that names a dropped row posts only the kept rows after it |
+
+Checklist for the builder.
+
+- [ ] The cut finds the cursor among all rows, before the filter, and keeps only filtered rows after it. A cursor the transcript does not hold still posts every kept row with today's stderr line.
+- [ ] The `origin` rule applies only when `origin` is present and is a dict. A row with no `origin` is judged by the other rules alone.
+- [ ] `ingest --file` posts its list as written, with no filter.
+- [ ] Task 15 reads `rd-112` and `cli-38` as merged.
 
 ### 13.2 Closing verification
 
@@ -7436,7 +7655,7 @@ Phase B closes with a summary that holds every item the kickoff lists.
 - `in_terminal` and `init_read_only` stay, so `/semanticly:init` stays read-only inside Claude Code.
 - `NOT_SIGNED_IN`, `TERMINAL_SENTENCE`, `GUIDANCE`, `print_bound`, `print_nothing_bound`, `print_read_only` and `print_create_hint` keep their strings.
 - `capture_allowed` and the sweep's cursor read stay as the CLI's capture gates.
-- The CLI stays one file on the Python standard library. Task 17 moves it from top-level `bin/` to `plugins/semanticly/scripts/semanticly` with no byte changed (owner's ruling of 2026-11-30).
+- The CLI stays one file on the Python standard library. Task 17 moved it from top-level `bin/` to `plugins/semanticly/scripts/semanticly` in `4144318`, a commit that changed no byte (owner's ruling of 2026-11-30). `e443297` changed the CLI just before the move, under ruling TF-1 (§12.01).
 - `CLAUDE_CODE_CLIENT_ID` keeps its value (question B3).
 - `MCP_PROTOCOL_VERSION` stays.
 - No call writes `config.json` or `.semanticly`. Only `login` and `init` write them.
