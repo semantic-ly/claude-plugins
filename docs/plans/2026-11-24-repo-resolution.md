@@ -3347,9 +3347,12 @@ verbatim, with each message's id and role. These are left out.
 - The results of background tasks and subagents that Claude Code reports
   back to Claude
 - The file path and the selected code that an IDE attaches to a message
+- Other text that Claude Code adds to the conversation, such as reminders
+  and messages between agents
 
 A slash command you type goes as your message, with its arguments. Text you
-paste into a message goes too.
+paste into a message goes too. A prompt that a program writes through the
+Claude Agent SDK is uploaded like one you type.
 
 If a secret appears in the text of the conversation, it is part of the upload.
 
@@ -3394,7 +3397,7 @@ there too.
 
 These notes are for Phase B.
 
-- The list of what a transcript upload leaves out, and the paragraph after it, are ruling TF-1's first round, built in `e443297` and merged in `e1720b8` (§12.01). Round 2 adds one bullet and one sentence, TF1-readme-after of §12.01, which tester-docs lands in Task 18. Each listed item is a row shape read from local transcripts and is unverified (§12.01, question B7).
+- The list of what a transcript upload leaves out, and the paragraph after it, are ruling TF-1's first round, built in `e443297` and merged in `e1720b8` (§12.01). Round 2 adds one bullet and one sentence, TF1-readme-after of §12.01, which tester-docs landed in `5a4416e`. The block above holds them. Each listed item is a row shape read from local transcripts and is unverified (§12.01, question B7).
 - "Every request to Semantic.ly carries your sign-in. Each tool call also sends the client's name and the CLI's version." replaces the earlier "Every request carries your sign-in, the client's name and the CLI's version." A `/v1` route carries no `initialize`, so the earlier sentence overstated (derived, §8.6 claim 92).
 - The first, second and fourth bullets under "When your organization has a default" are §26.10's statements, with "you" for "a person". The third names the memory upload, which the pinned statements leave out (§5.48, question C7).
 - The paragraph after the bullets names the capture switch (§5.49, question A1).
@@ -4475,7 +4478,7 @@ The verdicts in §8.51 to §8.55 are those of the first walk, on the text of 202
 | 112 | `init` under `SEMANTICLY_TOKEN` only lists the repositories and binds nothing | §5.613 |
 | 113 | Claude Code may not show the session-start message, and step 5 shows four messages | Gate G1 result 1 (§6.93). §6.25 |
 | 114 | A choose-a-repository message carries a link to the console's page | §6.93, the `no_branch` link of gate G1 |
-| 115 | Round 2 of ruling TF-1, once built. Other text Claude Code adds, such as reminders and messages between agents, is left out, and a prompt a program writes through the Claude Agent SDK uploads like a typed one | §12.01 rules 1 to 5 and 8. Test P-19 |
+| 115 | Round 2 of ruling TF-1, built in `08931b6` and `5a4416e`. Other text Claude Code adds, such as reminders and messages between agents, is left out, and a prompt a program writes through the Claude Agent SDK uploads like a typed one | §12.01 rules 1 to 5 and 8. Tests P-19 and P-20 |
 
 The README and the code disagree today in four places.
 
@@ -4745,7 +4748,8 @@ All of these go in `tests/cli/fakes.py` or a test base class. None touches produ
 | C-103 | `test_a_memory_post_refused_branch_pending_is_relayed` | `--memory-dir` exits 1 with the server's sentence. | §5.81 | new |
 | C-104 | `test_a_sweep_under_a_default_passes_over_transcripts_that_belong_elsewhere` | With `--under-default`, a transcript whose record holds another `origin`, and one whose injected file names another repository, get no cursor read and no post. A transcript with no trace is passed over when either of those sits in the directory, and uploaded when neither does. A hand-run `ingest --sweep` with no flag, no `--repo` and no `.semanticly` file, under an announced default, passes over the same transcripts. With `--repo` or a `.semanticly` file and no flag, every transcript is posted, as today. A `.semanticly` file that names the default's own repository runs here as a hand run, because the hook passes no flag under a file. A subtest plants a record file that does not parse for one transcript. That transcript is passed over, and so is an untraced transcript in the same directory. | §5.24 | new |
 | C-135 | `test_the_sweep_re_reads_the_record_before_each_upload` | `ingest --sweep --under-default --session-id ID` over two earlier transcripts posts the first. The fake deletes the record when it receives that post, and the run makes no cursor read for the second, writes the §5.91 row 26 line and exits 0. The same holds when the record is replaced by a `none` record, by a default record for another repository, and by one whose `provision` reads `pending` or `reader`. Two subtests follow. When `"capture"` turns false after the first post, the second transcript gets no cursor read. With `--under-default` and no `--session-id`, and with `--session-id=`, the run posts nothing, makes no cursor read and names no hidden flag on stderr. | §6.43, §5.24 | new |
-| C-159 | `test_a_cursor_on_a_dropped_row_sends_only_the_kept_rows_after_it` | A transcript holds typed rows `u1` and `u2` with an `isMeta` row `m1` and a sidechain row `s1` between them. With the server's cursor at `m1`, and again at `s1`, `ingest --transcript` posts `u2` alone, with `after` set to the cursor, and stderr holds no "is not in this transcript" line. A cursor the transcript does not hold still posts every kept row, as today. A subtest of C-120 pins `ingest --help`'s `--file` text, TF1-help-after. Red until Task 18 | §12.01 rules 6 and 7 | new |
+| C-159 | `test_a_cursor_on_a_dropped_row_sends_only_the_kept_rows_after_it` | A transcript holds typed rows `u1` and `u2` with an `isMeta` row `m1` and a sidechain row `s1` between them. With the server's cursor at `m1`, and again at `s1`, `ingest --transcript` posts `u2` alone, with `after` set to the cursor, and stderr holds no "is not in this transcript" line. A cursor the transcript does not hold still posts every kept row, as today. Written in `a6067bd` | §12.01 rule 6 | new |
+| C-160 | `test_the_ingest_help_says_file_posts_its_list_unfiltered` (`tests/cli/test_semanticly.py`) | `ingest --help` holds TF1-help-after exactly. Written in `cfbd8e2` as a pattern match, and Task 18's fix round pins the exact text | §12.01 rule 7 | new |
 | C-105 | `test_the_folder_rule_row_by_row` | One table drives the test. Each row gives a transcript's record, its injected file and what else the directory holds, and names the outcome of §5.24, passed over or uploaded. The rows cover rules 1 to 4, and a record older than 7 days and older than 30 days. Each row runs twice, once with `--under-default` and once as a hand-run sweep that resolved the default at §5.1 step 3, and the outcomes match. The row for a `.semanticly` file that named the default's own repository lives in C-104 as a hand run, because the hook passes no flag under a file. | §5.24, question A16 | new |
 
 #### `tests/cli/test_contract.py` and `tests/cli/test_refusals.py` (new files)
@@ -5029,7 +5033,8 @@ The `SessionRepo` class moves here from `test_ingest_hook.py:345`. §9.73 gives 
 | P-16 | `test_a_slice_through_the_hook_holds_message_text_alone` | The transcript holds a user row and an assistant row with the transcript mark, plus a `tool_use`, a `tool_result` and a `thinking` block, each with a mark of its own. `ingest.sh` under an announced default posts the slice. The posted body holds the transcript mark and none of the other three. Red until Task 8. | §8.21, contract §17 | new |
 | P-17 | `test_the_memory_upload_is_labelled_with_a_hash` | `memory.sh` under an announced default posts one slice whose `session_ref` is `claude-code-memory:` and 32 lowercase hex characters. No request target, header or body holds the project mark or any part of the project path. Red until Task 8. | §5.48, §8.21 | new |
 | P-18 | `test_a_slice_through_the_hook_holds_only_typed_messages_and_replies` (`test_privacy.py:764`) | `ingest.sh` under an announced default posts a slice from a transcript that holds a typed message, a reply, every untyped `type: user` row of ruling TF-1 round 1, two typed slash commands, and a person's row with IDE blocks and a pasted block, each with a mark. The typed message, the reply, the commands' arguments, the pasted block and the typed text reach the slice. No untyped mark and no IDE mark does. Written in `4757256` and `99b2f32`, red before `e443297` | §12.01 round 1, §8.21 | new |
-| P-19 | `test_a_slice_leaves_out_sidechain_synthetic_interrupt_and_non_human_rows` (`test_privacy.py`) | The same harness plants a mark in a sidechain row, a row whose `isMeta` is `1` and one whose `isCompactSummary` is `"true"`, a user row whose only text is `[Request interrupted by user]` and one with `[Request interrupted by user for tool use]`, an assistant row whose `message.model` is `<synthetic>`, and a user row whose `origin.kind` is `task-notification` with no tag. None of those marks reaches the slice. A typed row with no `origin` key and a row whose `promptSource` is `sdk` reach it. Red until Task 18 | §12.01 round 2, rules 1 to 5 | new |
+| P-19 | Seven tests in `test_privacy.py`, written red in `cfbd8e2`: `test_a_sidechain_user_row_is_not_uploaded`, `test_a_meta_or_compaction_flag_drops_a_row_by_truthiness`, `test_a_row_holding_only_an_interrupt_notice_is_not_uploaded`, `test_a_synthetic_assistant_reply_is_not_uploaded`, `test_a_user_row_from_an_origin_other_than_a_human_is_not_uploaded`, `test_a_cursor_on_a_dropped_row_resends_no_row_before_it` and `test_a_cursor_on_the_exit_output_does_not_resend_a_session_too_large_to_post` | Through `ingest.sh`, a mark in a sidechain row, in a row whose `isMeta` or `isCompactSummary` is truthy, in a user row whose only text is either interrupt notice, in an assistant row whose `message.model` is `<synthetic>`, and in a user row whose `origin` names a `kind` other than `human`, reaches no slice. A cursor on a dropped row resends no row before it, and a cursor on a built-in command's output does not resend a session too large to post. Task 18's fix round adds an `origin` of `{}` to the origin test as a dropped row, and a non-dict `origin` as a kept one | §12.01 round 2, rules 1 to 6 | new |
+| P-20 | `test_a_string_row_opening_with_ide_elements_keeps_the_typed_text_after_them` (`test_privacy.py`), renamed by Task 18's fix round for the reversed rule | Written in `cfbd8e2` for the stripping that `08931b6` built. Task 18's fix round rewrites it red first. A string-content user row that opens with an IDE element is dropped whole, so neither the IDE mark nor the typed mark after it reaches the slice. A mark placed after a literal closing tag inside the selection reaches nothing either | §12.01, Task 18's fix round | new |
 | H-100 | `test_a_block_marker_silences_the_session_whatever_the_record_says` | An announced default record at `write` that reads `bound` is planted with a `.repo.block` marker beside it, as a Windows start run leaves them when the delete and the replace both failed. Two prompts, a slice, a memory run and the sweep open no connection. | §5.35, §6.11 | new, guard |
 | H-101 | `test_a_cap_variable_that_is_not_finite_is_ignored` | The CLI's `env_cap_seconds` and `start_deadline()`, loaded in process from the bundled CLI, return the built-in value for `nan`, `inf` and `-inf`. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=nan`, exits 0 with its normal output. No subtest imports `hook_inputs` in process (§9.811). | §6.11 | new |
 | H-102 | `test_a_cap_variable_above_its_built_in_value_is_ignored` | The same two CLI functions, loaded in process, return the built-in value for a value one above it, and return a lower value unchanged. `session-start.sh`, run as a subprocess with `SEMANTICLY_HOOK_DEADLINE=1000`, exits 0 with its normal output. | §6.11 | new |
@@ -5631,23 +5636,23 @@ The table holds these tests:
 
 | Status | Count |
 |---|---|
-| New | 276 |
+| New | 278 |
 | Changed | 33 |
 | Deleted | 0 |
 
 | Suite letter | New | Changed |
 |---|---|---|
-| C | 125 | 7 |
+| C | 126 | 7 |
 | L | 7 | 2 |
 | S | 23 | 5 |
 | H | 99 | 17 |
-| P | 19 | 0 |
+| P | 20 | 0 |
 | K | 3 | 2 |
 
 - No behaviour is withdrawn outright. Each test that breaks keeps its subject in a changed form.
 - Two existing tests move files unchanged and are not counted.
-- The counts come from the tables in §9.2 to §9.4, which hold 309 rows. The retired ids L-01 and C-131 are in none of them.
-- Ruling TF-1 of 2026-11-30 added P-18, the id for the test at `test_privacy.py:764`, and P-19 and C-159 for round 2, and one C-120 subtest (§12.01).
+- The counts come from the tables in §9.2 to §9.4, which hold 311 rows. The retired ids L-01 and C-131 are in none of them.
+- Ruling TF-1 of 2026-11-30 added P-18, the id for the test at `test_privacy.py:764`, and P-19, P-20, C-159 and C-160 for round 2. P-19 names seven tests in one row (§12.01).
 - Task 17 of 2026-11-30 added L-09, L-10, S-26 and H-118, and changed S-27 and S-28, two tests that existed before this round. It also rewrote L-07 and S-18, which stay counted as new. Its path-constant edits in twelve test files change no behaviour and are not counted.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
 - The fix pass of 2026-11-28 added C-137, H-103 and S-25. It extended C-132, L-08, S-18, P-13, H-14, H-15, H-20, H-50 and H-96.
@@ -6265,7 +6270,7 @@ Round 1 is built in `e443297`, at `scripts/semanticly:103-109` and `3213-3232` a
 - In a kept `type: user` row, a text block that opens with `<ide_opened_file>` or `<ide_selection>` is dropped.
 - A row that opens with `<command-name>` or `<command-message>` is kept, because the person typed the slash command. A `<pasted_content>` block is kept, because the person pasted it.
 
-Round 2 is ruled now and waits for Task 18. Each rule sends less.
+Round 2 was ruled on 2026-11-30 and built in Task 18, as `cfbd8e2` (tests), `08931b6` (code), `5a4416e` (README) and `a6067bd` (C-159). Each rule sends less.
 
 | # | Rule | Who builds it |
 |---|---|---|
@@ -6273,12 +6278,12 @@ Round 2 is ruled now and waits for Task 18. Each rule sends less.
 | 2 | `isMeta` and `isCompactSummary` are checked by truthiness, so `1` or `"true"` drops the row as `true` does | cli-developer |
 | 3 | A `type: user` row whose only text is `[Request interrupted by user]` or `[Request interrupted by user for tool use]` is dropped | cli-developer |
 | 4 | A `type: assistant` row whose `message.model` is `<synthetic>` is dropped | cli-developer |
-| 5 | A `type: user` row whose `origin` is a dict with a `kind` other than `human` is dropped. A row with no `origin` key is judged by the other rules alone | cli-developer |
+| 5 | A `type: user` row whose `origin` is a dict with a `kind` other than `human` is dropped. An `origin` of `{}` names no `human` kind, so it drops. A row with no `origin` key, or with an `origin` that is not a dict, is judged by the other rules alone | cli-developer |
 | 6 | `transcript_tail` and `cut_after` find the stored cursor among all rows, before the filter, and send only the kept rows after it. A cursor that names a dropped row no longer resends the whole transcript | cli-developer |
 | 7 | `ingest --file`'s help says the command posts the list as written, unfiltered | cli-developer |
 | 8 | The README gains a catch-all bullet for other text Claude Code adds, and a sentence that a prompt a program writes through the SDK uploads like a typed one | tester-docs |
 
-Rule 7's help text, as `ingest --help` renders it from the `--file` argument in `scripts/semanticly`, becomes this. The source splits it across two string literals.
+Rule 7's help text, as `ingest --help` renders it from the `--file` argument in `scripts/semanticly`, becomes this. The source splits it across three string literals.
 
 ~~~~text TF1-help-before
 A prepared wire slice as a JSON list of messages, or with --kind document the whole document.
@@ -6307,13 +6312,29 @@ paste into a message goes too. A prompt that a program writes through the
 Claude Agent SDK is uploaded like one you type.
 ~~~~
 
-The ruling has three costs.
+Round 2 as built in `08931b6` did one thing no rule asked for. It stripped leading IDE elements from a string-content user row and sent the text after them. The controller reversed that on 2026-11-30.
+
+- A string-content user row that opens with `<ide_opened_file>` or `<ide_selection>` is dropped whole, as round 1 dropped it.
+- Stripping sends more than round 1. A selection that holds a literal closing tag would also leak the selected text after that tag, because the strip ends at the first closing tag it finds.
+
+Task 18's fix round builds the reversal and three corrections.
+
+| # | Change | Who builds it |
+|---|---|---|
+| F1 | A string row that opens with an IDE element is dropped whole. In list content, the IDE blocks are removed before the row-level checks run, so a row of IDE blocks and typed text is judged on the typed text | cli-developer |
+| F2 | The interrupt check compares lengths before it joins a row's text, so a huge prompt is not joined into one string in memory to be compared | cli-developer |
+| F3 | C-160 pins TF1-help-after exactly | test-engineer |
+| F4 | An `origin` of `{}` drops the row, and an `origin` that is not a dict leaves the row to the other rules. P-19's origin test gains both cases | test-engineer, then cli-developer |
+
+The ruling has five costs.
 
 - A message the person typed that opens with one of the dropped tags is left out.
+- A message the person typed as exactly `[Request interrupted by user]` or `[Request interrupted by user for tool use]` is left out.
+- A string-content message that opens with an IDE element loses the text the person typed after it. No local transcript has shown that shape, so the cost is unobserved (derived).
 - The row shapes come from local transcripts of Claude Code, not from a documented interface. Each shape is unverified, and a new Claude Code version can change one (derived).
 - Question B7's request to the owner gains one more transcript, a session in which an IDE attached a selection.
 
-The ruling adds no outbound path. A slice holds fewer messages, and a cursor on a dropped row no longer resends the whole transcript.
+The ruling adds no outbound path. The fix round sends less than `08931b6`. A slice holds fewer messages, and a cursor on a dropped row no longer resends the whole transcript.
 
 ### 12.1 Group A, what leaves the machine and where a write lands
 
@@ -7584,19 +7605,23 @@ The controller ruled round 2 of the transcript filter on 2026-11-30 (§12.01). R
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/scripts/semanticly` (`wire_message`, `untyped_row`, `read_wire`, `cut_after`, `transcript_tail`, and the `--file` help). `README.md`, the transcript list under "What is sent, and when". Tests in `tests/plugin/test_privacy.py` (P-19), `tests/cli/test_ingest.py` (C-159) and C-120's `ingest --help` subtest |
-| Implements | §12.01 round 2, rules 1 to 8 |
-| Tests | P-19, C-159 and the C-120 subtest, written first and shown red. P-18 stays green |
+| Files | `plugins/semanticly/scripts/semanticly` (`wire_message`, `untyped_row`, `read_wire`, `cut_after`, `transcript_tail`, and the `--file` help). `README.md`, the transcript list under "What is sent, and when". Tests in `tests/plugin/test_privacy.py` (P-19, P-20), `tests/cli/test_ingest.py` (C-159) and `tests/cli/test_semanticly.py` (C-160) |
+| Implements | §12.01 round 2, rules 1 to 8, and the fix round F1 to F4 |
+| Tests | P-19, C-159 and C-160, written first and shown red in `cfbd8e2` and `a6067bd`. The fix round rewrites P-20 and C-160 and extends P-19's origin test, each red first. P-18 stays green |
 | Agent | test-engineer for the tests, then cli-developer for rules 1 to 7, then tester-docs for rule 8 |
 | Waits on | Task 17 step 6, so the code lands at `scripts/semanticly` |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | `tests/cli`, `tests/plugin` and `tests/smoke` pass. P-18, P-19 and C-159 pass. `ingest --help` shows TF1-help-after. The README holds TF1-readme-after byte for byte, and §8.21's block is brought to the merged README. A cursor that names a dropped row posts only the kept rows after it |
+| Done-check | `tests/cli`, `tests/plugin` and `tests/smoke` pass. P-18, P-19, P-20, C-159 and C-160 pass. A string row that opens with an IDE element reaches no slice. `ingest --help` shows TF1-help-after. The README holds TF1-readme-after byte for byte, and §8.21's block is brought to the merged README. A cursor that names a dropped row posts only the kept rows after it |
 
 Checklist for the builder.
 
 - [ ] The cut finds the cursor among all rows, before the filter, and keeps only filtered rows after it. A cursor the transcript does not hold still posts every kept row with today's stderr line.
 - [ ] The `origin` rule applies only when `origin` is present and is a dict. A row with no `origin` is judged by the other rules alone.
 - [ ] `ingest --file` posts its list as written, with no filter.
+- [x] Round 2 built in `cfbd8e2`, `08931b6`, `5a4416e` and `a6067bd`.
+- [ ] Fix round F1. A string row that opens with an IDE element is dropped whole, and list content loses its IDE blocks before the row-level checks (P-20).
+- [ ] Fix round F2. The interrupt check compares lengths before it joins text.
+- [ ] Fix round F3 and F4. C-160 pins TF1-help-after exactly. `origin` `{}` drops, and a non-dict `origin` is left to the other rules (P-19).
 - [ ] Task 15 reads `rd-112` and `cli-38` as merged.
 
 ### 13.2 Closing verification
