@@ -63,10 +63,27 @@ repository at all, the call named none and the server resolved none. Ask the
 same question, and pass the person's answer as `repo`.
 
 A Cowork task calls `recall` once at its start, and passes `repo` only when
-the task's project instructions name a repository. The first line of that
-result tells the task's hooks whether and where the task's conversation is
-captured. Only that first `recall` decides it. Never call `recall` again,
-and never add a `repo`, to change what the hooks capture.
+the person or the task's project instructions name a repository. The first
+line of that result tells the task's hooks whether and where the task's
+conversation is captured. Only that first `recall` decides it. Never call
+`recall` again, and never add a `repo`, to change what the hooks capture.
+
+In Cowork, a person names a repository for every task in a Cowork project by
+writing it, as `org/slug`, in that project's instructions. A repository the
+person names in a task's conversation is named for that task. When neither
+names one, leave `repo` unset. The server then looks for one in a fixed
+order, which starts with a repository the person chose for this connection
+and then a default an admin set, and the result says which it used. When none
+applies, the result says so and lists the choices. Never write a repository
+into a project's instructions yourself.
+
+In Cowork or a Claude.ai chat the plugin's commands run no CLI, and the
+Semantic.ly tools are the way to Semantic.ly. When the person asks which
+repositories they can use, call `list_repos` and show its list. When no
+Semantic.ly tool is available, Semantic.ly is not connected there. Tell the
+person to connect Semantic.ly on the Semanticly plugin's Connectors tab,
+under Customize > Plugins > Semanticly > Connectors, and then to start a new
+task or conversation.
 
 ## Which repository a call used
 
