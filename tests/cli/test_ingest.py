@@ -195,6 +195,39 @@ class SlicerTests(IngestTestCase):
         self.assertIn("`gone`", err)
         self.assertIn("posts the whole transcript", err)
 
+    def test_a_cursor_on_a_dropped_row_sends_only_the_kept_rows_after_it(self):
+        """Drives `ingest_transcript` → `transcript_tail` → `cut_after` over all rows.
+
+        Each dropped row lies between the typed rows, so a cut taken among the
+        kept rows alone would miss the cursor and post `u1` again.
+        """
+
+        meta = {**row("m1", "user", "meta text"), "isMeta": True}
+        sidechain = {**row("s1", "assistant", [text("sidechain text")]), "isSidechain": True}
+        stdout = row("c1", "user", "<local-command-stdout>ls</local-command-stdout>")
+        self.record_level("write")
+        self.write_transcript(row("u1", "user", "one"), meta, sidechain, stdout,
+                              row("u2", "user", "two"))
+        miss = "is not in this transcript"
+        for cursor in ("m1", "s1", "c1"):
+            with self.subTest(cursor=cursor):
+                self.fake.requests.clear()
+                self.answers(cursor_answer(cursor), fakes.tool_result("Accepted.", ACCEPTED))
+                code, _, err = self.ingest()
+                self.assertEqual(code, 0, err)
+                posted = self.ingest_calls()[1]
+                self.assertEqual(posted["slice"], [wire("u2", "user", "two")])
+                self.assertEqual(posted["after"], cursor)
+                self.assertNotIn(miss, err)
+        with self.subTest(cursor="absent"):
+            self.fake.requests.clear()
+            self.answers(cursor_answer("gone"), fakes.tool_result("Accepted.", ACCEPTED))
+            code, _, err = self.ingest()
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.ingest_calls()[1]["slice"],
+                             [wire("u1", "user", "one"), wire("u2", "user", "two")])
+            self.assertEqual(err.count(miss), 1)
+
 
 # --- the command --------------------------------------------------------------
 
