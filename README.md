@@ -274,6 +274,12 @@ chat has Claude make the matching call, `recall` for `/semanticly:recall`,
 named a repository, `/semanticly:recall` and `/semanticly:remember` first
 make a `list_repos` call, and they send your search text or your fact only
 once a repository applies. The command needs only the connector's sign-in.
+Where Semantic.ly offers a repository picker, `/semanticly:init` calls
+`choose_repository` in place of `list_repos`. `/semanticly:recall` and
+`/semanticly:remember` call it after `list_repos` when no repository
+applies. That call carries nothing and shows you the picker. A repository
+you pick there is stored for the connection, as a choice made in the
+console is.
 
 A Cowork task has no project folder, so no `.semanticly` file applies. On
 Windows the hooks may still use one, as the last paragraph of this section
@@ -783,6 +789,7 @@ This table says how to change the repository.
 |---|---|
 | Another repository for this conversation | Tell Claude its name, as `org/name`. Nothing is stored, and the next conversation starts from the list above again. |
 | Another repository for every conversation | Open `https://app.semantic.ly/settings/connections` and choose the repository for the connection. Claude's message carries a link to the console's page for this when it asks you to choose. |
+| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. Where Claude shows a picker, pick the repository there. It is stored for the connection, as a choice made in the console is, and Claude uses it once it checks the list again. If no picker shows, select "Refresh tools list" in the Semantic.ly connector's menu. |
 
 A repository you name in the conversation overrides your stored choice and
 any default. So does a repository that a project's instructions name, for
