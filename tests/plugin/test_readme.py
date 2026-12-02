@@ -414,19 +414,29 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertNotIn("In a chat, start a new conversation where step 3 says", said)
 
     def test_the_readme_says_which_connector_claude_code_keeps(self):
-        """R-10. Task 15.7, the owner's Claude Code facts and question D93's README note."""
+        """R-10. Task 15.7, the owner's Claude Code facts and question D93's README note.
+
+        The fix round's D2, D3 and D4 rename the heading and reword two phrases.
+        """
 
         sends = section(self.text, "## What the plugin sends to Semantic.ly")
         top = flat(sends.split("\n### ")[0])
         for phrase in ("Claude's own tool calls go through a Semantic.ly connector, which has its "
-                       "own sign-in.", "In the terminal that is the plugin's connector."):
+                       "own sign-in.", "In the terminal that is the plugin's connector.",
+                       "When you also connected Semantic.ly in Claude.ai, Claude Code uses that "
+                       "connector instead in VS Code, in `claude -p` and in the Agent SDK"):
             with self.subTest(top=phrase[:40]):
                 self.assertIn(phrase, top)
-        self.assertNotIn("go through the plugin's connector, which has its own sign-in",
-                         self.readme)
+        for banned in ("go through the plugin's connector, which has its own sign-in",
+                       "VS Code, `claude -p` and the Agent SDK use that connector instead"):
+            with self.subTest(banned=banned[:40]):
+                self.assertNotIn(banned, self.readme)
 
-        heading = "### When you also added Semantic.ly in Claude.ai"
+        heading = "### When you also use Semantic.ly in Claude.ai"
         self.assertIn("\n" + heading + "\n", self.text)
+        self.assertNotIn("When you also added Semantic.ly in Claude.ai", self.text)
+        with self.subTest("top link"):
+            self.assertIn('as "When you also use Semantic.ly in Claude.ai" says', top)
         synced = flat(section(self.text, heading))
         for phrase in ("`semanticly@synced`", "restart Claude Code",
                        "Keep one copy of the plugin on",
@@ -440,8 +450,8 @@ class ReadmeTask15Test(unittest.TestCase):
                              "### In Claude Code"))
         for phrase in ("take their repository from two separate settings",
                        "give it a `.semanticly` file that names the repository",
-                       "the hooks and the commands use that repository, and Claude names it on "
-                       "its own calls",
+                       "the hooks and the commands use that repository, and Claude passes it "
+                       "as `repo` on its own calls",
                        "`semanticly login` and `semanticly init` set up your branch for the "
                        "plugin's connector",
                        "Claude's calls through that connector are refused until it has a branch "
@@ -449,13 +459,13 @@ class ReadmeTask15Test(unittest.TestCase):
             with self.subTest(which=phrase[:40]):
                 self.assertIn(phrase, which)
         for banned in ("set the connection's repository to the one `whoami` shows",
-                       "all use that repository"):
+                       "all use that repository", "Claude names it on its own calls"):
             with self.subTest(banned=banned[:40]):
                 self.assertNotIn(banned, self.readme)
 
         with self.subTest("step 6"):
             steps = dict(numbered_steps(section(self.text, "## Claude Code")))
-            self.assertIn('read "When you also added Semantic.ly in Claude.ai" below',
+            self.assertIn('read "When you also use Semantic.ly in Claude.ai" below',
                           flat(steps["6"]))
 
         with self.subTest("row"):
@@ -494,13 +504,17 @@ class ReadmeTask15Test(unittest.TestCase):
                 self.assertNotIn(banned, self.readme)
 
     def test_the_readme_says_what_a_command_claude_runs_sends_in_the_upload(self):
-        """R-12. Task 15.5, finding 8. P-21's fixture shows the command's rows are left out."""
+        """R-12. Task 15.5, finding 8. P-21's fixture shows the command's rows are left out.
+
+        The fix round's D1 names both rows the upload leaves out.
+        """
 
         found = [p for p in self.text.split("\n\n")
                  if p.startswith("A slash command you type goes as your message")]
         self.assertEqual(len(found), 1)
-        for phrase in ("A `/semanticly:` command that Claude runs itself is a tool call, so it "
-                       "is left out.",
+        self.assertNotIn("is a tool call, so it is left out", flat(found[0]))
+        for phrase in ("A `/semanticly:` command that Claude runs itself is left out of the "
+                       "upload, both Claude's call and the command text Claude Code adds.",
                        "When a reply of Claude's repeats the text Claude gave the command, that "
                        "text goes with the reply."):
             with self.subTest(phrase=phrase[:40]):

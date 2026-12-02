@@ -981,6 +981,7 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         prompt, call, result, body, reply = rows
         self.assertEqual(call["message"]["content"][0]["name"], "Skill")
         self.assertEqual(body["sourceToolUseID"], call["message"]["content"][0]["id"])
+        self.assertEqual(list(call["wireToolInputs"]), [call["message"]["content"][0]["id"]])
         self.assertIs(body["isMeta"], True)
 
         messages = self.slice_through("ingest", rows)

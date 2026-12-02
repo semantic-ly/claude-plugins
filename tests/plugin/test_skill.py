@@ -582,23 +582,49 @@ class CommandText(unittest.TestCase):
                 for pattern in WITHDRAWN:
                     self.assertIsNone(re.search(pattern, text, re.IGNORECASE), pattern)
 
-    def test_recall_and_remember_ask_for_text_before_the_cli(self):
-        """S-34. An empty `$ARGUMENTS` runs no CLI on the Claude Code road (Task 15.3, build-review F3)."""
+    def test_recall_and_remember_ask_for_text_before_they_send(self):
+        """S-34. An empty `$ARGUMENTS` sends nothing in Cowork or a chat, and runs no CLI in Claude Code.
+
+        The Cowork paragraph asks first (Task 15 fix round, K1). The guard after it asks
+        before the first CLI call (Task 15.3, build-review F3).
+        """
 
         asks = {
-            "recall": "When the person gave no text, ask what to look for. Run no CLI until they "
-                      "answer.",
-            "remember": "When the person gave no text, ask what to remember. Run no CLI and send "
-                        "nothing until they answer.",
+            "recall": ("When the person gave no text, ask what to look for, and send nothing "
+                       "until they answer.",
+                       "When the person gave no text, ask what to look for. Run no CLI until "
+                       "they answer."),
+            "remember": ("When the person gave no text, ask what to remember, and send nothing "
+                         "until they answer.",
+                         "When the person gave no text, ask what to remember. Run no CLI and "
+                         "send nothing until they answer."),
         }
-        for name, sentence in asks.items():
+        for name, (on_cowork, guard) in asks.items():
             with self.subTest(command=name):
                 text = command(name)
                 said = flat(text)
-                self.assertEqual(said.count(sentence), 1)
                 cowork = flat(paragraph(text, "The CLI step"))
-                self.assertLess(said.index(cowork) + len(cowork), said.index(sentence))
-                self.assertLess(said.index(sentence), said.index(CLI_CALL))
+                self.assertEqual(said.count(on_cowork), 1)
+                self.assertIn(on_cowork, cowork)
+                self.assertLess(cowork.index("run no CLI"), cowork.index(on_cowork))
+                self.assertEqual(said.count(guard), 1)
+                self.assertLess(said.index(cowork) + len(cowork), said.index(guard))
+                self.assertLess(said.index(guard), said.index(CLI_CALL))
+
+    def test_recall_and_remember_forbid_a_semanticly_tool_after_no_repo(self):
+        """S-35. After `No repo.` Claude neither adds `--repo` nor calls a tool (Task 15 fix round, K2)."""
+
+        phrases = {
+            "recall": ("Do not add `--repo`, and do not call a Semantic.ly tool, to get an "
+                       "answer.", "Do not add `--repo` to get an answer."),
+            "remember": ("Do not add `--repo`, and do not call a Semantic.ly tool, to make the "
+                         "write land.", "Do not add `--repo` to make the write land."),
+        }
+        for name, (after, before) in phrases.items():
+            with self.subTest(command=name):
+                said = flat(paragraph(command(name), "When the CLI prints `No repo.`"))
+                self.assertTrue(said.endswith(after), said)
+                self.assertNotIn(before, flat(command(name)))
 
     def test_each_command_says_a_terminal_is_outside_claude_code(self):
         """S-30. A `!` command runs under `CLAUDECODE`, so `login` and `init` bind nothing there."""

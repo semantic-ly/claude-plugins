@@ -89,7 +89,7 @@ FOREIGN = "This session is not uploaded to {org}/{slug}, because it started unde
 NO_TOKEN = ("Nothing is uploaded from this session, because this machine holds no token for "
             "{org}/{slug}. Run `semanticly login` in a terminal.")
 
-# §6.262 to §6.265. Sentences 12b and 12c are Task 15.13's 15-12b-after and 15-12c-after.
+# §6.262 to §6.265. Sentence 12b is Task 15.13's 15-12b-after, and 12c is the fix round's H1.
 HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
           "fact on this connection's bound branch that nobody has reviewed.")
 SENTENCE_12A = "This project's .semanticly file names `{repo}` as its Semantic.ly repository."
@@ -101,8 +101,9 @@ SENTENCE_12B = ("This project has no Semantic.ly repository. No .semanticly file
 SENTENCE_12C = ("This project has no Semantic.ly repository the plugin can use. No .semanticly "
                 "file names one, and the plugin could not learn whether an organization default "
                 "applies. A repository the person chose in Cowork or on Claude.ai does not apply "
-                "to the plugin's hooks and commands here. The person can write a .semanticly file "
-                "by running `semanticly init` in their own terminal, outside Claude Code.")
+                "to the plugin's hooks and commands here. Once `semanticly login` works in their "
+                "own terminal, outside Claude Code, the person can write a .semanticly file there "
+                "by running `semanticly init`.")
 CONTEXT_SENTENCE = contract.CONTEXT_SENTENCE
 
 # §6.82 log rows

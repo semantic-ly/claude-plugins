@@ -309,9 +309,9 @@ class Hooks(SmokeTestCase):
                     "This project has no Semantic.ly repository the plugin can use. No "
                     ".semanticly file names one, and the plugin could not learn whether an "
                     "organization default applies. A repository the person chose in Cowork or "
-                    "on Claude.ai does not apply to the plugin's hooks and commands here. The "
-                    "person can write a .semanticly file by running `semanticly init` in their "
-                    "own terminal, outside Claude Code.")}})
+                    "on Claude.ai does not apply to the plugin's hooks and commands here. Once "
+                    "`semanticly login` works in their own terminal, outside Claude Code, the "
+                    "person can write a .semanticly file there by running `semanticly init`.")}})
 
     def test_a_bound_project_reaches_the_cli_and_stops_at_the_missing_token(self):
         """The hook reads `.semanticly`, runs the CLI, and logs its refusal in one line."""

@@ -200,7 +200,7 @@ present both sides and never drop one silently.
 
 When the CLI prints `No repo.`, the project has no `.semanticly` file and no
 default applies, and nothing was searched. Relay the line word for word. Do
-not add `--repo` to get an answer.
+not add `--repo`, and do not call a Semantic.ly tool, to get an answer.
 
 When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
@@ -220,8 +220,9 @@ Write this to the Semantic.ly repository this project uses, as one fact.
 $ARGUMENTS
 
 The CLI step below runs the bundled CLI on this computer and works only in
-Claude Code. In Cowork or a Claude.ai chat, run no CLI. Do step 1. Leave
-`repo` unset unless the person or the project's instructions named a
+Claude Code. In Cowork or a Claude.ai chat, run no CLI. When the person gave
+no text, ask what to remember, and send nothing until they answer. Do step 1.
+Leave `repo` unset unless the person or the project's instructions named a
 repository. With `repo` unset, call the `list_repos` tool before any other
 Semantic.ly tool. When its result lists no repository, say so, and send
 nothing. When no line follows `[end repositories]` in its result, no
@@ -280,7 +281,7 @@ repository.
 
 When the CLI prints `No repo.`, the project has no `.semanticly` file and no
 default applies, and nothing was written. Relay the line word for word. Do
-not add `--repo` to make the write land.
+not add `--repo`, and do not call a Semantic.ly tool, to make the write land.
 
 When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
