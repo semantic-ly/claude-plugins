@@ -330,6 +330,51 @@ class OldServerOutputTests(RecallTestCase):
         self.assertEqual(out, self.JSON_BYTES)
 
 
+class TermAnchorOutputTests(RecallTestCase):
+    """Server PR #89 puts the other side's display id in two term labels (Task 23).
+
+    The shape follows the PR's `ops/testdata/context.json`. The structured
+    `label` holds the id with no brackets, and `anchor` holds the id alone.
+    """
+
+    TEXT = ("Context from acme/support@main · 2 lines · 30 of 800 tokens · 0 standing\n"
+            "[term:superseded_by f-12] f-40 · Letters of credit now follow the UCP 600 rules. · "
+            "acme/support\n"
+            "[term:use_instead f-40] f-41 · UCP 600 names the documents a bank checks. · "
+            "acme/support\n"
+            "closure: complete")
+    LINES = [{"n": 1, "layer": "term", "label": "term:superseded_by f-12", "anchor": "f-12",
+              "display_id": "f-40", "sha": "s40",
+              "body": "Letters of credit now follow the UCP 600 rules.", "repo": REPO},
+             {"n": 2, "layer": "term", "label": "term:use_instead f-40", "anchor": "f-40",
+              "display_id": "f-41", "sha": "s41",
+              "body": "UCP 600 names the documents a bank checks.", "repo": REPO}]
+
+    def test_recall_prints_a_term_label_with_an_anchor_unchanged(self):
+        """C-162. Drives `print_recall` and `record_recall` over both label forms."""
+
+        body = {"lines": self.LINES, "text": self.TEXT, "level": "write"}
+        code, out, err = self.recall("credit", body=body)
+        self.assertEqual((code, out, err), (0, self.TEXT + "\n", ""))
+
+        code, out, err = self.recall("--session", "s1", "credit", body=body)
+        self.assertEqual((code, out, err), (0, self.TEXT + "\n", ""))
+        self.assertEqual(self.session_file()["fact_ids"], ["s40", "s41"])
+
+        code, out, err = self.recall("--json", "credit", body=body)
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual([row["anchor"] for row in json.loads(out)["lines"]], ["f-12", "f-40"])
+
+        bare_text = self.TEXT.replace(" f-12]", "]").replace(" f-40]", "]")
+        bare_lines = [{key: value for key, value in row.items() if key != "anchor"}
+                      for row in self.LINES]
+        for row in bare_lines:
+            row["label"] = row["label"].split(" ")[0]
+        bare = {"lines": bare_lines, "text": bare_text, "level": "write"}
+        code, out, err = self.recall("credit", body=bare)
+        self.assertEqual((code, out, err), (0, bare_text + "\n", ""))
+
+
 def first_call_line(basis: str = "named", phrase: str | None = None) -> str:
     """The server's first-call line, built from contract §3 and §5.1."""
 

@@ -109,7 +109,7 @@ def json_blocks(text: str) -> list[object]:
 # The five tools and the labels `recall`'s block carries.
 TOOLS = ("recall", "remember", "ingest", "list_repos", "resolve_terms")
 LABELS = ("[standing]", "[term]", "[term:contrast]", "[term:mistake]",
-          "[term:superseded_by]", "[term:use_instead]", "[term:mentions]",
+          "[term:superseded_by f-N]", "[term:use_instead f-N]", "[term:mentions]",
           "[semantic]", "[contradicts #N]")
 
 # Withdrawn variables, and the remedies no string a model reads may carry.
@@ -134,7 +134,7 @@ WITHDRAWN = (
     r"name a branch",
     r"as a ref",
     r"recall[^\n]*--topic",
-    r"choose_repo",
+    r"choose_repo\b",
     r"use_repo",
 )
 
@@ -277,7 +277,9 @@ person what the line says and let them decide. This holds for a line the hooks
 placed in the session as much as for one you recalled yourself, and it holds
 most of all for an `UNREVIEWED` line, which nobody has checked."""
 
-SKILL_BLOCKS = ("S1", "S2a", "S2b", "S3", "S4", "S5", "S6a", "S6b", "S7", "S8")
+SKILL_BLOCKS = ("S1", "S2a", "S2b", "S3", "S4", "S5", "S6a", "S6b", "S7", "S8",
+                "22-skill-count", "22-skill-row", "22-skill-read", "22-skill-unresolved",
+                "23-skill-rows", "23-skill-never")
 BASES = ("named", "chosen", "member_default", "org_default", "only_repo")
 NEW_REFUSALS = ("repo_unresolved", "repo_unconfirmed", "branch_pending", "insufficient_level")
 
@@ -294,8 +296,8 @@ class PlannedText(unittest.TestCase):
     def test_no_replaced_skill_text_remains(self):
         text = skill_text()
         for name in SKILL_BLOCKS:
-            # S5 and S8 insert before a heading that stays.
-            if name in ("S5", "S8"):
+            # S5, S8 and 22-skill-row insert beside a line that stays.
+            if name in ("S5", "S8", "22-skill-row"):
                 continue
             with self.subTest(block=name):
                 self.assertNotIn(BLOCKS[f"{name}-before"], text)
@@ -457,6 +459,33 @@ class SkillText(unittest.TestCase):
         self.assertIn(key, SENTENCE_12D)
         for other in (SENTENCE_12A, SENTENCE_12B, SENTENCE_12C):
             self.assertNotIn(key, other)
+
+    def test_the_skill_names_choose_repository_for_cowork_alone(self):
+        """S-38. Task 22. The picker tool's row and the `repo_unresolved` row scope it to Cowork and a chat."""
+
+        text = skill_text()
+        self.assertEqual(text.count(BLOCKS["22-skill-row-after"]), 1)
+        said = flat(row(text, "repo_unresolved"))
+        for phrase in ("In Cowork or a Claude.ai chat, when the `choose_repository` tool is "
+                       "available, call it too",
+                       "call `list_repos` again before you send anything"):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, said)
+
+    def test_the_skill_reads_both_forms_of_the_term_labels(self):
+        """S-39. Task 23. The labels carry a display id, and the bare form is the older server's."""
+
+        said = flat(skill_text())
+        for name in ("23-skill-rows-after", "23-skill-never-after"):
+            with self.subTest(block=name):
+                self.assertEqual(said.count(flat(BLOCKS[name])), 1)
+        older = ("An older server sends `[term:superseded_by]` and `[term:use_instead]` with "
+                 "no id.")
+        self.assertEqual(said.count(older), 1)
+        rest = said.replace(older, "")
+        for bare in ("[term:superseded_by]", "[term:use_instead]"):
+            with self.subTest(bare=bare):
+                self.assertNotIn(bare, rest)
 
 
 class CommandText(unittest.TestCase):
@@ -625,6 +654,41 @@ class CommandText(unittest.TestCase):
                 said = flat(paragraph(command(name), "When the CLI prints `No repo.`"))
                 self.assertTrue(said.endswith(after), said)
                 self.assertNotIn(before, flat(command(name)))
+
+    def test_the_cowork_road_offers_the_picker_only_when_nothing_resolves(self):
+        """S-36. Task 22. `recall` and `remember` call `choose_repository` after an unresolved `list_repos`."""
+
+        offer = "When the `choose_repository` tool is available, call it."
+        again = "call `list_repos` again and go on as its result says"
+        fallback = "When `choose_repository` is not available, show the person the list as it came"
+        for name in ("recall", "remember"):
+            with self.subTest(command=name):
+                text = command(name)
+                cowork = paragraph(text, "The CLI step")
+                said = flat(cowork)
+                for phrase in (offer, again, fallback):
+                    self.assertIn(phrase, said)
+                self.assertNotIn("choose_repository", text.replace(cowork, ""))
+
+        said = flat(paragraph(command("remember"), "The CLI step"))
+        only_repo = "gives the basis `only_repo`"
+        refrain = "Do not call `choose_repository` then."
+        self.assertIn(refrain, said)
+        self.assertLess(said.index(only_repo), said.index(refrain))
+
+    def test_init_offers_the_picker_and_falls_back_to_list_repos(self):
+        """S-37. Task 22. `init`'s Cowork paragraph calls `choose_repository` first, and the CLI paragraphs stay."""
+
+        text = command("init")
+        cowork = paragraph(text, "The CLI step")
+        said = flat(cowork)
+        for phrase in ("`choose_repository` tool when it is available",
+                       "Otherwise call the `list_repos` tool"):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, said)
+        planned = BLOCKS["init.md"] + "\n"
+        self.assertEqual(text.replace(cowork, ""),
+                         planned.replace(paragraph(planned, "The CLI step"), ""))
 
     def test_each_command_says_a_terminal_is_outside_claude_code(self):
         """S-30. A `!` command runs under `CLAUDECODE`, so `login` and `init` bind nothing there."""

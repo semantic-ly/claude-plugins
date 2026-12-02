@@ -52,6 +52,14 @@ README_REMINDER_AFTER = (
     "does.`` |")
 
 
+# Task 22.4's 22-readme-change-row-after, with the menu path the controller dropped (R-05).
+README_PICKER_ROW = (
+    "| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. "
+    "Where Claude shows a picker, pick the repository there. It is stored for the connection, as "
+    "a choice made in the console is, and Claude uses it once it checks the list again. If no "
+    "picker shows, select \"Refresh tools list\" in the Semantic.ly connector's menu. |")
+
+
 def load_cli():
     loader = SourceFileLoader("semanticly_readme_cli", str(CLI_PATH))
     module = importlib.util.module_from_spec(
@@ -527,6 +535,30 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertEqual(rows, [README_REMINDER_AFTER])
         self.assertIn(contract.REMINDER + README_REMINDER_SENTENCE, rows[0])
         self.assertNotIn(README_REMINDER_BEFORE, self.text.splitlines())
+
+
+class ReadmeTask22Test(unittest.TestCase):
+    """Task 22.4. The README names `choose_repository` and the picker for a tester (kickoff 2f)."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_readme_names_choose_repository_and_the_picker_row(self):
+        """R-13. The sends paragraph names the call, and the change table gains the picker row."""
+
+        sends = section(section(self.text, "## What the plugin sends to Semantic.ly"),
+                        "### In Claude.ai, Claude Desktop and Cowork")
+        said = flat(sends)
+        for phrase in ("`/semanticly:init` calls `choose_repository` in place of `list_repos`",
+                       "That call carries nothing and shows you the picker"):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, said)
+
+        which = section(section(self.text, "## Which repository Claude uses"),
+                        "### In Claude.ai, Claude Desktop and Cowork")
+        opening = "| Another repository for every conversation, from a task or a chat |"
+        rows = [line for line in which.splitlines() if line.startswith(opening)]
+        self.assertEqual(rows, [README_PICKER_ROW])
 
 
 if __name__ == "__main__":
