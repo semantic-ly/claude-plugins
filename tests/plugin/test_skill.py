@@ -461,16 +461,46 @@ class SkillText(unittest.TestCase):
             self.assertNotIn(key, other)
 
     def test_the_skill_names_choose_repository_for_cowork_alone(self):
-        """S-38. Task 22. The picker tool's row and the `repo_unresolved` row scope it to Cowork and a chat."""
+        """S-38. Task 22. The picker tool's row and the `repo_unresolved` row scope it to Cowork and a chat.
+
+        Each row says the tool is never used in Claude Code, and names Claude Desktop beside
+        Claude.ai (Task 22 fix round, P4).
+        """
 
         text = skill_text()
         self.assertEqual(text.count(BLOCKS["22-skill-row-after"]), 1)
+        chat = "In Cowork or a chat in Claude.ai or Claude Desktop,"
+        tool = flat(row(text, "choose_repository"))
+        self.assertTrue(tool.startswith(f"| `choose_repository` | Never in Claude Code. {chat} "),
+                        tool)
         said = flat(row(text, "repo_unresolved"))
-        for phrase in ("In Cowork or a Claude.ai chat, when the `choose_repository` tool is "
-                       "available, call it too",
+        for phrase in ("Never call `choose_repository` in Claude Code.",
+                       f"{chat} when the tool is available, call it too",
                        "call `list_repos` again before you send anything"):
             with self.subTest(phrase=phrase[:40]):
                 self.assertIn(phrase, said)
+        self.assertLess(said.index("Never call `choose_repository` in Claude Code."),
+                        said.index(chat))
+        for shipped in (tool, said):
+            self.assertNotIn("Claude.ai chat", shipped)
+
+    def test_the_skill_says_a_pick_in_the_picker_sets_the_repository_for_the_connection(self):
+        """Task 22 fix round, P1. A pick is the person's act, and it holds for every conversation."""
+
+        said = flat(paragraph(skill_text(), "`recall`, `resolve_terms`, `list_repos`"))
+        pick = ("A pick in `choose_repository`'s picker is the person's own act, and it sets the "
+                "repository for every conversation on the connection.")
+        self.assertEqual(said.count(pick), 1)
+        self.assertLess(said.index("run without a prompt."), said.index(pick))
+        self.assertLess(said.index(pick), said.index("Each `remember` call"))
+
+    def test_the_unresolved_row_asks_when_list_repos_still_resolves_nothing(self):
+        """Task 22 fix round, P2. After a pick, an empty `list_repos` sends Claude back to asking."""
+
+        said = flat(row(skill_text(), "repo_unresolved"))
+        resend = ("When a line then follows `[end repositories]`, send the call again with `repo` "
+                  "unset.")
+        self.assertIn(f"{resend} Otherwise ask which repository they mean.", said)
 
     def test_the_skill_reads_both_forms_of_the_term_labels(self):
         """S-39. Task 23. The labels carry a display id, and the bare form is the older server's."""
@@ -675,6 +705,19 @@ class CommandText(unittest.TestCase):
         refrain = "Do not call `choose_repository` then."
         self.assertIn(refrain, said)
         self.assertLess(said.index(only_repo), said.index(refrain))
+
+    def test_recall_and_remember_ask_when_list_repos_still_resolves_nothing_after_a_pick(self):
+        """Task 22 fix round, P2. A second unresolved `list_repos` sends Claude back to asking."""
+
+        again = "call `list_repos` again and go on as its result says."
+        ask = ("When no line follows `[end repositories]` again, ask which repository they mean, "
+               "and send nothing until they name one.")
+        fallback = "When `choose_repository` is not available"
+        for name in ("recall", "remember"):
+            with self.subTest(command=name):
+                said = flat(paragraph(command(name), "The CLI step"))
+                self.assertIn(f"{again} {ask} {fallback}", said)
+                self.assertEqual(flat(command(name)).count(ask), 1)
 
     def test_init_offers_the_picker_and_falls_back_to_list_repos(self):
         """S-37. Task 22. `init`'s Cowork paragraph calls `choose_repository` first, and the CLI paragraphs stay."""

@@ -52,12 +52,13 @@ README_REMINDER_AFTER = (
     "does.`` |")
 
 
-# Task 22.4's 22-readme-change-row-after, with the menu path the controller dropped (R-05).
+# Task 22.4's 22-readme-change-row-after with the fix round's P3, and no menu path (R-05).
 README_PICKER_ROW = (
     "| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. "
     "Where Claude shows a picker, pick the repository there. It is stored for the connection, as "
     "a choice made in the console is, and Claude uses it once it checks the list again. If no "
-    "picker shows, select \"Refresh tools list\" in the Semantic.ly connector's menu. |")
+    "picker shows, select \"Refresh tools list\" in the Semantic.ly connector's menu, then run "
+    "`/semanticly:init` again. If none shows after that, use the row above. |")
 
 
 def load_cli():
@@ -559,6 +560,11 @@ class ReadmeTask22Test(unittest.TestCase):
         opening = "| Another repository for every conversation, from a task or a chat |"
         rows = [line for line in which.splitlines() if line.startswith(opening)]
         self.assertEqual(rows, [README_PICKER_ROW])
+        said = flat(rows[0])
+        retry = ("select \"Refresh tools list\" in the Semantic.ly connector's menu, then run "
+                 "`/semanticly:init` again. If none shows after that, use the row above.")
+        self.assertIn(retry, said)
+        self.assertNotIn("Customize >", said)
 
 
 if __name__ == "__main__":
