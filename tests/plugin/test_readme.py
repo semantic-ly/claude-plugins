@@ -459,8 +459,9 @@ class ReadmeTask15Test(unittest.TestCase):
                              "### In Claude Code"))
         for phrase in ("take their repository from two separate settings",
                        "give it a `.semanticly` file that names the repository",
-                       "the hooks and the commands use that repository, and Claude passes it "
-                       "as `repo` on its own calls",
+                       "From your next prompt the hooks and the commands use that repository, "
+                       "and from the next session start Claude passes it as `repo` on its own "
+                       "calls",
                        "`semanticly login` and `semanticly init` set up your branch for the "
                        "plugin's connector",
                        "Claude's calls through that connector are refused until it has a branch "
