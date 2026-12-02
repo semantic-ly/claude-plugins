@@ -963,7 +963,7 @@ class CaptureThroughTheHooksTests(ProofTestCase):
     # The person's term became TYPED_ARG in the prompt and CLAUDE_ARG wherever
     # Claude carried it, so each mark shows which row it travelled in.
 
-    COMMAND_FIXTURE = Path(__file__).resolve().parents[1] / "testdata" / "claude_run_command.jsonl"
+    COMMAND_FIXTURE = Path(__file__).resolve().parent / "testdata" / "claude_run_command.jsonl"
     TYPED_ARG = "zq7typedarg_7e42b1"
     CLAUDE_ARG = "zq7claudearg_3c91d0"
 

@@ -38,6 +38,19 @@ FIELDS = {"username": "dana", "org": "acme", "slug": "support",
 
 CAPTURE_JSON = '{\n  "capture": false\n}'
 
+# Task 15.13's 15-readme-reminder-before and 15-readme-reminder-after, README.md:451.
+README_REMINDER_SENTENCE = (
+    " A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and "
+    "commands here, and `semanticly init` in your own terminal writes the .semanticly file that "
+    "does.")
+README_REMINDER_BEFORE = (
+    "   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`.`` |")
+README_REMINDER_AFTER = (
+    "   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`. A "
+    "repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and "
+    "commands here, and `semanticly init` in your own terminal writes the .semanticly file that "
+    "does.`` |")
+
 
 def load_cli():
     loader = SourceFileLoader("semanticly_readme_cli", str(CLI_PATH))
@@ -486,8 +499,20 @@ class ReadmeTask15Test(unittest.TestCase):
         found = [p for p in self.text.split("\n\n")
                  if p.startswith("A slash command you type goes as your message")]
         self.assertEqual(len(found), 1)
-        self.assertIn("A `/semanticly:` command that Claude runs itself is a tool call, so it is "
-                      "left out.", flat(found[0]))
+        for phrase in ("A `/semanticly:` command that Claude runs itself is a tool call, so it "
+                       "is left out.",
+                       "When a reply of Claude's repeats the text Claude gave the command, that "
+                       "text goes with the reply."):
+            with self.subTest(phrase=phrase[:40]):
+                self.assertIn(phrase, flat(found[0]))
+
+    def test_the_readme_shows_the_reminder_with_its_new_sentence(self):
+        """R-14. Task 15.13, question D100. The "Neither" row quotes the reminder's after bytes."""
+
+        rows = [line for line in self.readme.splitlines() if line.startswith("   | Neither |")]
+        self.assertEqual(rows, [README_REMINDER_AFTER])
+        self.assertIn(contract.REMINDER + README_REMINDER_SENTENCE, rows[0])
+        self.assertNotIn(README_REMINDER_BEFORE, self.readme.splitlines())
 
 
 if __name__ == "__main__":

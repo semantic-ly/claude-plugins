@@ -35,8 +35,7 @@ HOOKS = ("session-start.sh", "sweep.sh", "prompt-recall.sh", "ingest.sh", "memor
 WINDOWS = sys.platform == "win32"
 SECRET = "slt_0123456789abcdef0123456789abcdef"
 
-# Contract §11.1's reminder with question D100's default sentence after it (Task 15.13). D100 is
-# not yet ruled. Under its alternative this is the first sentence alone, as in `strings.py`.
+# Contract §11.1's reminder, then question D100's sentence (Task 15.13), as in `strings.py`.
 UNBOUND = (
     "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in "
     "Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and "

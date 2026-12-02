@@ -33,7 +33,6 @@ from proof import (
 )
 from strings import (
     CAPTURE_OFF,
-    D100_DEFAULT,
     FOREIGN,
     LOOKUP_SENTENCE,
     MEMORY_SENTENCE,
@@ -695,10 +694,8 @@ class NoneAnswerTests(DefaultTestCase):
             self.assertEqual(self.system(out), REMINDER)
             self.assertIn(ROW_15, result.stderr, "waits for the helper's log rows (Task 7)")
 
-    @unittest.skipUnless(D100_DEFAULT, "question D100 was ruled against its default, so H-119 "
-                                       "is not written")
     def test_the_reminder_keeps_the_contract_sentence_first(self):
-        """H-119. Under D100's default, contract §11.1's reminder opens the message whole (Task 15.13)."""
+        """H-119. Contract §11.1's reminder opens the message whole, as question D100 ruled (Task 15.13)."""
 
         self.default(resolved=None)
         result, out = self.start()
