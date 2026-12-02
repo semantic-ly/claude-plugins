@@ -166,6 +166,28 @@ class PromptTests(RecordHooks):
         self.assertEqual(recalls, ["acme/checkout"])
         self.assertNotIn("list_repos", self.tool_names())
 
+    def test_a_file_written_after_a_failed_lookup_applies_at_the_next_prompt(self):
+        """H2. A lookup that did not answer silences the hooks only until a `.semanticly` appears."""
+
+        none = dict(basis="none", level=None, provision=None, repo=None, origin=None)
+        for reason in ("unavailable", "default_unusable", "lookup_killed"):
+            with self.subTest(reason=reason):
+                self.reset()
+                self.ready()
+                self.plant_record(reason=reason, **none)
+                self.fire("prompt")
+                self.nothing_sent("the prompt before the file sent something")
+
+                self.keychain.put(cli.KEYCHAIN_SERVICE,
+                                  cli.keychain_account("acme/checkout", self.origin),
+                                  "slt_checkout")
+                self.bind("acme/checkout")
+                self.fire("prompt")
+                recalls = [c["arguments"]["repo"] for c in self.tool_calls()
+                           if c["name"] == "recall"]
+                self.assertEqual(recalls, ["acme/checkout"])
+                self.assertNotIn("list_repos", self.tool_names())
+
     def test_prompt_recall_false_reads_nothing_under_a_default(self):
         """No request, no record and no output."""
 
@@ -184,6 +206,23 @@ class PromptTests(RecordHooks):
         self.ready(provision="failed")
         for _ in range(2):
             self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
+
+    def test_a_file_naming_another_repository_after_a_failed_branch_applies_at_the_next_prompt(self):
+        """H3. A failed branch silences the default's repository, and a `.semanticly` sends elsewhere."""
+
+        self.ready(provision="failed")
+        self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
+        self.nothing_sent("the prompt before the file sent something")
+
+        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(OTHER, self.origin),
+                          "slt_other")
+        self.bind(OTHER)
+        self.fire("prompt")
+        recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
+        self.assertEqual(recalls, [OTHER])
+        self.assertNotIn("list_repos", self.tool_names())
+        self.assertEqual([r["path"] for r in self.mount.requests if REPO in r["path"]], [],
+                         "a request went to the repository with the failed branch")
 
     def test_a_record_older_than_7_days_sends_nothing(self):
         """Two prompts, a slice and a memory run open no connection and log row 26."""

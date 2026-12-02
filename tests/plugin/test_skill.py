@@ -688,7 +688,7 @@ class CommandText(unittest.TestCase):
     def test_the_cowork_road_offers_the_picker_only_when_nothing_resolves(self):
         """S-36. Task 22. `recall` and `remember` call `choose_repository` after an unresolved `list_repos`."""
 
-        offer = "When the `choose_repository` tool is available, call it."
+        offer = "When the `choose_repository` tool is available, call it with no arguments."
         again = "call `list_repos` again and go on as its result says"
         fallback = "When `choose_repository` is not available, show the person the list as it came"
         for name in ("recall", "remember"):
@@ -725,13 +725,25 @@ class CommandText(unittest.TestCase):
         text = command("init")
         cowork = paragraph(text, "The CLI step")
         said = flat(cowork)
-        for phrase in ("`choose_repository` tool when it is available",
+        for phrase in ("`choose_repository` tool with no arguments when it is available",
                        "Otherwise call the `list_repos` tool"):
             with self.subTest(phrase=phrase[:40]):
                 self.assertIn(phrase, said)
         planned = BLOCKS["init.md"] + "\n"
         self.assertEqual(text.replace(cowork, ""),
                          planned.replace(paragraph(planned, "The CLI step"), ""))
+
+    def test_each_command_calls_choose_repository_with_no_arguments(self):
+        """S-40. Task 15 re-audit fix round, K3. The first call names no argument, so it carries nothing."""
+
+        for name in COMMANDS:
+            with self.subTest(command=name):
+                said = flat(paragraph(command(name), "The CLI step"))
+                first = said.index("`choose_repository`")
+                start = said.rfind(". ", 0, first) + 2
+                sentence = said[start:said.index(".", first) + 1]
+                self.assertIn("with no arguments", sentence)
+                self.assertEqual(flat(command(name)).count("with no arguments"), 1)
 
     def test_each_command_says_a_terminal_is_outside_claude_code(self):
         """S-30. A `!` command runs under `CLAUDECODE`, so `login` and `init` bind nothing there."""

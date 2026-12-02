@@ -498,14 +498,23 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertNotIn("claude plugin uninstall semanticly@synced", self.readme)
 
     def test_the_readme_scopes_the_lookup_and_failed_branch_cases_to_the_hooks(self):
-        """R-11. Task 15.4, privacy L1. The hooks send nothing, and Claude's own calls still can."""
+        """R-11. Task 15.4, privacy L1. The hooks send nothing, and Claude's own calls still can.
+
+        The Task 15 re-audit fix round's D6 scopes both step 5 sentences, because a
+        `.semanticly` file added mid-session applies at the next prompt.
+        """
 
         steps = dict(numbered_steps(section(self.text, "## Claude Code")))
         step5 = flat(steps["5"])
-        for phrase in ("the message says instead that the hooks send nothing from the session",
-                       "the message says so, and the hooks send nothing from the session."):
+        for phrase in ("the message says instead that the hooks send nothing to that repository",
+                       "the message says so, and the hooks send nothing from the session unless "
+                       "a `.semanticly` file is added to the project."):
             with self.subTest(step5=phrase[:40]):
                 self.assertIn(phrase, step5)
+        for before in ("says instead that the hooks send nothing from the session",
+                       "the hooks send nothing from the session."):
+            with self.subTest(before=before[:40]):
+                self.assertNotIn(before, step5)
         refused = flat(bullet(self.text, "- The server refused your branch."))
         self.assertIn("No prompt is sent, and the hooks recall and upload nothing.", refused)
         for banned in ("nothing is sent from the session", "nothing is recalled or uploaded"):
@@ -536,6 +545,43 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertEqual(rows, [README_REMINDER_AFTER])
         self.assertIn(contract.REMINDER + README_REMINDER_SENTENCE, rows[0])
         self.assertNotIn(README_REMINDER_BEFORE, self.text.splitlines())
+
+
+class ReadmeReauditTest(unittest.TestCase):
+    """The Task 15 re-audit fix round, D5, D7 and D8. Each phrase is compared folded."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.readme = flat(self.text)
+
+    def test_the_readme_says_a_file_added_mid_session_applies_at_the_next_prompt(self):
+        """R-15. D5, privacy 1.3. The paragraph follows the list of cases the hooks send nothing in."""
+
+        blocks = self.text.split("\n\n")
+        lead = "The plugin's hooks send nothing from a session in these cases."
+        self.assertEqual(blocks.count(lead), 1)
+        at = blocks.index(lead)
+        self.assertTrue(blocks[at + 1].startswith("- "), blocks[at + 1][:60])
+        self.assertEqual(flat(blocks[at + 2]),
+                         "A `.semanticly` file added to the project during a session applies at "
+                         "your next prompt, and the hooks then send to the repository it names.")
+
+    def test_the_readme_says_a_new_file_moves_the_hooks_at_the_next_prompt(self):
+        """R-16. D7, privacy 1.4. The hooks move at the next prompt, and Claude's `repo` at the next start."""
+
+        self.assertIn("From your next prompt the hooks and the commands use that repository, and "
+                      "from the next session start Claude passes it as `repo` on its own calls.",
+                      self.readme)
+        self.assertNotIn("From the next session start, the hooks and the commands use that "
+                         "repository", self.readme)
+
+    def test_the_readme_says_a_choose_repository_call_carries_nothing(self):
+        """R-17. D8, scope gap 7. The sentence follows the `list_repos` one in the sends section."""
+
+        sends = flat(section(section(self.text, "## What the plugin sends to Semantic.ly"),
+                             "### In Claude.ai, Claude Desktop and Cowork"))
+        self.assertIn("A `list_repos` call carries nothing. A `choose_repository` call carries "
+                      "nothing too.", sends)
 
 
 class ReadmeTask22Test(unittest.TestCase):
