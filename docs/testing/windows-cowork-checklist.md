@@ -3,7 +3,7 @@
 Thank you for testing the Semantic.ly plugin in Cowork on Windows. This
 check finds out how the plugin's hooks can tell a Cowork task from a Claude
 Code session on Windows. It takes about 20 minutes. You send back one log
-file and one transcript, with your user name removed.
+file and one transcript.
 
 ## Before you start
 
@@ -70,6 +70,9 @@ The probe is a short script. It writes one log file and sends nothing.
    the plugin's README say.
 3. Start a new task and type `Say hello.`
 4. Close the task.
+5. Open `%USERPROFILE%\semanticly-probe\log.txt` in Notepad. If the file is
+   missing or empty, the Cowork task ran no probe. Note that, and go on to
+   part 3.
 
 ## 3. Run one Claude Code session
 
@@ -85,12 +88,16 @@ Replace your Windows user name with `<user>` everywhere in what you send.
 - `~/semanticly-probe/log.txt` (`%USERPROFILE%\semanticly-probe\log.txt`)
 - The file that the Cowork task's `transcript_path` line names. You ran the
   Cowork task first, so its lines come first in the log, and its
-  `transcript_path` line is the first one
+  `transcript_path` line is the first one. Skip this if the Cowork task ran
+  no probe. If the file is not on this computer, say so
 - Your Windows version, your Claude desktop app version and, if you ran
   part 3, the output of `claude --version`
 - Whether the Cowork task showed a message from Semantic.ly when it
   started, and its text
 - Anything that failed, with its text
+
+Read the transcript before you send it, and remove your name, your email
+address and any line you would not share.
 
 ## 5. Clean up
 
