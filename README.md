@@ -24,8 +24,9 @@ before you sign in with `semanticly login`. A token in the
 `SEMANTICLY_TOKEN` environment variable counts as signed in. Claude's own
 tool calls go through a Semantic.ly connector, which has its own sign-in.
 In the terminal that is the plugin's connector. When you also connected
-Semantic.ly in Claude.ai, VS Code, `claude -p` and the Agent SDK use that
-connector instead, as "When you also added Semantic.ly in Claude.ai" says.
+Semantic.ly in Claude.ai, Claude Code uses that connector instead in VS
+Code, in `claude -p` and in the Agent SDK, as "When you also use
+Semantic.ly in Claude.ai" says.
 Claude can also run `/semanticly:recall` or `/semanticly:remember` itself,
 which sends through the CLI and needs `semanticly login`. In Cowork or a
 Claude.ai chat, the three commands go through the plugin's connector too.
@@ -233,9 +234,9 @@ verbatim, with each message's id and role. These are left out.
 A slash command you type goes as your message, with its arguments. Text you
 paste into a message goes too. A prompt that a program writes through the
 Claude Agent SDK is uploaded like one you type. A `/semanticly:` command
-that Claude runs itself is a tool call, so it is left out. When a reply of
-Claude's repeats the text Claude gave the command, that text goes with the
-reply.
+that Claude runs itself is left out of the upload, both Claude's call and
+the command text Claude Code adds. When a reply of Claude's repeats the
+text Claude gave the command, that text goes with the reply.
 
 Some of what you type is left out with them. A message that opens with the
 output of a built-in command, a shell command run with `!` or its output, or
@@ -482,14 +483,14 @@ send nothing under a default. That does not hold in Cowork, because the
    same. The hooks and the three commands work without this step. A session
    run with `claude -p` cannot do this sign-in, so sign in once from an
    interactive session first. When you also connected Semantic.ly in
-   Claude.ai, read "When you also added Semantic.ly in Claude.ai" below.
+   Claude.ai, read "When you also use Semantic.ly in Claude.ai" below.
 
 The CLI reaches `https://api.semantic.ly` with no configuration. When the
 `HTTPS_PROXY` environment variable names a proxy, the CLI's requests go
 through it. On macOS and Windows, a proxy in the system's network settings
 counts too. On Linux, only the variable counts.
 
-### When you also added Semantic.ly in Claude.ai
+### When you also use Semantic.ly in Claude.ai
 
 A plugin you added in Claude.ai or Cowork also appears in Claude Code, as
 `semanticly@synced`, and it can arrive turned off. Keep one copy of the
@@ -736,9 +737,9 @@ To make the hooks and Claude's calls agree in a project, give it a
 `.semanticly` file that names the repository. Run
 `semanticly init --repo <org>/<repo>` in your own terminal, inside the
 project. From the next session start, the hooks and the commands use that
-repository, and Claude names it on its own calls. Through
-`claude.ai semanticly` those calls can be refused until that connection
-has a branch there, as the next paragraph says.
+repository, and Claude passes it as `repo` on its own calls. Through
+`claude.ai semanticly` those calls can be refused until that connection has
+a branch there, as the next paragraph says.
 
 A Semantic.ly connector you added in Claude.ai can also appear in Claude
 Code, and it is a separate connection from the plugin's own. `semanticly
