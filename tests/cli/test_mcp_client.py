@@ -226,7 +226,7 @@ class WhoamiTests(McpTestCase):
 
         mount = self.mount({
             "GET /v1/whoami": fakes.http_answer(
-                200, {"org": "jordan", "token": "cli", "agent": None, "scopes": ["read"]}),
+                200, {"org": "tester", "token": "cli", "agent": None, "scopes": ["read"]}),
             "GET /v1/repos/acme/support/branches": fakes.http_answer(200, {"branches": []}),
         })
         os.environ["SEMANTICLY_API_URL"] = mount.url
@@ -243,7 +243,7 @@ class WhoamiTests(McpTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(bearers("/v1/whoami"), [f"Bearer {UNSCOPED_SECRET}"])
         self.assertEqual(bearers("/v1/repos/acme/support/branches"), [f"Bearer {REPO_SECRET}"])
-        self.assertIn("org    jordan", out)
+        self.assertIn("org    tester", out)
 
         os.environ["SEMANTICLY_TOKEN"] = "slt_ci"
         code, _, err = self.run_cli(["whoami"])

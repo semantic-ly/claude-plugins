@@ -57,7 +57,7 @@ def branch_rows(now: datetime) -> list[dict]:
     return [
         {"name": "agents/team/shared", "bound_connections": 3,
          "last_write_at": stamp(now - timedelta(hours=3, minutes=1)), "bound": False},
-        {"name": "agents/jordan/claude-code", "bound_connections": 1,
+        {"name": "agents/tester/claude-code", "bound_connections": 1,
          "last_write_at": stamp(now - timedelta(days=2, minutes=1)), "bound": True},
         {"name": "agents/kim/codex", "bound_connections": 0,
          "last_write_at": stamp(now - timedelta(minutes=5, seconds=10)), "bound": False},
@@ -69,7 +69,7 @@ def branch_rows(now: datetime) -> list[dict]:
 EXPECTED_ROWS = [
     "  1. agents/team/shared",
     "     shared by 3 connections · last write 3h ago",
-    "  2. agents/jordan/claude-code",
+    "  2. agents/tester/claude-code",
     "     shared by 1 connection · last write 2d ago · bound",
     "  3. agents/kim/codex",
     "     no connections · last write 5m ago",
@@ -82,7 +82,7 @@ EXPECTED_ROWS = [
 EXPECTED_ROWS_AFTER_FIRST = [
     "  2. agents/team/shared",
     "     shared by 3 connections · last write 3h ago",
-    "  3. agents/jordan/claude-code",
+    "  3. agents/tester/claude-code",
     "     shared by 1 connection · last write 2d ago · bound",
     "  4. agents/kim/codex",
     "     no connections · last write 5m ago",
@@ -91,7 +91,7 @@ EXPECTED_ROWS_AFTER_FIRST = [
 ]
 
 
-def provision_bound(branch: str = "agents/jordan") -> dict:
+def provision_bound(branch: str = "agents/tester") -> dict:
     """The `200` of `POST …/provision`, which the CLI reads for `branch` alone."""
 
     return fakes.http_answer(200, {"repo": "acme/support", "branch": branch})
@@ -122,7 +122,7 @@ def provision_route(plain: list[dict], connector: list[dict] | None = None):
 
 def bound_answer(branch: str) -> dict:
     return fakes.http_answer(200, {"repo": "acme/support", "branch": branch,
-                                   "bound_by": "jordan", "bound_at": "2026-11-07T12:00:00Z"})
+                                   "bound_by": "tester", "bound_at": "2026-11-07T12:00:00Z"})
 
 
 class Terminal(io.StringIO):
@@ -146,11 +146,11 @@ class InitTestCase(CliTestCase):
                 "token": REPO_SECRET, "token_id": "tok-1", "repo": "acme/support",
                 "scopes": ["read", "write"], "level": "write",
                 "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
-                "username": "jordan"}),
+                "username": "tester"}),
             f"GET {BRANCHES_PATH}": fakes.http_answer(
                 200, {"branches": branch_rows(datetime.now(UTC))}),
-            f"PUT {BINDING_PATH}": bound_answer("agents/jordan/claude-code"),
-            f"PUT {CLIENT_BINDING_PATH}": bound_answer("agents/jordan/claude-code"),
+            f"PUT {BINDING_PATH}": bound_answer("agents/tester/claude-code"),
+            f"PUT {CLIENT_BINDING_PATH}": bound_answer("agents/tester/claude-code"),
             **overrides,
         }
         mount = fakes.FakeMount(script)
@@ -165,7 +165,7 @@ class InitTestCase(CliTestCase):
         cli.keychain_set("*", UNSCOPED_SECRET)
         if repo_token:
             cli.keychain_set("acme/support", REPO_SECRET)
-        cli.write_config({"console_url": CONSOLE, "username": "jordan"})
+        cli.write_config({"console_url": CONSOLE, "username": "tester"})
 
     def keychain_writes(self) -> list[dict]:
         return [c for c in self.shim.calls()
@@ -261,13 +261,13 @@ class InteractiveInitTests(InitTestCase):
         for row in EXPECTED_ROWS:
             self.assertIn(row, out)
         self.assertIn(f"{CONSOLE}/acme/support/branches", out)
-        self.assertIn("agents/jordan/claude-code", out)
+        self.assertIn("agents/tester/claude-code", out)
 
         binding = self.requests_to(mount, "PUT", BINDING_PATH)
         client = self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)
-        self.assertEqual([r["body"] for r in binding], [{"branch": "agents/jordan/claude-code"}])
+        self.assertEqual([r["body"] for r in binding], [{"branch": "agents/tester/claude-code"}])
         self.assertEqual([r["body"] for r in client], [
-            {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/jordan/claude-code"}])
+            {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/tester/claude-code"}])
         self.assertEqual(cli.CLAUDE_CODE_CLIENT_ID, CLAUDE_CODE_CLIENT_ID)
         for request in [*binding, *client, *self.requests_to(mount, "GET", BRANCHES_PATH)]:
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
@@ -455,7 +455,7 @@ class NewServerInitTests(InitTestCase):
         """Drives `init_interactive` → `provision_both` over both calls and one `202`."""
 
         mount = self.new_server(provision=provision_route(
-            [provision_pending(), provision_bound("agents/jordan")]))
+            [provision_pending(), provision_bound("agents/tester")]))
         self.sign_in(repo_token=True)
 
         code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
@@ -469,7 +469,7 @@ class NewServerInitTests(InitTestCase):
         self.assertEqual({r["body"]["client_id"] for r in connector}, {CLAUDE_CODE_CLIENT_ID})
         for request in calls:
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
-        self.assertTrue(out.splitlines()[-1].endswith("Your branch on acme/support is agents/jordan."),
+        self.assertTrue(out.splitlines()[-1].endswith("Your branch on acme/support is agents/tester."),
                         out.splitlines()[-1])
         self.assertEqual(self.puts(mount), [], "no binding call goes with row 1")
 
@@ -557,7 +557,7 @@ class NewServerInitTests(InitTestCase):
             self.assertIn(row, out)
         self.assertEqual(self.provisions(mount), [])
         self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
-                         [{"branch": "agents/jordan/claude-code"}])
+                         [{"branch": "agents/tester/claude-code"}])
 
 
 # --- the connections link with no named repository -------------------------

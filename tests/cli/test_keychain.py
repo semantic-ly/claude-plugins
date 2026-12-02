@@ -37,7 +37,7 @@ NO_KEYCHAIN = (
 # `whoami` and `remember` over `/v1`.
 SCRIPT = {
     "recall": fakes.tool_result("", {"lines": [], "text": "", "level": "read"}),
-    "GET /v1/whoami": fakes.http_answer(200, {"org": "jordan", "scopes": ["read"]}),
+    "GET /v1/whoami": fakes.http_answer(200, {"org": "tester", "scopes": ["read"]}),
     "remember": fakes.tool_result("", {"written": []}),
 }
 
