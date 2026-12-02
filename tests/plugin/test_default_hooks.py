@@ -207,22 +207,39 @@ class PromptTests(RecordHooks):
         for _ in range(2):
             self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
 
-    def test_a_file_naming_another_repository_after_a_failed_branch_applies_at_the_next_prompt(self):
-        """H3. A failed branch silences the default's repository, and a `.semanticly` sends elsewhere."""
+    def test_a_file_written_after_a_failed_branch_applies_at_the_next_prompt(self):
+        """H-121. H3 and fix round 2's V1. A `.semanticly` sends to the repository it names.
 
-        self.ready(provision="failed")
-        self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
-        self.nothing_sent("the prompt before the file sent something")
+        The file may name another repository or the one whose branch failed,
+        because the hooks read a live file before the session record.
+        """
 
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(OTHER, self.origin),
-                          "slt_other")
-        self.bind(OTHER)
-        self.fire("prompt")
-        recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
-        self.assertEqual(recalls, [OTHER])
-        self.assertNotIn("list_repos", self.tool_names())
-        self.assertEqual([r["path"] for r in self.mount.requests if REPO in r["path"]], [],
-                         "a request went to the repository with the failed branch")
+        with self.subTest(file="another repository"):
+            self.ready(provision="failed")
+            self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
+            self.nothing_sent("the prompt before the file sent something")
+
+            self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(OTHER, self.origin),
+                              "slt_other")
+            self.bind(OTHER)
+            self.fire("prompt")
+            recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
+            self.assertEqual(recalls, [OTHER])
+            self.assertNotIn("list_repos", self.tool_names())
+            self.assertEqual([r["path"] for r in self.mount.requests if REPO in r["path"]], [],
+                             "a request went to the repository with the failed branch")
+
+        with self.subTest(file="the repository whose branch failed"):
+            self.reset()
+            self.ready(provision="failed")
+            self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
+            self.nothing_sent("the prompt before the file sent something")
+
+            self.bind(REPO)
+            self.fire("prompt")
+            recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
+            self.assertEqual(recalls, [REPO])
+            self.assertNotIn("list_repos", self.tool_names())
 
     def test_a_record_older_than_7_days_sends_nothing(self):
         """Two prompts, a slice and a memory run open no connection and log row 26."""
@@ -323,6 +340,46 @@ class CaptureTests(RecordHooks):
         self.ready(provision="failed")
         for hook in ("ingest", "memory"):
             self.assert_sends_nothing(hook, logged(ROW_24, hook))
+        self.nothing_sent()
+
+    def bind_after_a_failed_lookup(self) -> None:
+        """A `none` record from a lookup that did not answer, then a `.semanticly` for `acme/checkout`."""
+
+        self.ready()
+        self.plant_record(reason="unavailable", basis="none", level=None, provision=None,
+                          repo=None, origin=None)
+        self.record_path("injected.json").unlink()
+        self.keychain.put(cli.KEYCHAIN_SERVICE,
+                          cli.keychain_account("acme/checkout", self.origin), "slt_checkout")
+        self.bind("acme/checkout")
+
+    def test_a_file_bound_after_a_failed_lookup_uploads_the_whole_session_after_a_prompt(self):
+        """D9. After the prompt's recall, the first upload starts at the transcript's first message."""
+
+        self.bind_after_a_failed_lookup()
+        self.fire("prompt")
+        self.fire("ingest", event="PreCompact")
+        posts = self.posts()
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]["repo"], "acme/checkout")
+        self.assertNotIn("after", posts[0])
+        self.assertEqual([m["uuid"] for m in posts[0]["slice"]], ["u1", "u1a"])
+
+    def test_a_file_bound_after_a_failed_lookup_uploads_nothing_with_prompt_recall_off(self):
+        """D9, hook-review 2. With no recall in the session no level is recorded, so nothing is sent."""
+
+        self.bind_after_a_failed_lookup()
+        (self.sem / "config.json").write_text(
+            json.dumps({"username": "dana", "prompt_recall": False}), encoding="utf-8")
+        self.fire("prompt")
+        self.nothing_sent("the prompt sent something with prompt_recall false")
+        held = "this session has no recorded level on `acme/checkout`, so "
+        lines = {"ingest": f"semanticly[ingest]: {held}its transcript is not captured.\n",
+                 "memory": f"semanticly[memory]: {held}the project's memory is not captured.\n"}
+        for event in ("PreCompact", "SessionEnd"):
+            for hook in ("ingest", "memory"):
+                with self.subTest(event=event, hook=hook):
+                    self.assert_sends_nothing(hook, lines[hook], event=event)
         self.nothing_sent()
 
     def test_capture_off_stops_the_capture_hooks_and_leaves_recall_on(self):

@@ -494,6 +494,17 @@ class SkillText(unittest.TestCase):
         self.assertLess(said.index("run without a prompt."), said.index(pick))
         self.assertLess(said.index(pick), said.index("Each `remember` call"))
 
+    def test_the_skill_calls_choose_repository_with_no_arguments(self):
+        """S-41. Task 15 re-audit fix round 2, K4. Both rows that call the picker name no argument."""
+
+        text = skill_text()
+        for name, phrase in (
+                ("choose_repository", "call it with no arguments when the person asks"),
+                ("repo_unresolved", "when the tool is available, call it too, with no arguments,")):
+            with self.subTest(row=name):
+                self.assertIn(phrase, flat(row(text, name)))
+        self.assertEqual(flat(text).count("with no arguments"), 2)
+
     def test_the_unresolved_row_asks_when_list_repos_still_resolves_nothing(self):
         """Task 22 fix round, P2. After a pick, an empty `list_repos` sends Claude back to asking."""
 

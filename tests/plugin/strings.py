@@ -33,7 +33,7 @@ LOOKUP_SENTENCE = (
     "the project. The next session start checks again.")
 
 # §6.251, variants 1 to 5. Variant 1 is the contract's §11.4 sentence. Variant 5 is the
-# Task 15 re-audit fix round's H3.
+# Task 15 re-audit fix round 2's V1, because a file naming the same repository sends too.
 VARIANT_1 = contract.DEFAULT_SENTENCE
 VARIANT_2 = (
     "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to "
@@ -52,8 +52,8 @@ VARIANT_4 = (
 VARIANT_5 = (
     "The Semantic.ly hooks send nothing to {org}/{slug}, {phrase}, because they could not "
     "confirm a branch for you there. No prompt is sent, and they recall and upload nothing "
-    "until this connection has a branch, unless a .semanticly file in this project names "
-    "another repository. Each session start checks again.")
+    "until this connection has a branch, unless a .semanticly file is added to the project. "
+    "Each session start checks again.")
 
 # §6.252
 UNANNOUNCED_LINE = (

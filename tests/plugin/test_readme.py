@@ -548,24 +548,35 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertNotIn(README_REMINDER_BEFORE, self.text.splitlines())
 
 
+# Fix round 2's D9, narrowed to the hooks' recall. The README wraps it at 76.
+README_MIDSESSION_AFTER = (
+    "A `.semanticly` file added to the project during a session applies at your next prompt, "
+    "and prompts then go to the repository it names. The session is uploaded there once the "
+    "hooks' recall shows you can write to it. That first upload holds the whole session, "
+    "including what you wrote before the file was added.")
+
+
 class ReadmeReauditTest(unittest.TestCase):
-    """The Task 15 re-audit fix round, D5, D7 and D8. Each phrase is compared folded."""
+    """The Task 15 re-audit fix rounds, D5, D7 to D10. Each phrase is compared folded."""
 
     def setUp(self):
         self.text = README.read_text(encoding="utf-8")
         self.readme = flat(self.text)
 
     def test_the_readme_says_a_file_added_mid_session_applies_at_the_next_prompt(self):
-        """R-15. D5, privacy 1.3. The paragraph follows the list of cases the hooks send nothing in."""
+        """R-15. D5 and fix round 2's D9. The paragraph follows the cases the hooks send nothing in.
+
+        D9 names the hooks' recall, because `/semanticly:recall` runs the CLI
+        without `--session` and a connector `recall` writes nothing on this
+        machine, so neither records the level the capture gate reads.
+        """
 
         blocks = self.text.split("\n\n")
         lead = "The plugin's hooks send nothing from a session in these cases."
         self.assertEqual(blocks.count(lead), 1)
         at = blocks.index(lead)
         self.assertTrue(blocks[at + 1].startswith("- "), blocks[at + 1][:60])
-        self.assertEqual(flat(blocks[at + 2]),
-                         "A `.semanticly` file added to the project during a session applies at "
-                         "your next prompt, and the hooks then send to the repository it names.")
+        self.assertEqual(flat(blocks[at + 2]), README_MIDSESSION_AFTER)
 
     def test_the_readme_says_a_new_file_moves_the_hooks_at_the_next_prompt(self):
         """R-16. D7, privacy 1.4. The hooks move at the next prompt, and Claude's `repo` at the next start."""
@@ -583,6 +594,17 @@ class ReadmeReauditTest(unittest.TestCase):
                              "### In Claude.ai, Claude Desktop and Cowork"))
         self.assertIn("A `list_repos` call carries nothing. A `choose_repository` call carries "
                       "nothing too.", sends)
+
+
+    def test_the_readme_says_each_upload_runs_from_the_last_one_to_the_same_repository(self):
+        """R-18. Fix round 2's D10. A file added mid-session uploads the whole session to its repository."""
+
+        rows = [line for line in self.text.splitlines()
+                if line.startswith("| Before compaction and at session end |")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("| The session transcript since its last upload to the same repository, ",
+                      rows[0])
+        self.assertNotIn("since the last upload,", rows[0])
 
 
 class ReadmeTask22Test(unittest.TestCase):
