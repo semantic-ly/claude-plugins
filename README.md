@@ -127,7 +127,10 @@ The plugin's hooks send nothing from a session in these cases.
   prompts and its transcript still go to the file's repository.
 
 A `.semanticly` file added to the project during a session applies at your
-next prompt, and the hooks then send to the repository it names.
+next prompt, and prompts then go to the repository it names. The session is
+uploaded there once the hooks' recall shows you can write to it. That first
+upload holds the whole session, including what you wrote before the file
+was added.
 
 The plugin leaves a transcript out of the default in these cases.
 
@@ -179,7 +182,7 @@ into every session.
 |---|---|---|
 | Each session start | A recall request for the repository, with the session's id and no search text. The facts that come back are added to the session's context. | Either |
 | Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
-| Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
+| Before compaction and at session end | The session transcript since its last upload to the same repository, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
 | Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through a Semantic.ly connector, the plugin's or the one you connected in Claude.ai. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. | The connector connected and signed in. No `semanticly login` is needed |
 
