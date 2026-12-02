@@ -22,6 +22,8 @@
 | PR #5, question D90's rerun, the owner's Claude Code facts and server PR #88, all of 2026-12-01 | The merge of Task 21 as `71bd3ab`, privacy-auditor's check of Task 21's fixes, the owner's rerun of Task 20.7's checks, the owner's runs in Claude Code with https://code.claude.com/docs/en/mcp ("Scope hierarchy and precedence") and https://code.claude.com/docs/en/plugins/loading, and server PR `semantic-ly/one-shot#88`, merged on 2026-12-02 as `d447527`, with the server's `DECISIONS.md` and `picker.html` at that commit | Recorded in §12.0 and Task 20.7. Tasks 15.3 to 15.9 and Task 22 build them |
 | Task 20's build reviews, PR #4, the owner's Task 20.7 checks and ruling D89, all of 2026-12-01 | privacy-auditor's and scope-keeper's reviews of the built Task 20, the fix round `89a8c03`, `198f126` and `4da832c`, the merge of PR #4 as `1976100`, the owner's report of the Task 20.7 checks and a server error, and the owner's ruling D89 | Recorded in §12.0 and Task 20.7. Task 21 builds D89 |
 
+| `claude-platform-expert`'s answers to question B19, 2026-12-02 | Read against Claude Code 2.1.311, citing https://claude.com/docs/third-party/claude-desktop/extensions, https://code.claude.com/docs/en/plugins/loading, the CLI reference's "plugin disable", https://claude.com/docs/third-party/claude-desktop/data-storage and https://claude.com/docs/connectors/building/mcp-apps/entry-points, and local VS Code transcripts | Recorded in question B19 (§12.2). Tasks 15.5, 15.6, 15.7, 15.8 and 22 take them |
+
 - Where the contract and the rulings disagree, the contract wins on bytes and the rulings win on intent.
 - Each such disagreement is a question in §12.
 
@@ -32,7 +34,7 @@
 | Repository | `semantic-ly/claude-plugins` |
 | Branch | `feat/add-connection-modifications`, at `71bd3ab` before this revision, equal to `main` |
 | `main` | `71bd3ab` on `origin/main`, at `0.1.0`, since PR #5 merged on 2026-12-01. Tag `v0.1.0` is on `18085bd` |
-| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README. Revised on 2026-12-01 at `956f24c`, which `main` also holds, for gate G2's pass and rulings D75 to D77, which add Task 20. Task 20 awaits answers to questions D78 to D83 and B18, and each has a default it can build on. Revised again on 2026-12-01 at `840834d` for the owner's later rulings D80, D81 and D84 and for the reviews of `f46f567`. Task 20 now awaits answers to questions D78, D79, D82, D83, D85, D86 and B18, and each has a default it can build on. Revised again on 2026-12-01 after `d35c41e` for the reviews of `d35c41e` by release-engineer, privacy-auditor and scope-keeper, and for the owner's ruling D87. Revised again on 2026-12-01 after `5b096e4` for the re-checks of `5b096e4`. release-engineer gave a go, privacy-auditor raised F1 to F4, and scope-keeper raised one question and four stale passages. The owner reconfirmed D87 that day. Revised again after `f9faeae` for privacy-auditor's narrow check, and the controller took question D88's alternative under D87. Task 20 was then built and merged as PR #4. Revised again on 2026-12-01 at `460f02f` for Task 20's build reviews and fix round, the owner's Task 20.7 checks, a server error the owner met, and the owner's ruling D89, which adds Task 21. Task 21 is ready to build, and its step 1 is in `460f02f`. Questions D78, D79, D82, D83, D85, D86, D90, D91 and B18 stay open, and each has a default the build can take. Revised again on 2026-12-01 at `71bd3ab`, after PR #5 merged Task 21, for question D90's rerun, privacy L1 and finding 8, build-review F3, the owner's Claude Code facts, the Windows tester and server PR #88. Task 15 gains Tasks 15.3 to 15.12, and Task 22 is new. Questions D92 to D99, B19 and S4 are new, and each has a default. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, which Task 15.13 builds. D100 and S5 are new. The owner says server PRs #88 and #89 were deployed on 2026-12-02. Revised again after scope-keeper's review of this revision and the merge of server PR #88 on 2026-12-02 |
+| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README. Revised on 2026-12-01 at `956f24c`, which `main` also holds, for gate G2's pass and rulings D75 to D77, which add Task 20. Task 20 awaits answers to questions D78 to D83 and B18, and each has a default it can build on. Revised again on 2026-12-01 at `840834d` for the owner's later rulings D80, D81 and D84 and for the reviews of `f46f567`. Task 20 now awaits answers to questions D78, D79, D82, D83, D85, D86 and B18, and each has a default it can build on. Revised again on 2026-12-01 after `d35c41e` for the reviews of `d35c41e` by release-engineer, privacy-auditor and scope-keeper, and for the owner's ruling D87. Revised again on 2026-12-01 after `5b096e4` for the re-checks of `5b096e4`. release-engineer gave a go, privacy-auditor raised F1 to F4, and scope-keeper raised one question and four stale passages. The owner reconfirmed D87 that day. Revised again after `f9faeae` for privacy-auditor's narrow check, and the controller took question D88's alternative under D87. Task 20 was then built and merged as PR #4. Revised again on 2026-12-01 at `460f02f` for Task 20's build reviews and fix round, the owner's Task 20.7 checks, a server error the owner met, and the owner's ruling D89, which adds Task 21. Task 21 is ready to build, and its step 1 is in `460f02f`. Questions D78, D79, D82, D83, D85, D86, D90, D91 and B18 stay open, and each has a default the build can take. Revised again on 2026-12-01 at `71bd3ab`, after PR #5 merged Task 21, for question D90's rerun, privacy L1 and finding 8, build-review F3, the owner's Claude Code facts, the Windows tester and server PR #88. Task 15 gains Tasks 15.3 to 15.12, and Task 22 is new. Questions D92 to D99, B19 and S4 are new, and each has a default. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, which Task 15.13 builds. D100 and S5 are new. The owner says server PRs #88 and #89 were deployed on 2026-12-02. Revised again after scope-keeper's review of this revision and the merge of server PR #88 on 2026-12-02. Revised again on 2026-12-02 for `claude-platform-expert`'s answers to question B19 (a), (b), (c) and (e) and its new point (f). They add Task 15.7 changes 7 and 8, test P-22, one change to the committed Windows checklist and question D101, and they give Task 22 the control's real label |
 | Line references | The files at commit `6b62e34`. The plugin, the tests, the workflows and the README are byte-identical to `046ddd5`, where this plan first read them. `git diff --stat 046ddd5 6b62e34` lists files under `.claude/agents/` alone |
 | Phase B | Under way. Tasks 0 to 14 and 17 to 21 are done, and `main` holds them at `71bd3ab` (from `git log`). Tasks 15, 22 and 16 remain (§13.1) |
 | Files changed by Phase A | This plan and no other file |
@@ -6370,9 +6372,9 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 | Group | Questions | Count | State |
 |---|---|---|---|
 | A | A1 to A17 | 17 | all answered on 2026-11-27. A10 answered again on 2026-11-28 |
-| B | B1 to B19 | 19 | B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 answered by the owner on 2026-11-30. B18 is new with Task 20, for `claude-platform-expert`, who answered points (a) to (e) on 2026-12-01. The owner's Task 20.7 check answered point (f) for Cowork the same day, and ruling D89 makes the rest of (f) moot. Points (b), (g) to (j) and the new (k) are open. Question D90's rerun of 2026-12-01 answered (k)'s Cowork half. B19 is new with Tasks 15 and 22. Its point (d) is answered, and (a), (b), (c) and (e) are open |
+| B | B1 to B19 | 19 | B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 answered by the owner on 2026-11-30. B18 is new with Task 20, for `claude-platform-expert`, who answered points (a) to (e) on 2026-12-01. The owner's Task 20.7 check answered point (f) for Cowork the same day, and ruling D89 makes the rest of (f) moot. Points (b), (g) to (j) and the new (k) are open. Question D90's rerun of 2026-12-01 answered (k)'s Cowork half. B19 is new with Tasks 15 and 22. Its point (d) is answered from the server's source. `claude-platform-expert` answered (a) to (c) and (e) on 2026-12-02 and added (f). (b) is answered. (a), (c), (e) and (f) are answered in part, and the Windows tester's report, the owner's Task 22.8 check and Task 15.5's fixture settle the rest |
 | C | C1, C3, C4, C6, C7, C8, C9 | 7 | C1 to C8 answered. C9 is a new note for the server project |
-| D | D1 to D52 and D55 to D100, less the unused D6, D8 and D24 | 95 | D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults. D70 to D74 come with Task 17. The owner answered D70 and D72 on 2026-11-30. The controller took the defaults of D71, D73 and D74 that day, and the owner may override them. D74 closed on 2026-12-01 with gate G2's pass. D75 to D77 are the owner's rulings of 2026-12-01. D78 to D83 come with Task 20 and carry defaults. Later that day the owner overrode D80, ruled D81, and ruled D84 with no earlier question. D85 and D86 are new and carry defaults. D87 is the owner's ruling of 2026-12-01 on the Windows Cowork hooks, which the owner reconfirmed that day. The controller took D88's alternative under D87. D89 is the owner's ruling of 2026-12-01 that removes `disable-model-invocation`. D90 and D91 come with Task 21 and carry defaults. The owner ran D90's checks on 2026-12-01. D92 asks the owner for Task 22's ruling. D93 to D96 and D99 come with Task 15's sub-tasks, and D97 and D98 with Task 22. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, "better message" (Task 15.13). D100 is new with Task 15.13 and carries a default |
+| D | D1 to D52 and D55 to D101, less the unused D6, D8 and D24 | 96 | D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults. D70 to D74 come with Task 17. The owner answered D70 and D72 on 2026-11-30. The controller took the defaults of D71, D73 and D74 that day, and the owner may override them. D74 closed on 2026-12-01 with gate G2's pass. D75 to D77 are the owner's rulings of 2026-12-01. D78 to D83 come with Task 20 and carry defaults. Later that day the owner overrode D80, ruled D81, and ruled D84 with no earlier question. D85 and D86 are new and carry defaults. D87 is the owner's ruling of 2026-12-01 on the Windows Cowork hooks, which the owner reconfirmed that day. The controller took D88's alternative under D87. D89 is the owner's ruling of 2026-12-01 that removes `disable-model-invocation`. D90 and D91 come with Task 21 and carry defaults. The owner ran D90's checks on 2026-12-01. D92 asks the owner for Task 22's ruling. D93 to D96 and D99 come with Task 15's sub-tasks, and D97 and D98 with Task 22. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, "better message" (Task 15.13). D100 is new with Task 15.13 and carries a default. D101 is new with question B19 (b)'s answer and carries a default |
 | S | S1 to S5 | 5 | S1 to S3 open, for the server project. S4 is answered by server PR #88, merged and deployed on 2026-12-02. S5 is new with ruling D93 |
 
 ### 12.0 The owner's answers and the review of 2026-11-27
@@ -7091,15 +7093,16 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
 | (j) Whether a person who installed the plugin in Claude Code from the marketplace, and also added it for themselves in Cowork from Customize, gets it loaded twice in Claude Code. Twice would run each hook twice, so each prompt would go out twice as a search query (derived) | open. Question D90's rerun found `semanticly` listed once in `/plugin`, as `semanticly@synced`, turned off (Task 20.7). The record does not say whether `semanticly@semanticly` was installed too, so the double case is unchecked. Task 15.7's README tells a person to keep one copy on (question D95) | One load. The README says nothing about it. Task 20.7 check 7 has the owner read `/plugin` in Claude Code after the personal add | With two loads, tester-docs adds one sentence to the Cowork section on removing one install, privacy-auditor reads it, and a hook-side guard against a double run goes to the owner as a question |
 | (k) With no `disable-model-invocation` field, does each surface let Claude run a plugin command on its own, through the Skill tool or otherwise? And does Cowork then run a command the person types, where it refused one before? Raised by ruling D89 | **The second half is answered.** Question D90's rerun of 2026-12-01 ran `/semanticly:init` and `/semanticly:recall`, typed in Cowork, and both passed (Task 20.7). The first half is open, and Task 15.5's fixture shows it for Claude Code. The Cowork error names the Skill tool and the field together, which suggests both answers are yes in Cowork (inferred from the owner's report) | Yes on every surface, to both. §1.4, §12.0 D89's cost and Task 21.5 state the cost as if Claude can run each command. Task 21's owner check (question D90) shows whether Cowork runs a typed command | If Claude cannot run a command on some surface, D89's cost shrinks there, and §1.4 and Task 21.5 say so. If Cowork still refuses a typed command, Task 21 does not mend the Task 20.7 failure, and the owner's report goes back to `claude-platform-expert` |
 
-**B19. For `claude-platform-expert`. Five platform points Tasks 15 and 22 rest on.** Raised on 2026-12-01. Point (d) is answered from the server's source. Points (a), (b), (c) and (e) are open.
+**B19. For `claude-platform-expert`. Six platform points Tasks 15 and 22 rest on.** Raised on 2026-12-01 with five points. Point (d) is answered from the server's source. `claude-platform-expert` answered (a), (b), (c) and (e) on 2026-12-02, against Claude Code 2.1.311, and added (f), which Task 15.5 raised. (b) is answered. (a), (c), (e) and (f) are answered in part, and the second column names what settles the rest.
 
 | Point | Answer | Default the build takes | What a different answer changes |
 |---|---|---|---|
-| (a) Does a Cowork task on Windows run hooks registered in the user's `~/.claude/settings.json`, beside a plugin's hooks, and through Git Bash? | open | Yes. Task 15.6's checklist registers the probe there | The checklist registers the probe another way, such as a throwaway local plugin, and tester-docs changes its part 1 |
-| (b) Do `claude plugin disable` and `claude plugin uninstall` take a synced plugin's id, `semanticly@synced`? | open | Unknown. Task 15.7's README names `/plugin` alone for the synced copy | `README.md:152`, `:883` and "Uninstalling" can name the synced id too |
-| (c) Where does a Cowork task on Windows keep its transcript, and does a hook's payload carry `transcript_path` there? | open | Yes. The probe logs `transcript_path`, and the tester sends that file | The checklist names the folder to copy from, or drops the transcript |
+| (a) Does a Cowork task on Windows run hooks registered in the user's `~/.claude/settings.json`, beside a plugin's hooks, and through Git Bash? | **Answered in part on 2026-12-02.** Cowork's hooks run on the device and not in Cowork's virtual machine. They run in Git Bash when Git for Windows is installed, and otherwise in PowerShell (https://claude.com/docs/third-party/claude-desktop/extensions, "Hooks on Windows devices without Git for Windows"). That page covers the third-party Desktop app. No page names `~/.claude/settings.json` for Cowork, and none covers the standard app. The Windows tester's report settles it | Yes, provisionally. Task 15.6's checklist registers the probe there, and it already asks the tester to install Git for Windows. Its part 2 gains a check that the Cowork task wrote to the log (Task 15.6) | With no Cowork lines in the log, the checklist registers the probe another way, such as a throwaway local plugin, and tester-docs changes its part 1 |
+| (b) Do `claude plugin disable` and `claude plugin uninstall` take a synced plugin's id, `semanticly@synced`? | **Answered on 2026-12-02, differs from the default.** `claude plugin disable semanticly@synced` works, and it saves `"semanticly@synced": false` under `enabledPlugins` (https://code.claude.com/docs/en/plugins/loading, "Control which synced plugins load", and the CLI reference's "plugin disable"). No document gives an uninstall for a synced id. The synced copy is removed through claude.ai | none. The default was "unknown" | Task 15.7 changes 7 and 8 name the disable command at `README.md:150-153` and `:883-885`. "Uninstalling" names no synced id, and question D101 asks whether it says more |
+| (c) Where does a Cowork task on Windows keep its transcript, and does a hook's payload carry `transcript_path` there? | **Answered in part on 2026-12-02.** The third-party Desktop app keeps each session's transcript under `local-agent-mode-sessions/` in `%LOCALAPPDATA%\Claude-3p\` (https://claude.com/docs/third-party/claude-desktop/data-storage). The standard app's folder is not documented. Every hook event's payload carries `transcript_path`. Whether a hook on the device can read the file it names for a Cowork task is unconfirmed | Yes. The probe logs `transcript_path`, and the tester sends that file. The committed checklist already asks for it, so nothing changes but one clause, "If the file is not on this computer, say so" (Task 15.6) | The checklist names the folder to copy from, or drops the transcript |
 | (d) Does the picker's view tell the model what the person picked, for example through an MCP Apps message or model-context update? | **Answered, no.** `agentapi/internal/mcp/picker.html` on the server's `main` at `d447527` posts only `ui/initialize`, `ui/notifications/initialized`, `ui/notifications/size-changed` and `tools/call` for `list_repos` and `choose_repo`. The server's DECISIONS §26.20, known behaviour 3, says "After a choice the view tells the model nothing" (Task 22.1). Whether a host adds the view's own calls to the model's context is not documented, and the owner's check of Task 22.8 step 7 shows it | The model learns of a pick only when the person says so, and it confirms with a fresh `list_repos` (Task 22.4, question D97) | If a host does tell the model, the paragraphs still work, and the person's message becomes optional. Nothing in the build changes |
-| (e) Where does a person press "Refresh tools" in Claude Desktop, so that a newly added tool appears? The server's §26.20 says "in the connector's settings" | open | The README's row says "in the connector's settings", the server's words (Task 22.4) | The README row names the control's real place |
+| (e) Where does a person press "Refresh tools" in Claude Desktop, so that a newly added tool appears? The server's §26.20 says "in the connector's settings" | **Answered in part on 2026-12-02, differs from the default.** The control is "Refresh tools list", in the connector's three-dot menu under Customize > Connectors (https://claude.com/docs/connectors/building/mcp-apps/entry-points). The page confirms it for claude.ai on the web and not for Claude Desktop. The owner's check of Task 22.8 step 7, in Cowork, shows whether the Desktop app has it in the same place | The README's row names "Refresh tools list" in the connector's three-dot menu under Customize > Connectors, and names no surface (Task 22.4) | If the Desktop app has no such control there, tester-docs scopes the sentence to Claude.ai on the web, and the question returns to `claude-platform-expert` for the Desktop app |
+| (f) Does a command Claude runs itself leave the same transcript rows in `claude -p` as in an interactive session, and which rows does it leave? Raised by Task 15.5 | **Answered in part on 2026-12-02.** Whether `-p` and an interactive session differ is not confirmed. In local VS Code transcripts a command Claude runs through the Skill tool leaves three rows. They are an assistant row with a `tool_use` block, a `type: user` row with a `tool_result` block, and a `type: user` row with `isMeta` and `sourceToolUseID` that holds the expanded command. Source: `claude-platform-expert`'s reading of those transcripts. No document was read for it | The VS Code shape holds on every surface Claude Code runs on, provisionally. Task 15.5 records it, and test P-22 guards it. Task 15.5's fixture confirms it for the terminal and `-p` | If the terminal or `-p` writes a row that `wire_message` keeps with Claude's arguments, question D96's ruling applies, as Task 15.5's table says |
 
 ### 12.3 Group C, contract against the rulings or the kickoff
 
@@ -7286,6 +7289,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D98 | Task 22. Should `/semanticly:init` call `choose_repository` when a repository already resolves? | **Ruled by the owner on 2026-12-02, the default.** Yes. `init` exists to show the repository and how to change it, so the picker shows every time `init` runs and the tool is available | `init.md` calls `choose_repository` only when no line follows `[end repositories]`, and otherwise `list_repos` alone. S-36 changes. A person who wants to change a resolved choice uses the console page |
 | D99 | Where does Task 15.6's Windows Cowork checklist live? Task 15's earlier checklist item, written for the owner's answer to B7 and scope-keeper's Q7 of the review of `d35c41e`, said "The checklist goes to the owner, and no repository file holds it." The README is the word-for-word source of the tester docs, and a checklist outside it gives one tester steps the README does not hold. | **Ruled by the owner on 2026-12-02, the default.** A file, `docs/testing/windows-cowork-checklist.md`, that tester-docs writes and the docs agent does not publish. It points at the README's Cowork steps and repeats none of them. privacy-auditor and scope-keeper read it, and the next tester gets the same copy | No repository file, as the earlier item said. tester-docs hands the text to the owner, nobody reviews it in a PR, and Task 15.6's Files row and step 4 of Task 15.12 change. A README section is the third choice, and it would publish a throwaway probe to every tester |
 | D100 | Ruling D93 asks for a better message where the session start says the project has no repository. Claude reads that in sentence 12b, and the person reads the reminder, which is contract §11.1's bytes, "Semantic.ly isn't bound to this project; run `/semanticly:init`." Should the reminder gain the new sentence? | Yes. The contract sentence stays first and whole, and one sentence follows it (`15-reminder-after`). The person, and not only Claude, then learns that a chosen repository does not apply to the hooks. H-119 pins the contract sentence as the message's start | The reminder stays as contract §11.1 has it, and only Claude reads the new sentence, in 12b and 12c. H-119 is not written |
+| D101 | Question B19 (b) found no documented uninstall for `semanticly@synced`. The synced copy is removed through claude.ai. "Uninstalling" (`README.md:887-895`) removes `semanticly@semanticly` alone, so a person who follows it with the synced copy on keeps that copy's hooks running in Claude Code (derived). Task 15.7 changes 7 and 8 name `claude plugin disable semanticly@synced` where the README says how to stop all sending. Should "Uninstalling" say it too? No ruling asks for it | No. "Uninstalling" stays as it is. Changes 7 and 8 already tell a reader who wants to stop all sending how to turn the synced copy off, and the place in claude.ai where a person removes the copy is not documented | tester-docs adds one sentence after the code block, "A copy of the plugin you added in Claude.ai or Cowork stays in Claude Code as `semanticly@synced`. Turn it off with `claude plugin disable semanticly@synced`, and remove it in Claude.ai where you added it." R-10 gains its first sentence, Task 15.8 adds `rd-136`, and privacy-auditor reads it. It sends less |
 
 ### 12.5 Questions for the server project
 
@@ -8016,10 +8020,21 @@ privacy-auditor's check of Task 21's fixes left finding 8 open for Task 15. `REA
 - If it writes a tool call, a tool result and an `isMeta` body, `wire_message` drops each of them already (§12.01).
 - A row whose `origin` is a dict with a `kind` other than `human` is dropped too (`scripts/semanticly:3251`). The fixture shows which applies.
 
+`claude-platform-expert` gave provisional evidence on 2026-12-02 (question B19 (f)). In local VS Code transcripts a command Claude runs through the Skill tool leaves three rows. The fixture still decides, and whether `-p` and the terminal match VS Code is not confirmed. The code at `93a9159`, unchanged from `71bd3ab` in these lines, treats each row as follows (derived from the code).
+
+| Row | What `wire_message` does | Lines |
+|---|---|---|
+| An assistant row whose content holds a `tool_use` block, with the command and Claude's arguments in its `input` | `wire_content` keeps only blocks of `type: text`, so the `tool_use` block and its `input` never go. A row with no text block is dropped. A text block Claude writes in the same row goes as Claude's reply, as every reply does | `scripts/semanticly:3227`, `:3233-3234`, `:3278-3287` |
+| A `type: user` row whose content holds a `tool_result` block | The same rule drops the block. A `tool_result` block's nested text is never read, so the row has no text and is dropped | `:3227`, `:3233-3234`, `:3278-3287` |
+| A `type: user` row with `isMeta` and `sourceToolUseID`, whose text opens with `<command-name>` and holds the expanded command with Claude's arguments | `untyped_row` drops any row with a truthy `isMeta` before it reads the text. Without the flag, a row that opens with `<command-name>` is kept as a typed command (`:3244-3245`) | `:3231-3232`, `:3250` |
+
+- So no row of this shape carries Claude's arguments into the upload, and the README would take `15-readme-command-after-dropped`. Question D96's ruling, disclose, applies only if the fixture shows a kept row, so on this evidence it is not triggered. Its handling does not change.
+- The `isMeta` flag is the one rule that drops the third row. Test P-22 guards it now, from these shapes, and it needs no fixture.
+
 | Key | Value |
 |---|---|
-| Files | `README.md:228-230`. `tests/plugin/test_privacy.py` (P-21), `tests/plugin/test_readme.py` (R-12). No transcript is committed. `plugins/semanticly/scripts/semanticly` changes only under question D96's alternative |
-| Tests | P-21 and R-12. R-12 is red until the README changes. P-21 is red where the code does not do what the chosen sentence says, and otherwise a guard shown to bite by a break that flips the row's fate |
+| Files | `README.md:228-230`. `tests/plugin/test_privacy.py` (P-21, P-22), `tests/plugin/test_readme.py` (R-12). No transcript is committed. `plugins/semanticly/scripts/semanticly` changes only under question D96's alternative, or if P-22 is red |
+| Tests | P-21, P-22 and R-12. R-12 is red until the README changes. P-21 is red where the code does not do what the chosen sentence says, and otherwise a guard shown to bite by a break that flips the row's fate. P-22 is expected green at `93a9159`, and a break that removes `record.get("isMeta")` from `untyped_row` shows it bites. If it is red, cli-developer fixes `wire_message` under ruling TF-1, which already drops `isMeta` rows (§12.01) |
 | Agent | The owner makes the interactive fixture, which needs a person at Claude Code. test-engineer makes the `claude -p` fixture where its sandbox can run `claude`, and writes both tests. spec-writer records the rows and picks the sentence. tester-docs applies it |
 | Waits on | nothing for the fixture, which can start now. The tests and the README wait on it |
 | Done-check | This task records the fixture's row shapes, with `claude --version`, for the interactive run and, where made, the `-p` run. P-21 builds its rows from those shapes and passes. The README sentence matches what P-21 proves. privacy-auditor closes finding 8 |
@@ -8071,6 +8086,9 @@ Claude gave it.
 |---|---|---|---|---|
 | P-21 | plugin | `test_a_command_claude_runs_itself_uploads_as_the_readme_says` | `ingest.sh` under an announced default posts a slice from a transcript built from the fixture's row shapes. Claude's run carries a planted mark in its arguments, and the typed run carries another. The typed mark is in the slice. Claude's mark is in the slice when the README holds the "kept" sentence, and in no request when it holds the "dropped" one. | new. Red or a guard, as the key table says |
 | R-12 | plugin | `test_the_readme_says_what_a_command_claude_runs_sends_in_the_upload` | Folded, the paragraph that opens "A slash command you type goes as your message" holds the chosen sentence. | new, red |
+| P-22 | plugin | `test_a_command_claude_runs_through_the_skill_tool_is_not_uploaded` | `ingest.sh` under an announced default posts a slice from a transcript that holds a typed row, then question B19 (f)'s three rows, then a reply. The assistant row's `tool_use` block carries one planted mark in its `input`. The `tool_result` block carries a second. The `isMeta` row has `sourceToolUseID` set to the `tool_use` block's id, and its text opens with `<command-name>/semanticly:recall</command-name>` and holds a third. The typed row's mark and the reply's mark are in the slice, and none of the three marks is in any request. | new, guard. Expected green, shown to bite |
+
+- P-22's key names inside `input` follow the fixture once it arrives. Until then the test uses `{"skill": "semanticly:recall", "args": "<mark>"}`, which is a placeholder and not a recorded shape. The code reads no key of `input`, so the names do not change the result (derived).
 
 #### 15.6 The Windows Cowork tester checklist, question B7
 
@@ -8086,18 +8104,18 @@ Under question D99's default the checklist lives at `docs/testing/windows-cowork
 
 | Key | Value |
 |---|---|
-| Files | `docs/testing/windows-cowork-checklist.md`, new |
+| Files | `docs/testing/windows-cowork-checklist.md`, written in `93a9159`. One more change below, for question B19 (a) and (c) |
 | Tests | none. The checklist is a protocol for one person, no code reads it, and the plugin's behaviour does not change. privacy-auditor reads it |
-| Agent | tester-docs. claude-platform-expert answers question B19 (a) and (c), and the defaults stand until then |
-| Waits on | nothing. It can start now under question B19's defaults |
-| Done-check | The file holds the block below, with any change B19's answers make. privacy-auditor confirms that the probe writes no value but the two it names and the transcript path, and that the run sends nothing through the plugin's hooks. The owner has the file to send |
+| Agent | tester-docs. claude-platform-expert answered question B19 (a) and (c) in part on 2026-12-02, and the defaults stand provisionally |
+| Waits on | nothing. The file is written, and the change below can start now |
+| Done-check | The file holds the block below, as Task 15.8 syncs it, with the change below. privacy-auditor confirms that the probe writes no value but the two it names and the transcript path, and that the run sends nothing through the plugin's hooks. The owner has the file to send |
 
 The checklist keeps four rules.
 
 - The tester stays signed out of the CLI, with no `semanticly login`, no `SEMANTICLY_TOKEN` and no `.semanticly` file on the computer. The plugin's hooks then send nothing (README, "What the plugin sends to Semantic.ly"), so ruling D87's Windows sends cannot happen in the run (derived, and it sends less).
 - The probe writes the names of the `CLAUDE*` variables and three values, `CLAUDE_PROJECT_DIR`, the working directory and `transcript_path`. The tester replaces their user name in what they send.
 - The tester runs the probe once in a Cowork task and once in a Claude Code session on the same computer. The difference between the two logs is the signal question B7 needs.
-- The probe rests on question B19 (a) and (c). Under their defaults the checklist registers the probe in the user's `settings.json`, and the probe logs the `transcript_path` it receives.
+- The probe rests on question B19 (a) and (c). Under their defaults the checklist registers the probe in the user's `settings.json`, and the probe logs the `transcript_path` it receives. Both defaults stand provisionally after the answers of 2026-12-02.
 
 ~~~~markdown 15-windows-checklist
 # Windows Cowork check
@@ -8184,9 +8202,40 @@ Delete `~/semanticly-probe`, and remove the two `hooks` entries you added
 to `settings.json`.
 ~~~~
 
-- `$HOME` and `compgen` rely on the hook running in Git Bash, as the README's Windows prerequisite says Claude Code runs hooks (derived for Cowork, question B19 (a)).
+- `$HOME` and `compgen` rely on the hook running in Git Bash, as the README's Windows prerequisite says Claude Code runs hooks. For Cowork, question B19 (a)'s answer confirms that hooks run on the device, in Git Bash when Git for Windows is installed and otherwise in PowerShell. The checklist's first step installs it.
 - The Cowork task's transcript holds "Say hello.", Claude's reply and any tool call Claude made. Claude's calls through the connector go to Semantic.ly under the tester's own sign-in, as the README's Cowork section says.
 - When the report arrives, `claude-platform-expert` reads the two logs and names a signal, or says none exists. A signal closes question B7's Windows point, Task 15.1 can then land, and the hook fix goes to the owner as a question (ruling D87).
+
+Question B19's answers of 2026-12-02 leave two gaps in the committed checklist (derived).
+
+- No document says that a Cowork task runs hooks from `~/.claude/settings.json` (question B19 (a)). If it runs none, the log holds only part 3's lines, and part 4's "its `transcript_path` line is the first one" sends the Claude Code session's transcript as the Cowork task's.
+- No document says that a hook on the device can read the file a Cowork task's `transcript_path` names (question B19 (c)). The path may name a file that is not on the computer.
+
+tester-docs makes one change to `docs/testing/windows-cowork-checklist.md`, at `93a9159`, in two places. It adds a step 5 to part 2, after "4. Close the task.", and it extends the transcript bullet of part 4.
+
+~~~~markdown 15-windows-part2-after
+3. Start a new task and type `Say hello.`
+4. Close the task.
+5. Open `%USERPROFILE%\semanticly-probe\log.txt` in Notepad. If the file is
+   missing or empty, the Cowork task ran no probe. Note that, and go on to
+   part 3.
+~~~~
+
+~~~~markdown 15-windows-part4-before
+- The file that the Cowork task's `transcript_path` line names. You ran the
+  Cowork task first, so its lines come first in the log, and its
+  `transcript_path` line is the first one
+~~~~
+
+~~~~markdown 15-windows-part4-after
+- The file that the Cowork task's `transcript_path` line names. You ran the
+  Cowork task first, so its lines come first in the log, and its
+  `transcript_path` line is the first one. Skip this if the Cowork task ran
+  no probe. If the file is not on this computer, say so
+~~~~
+
+- Notepad only reads the log here. Part 1's warning about Notepad is about saving the script.
+- The widest new line is 75 characters. The change writes nothing and sends nothing.
 
 #### 15.7 Claude Code with Semantic.ly also added in Claude.ai
 
@@ -8206,11 +8255,11 @@ These points are derived, and the owner confirms them.
 - `claude.ai semanticly` in Claude Code presents claude.ai's shared client (gate G1 result 5, §5.82). So its chosen repository is the one the person chose in Claude.ai, Claude Desktop and Cowork (contract §4, rulings §26.5).
 - `semanticly login` and `semanticly init` provision and bind `CLAUDE_CODE_CLIENT_ID` alone (§5.82). So a writer's named call through `claude.ai semanticly` to a repository that connection has no branch on meets `no_branch` (contract §7.3, §7.5).
 - Where `claude.ai semanticly` is kept, step 6, the plugin connector's sign-in, has nothing to sign in.
-- `/plugin` turns `semanticly@synced` off as it turned it on. Whether `claude plugin disable` takes the synced id is question B19 (b).
+- `/plugin` turns `semanticly@synced` off as it turned it on. `claude plugin disable semanticly@synced` turns it off too and saves `"semanticly@synced": false` under `enabledPlugins`. No document gives an uninstall for the synced id, which is removed through claude.ai (question B19 (b), answered on 2026-12-02 from https://code.claude.com/docs/en/plugins/loading).
 
 | Key | Value |
 |---|---|
-| Files | `README.md`, six changes below, at `71bd3ab`. `tests/plugin/test_readme.py` |
+| Files | `README.md`, eight changes below, at `71bd3ab`. Changes 7 and 8 come from question B19 (b)'s answer of 2026-12-02. `tests/plugin/test_readme.py` |
 | Tests | R-10 new, and R-08's subtest P1a changed. Both red first |
 | Agent | test-engineer, then tester-docs |
 | Waits on | nothing. It can start now. The owner ruled D93 and D95 on 2026-12-02. D95 is the default. D93 keeps this README note and adds Task 15.13's strings |
@@ -8338,14 +8387,50 @@ file names, Claude's calls through that connector are refused until it has
 a branch there. The refusal gives the link where you choose one.
 ~~~~
 
+Change 7, the end of "What the plugin sends to Semantic.ly" before "### What is sent, and when", lines 150 to 153.
+
+~~~~markdown 15-readme-stop-before
+A `.semanticly` file sends a project's uploads to another repository, and it
+does not stop them. `"capture": false` stops them. To stop all sending, turn
+the plugin off with `claude plugin disable semanticly@semanticly`, or
+uninstall it.
+~~~~
+
+~~~~markdown 15-readme-stop-after
+A `.semanticly` file sends a project's uploads to another repository, and it
+does not stop them. `"capture": false` stops them. To stop all sending, turn
+the plugin off with `claude plugin disable semanticly@semanticly`, or
+uninstall it. A copy of the plugin you added in Claude.ai or Cowork appears
+in Claude Code as `semanticly@synced`. If that copy is on, turn it off too,
+with `claude plugin disable semanticly@synced`.
+~~~~
+
+Change 8, the admin section's full-stop paragraph, lines 883 to 885.
+
+~~~~markdown 15-readme-admin-stop-before
+Turning the plugin off, with `claude plugin disable semanticly@semanticly`,
+or uninstalling it is the full stop. Nothing an admin sets turns either key
+off for a member. Tell your members before you set a default.
+~~~~
+
+~~~~markdown 15-readme-admin-stop-after
+Turning the plugin off, with `claude plugin disable semanticly@semanticly`,
+or uninstalling it is the full stop. A member who also added the plugin in
+Claude.ai or Cowork turns off its synced copy too, with
+`claude plugin disable semanticly@synced`. Nothing an admin sets turns
+either key off for a member. Tell your members before you set a default.
+~~~~
+
 - Change 5's second paragraph is the README note of question D93. The owner's ruling adds Task 15.13's strings beside it.
 - Change 4's "Keep one copy of the plugin on" is question D95's default.
 - Change 5's `.semanticly` way is the owner's. It works on both connectors, because the skill has Claude pass the file's repository as `repo` (`SKILL.md:44-47`). Change 6 says what a writer meets on `claude.ai semanticly` until that connection has a branch. Setting the connection's chosen repository in the console also makes the two agree, but on `claude.ai semanticly` it changes Claude.ai, Claude Desktop and Cowork too, so the README leads with the file (derived).
-- `README.md:152` and `:883` name `claude plugin disable semanticly@semanticly`. They stay until question B19 (b) is answered.
+- Changes 7 and 8 follow question B19 (b)'s answer. Both name the disable command for the synced id and no uninstall, because no document gives one. Change 4 keeps "use `/plugin` too", which stays true. "Uninstalling" does not change under question D101's default.
+- Turning the synced copy off stops its hooks in Claude Code. It does not touch the plugin in Cowork or a Claude.ai chat, and the two paragraphs speak of Claude Code alone (derived).
+- The widest line of changes 7 and 8 is 76 characters.
 
 | # | Suite | Test | Behaviour | Status |
 |---|---|---|---|---|
-| R-10 | plugin | `test_the_readme_says_which_connector_claude_code_keeps` | Folded. The top section of "What the plugin sends to Semantic.ly" holds "Claude's own tool calls go through a Semantic.ly connector, which has its own sign-in." and "In the terminal that is the plugin's connector.", and the README holds no "go through the plugin's connector, which has its own sign-in". The section "When you also added Semantic.ly in Claude.ai" exists and holds "`semanticly@synced`", "restart Claude Code", "Keep one copy of the plugin on", "In the terminal, Claude Code keeps the plugin's connector." and "In VS Code, in `claude -p` and in the Claude Agent SDK, it keeps `claude.ai semanticly`.". "In Claude Code" under "Which repository Claude uses" holds "take their repository from two separate settings", "give it a `.semanticly` file that names the repository", "the hooks and the commands use that repository, and Claude names it on its own calls" (change 5), "`semanticly login` and `semanticly init` set up your branch for the plugin's connector" and "Claude's calls through that connector are refused until it has a branch there" (change 6). The README holds no "set the connection's repository to the one `whoami` shows" and no "all use that repository". Step 6 of "Claude Code" holds "read \"When you also added Semantic.ly in Claude.ai\" below" (change 3). The Claude Code row of "Requests that carry your text" opens its second cell with change 2's after value. | new, red |
+| R-10 | plugin | `test_the_readme_says_which_connector_claude_code_keeps` | Folded. The top section of "What the plugin sends to Semantic.ly" holds "Claude's own tool calls go through a Semantic.ly connector, which has its own sign-in." and "In the terminal that is the plugin's connector.", and the README holds no "go through the plugin's connector, which has its own sign-in". The section "When you also added Semantic.ly in Claude.ai" exists and holds "`semanticly@synced`", "restart Claude Code", "Keep one copy of the plugin on", "In the terminal, Claude Code keeps the plugin's connector." and "In VS Code, in `claude -p` and in the Claude Agent SDK, it keeps `claude.ai semanticly`.". "In Claude Code" under "Which repository Claude uses" holds "take their repository from two separate settings", "give it a `.semanticly` file that names the repository", "the hooks and the commands use that repository, and Claude names it on its own calls" (change 5), "`semanticly login` and `semanticly init` set up your branch for the plugin's connector" and "Claude's calls through that connector are refused until it has a branch there" (change 6). The README holds no "set the connection's repository to the one `whoami` shows" and no "all use that repository". Step 6 of "Claude Code" holds "read \"When you also added Semantic.ly in Claude.ai\" below" (change 3). The Claude Code row of "Requests that carry your text" opens its second cell with change 2's after value. Folded, the paragraph that opens "A `.semanticly` file sends a project's uploads to another repository" holds "appears in Claude Code as `semanticly@synced`. If that copy is on, turn it off too, with `claude plugin disable semanticly@synced`." (change 7). The paragraph that opens "Turning the plugin off" holds "turns off its synced copy too, with `claude plugin disable semanticly@synced`." (change 8). The README holds no `claude plugin uninstall semanticly@synced`. | new, red |
 | R-08 | plugin | `test_the_readme_says_claude_may_run_a_command_itself`, subtest P1a | The top section holds "Claude's own tool calls go through a Semantic.ly connector, which has its own sign-in." and "Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends through the CLI and needs `semanticly login`." as two phrases, in place of the one joined phrase. | changed, red |
 
 #### 15.8 Question D90's rerun, and the README blocks of §8.2
@@ -8358,10 +8443,17 @@ Question D90's rerun is recorded in Task 20.7, and Task 21.6 step 9 is done. Tas
 | Tests | none. A script checks each block against `README.md`, as Task 20.8's checks did |
 | Agent | spec-writer |
 | Waits on | the merge of Tasks 15.2 to 15.7 and Task 22, which ride one PR (Task 15.12 step 14). Task 15.1 too, if it lands first |
-| Done-check | At the named commit, every published `~~~~markdown` block of §8.21 to §8.29 equals its README section byte for byte. The superseded Cowork blocks of §8.26 stay as they are and say so. §6.24, §6.251, §6.82 rows 1a and 5a, `hk-1a`, `hk-5a` and `rd-63` hold Task 15.4's after bytes. §3 and §4 hold Task 22's bytes. §11.2 holds the new rows `cm-54` and `cm-55` (Task 15.3), `rd-124` (Task 15.4's step 5), `rd-125` (Task 15.5), `rd-126` to `rd-131` (Task 15.7 changes 1 to 6), `cm-56` to `cm-58`, `sk-37` to `sk-39`, `rd-132` and `rd-133` (Task 22.4), and `sk-40` and `sk-41` (Task 23.3). §3 holds Task 23's label rows and sentence. §8.6 holds a claim for each new README fact. §8.7 row 15 says which connector carries Claude's calls on each surface, and names `choose_repository` (Tasks 15.10, 22.7) |
+| Done-check | At the named commit, every published `~~~~markdown` block of §8.21 to §8.29 equals its README section byte for byte. The superseded Cowork blocks of §8.26 stay as they are and say so. §6.24, §6.251, §6.82 rows 1a and 5a, `hk-1a`, `hk-5a` and `rd-63` hold Task 15.4's after bytes. §3 and §4 hold Task 22's bytes. §11.2 holds the new rows `cm-54` and `cm-55` (Task 15.3), `rd-124` (Task 15.4's step 5), `rd-125` (Task 15.5), `rd-126` to `rd-131` (Task 15.7 changes 1 to 6), `rd-134` and `rd-135` (Task 15.7 changes 7 and 8), `rd-136` under question D101's alternative, `cm-56` to `cm-58`, `sk-37` to `sk-39`, `rd-132` and `rd-133` (Task 22.4), and `sk-40` and `sk-41` (Task 23.3). §3 holds Task 23's label rows and sentence. §8.6 holds a claim for each new README fact. §8.7 row 15 says which connector carries Claude's calls on each surface, and names `choose_repository` (Tasks 15.10, 22.7). The `15-windows-checklist` block of Task 15.6 equals `docs/testing/windows-cowork-checklist.md` byte for byte |
 
 - Task 20.9 step 10 named §8.21, §8.22, §8.24, §8.25 and §8.26. Task 21 and Task 15 also change the text of §8.27 to §8.29, so this step covers every published block (derived).
 - Task 20.5's blocks stay as built. They are the before and after of a change already applied, and the README is the text of record (§8.2).
+- The committed checklist is the text of record for Task 15.6, as the README is for §8.2. At `93a9159` it differs from the `15-windows-checklist` block in six ways, and this step copies the file into the block, with Task 15.6's B19 change.
+  - Part 1 step 2 writes `probe.sh` with a heredoc pasted into Git Bash, `cat > ~/semanticly-probe/probe.sh <<'EOF'` to `EOF`, and warns against saving it with Notepad. The block has the tester save the file.
+  - The probe's comment says it prints nothing, and its group writes `>>"$log" 2>&1`, so it writes nothing to stdout or stderr. The block's group has no `2>&1`.
+  - Each hook command in `settings.json` ends `>>"$HOME/semanticly-probe/log.txt" 2>&1 || true`, so nothing from the probe reaches Claude and a failure never fails the hook. The block's commands end at the event name.
+  - Each `~` path also gives its `%USERPROFILE%` form, in part 1 step 1, the script's path, part 4's log and part 5's folder and `settings.json`.
+  - Part 4 names the transcript as the file that the Cowork task's `transcript_path` line names, which is the first such line in the log. The block says "a `transcript_path` line".
+  - Part 2 opens with a new step 1 that closes every other Claude Code session until part 4 is done, apart from part 3's, so the Cowork task's lines come first in the log. The block's part 2 has three steps.
 
 #### 15.9 Follow-up, the picker on `list_repos`, answered by the server in Task 22
 
@@ -8385,6 +8477,8 @@ Task 15 adds no route and widens no path. Task 15.3 and question D96's alternati
 | 15.5 | The fixture session | | The CLI and the hooks reach a closed local port. Claude's connector calls, if any, go to `https://api.semantic.ly/mcp` under the owner's sign-in with the fixture's text |
 | 15.6 | The tester's run | | The plugin's hooks send nothing, because the tester is signed out of the CLI. The probe sends nothing. Claude's connector calls go under the tester's own sign-in, as the README's Cowork section says |
 | 15.7 | Claude's own tool calls in Claude Code (§8.7 row 15) | The README named the plugin's connector alone | In VS Code, `claude -p` and the Agent SDK they go through `claude.ai semanticly`, under the Claude.ai sign-in and that connection's chosen repository. That was true on `main` already, and the plugin adds nothing |
+| 15.7 | Every hook and command path of `semanticly@synced` in Claude Code (§8.7 rows 4 to 13) | The README's full stop named `semanticly@semanticly` alone | Changes 7 and 8 tell a reader to turn the synced copy off too. The README states a control, and no plugin byte changes |
+| 15.5, 15.6 | none | | P-22 is a test over a fake server. The checklist's B19 change writes nothing and sends nothing |
 | 15.8, 15.9 | none | | |
 
 - privacy-auditor checks every README sentence of Tasks 15.4, 15.5 and 15.7 against this table and §8.7.
@@ -8399,6 +8493,7 @@ Task 15 adds no route and widens no path. Task 15.3 and question D96's alternati
 | — | plugin | The five lookup-sentence tests compare with 15-lookup-after | 15.4 |
 | R-11 | plugin | Step 5 and the failed-branch bullet scope their cases to the hooks | 15.4 |
 | P-21 | plugin | A command Claude runs uploads as the README says | 15.5 |
+| P-22 | plugin | A command Claude runs through the Skill tool, as its three VS Code rows, uploads none of Claude's arguments | 15.5 |
 | R-12 | plugin | The README says what a Claude-run command sends in the upload | 15.5 |
 | R-10 | plugin | The README says which connector Claude Code keeps, and how to make the two repositories agree | 15.7 |
 | R-08 | plugin | P1a takes the top section's two phrases | 15.7 |
@@ -8410,22 +8505,24 @@ Task 15 adds no route and widens no path. Task 15.3 and question D96's alternati
 
 Task 15.1's wait on question B7's Windows point (question D86) still holds. The ledger records the owner's answer to B7, no Windows machine and a tester to be recruited, the owner's choice to keep D86's default, and scope-keeper's Q1 of the re-check of `5b096e4`, which kept the hold under ruling D87. Nothing since changes it. Task 15.1 now waits on the tester's report from Task 15.6's checklist.
 
-Steps 1 to 4 can start now and run in parallel. Questions D92 to D99 go to the owner at the same time, and B19 goes to `claude-platform-expert`. Task 22 runs inside Task 15 once question D92 is ruled. Its tests and its text follow steps 1, 5 and 13, because they change the same files, and steps 14 to 16 wait on its run and review (Task 22.8).
+Steps 1 to 4 can start now and run in parallel. Questions D92 to D99 go to the owner at the same time, and B19 goes to `claude-platform-expert`. Steps 3 and 4 are done, and steps 2a and 4a come from question B19's answers of 2026-12-02. Step 1's R-10 takes Task 15.7 changes 7 and 8. Task 22 runs inside Task 15 once question D92 is ruled. Its tests and its text follow steps 1, 5 and 13, because they change the same files, and steps 14 to 16 wait on its run and review (Task 22.8).
 
 | # | Step | Agent | Files | Tests | Waits on |
 |---|---|---|---|---|---|
 | 1 | Write the red tests of Tasks 15.2, 15.3, 15.4 and 15.7 in one commit. Re-copy `skill_blocks.py`'s `recall.md` and `remember.md` keys from §4.1 and §4.2, and give `strings.LOOKUP_SENTENCE` 15-lookup-after. Show each red. Task 15.2's step 1 runs here | test-engineer | `tests/plugin/test_readme.py`, `test_skill.py`, `skill_blocks.py`, `strings.py` | R-08, R-09, R-10, R-11, S-34, the block check, the five lookup tests | nothing. It can start now |
 | 2 | Make Task 15.5's fixture and send the scrubbed rows | the owner, and test-engineer for `claude -p` | none in the repository | none | nothing. It can start now |
-| 3 | Answer question B19 | claude-platform-expert | none | none | nothing. It can start now |
-| 4 | Write Task 15.6's checklist | tester-docs | `docs/testing/windows-cowork-checklist.md` | none | nothing. It can start now under B19's defaults. A B19 answer that differs changes it after step 3 |
+| 2a | Write P-22 from question B19 (f)'s three rows, run it, and show it bites by removing `record.get("isMeta")` from `untyped_row` in a scratch copy. If it is red, cli-developer fixes `wire_message` under ruling TF-1 after it | test-engineer, cli-developer if red | `tests/plugin/test_privacy.py` | P-22 | nothing. It can start now and needs no fixture |
+| 3 | Answer question B19. Done on 2026-12-02 for (a), (b), (c) and (e), with (f) added. The rest waits on the tester's report, Task 22.8 step 7 and step 2's fixture | claude-platform-expert | none | none | nothing |
+| 4 | Write Task 15.6's checklist. Done in `93a9159` | tester-docs | `docs/testing/windows-cowork-checklist.md` | none | nothing |
+| 4a | Apply Task 15.6's B19 change, `15-windows-part2-after` and `15-windows-part4-after` | tester-docs | `docs/testing/windows-cowork-checklist.md` | none | nothing. It can start now |
 | 5 | Add the two command paragraphs of Task 15.3 | skill-author | `recall.md`, `remember.md` | S-34 and the block check turn green | step 1 |
 | 6 | Change the lookup sentence of Task 15.4 | hook-developer | `session_message.py:30` | the five lookup tests turn green | step 1. It may run beside step 5 |
-| 7 | Apply 15-readme-chat-after, 15-readme-lookup-after and Task 15.7's six changes in one pass. Task 15.2's step 2 runs here | tester-docs | `README.md` | R-08, R-09, R-10 and R-11 turn green | step 1. It may run beside steps 5 and 6 |
+| 7 | Apply 15-readme-chat-after, 15-readme-lookup-after and Task 15.7's eight changes in one pass. Task 15.2's step 2 runs here | tester-docs | `README.md` | R-08, R-09, R-10 and R-11 turn green | step 1. It may run beside steps 5 and 6 |
 | 8 | Record the fixture's rows in Task 15.5, choose the README sentence, and record question D96's answer | spec-writer | this plan | none | step 2 |
 | 9 | Write P-21 and R-12 from the rows, and show R-12 red. Under D96's alternative, P-21 is red, and cli-developer changes `wire_message` after it | test-engineer, cli-developer under D96's alternative | `tests/plugin/test_privacy.py`, `test_readme.py` | P-21, R-12 | step 8 |
 | 10 | Apply the chosen sentence | tester-docs | `README.md` | R-12 turns green | steps 7 and 9 |
-| 11 | Run `tests/cli`, `tests/plugin` and `tests/smoke` and both validator commands of §13.2, and read the printed output | test-engineer | none | all | steps 5, 6 and 10 |
-| 12 | Review. hook-reviewer reads step 6. privacy-auditor reads Task 15.10, the two command paragraphs, the lookup sentence, every README change, finding 8's sentence and the checklist. scope-keeper checks Tasks 15.3 to 15.9 against their sources | hook-reviewer, privacy-auditor, scope-keeper | none | none | steps 4 and 11 |
+| 11 | Run `tests/cli`, `tests/plugin` and `tests/smoke` and both validator commands of §13.2, and read the printed output | test-engineer | none | all | steps 2a, 5, 6 and 10 |
+| 12 | Review. hook-reviewer reads step 6. privacy-auditor reads Task 15.10, the two command paragraphs, the lookup sentence, every README change, finding 8's sentence and the checklist. scope-keeper checks Tasks 15.3 to 15.9 against their sources | hook-reviewer, privacy-auditor, scope-keeper | none | none | steps 4a and 11 |
 | 13 | Fix what the reviews find, each fix red first | the file's owner | as found | as found | step 12 |
 | 14 | Open a PR from `feat/add-connection-modifications` to `main` that holds Tasks 15, 22 and 23, and the owner merges it. At `0.1.0` the merge publishes nothing | the controller, then the owner | none | all | step 13, Task 22.8 steps 4 and 5, and Task 23.7 steps 3 and 4 |
 | 15 | Do Task 15.8, which also folds in Task 22's README, §3 and §4 bytes | spec-writer | this plan | none | step 14 |
@@ -9877,7 +9974,7 @@ The server's PR `semantic-ly/one-shot#88`, "Move the repository picker from list
 | Agent | test-engineer, then skill-author for the commands and the skill, and tester-docs for the README. spec-writer folds the bytes into §3 and §4 in Task 15.8 |
 | Waits on | Question D92, ruled by the owner on 2026-12-02. Task 15.12 steps 1, 5 and 13, which change the same files. PR #88 merged and, the owner says, deployed on 2026-12-02, so the tool's name is final and the owner's check can run once Task 15's PR merges (Task 22.8) |
 | Reviews after | privacy-auditor, scope-keeper |
-| Done-check | `tests/plugin` passes. Each command equals its §4 block, and `SKILL.md` and `README.md` hold each Task 22.4 after block once. `git grep -n 'choose_repo\b' -- plugins/semanticly/commands plugins/semanticly/skills` prints nothing. The CLI's own `choose_repo` function names (`scripts/semanticly:3488`, `:3568`) are outside that search and unchanged. No CLI paragraph of the three commands, no CLI byte and no hook byte changes. `SKILL.md` also loads in Claude Code, where `choose_repository` is listed too (§26.18 of the server's DECISIONS). There its new row and its `repo_unresolved` sentence scope the picker to Cowork and a Claude.ai chat, so Claude in Claude Code does not call it. privacy-auditor confirms Task 22.7. The owner reports one check. In Cowork, after "Check for updates" and "Refresh tools", `choose_repository` is listed among the Semantic.ly tools, and `/semanticly:recall` with a repository on basis `chosen` shows no picker. If the tool is not listed, the hosted server may not set `MCP_PICKER_ENABLED`, and the fallback runs as Task 22.5 says |
+| Done-check | `tests/plugin` passes. Each command equals its §4 block, and `SKILL.md` and `README.md` hold each Task 22.4 after block once. `git grep -n 'choose_repo\b' -- plugins/semanticly/commands plugins/semanticly/skills` prints nothing. The CLI's own `choose_repo` function names (`scripts/semanticly:3488`, `:3568`) are outside that search and unchanged. No CLI paragraph of the three commands, no CLI byte and no hook byte changes. `SKILL.md` also loads in Claude Code, where `choose_repository` is listed too (§26.18 of the server's DECISIONS). There its new row and its `repo_unresolved` sentence scope the picker to Cowork and a Claude.ai chat, so Claude in Claude Code does not call it. privacy-auditor confirms Task 22.7. The owner reports one check. In Cowork, after "Check for updates" and "Refresh tools list" in the Semantic.ly connector's three-dot menu under Customize > Connectors, `choose_repository` is listed among the Semantic.ly tools, and `/semanticly:recall` with a repository on basis `chosen` shows no picker. If the tool is not listed, the hosted server may not set `MCP_PICKER_ENABLED`, and the fallback runs as Task 22.5 says |
 
 #### 22.1 What PR #88 changes, from its body and diff
 
@@ -9890,7 +9987,7 @@ Read with `gh pr view 88 -R semantic-ly/one-shot` and `gh pr diff 88 -R semantic
 - The view is unchanged. It loads its rows through `list_repos` and writes the person's choice through the app-only `choose_repo`, which sets the connection's chosen repository.
 - The PR's DECISIONS §26.21 says the client calls `choose_repository` "when the person asks to choose or change the repository (the plugin's `/semanticly:init`), or when `list_repos` ends at the fence with no resolved line".
 - A host mounts a tool's view when the call starts, before the result exists (MCP Apps 2026-01-26, as §26.21 cites it). So `choose_repository`'s result is the list as it stood before the person picked (derived).
-- claude.ai Desktop caches tool catalogs, so a person may need "Refresh tools" before `choose_repository` appears.
+- claude.ai Desktop caches tool catalogs, so a person may need "Refresh tools" before `choose_repository` appears. Those are the PR's words. The control is "Refresh tools list", in the connector's three-dot menu under Customize > Connectors, confirmed for claude.ai on the web (question B19 (e)).
 - The view reports nothing to the model. `picker.html` posts only `ui/initialize`, `ui/notifications/initialized`, `ui/notifications/size-changed` and `tools/call` for `list_repos` and `choose_repo`. It sends no `ui/message` and no model-context update. The server's §26.20 says the same, as known behaviour 3: "After a choice the view tells the model nothing (F-13.22), so the model's reply under the view can still say no repository is set, until its next call states the basis." This answers question B19 (d).
 
 #### 22.2 What this task requires
@@ -10095,10 +10192,11 @@ console is.
 The second is a row of the table in "In Claude.ai, Claude Desktop and Cowork" under "Which repository Claude uses", after the row at `README.md:737`.
 
 ~~~~markdown 22-readme-change-row-after
-| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. Where Claude shows a picker, pick the repository there. It is stored for the connection, as a choice made in the console is, and Claude uses it once it checks the list again. In Claude Desktop, press "Refresh tools" in the connector's settings if no picker shows. |
+| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. Where Claude shows a picker, pick the repository there. It is stored for the connection, as a choice made in the console is, and Claude uses it once it checks the list again. If no picker shows, select "Refresh tools list" in the Semantic.ly connector's three-dot menu under Customize > Connectors. |
 ~~~~
 
-- "Refresh tools" and "the connector's settings" are the server's words in §26.20 known behaviour 1. The control's exact place is not confirmed in this plan (question B19 (e)).
+- "Refresh tools list", the three-dot menu and Customize > Connectors come from question B19 (e)'s answer, https://claude.com/docs/connectors/building/mcp-apps/entry-points. The page confirms them for claude.ai on the web. The sentence names no surface, so it also tells a reader of Claude Desktop and Cowork to look there, which is unconfirmed. The owner's check of Task 22.8 step 7, after the merge, confirms it in the Desktop app. If the control is not there, tester-docs scopes the sentence to Claude.ai on the web in its own commit, red first, and Task 14's rule repeats the README audit and the handoff.
+- The server's §26.20 known behaviour 1 says "Refresh tools" "in the connector's settings". The README takes the documented label in place of the server's words.
 - The widest line of `22-readme-sends-after` is 74 characters. The row is a table line and keeps its one long line.
 - Task 15.8 adds `cm-56` to `cm-58` for the three command paragraphs, `sk-37` to `sk-39` for the count sentence and row, the read sentence and the `repo_unresolved` sentence, and `rd-132` and `rd-133` for the two README changes to §11.2.
 
@@ -10106,7 +10204,7 @@ The second is a row of the table in "In Claude.ai, Claude Desktop and Cowork" un
 
 - On a server without PR #88, no session has `choose_repository`, so every command takes the fallback, byte for byte the behaviour of `71bd3ab`. The picker still shows on each `list_repos` there, as today.
 - With `MCP_PICKER_ENABLED` unset, `choose_repository` is absent, and the fallback runs.
-- With a cached catalog in claude.ai Desktop, `choose_repository` is absent until "Refresh tools", and the fallback runs.
+- With a cached catalog in claude.ai Desktop, `choose_repository` is absent until "Refresh tools list", and the fallback runs.
 - So the plugin's change is safe on a server without PR #88, or with the picker off (derived). The owner says PR #88 was deployed on 2026-12-02, and whether the hosted server sets `MCP_PICKER_ENABLED` is not confirmed. PR #88 has merged, so the tool's name and description are final, and Task 22 rides Task 15's PR. A later rename would leave the plugin on the fallback, which sends nothing more and shows no picker.
 - An old plugin against the new server calls `list_repos` alone, gets no picker, and shows the list as text. It never calls `choose_repository`.
 
@@ -10151,7 +10249,7 @@ Task 22 adds one call on §8.7 row 15, the Cowork and chat road, and enables one
 | 4 | Run `tests/cli`, `tests/plugin` and `tests/smoke` and both validator commands | test-engineer | none | all | step 3 |
 | 5 | Review Task 22.3 and 22.7 against the paragraphs and the README | privacy-auditor, scope-keeper | none | none | step 4 |
 | 6 | Fix what the review finds, red first. The change rides Task 15's PR (Task 15.12 step 14). At `0.1.0` the merge publishes nothing | the file's owner, then the controller and the owner | as found | as found | step 5 |
-| 7 | Select "Check for updates" and "Refresh tools". Confirm that `choose_repository` is listed. In a new Cowork task and again in a new Claude.ai chat, run `/semanticly:init`, then `/semanticly:recall what this repository is for` with a repository chosen and again with none. Report, for each surface, whether the picker showed each time and what Claude did after a pick | the owner | none | none | Task 15.12 step 14. PR #88 is deployed, the owner says |
+| 7 | Select "Check for updates", and in Claude Desktop select "Refresh tools list" in the Semantic.ly connector's three-dot menu under Customize > Connectors. Report whether the control is there (question B19 (e)). Confirm that `choose_repository` is listed. In a new Cowork task and again in a new Claude.ai chat, run `/semanticly:init`, then `/semanticly:recall what this repository is for` with a repository chosen and again with none. Report, for each surface, whether the picker showed each time and what Claude did after a pick | the owner | none | none | Task 15.12 step 14. PR #88 is deployed, the owner says |
 
 ### Task 23: The term labels carry a display id, server PR #89
 
