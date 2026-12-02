@@ -27,6 +27,9 @@ available, nothing was written. Tell the person to connect Semantic.ly on the
 plugin's Connectors tab, under Customize > Plugins > Semanticly > Connectors,
 and then to start a new task or conversation.
 
+When the person gave no text, ask what to remember. Run no CLI and send
+nothing until they answer.
+
 Do it in four steps.
 
 1. Rewrite it as one standalone sentence. An agent with none of this

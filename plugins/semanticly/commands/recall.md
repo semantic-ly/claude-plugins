@@ -24,6 +24,9 @@ Tell the person to connect Semantic.ly on the plugin's Connectors tab, under
 Customize > Plugins > Semanticly > Connectors, and then to start a new task
 or conversation.
 
+When the person gave no text, ask what to look for. Run no CLI until they
+answer.
+
 Run the bundled CLI with the Bash tool, as
 `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly" recall "<query>"`. Leave out `--repo`.
 The CLI takes the repository from the project's `.semanticly` file, or else
