@@ -118,7 +118,9 @@ The plugin's hooks send nothing from a session in these cases.
 - The server refused your branch. No prompt is sent, and the hooks recall
   and upload nothing. Each session start checks again.
 - The plugin could not check which repository the project uses. The message
-  at session start says so, where Claude Code shows it.
+  at session start says so, where Claude Code shows it. The hooks send
+  nothing until the next session start, unless a `.semanticly` file is added
+  to the project. A compaction or a resume counts as a session start.
 - The session has been open for more than 7 days with no resume, clear or
   compaction. The hooks stop sending from it until its next session start.
 - The session is a fork, and no `.semanticly` file applies. The plugin's
@@ -127,10 +129,13 @@ The plugin's hooks send nothing from a session in these cases.
   prompts and its transcript still go to the file's repository.
 
 A `.semanticly` file added to the project during a session applies at your
-next prompt, and prompts then go to the repository it names. The session is
-uploaded there once the hooks' recall shows you can write to it. That first
-upload holds the whole session, including what you wrote before the file
-was added.
+next prompt, and prompts then go to the repository it names. The session,
+and the project and feedback entries of Claude Code's memory for the
+project, are uploaded there once the hooks' recall shows you can write to
+it. That recall is the one at session start or with each prompt, and
+`/semanticly:recall` and Claude's own calls do not count. The first upload
+holds the whole session, including what you wrote before the file was
+added, unless the session already uploaded there.
 
 The plugin leaves a transcript out of the default in these cases.
 
@@ -482,8 +487,9 @@ send nothing under a default. That does not hold in Cowork, because the
    When no branch could be confirmed for you, the message says instead that
    the hooks send nothing to that repository, and gives the link where you
    choose a branch. When the plugin could not check which repository the
-   project uses, the message says so, and the hooks send nothing from the
-   session unless a `.semanticly` file is added to the project.
+   project uses, the message says so, and the hooks send nothing until the
+   next session start, unless a `.semanticly` file is added to the project.
+   A compaction or a resume counts as a session start.
 
 6. Sign in to the plugin's connector, so that Claude can call Semantic.ly
    itself. Inside the session, run `/mcp`, pick

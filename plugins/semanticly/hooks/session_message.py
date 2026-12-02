@@ -27,7 +27,7 @@ sys.dont_write_bytecode = True
 # One line per sentence, so a sentence is searched and read as it prints.
 SENTENCES = {
     "reminder": "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and `semanticly init` in your own terminal writes the .semanticly file that does.",
-    "lookup": "Semantic.ly could not check which repository this project uses, so no prompt is sent and the hooks recall and upload nothing in this session unless a .semanticly file is added to the project. The next session start checks again.",
+    "lookup": "Semantic.ly could not check which repository this project uses, so no prompt is sent and the hooks recall and upload nothing until the next session start, unless a .semanticly file is added to the project. A compaction or a resume counts as a session start.",
     "variant 1": "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to it as search queries, and this session is uploaded for extraction. A .semanticly file in this project would send them elsewhere.",
     "variant 2": "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to it as search queries. A .semanticly file in this project would send them elsewhere.",
     "variant 3": 'Semantic.ly is recalling from {org}/{slug}, {phrase}. This session is uploaded to it for extraction. Prompts are not sent as search queries, because "prompt_recall" is false in ~/.semanticly/config.json. Claude can still search Semantic.ly itself through the connector or `/semanticly:recall`. A .semanticly file in this project would send the session elsewhere.',

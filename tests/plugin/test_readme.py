@@ -502,20 +502,24 @@ class ReadmeTask15Test(unittest.TestCase):
         """R-11. Task 15.4, privacy L1. The hooks send nothing, and Claude's own calls still can.
 
         The Task 15 re-audit fix round's D6 scopes both step 5 sentences, because a
-        `.semanticly` file added mid-session applies at the next prompt.
+        `.semanticly` file added mid-session applies at the next prompt. Fix round
+        3's L1 bounds the lookup case at the next session start, because a
+        compaction or a resume runs the lookup again.
         """
 
         steps = dict(numbered_steps(section(self.text, "## Claude Code")))
         step5 = flat(steps["5"])
         for phrase in ("the message says instead that the hooks send nothing to that repository",
-                       "the message says so, and the hooks send nothing from the session unless "
-                       "a `.semanticly` file is added to the project."):
+                       "the hooks send nothing until the next session start, unless a "
+                       "`.semanticly` file is added to the project. A compaction or a resume "
+                       "counts as a session start."):
             with self.subTest(step5=phrase[:40]):
                 self.assertIn(phrase, step5)
         for before in ("says instead that the hooks send nothing from the session",
                        "the hooks send nothing from the session."):
             with self.subTest(before=before[:40]):
                 self.assertNotIn(before, step5)
+        self.assertNotIn("send nothing from the session unless", self.readme)
         refused = flat(bullet(self.text, "- The server refused your branch."))
         self.assertIn("No prompt is sent, and the hooks recall and upload nothing.", refused)
         for banned in ("nothing is sent from the session", "nothing is recalled or uploaded"):
