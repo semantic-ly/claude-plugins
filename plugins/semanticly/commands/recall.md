@@ -45,7 +45,7 @@ present both sides and never drop one silently.
 
 When the CLI prints `No repo.`, the project has no `.semanticly` file and no
 default applies, and nothing was searched. Relay the line word for word. Do
-not add `--repo` to get an answer.
+not add `--repo`, and do not call a Semantic.ly tool, to get an answer.
 
 When the CLI prints any other refusal, relay it to the person word for word,
 with its link. A `no_branch` refusal names where the person chooses a branch,
