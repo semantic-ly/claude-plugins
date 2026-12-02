@@ -509,10 +509,10 @@ class ReadmeTask15Test(unittest.TestCase):
     def test_the_readme_shows_the_reminder_with_its_new_sentence(self):
         """R-14. Task 15.13, question D100. The "Neither" row quotes the reminder's after bytes."""
 
-        rows = [line for line in self.readme.splitlines() if line.startswith("   | Neither |")]
+        rows = [line for line in self.text.splitlines() if line.startswith("   | Neither |")]
         self.assertEqual(rows, [README_REMINDER_AFTER])
         self.assertIn(contract.REMINDER + README_REMINDER_SENTENCE, rows[0])
-        self.assertNotIn(README_REMINDER_BEFORE, self.readme.splitlines())
+        self.assertNotIn(README_REMINDER_BEFORE, self.text.splitlines())
 
 
 if __name__ == "__main__":
