@@ -215,8 +215,10 @@ class SourceTests(unittest.TestCase):
 
 
 NO_REPO_EXPORT = ("No repo. Neither --repo nor a .semanticly file names one, and `export` "
-                  "does not read an organization default. Run `semanticly init` in a terminal "
-                  "to write a .semanticly file at the project root.")
+                  "does not read an organization default. A repository chosen in Cowork or on "
+                  "Claude.ai does not apply to this CLI, which the plugin's hooks and commands "
+                  "run in Claude Code. Run `semanticly init` in a terminal to write a "
+                  ".semanticly file at the project root.")
 REPO_HELP = ("org/slug. Defaults to the nearest .semanticly file, then to the default an "
              "organization admin set for you, and is never guessed.")
 DESCRIPTION_SENTENCE = ("The repo comes from --repo, the nearest .semanticly file or the "

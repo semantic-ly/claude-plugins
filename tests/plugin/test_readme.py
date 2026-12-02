@@ -306,13 +306,14 @@ class ReadmeModelInvokedCommandsTest(unittest.TestCase):
         readme = self.readme
         recall = "Claude can also run `/semanticly:recall` or `/semanticly:remember` itself"
 
-        # P1a. Appended to the top section's connector sentence.
+        # P1a. Two phrases of the top section, since Task 15.7 put a sentence between them.
         with self.subTest("P1a"):
             sends = section(self.text, "## What the plugin sends to Semantic.ly")
             top = flat(sends.split("\n### ")[0])
-            self.assertIn("Claude's own tool calls go through the plugin's connector, which has "
-                          f"its own sign-in. {recall}, which sends through the CLI and needs "
-                          "`semanticly login`.", top)
+            self.assertIn("Claude's own tool calls go through a Semantic.ly connector, which has "
+                          "its own sign-in.", top)
+            self.assertIn(f"{recall}, which sends through the CLI and needs `semanticly login`.",
+                          top)
 
         # P1b. Appended to the "What is sent" cell of the row for Claude's own calls.
         with self.subTest("P1b"):
@@ -365,6 +366,128 @@ class ReadmeModelInvokedCommandsTest(unittest.TestCase):
                           "Claude.ai chat", readme)
             self.assertNotIn("A `/semanticly:` command you run in Cowork or a Claude.ai chat",
                              readme)
+
+
+def bullet(text: str, start: str) -> str:
+    """The one top-level `- ` bullet of `text` that opens with `start`, its indented lines included."""
+
+    found, current = [], None
+    for line in text.splitlines():
+        if line.startswith("- "):
+            current = [line] if line.startswith(start) else None
+            if current is not None:
+                found.append(current)
+        elif current is not None and line.startswith(" "):
+            current.append(line)
+        else:
+            current = None
+    assert len(found) == 1, f"{len(found)} bullets open with {start!r}"
+    return "\n".join(found[0])
+
+
+class ReadmeTask15Test(unittest.TestCase):
+    """Tasks 15.2, 15.4 and 15.7. Each phrase is a literal of the plan, compared folded."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.readme = flat(self.text)
+
+    def test_the_chat_steps_say_to_start_a_new_conversation_in_place_of_a_task(self):
+        """R-09. Task 15.2, the wording nit of Task 20's fix round."""
+
+        said = flat(section(self.text, "## Claude.ai and Claude Desktop"))
+        self.assertIn("Where step 3 says to start a new task, start a new conversation instead.",
+                      said)
+        self.assertNotIn("In a chat, start a new conversation where step 3 says", said)
+
+    def test_the_readme_says_which_connector_claude_code_keeps(self):
+        """R-10. Task 15.7, the owner's Claude Code facts and question D93's README note."""
+
+        sends = section(self.text, "## What the plugin sends to Semantic.ly")
+        top = flat(sends.split("\n### ")[0])
+        for phrase in ("Claude's own tool calls go through a Semantic.ly connector, which has its "
+                       "own sign-in.", "In the terminal that is the plugin's connector."):
+            with self.subTest(top=phrase[:40]):
+                self.assertIn(phrase, top)
+        self.assertNotIn("go through the plugin's connector, which has its own sign-in",
+                         self.readme)
+
+        heading = "### When you also added Semantic.ly in Claude.ai"
+        self.assertIn("\n" + heading + "\n", self.text)
+        synced = flat(section(self.text, heading))
+        for phrase in ("`semanticly@synced`", "restart Claude Code",
+                       "Keep one copy of the plugin on",
+                       "In the terminal, Claude Code keeps the plugin's connector.",
+                       "In VS Code, in `claude -p` and in the Claude Agent SDK, it keeps "
+                       "`claude.ai semanticly`."):
+            with self.subTest(synced=phrase[:40]):
+                self.assertIn(phrase, synced)
+
+        which = flat(section(section(self.text, "## Which repository Claude uses"),
+                             "### In Claude Code"))
+        for phrase in ("take their repository from two separate settings",
+                       "give it a `.semanticly` file that names the repository",
+                       "the hooks and the commands use that repository, and Claude names it on "
+                       "its own calls",
+                       "`semanticly login` and `semanticly init` set up your branch for the "
+                       "plugin's connector",
+                       "Claude's calls through that connector are refused until it has a branch "
+                       "there"):
+            with self.subTest(which=phrase[:40]):
+                self.assertIn(phrase, which)
+        for banned in ("set the connection's repository to the one `whoami` shows",
+                       "all use that repository"):
+            with self.subTest(banned=banned[:40]):
+                self.assertNotIn(banned, self.readme)
+
+        with self.subTest("step 6"):
+            steps = dict(numbered_steps(section(self.text, "## Claude Code")))
+            self.assertIn('read "When you also added Semantic.ly in Claude.ai" below',
+                          flat(steps["6"]))
+
+        with self.subTest("row"):
+            when = "| Whenever Claude decides to, in a Claude Code conversation |"
+            row = next(line for line in self.text.splitlines() if line.startswith(when))
+            self.assertTrue(row.split(" | ")[1].startswith(
+                "Claude's own tool calls through a Semantic.ly connector, the plugin's or the "
+                "one you connected in Claude.ai."), row)
+
+        for opening, phrase in (
+            ("A `.semanticly` file sends a project's uploads to another repository",
+             "appears in Claude Code as `semanticly@synced`. If that copy is on, turn it off "
+             "too, with `claude plugin disable semanticly@synced`."),
+            ("Turning the plugin off",
+             "turns off its synced copy too, with `claude plugin disable semanticly@synced`."),
+        ):
+            with self.subTest(stop=opening[:40]):
+                found = [p for p in self.text.split("\n\n") if p.startswith(opening)]
+                self.assertEqual(len(found), 1, opening)
+                self.assertIn(phrase, flat(found[0]))
+        self.assertNotIn("claude plugin uninstall semanticly@synced", self.readme)
+
+    def test_the_readme_scopes_the_lookup_and_failed_branch_cases_to_the_hooks(self):
+        """R-11. Task 15.4, privacy L1. The hooks send nothing, and Claude's own calls still can."""
+
+        steps = dict(numbered_steps(section(self.text, "## Claude Code")))
+        step5 = flat(steps["5"])
+        for phrase in ("the message says instead that the hooks send nothing from the session",
+                       "the message says so, and the hooks send nothing from the session."):
+            with self.subTest(step5=phrase[:40]):
+                self.assertIn(phrase, step5)
+        refused = flat(bullet(self.text, "- The server refused your branch."))
+        self.assertIn("No prompt is sent, and the hooks recall and upload nothing.", refused)
+        for banned in ("nothing is sent from the session", "nothing is recalled or uploaded"):
+            with self.subTest(banned=banned):
+                self.assertNotIn(banned, self.readme)
+
+    def test_the_readme_says_what_a_command_claude_runs_sends_in_the_upload(self):
+        """R-12. Task 15.5, finding 8. P-21's fixture shows the command's rows are left out."""
+
+        found = [p for p in self.text.split("\n\n")
+                 if p.startswith("A slash command you type goes as your message")]
+        self.assertEqual(len(found), 1)
+        self.assertIn("A `/semanticly:` command that Claude runs itself is a tool call, so it is "
+                      "left out.", flat(found[0]))
 
 
 if __name__ == "__main__":

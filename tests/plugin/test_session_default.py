@@ -33,12 +33,14 @@ from proof import (
 )
 from strings import (
     CAPTURE_OFF,
+    D100_DEFAULT,
     FOREIGN,
     LOOKUP_SENTENCE,
     MEMORY_SENTENCE,
     NO_TOKEN,
     PENDING_LINE,
     REMINDER,
+    REMINDER_AFTER,
     ROW_14,
     ROW_15,
     ROW_16,
@@ -56,6 +58,7 @@ from strings import (
     VARIANT_3,
     VARIANT_4,
     VARIANT_5,
+    contract,
     default_header,
     fill,
 )
@@ -691,6 +694,19 @@ class NoneAnswerTests(DefaultTestCase):
             result, out = self.start()
             self.assertEqual(self.system(out), REMINDER)
             self.assertIn(ROW_15, result.stderr, "waits for the helper's log rows (Task 7)")
+
+    @unittest.skipUnless(D100_DEFAULT, "question D100 was ruled against its default, so H-119 "
+                                       "is not written")
+    def test_the_reminder_keeps_the_contract_sentence_first(self):
+        """H-119. Under D100's default, contract §11.1's reminder opens the message whole (Task 15.13)."""
+
+        self.default(resolved=None)
+        result, out = self.start()
+        self.assertEqual(result.returncode, 0)
+        self.assertLessEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        message = self.system(out) or ""
+        self.assertTrue(message.startswith(contract.REMINDER), message)
+        self.assertEqual(message, REMINDER_AFTER)
 
     def test_every_none_answer_restrains_the_model(self):
         """Row 12b for `no_default` and `basis_not_default`, row 12c for the rest, nothing on Cowork."""

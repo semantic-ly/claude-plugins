@@ -18,12 +18,20 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
 import contract  # noqa: E402
 
-REMINDER = contract.REMINDER
+# Question D100, not yet ruled. Its default keeps contract §11.1's reminder first and whole and
+# appends one sentence (Task 15.13, `15-reminder-after`). Set this to False to rule against it,
+# and the reminder is the contract's bytes alone. `tests/smoke/test_smoke.py` holds its own copy.
+D100_DEFAULT = True
+REMINDER_AFTER = (
+    "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in "
+    "Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and "
+    "`semanticly init` in your own terminal writes the .semanticly file that does.")
+REMINDER = REMINDER_AFTER if D100_DEFAULT else contract.REMINDER
 
-# §6.24
+# §6.24, Task 15.4's 15-lookup-after
 LOOKUP_SENTENCE = (
     "Semantic.ly could not check which repository this project uses, so no prompt is sent and "
-    "nothing is recalled or uploaded in this session. The next session start checks again.")
+    "the hooks recall and upload nothing in this session. The next session start checks again.")
 
 # §6.251, variants 1 to 5. Variant 1 is the contract's §11.4 sentence.
 VARIANT_1 = contract.DEFAULT_SENTENCE
@@ -82,15 +90,20 @@ FOREIGN = "This session is not uploaded to {org}/{slug}, because it started unde
 NO_TOKEN = ("Nothing is uploaded from this session, because this machine holds no token for "
             "{org}/{slug}. Run `semanticly login` in a terminal.")
 
-# §6.262 to §6.265
+# §6.262 to §6.265. Sentences 12b and 12c are Task 15.13's 15-12b-after and 15-12c-after.
 HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
           "fact on this connection's bound branch that nobody has reviewed.")
 SENTENCE_12A = "This project's .semanticly file names `{repo}` as its Semantic.ly repository."
 SENTENCE_12B = ("This project has no Semantic.ly repository. No .semanticly file names one, and "
-                "no organization default applies.")
+                "no organization default applies. A repository the person chose in Cowork or on "
+                "Claude.ai does not apply to the plugin's hooks and commands here. The person can "
+                "write a .semanticly file by running `semanticly init` in their own terminal, "
+                "outside Claude Code.")
 SENTENCE_12C = ("This project has no Semantic.ly repository the plugin can use. No .semanticly "
                 "file names one, and the plugin could not learn whether an organization default "
-                "applies.")
+                "applies. A repository the person chose in Cowork or on Claude.ai does not apply "
+                "to the plugin's hooks and commands here. The person can write a .semanticly file "
+                "by running `semanticly init` in their own terminal, outside Claude Code.")
 CONTEXT_SENTENCE = contract.CONTEXT_SENTENCE
 
 # §6.82 log rows

@@ -582,6 +582,24 @@ class CommandText(unittest.TestCase):
                 for pattern in WITHDRAWN:
                     self.assertIsNone(re.search(pattern, text, re.IGNORECASE), pattern)
 
+    def test_recall_and_remember_ask_for_text_before_the_cli(self):
+        """S-34. An empty `$ARGUMENTS` runs no CLI on the Claude Code road (Task 15.3, build-review F3)."""
+
+        asks = {
+            "recall": "When the person gave no text, ask what to look for. Run no CLI until they "
+                      "answer.",
+            "remember": "When the person gave no text, ask what to remember. Run no CLI and send "
+                        "nothing until they answer.",
+        }
+        for name, sentence in asks.items():
+            with self.subTest(command=name):
+                text = command(name)
+                said = flat(text)
+                self.assertEqual(said.count(sentence), 1)
+                cowork = flat(paragraph(text, "The CLI step"))
+                self.assertLess(said.index(cowork) + len(cowork), said.index(sentence))
+                self.assertLess(said.index(sentence), said.index(CLI_CALL))
+
     def test_each_command_says_a_terminal_is_outside_claude_code(self):
         """S-30. A `!` command runs under `CLAUDECODE`, so `login` and `init` bind nothing there."""
 
