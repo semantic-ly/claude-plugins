@@ -20,6 +20,7 @@ from pathlib import Path
 
 from proof import (
     HOOKS,
+    MEMORY_MARK,
     ORG_DEFAULT,
     ROWS,
     SESSION_MARK,
@@ -353,17 +354,51 @@ class CaptureTests(RecordHooks):
                           cli.keychain_account("acme/checkout", self.origin), "slt_checkout")
         self.bind("acme/checkout")
 
-    def test_a_file_bound_after_a_failed_lookup_uploads_the_whole_session_after_a_prompt(self):
-        """D9. After the prompt's recall, the first upload starts at the transcript's first message."""
+    def bind_after_a_failed_branch(self) -> None:
+        """A `failed` record whose prompt sent nothing, then a `.semanticly` naming that repository.
 
-        self.bind_after_a_failed_lookup()
+        The start run that met the failed branch recalled nothing, so no level is recorded.
+        """
+
+        self.ready(provision="failed")
+        self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
+        self.nothing_sent("the prompt before the file sent something")
+        self.record_path("injected.json").unlink()
+        self.bind(REPO)
+
+    def assert_prompt_then_compaction_upload_everything(self, repo: str) -> None:
+        """A prompt, then PreCompact, posts the whole transcript and the memory to `repo` alone."""
+
         self.fire("prompt")
         self.fire("ingest", event="PreCompact")
+        self.fire("memory", event="PreCompact")
         posts = self.posts()
-        self.assertEqual(len(posts), 1)
-        self.assertEqual(posts[0]["repo"], "acme/checkout")
-        self.assertNotIn("after", posts[0])
-        self.assertEqual([m["uuid"] for m in posts[0]["slice"]], ["u1", "u1a"])
+        self.assertEqual({p["repo"] for p in posts}, {repo}, posts)
+        transcript = [p for p in posts if p["session_ref"] == SESSION_MARK]
+        memory = [p for p in posts if p["session_ref"].startswith("claude-code-memory:")]
+        self.assertEqual((len(transcript), len(memory), len(posts)), (1, 1, 2), posts)
+        self.assertNotIn("after", transcript[0])
+        self.assertEqual([m["uuid"] for m in transcript[0]["slice"]], ["u1", "u1a"])
+        self.assertIn(MEMORY_MARK, json.dumps(memory[0]["slice"]))
+
+    def test_a_file_bound_after_a_failed_lookup_uploads_the_whole_session_after_a_prompt(self):
+        """H-122. D9 and N4. After the prompt's recall, the session and the memory go to the file's repository.
+
+        The transcript's first upload starts at its first message.
+        """
+
+        self.bind_after_a_failed_lookup()
+        self.assert_prompt_then_compaction_upload_everything("acme/checkout")
+
+    def test_a_file_naming_the_failed_repository_uploads_the_whole_session_after_a_prompt(self):
+        """N4, H-122's twin. After a failed branch, a file naming that repository uploads to it.
+
+        The prompt's recall records the level, and the transcript's first upload
+        starts at its first message, because nothing was uploaded before.
+        """
+
+        self.bind_after_a_failed_branch()
+        self.assert_prompt_then_compaction_upload_everything(REPO)
 
     def test_a_file_bound_after_a_failed_lookup_uploads_nothing_with_prompt_recall_off(self):
         """D9, hook-review 2. With no recall in the session no level is recorded, so nothing is sent."""

@@ -548,23 +548,27 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertNotIn(README_REMINDER_BEFORE, self.text.splitlines())
 
 
-# Fix round 2's D9, narrowed to the hooks' recall. The README wraps it at 76.
+# Fix round 3's D11. It names the memory upload, the recalls that count, and the
+# repository the session already uploaded to. The README wraps it at 76.
 README_MIDSESSION_AFTER = (
     "A `.semanticly` file added to the project during a session applies at your next prompt, "
-    "and prompts then go to the repository it names. The session is uploaded there once the "
-    "hooks' recall shows you can write to it. That first upload holds the whole session, "
-    "including what you wrote before the file was added.")
+    "and prompts then go to the repository it names. The session, and the project and "
+    "feedback entries of Claude Code's memory for the project, are uploaded there once the "
+    "hooks' recall shows you can write to it. That recall is the one at session start or with "
+    "each prompt, and `/semanticly:recall` and Claude's own calls do not count. The first "
+    "upload holds the whole session, including what you wrote before the file was added, "
+    "unless the session already uploaded there.")
 
 
 class ReadmeReauditTest(unittest.TestCase):
-    """The Task 15 re-audit fix rounds, D5, D7 to D10. Each phrase is compared folded."""
+    """The Task 15 re-audit fix rounds, D5, D7 to D11. Each phrase is compared folded."""
 
     def setUp(self):
         self.text = README.read_text(encoding="utf-8")
         self.readme = flat(self.text)
 
     def test_the_readme_says_a_file_added_mid_session_applies_at_the_next_prompt(self):
-        """R-15. D5 and fix round 2's D9. The paragraph follows the cases the hooks send nothing in.
+        """R-15. D5, D9 and fix round 3's D11. The paragraph follows the cases the hooks send nothing in.
 
         D9 names the hooks' recall, because `/semanticly:recall` runs the CLI
         without `--session` and a connector `recall` writes nothing on this

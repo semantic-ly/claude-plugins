@@ -26,11 +26,12 @@ REMINDER_AFTER = (
     "`semanticly init` in your own terminal writes the .semanticly file that does.")
 REMINDER = REMINDER_AFTER
 
-# §6.24, the Task 15 re-audit fix round's H2. A .semanticly file added mid-session applies.
+# §6.24 after the Task 15 re-audit fix rounds' H2 and L1. A .semanticly file added
+# mid-session applies, and a compaction or a resume re-runs the lookup.
 LOOKUP_SENTENCE = (
     "Semantic.ly could not check which repository this project uses, so no prompt is sent and "
-    "the hooks recall and upload nothing in this session unless a .semanticly file is added to "
-    "the project. The next session start checks again.")
+    "the hooks recall and upload nothing until the next session start, unless a .semanticly "
+    "file is added to the project. A compaction or a resume counts as a session start.")
 
 # §6.251, variants 1 to 5. Variant 1 is the contract's §11.4 sentence. Variant 5 is the
 # Task 15 re-audit fix round 2's V1, because a file naming the same repository sends too.
