@@ -304,13 +304,15 @@ NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
 # default, so its sentence leaves the default out.
 NO_REPO = (
     "No repo. Neither --repo nor a .semanticly file names one, and no organization "
-    "default applies. Run `semanticly init` in a terminal to write a .semanticly file "
-    "at the project root."
+    "default applies. A repository chosen in Cowork or on Claude.ai does not apply to "
+    "this CLI, which the plugin's hooks and commands run in Claude Code. Run "
+    "`semanticly init` in a terminal to write a .semanticly file at the project root."
 )
 NO_REPO_EXPORT = (
     "No repo. Neither --repo nor a .semanticly file names one, and `export` does not "
-    "read an organization default. Run `semanticly init` in a terminal to write a "
-    ".semanticly file at the project root."
+    "read an organization default. A repository chosen in Cowork or on Claude.ai does "
+    "not apply to this CLI, which the plugin's hooks and commands run in Claude Code. "
+    "Run `semanticly init` in a terminal to write a .semanticly file at the project root."
 )
 
 # What a sweep under a default says when its session's record changed under it.
