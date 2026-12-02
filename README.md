@@ -789,7 +789,7 @@ This table says how to change the repository.
 |---|---|
 | Another repository for this conversation | Tell Claude its name, as `org/name`. Nothing is stored, and the next conversation starts from the list above again. |
 | Another repository for every conversation | Open `https://app.semantic.ly/settings/connections` and choose the repository for the connection. Claude's message carries a link to the console's page for this when it asks you to choose. |
-| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. Where Claude shows a picker, pick the repository there. It is stored for the connection, as a choice made in the console is, and Claude uses it once it checks the list again. If no picker shows, select "Refresh tools list" in the Semantic.ly connector's menu. |
+| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. Where Claude shows a picker, pick the repository there. It is stored for the connection, as a choice made in the console is, and Claude uses it once it checks the list again. If no picker shows, select "Refresh tools list" in the Semantic.ly connector's menu, then run `/semanticly:init` again. If none shows after that, use the row above. |
 
 A repository you name in the conversation overrides your stored choice and
 any default. So does a repository that a project's instructions name, for
