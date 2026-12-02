@@ -21,6 +21,7 @@ import urllib.parse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from strings import REMINDER, SENTENCE_12B, SENTENCE_12C
 from test_session_start import (
     PLUGIN,
     REPO,
@@ -59,11 +60,9 @@ ALLOWED_HEADERS = {"authorization", "accept", "content-type", "content-length", 
                    "user-agent", "accept-encoding", "connection", "mcp-session-id",
                    "mcp-protocol-version"}
 CONTENT_KEYS = {"query", "slice", "facts", "text", "terms"}
-UNBOUND = "Semantic.ly isn't bound to this project; run `/semanticly:init`."
-ROW_12B = ("This project has no Semantic.ly repository. No .semanticly file names one, and no "
-           "organization default applies.")
-ROW_12C = ("This project has no Semantic.ly repository the plugin can use. No .semanticly file "
-           "names one, and the plugin could not learn whether an organization default applies.")
+UNBOUND = REMINDER
+ROW_12B = SENTENCE_12B
+ROW_12C = SENTENCE_12C
 
 
 def walk_keys(value: object):

@@ -958,6 +958,79 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
+    # A command Claude runs itself (Task 15.5, finding 8). The fixture is five
+    # rows of the owner's interactive Claude Code 2.1.311 transcript, scrubbed.
+    # The person's term became TYPED_ARG in the prompt and CLAUDE_ARG wherever
+    # Claude carried it, so each mark shows which row it travelled in.
+
+    COMMAND_FIXTURE = Path(__file__).resolve().parent / "testdata" / "claude_run_command.jsonl"
+    TYPED_ARG = "zq7typedarg_7e42b1"
+    CLAUDE_ARG = "zq7claudearg_3c91d0"
+
+    def test_a_command_claude_runs_itself_uploads_as_the_readme_says(self):
+        """P-21. Of Claude's Skill call, its result and the isMeta body, only Claude's reply goes.
+
+        The README takes `15-readme-command-after-dropped`. The tool call, the
+        tool result and the expanded command are left out. Claude's reply goes
+        as every reply does, and in the fixture it repeats the argument.
+        """
+
+        self.announced_default()
+        rows = [json.loads(line) for line in
+                self.COMMAND_FIXTURE.read_text(encoding="utf-8").splitlines()]
+        prompt, call, result, body, reply = rows
+        self.assertEqual(call["message"]["content"][0]["name"], "Skill")
+        self.assertEqual(body["sourceToolUseID"], call["message"]["content"][0]["id"])
+        self.assertEqual(list(call["wireToolInputs"]), [call["message"]["content"][0]["id"]])
+        self.assertIs(body["isMeta"], True)
+
+        messages = self.slice_through("ingest", rows)
+        self.assertEqual(messages, [
+            {"uuid": prompt["uuid"], "role": "user", "content": [
+                {"type": "text", "text": f"look up what Semantic.ly knows about "
+                                         f"{self.TYPED_ARG}, using /semanticly:recall"}]},
+            {"uuid": reply["uuid"], "role": "assistant", "content": [
+                {"type": "text", "text": f"I'll run the bundled CLI's recall with "
+                                         f'"{self.CLAUDE_ARG}" as the query.'}]},
+        ])
+        for row in (call, result, body):
+            with self.subTest(dropped=row["uuid"]):
+                self.assert_absent(row["uuid"])
+        for text in ("Launching skill", "Recall this from the Semantic.ly repository",
+                     '"skill"', "toolu_fixture02"):
+            with self.subTest(absent=text):
+                for sent in self.mount.wire():
+                    self.assertNotIn(text.encode(), sent.blob())
+
+    def test_a_command_claude_runs_through_the_skill_tool_is_not_uploaded(self):
+        """P-22. Question B19 (f)'s three rows, with an isMeta body shaped like a typed command.
+
+        Without its `isMeta` flag the body would be kept, because it opens with
+        `<command-name>`. So the flag is the one rule that drops it.
+        """
+
+        self.announced_default()
+        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
+        dropped = {"the Skill call's input": self.planted("skillinput"),
+                   "the tool result": self.planted("toolresult"),
+                   "the isMeta body": self.planted("metabody")}
+        rows = [
+            self.typed_row("t1", kept["a typed message"]),
+            {"parentUuid": "t1", "isSidechain": False, "type": "assistant", "uuid": "k1",
+             "sessionId": "x", "message": {"role": "assistant", "content": [
+                 {"type": "tool_use", "id": "toolu_p22", "name": "Skill",
+                  "input": {"skill": "semanticly:recall",
+                            "args": dropped["the Skill call's input"]}}]}},
+            {**self.user_row("k2", {"content": ""}, ""), "message": {"role": "user", "content": [
+                {"type": "tool_result", "tool_use_id": "toolu_p22",
+                 "content": dropped["the tool result"]}]}},
+            self.user_row("k3", {"isMeta": True, "sourceToolUseID": "toolu_p22", "content": [
+                {"type": "text", "text": "<command-name>/semanticly:recall</command-name>\n"
+                                         "Recall this. {mark}"}]}, dropped["the isMeta body"]),
+            self.reply_row("a1", kept["a reply"]),
+        ]
+        self.assert_split(self.slice_through("ingest", rows), kept, dropped)
+
     def test_a_cursor_on_a_dropped_row_resends_no_row_before_it(self):
         """Drives `ingest.sh` and `sweep.sh` with the server's cursor on a command-output row."""
 

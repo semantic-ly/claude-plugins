@@ -26,13 +26,13 @@ sys.dont_write_bytecode = True
 
 # One line per sentence, so a sentence is searched and read as it prints.
 SENTENCES = {
-    "reminder": "Semantic.ly isn't bound to this project; run `/semanticly:init`.",
-    "lookup": "Semantic.ly could not check which repository this project uses, so no prompt is sent and nothing is recalled or uploaded in this session. The next session start checks again.",
+    "reminder": "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and `semanticly init` in your own terminal writes the .semanticly file that does.",
+    "lookup": "Semantic.ly could not check which repository this project uses, so no prompt is sent and the hooks recall and upload nothing in this session. The next session start checks again.",
     "variant 1": "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to it as search queries, and this session is uploaded for extraction. A .semanticly file in this project would send them elsewhere.",
     "variant 2": "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to it as search queries. A .semanticly file in this project would send them elsewhere.",
     "variant 3": 'Semantic.ly is recalling from {org}/{slug}, {phrase}. This session is uploaded to it for extraction. Prompts are not sent as search queries, because "prompt_recall" is false in ~/.semanticly/config.json. Claude can still search Semantic.ly itself through the connector or `/semanticly:recall`. A .semanticly file in this project would send the session elsewhere.',
     "variant 4": 'Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts are not sent as search queries, because "prompt_recall" is false in ~/.semanticly/config.json. Claude can still search Semantic.ly itself through the connector or `/semanticly:recall`. A .semanticly file in this project would recall from the repository it names.',
-    "variant 5": "Semantic.ly sends nothing from this session, because it could not confirm a branch for you on {org}/{slug}, {phrase}. No prompt is sent and nothing is recalled or uploaded until this connection has a branch. Each session start checks again.",
+    "variant 5": "The Semantic.ly hooks send nothing from this session, because they could not confirm a branch for you on {org}/{slug}, {phrase}. No prompt is sent, and they recall and upload nothing until this connection has a branch. Each session start checks again.",
     "unannounced": "The Semantic.ly plugin's hooks and commands recall nothing from {org}/{slug}, {phrase}, and send nothing to it unless you name the repository. You can turn the default on by running `semanticly login` in a terminal.",
     "memory": "The project and feedback entries in Claude Code's memory directory for this project are uploaded to {org}/{slug} too.",
     "capture off": 'Nothing is uploaded from this session, because "capture" is false in ~/.semanticly/config.json.',
@@ -49,8 +49,8 @@ SENTENCES = {
     "proposal one": "{count} open proposal",
     "proposal many": "{count} open proposals",
     "12a": "This project's .semanticly file names `{repo}` as its Semantic.ly repository.",
-    "12b": "This project has no Semantic.ly repository. No .semanticly file names one, and no organization default applies.",
-    "12c": "This project has no Semantic.ly repository the plugin can use. No .semanticly file names one, and the plugin could not learn whether an organization default applies.",
+    "12b": "This project has no Semantic.ly repository. No .semanticly file names one, and no organization default applies. A repository the person chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here. The person can write a .semanticly file by running `semanticly init` in their own terminal, outside Claude Code.",
+    "12c": "This project has no Semantic.ly repository the plugin can use. No .semanticly file names one, and the plugin could not learn whether an organization default applies. A repository the person chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here. Once `semanticly login` works in their own terminal, outside Claude Code, the person can write a .semanticly file there by running `semanticly init`.",
     "12d": "The person's organization set a default Semantic.ly repository that is not confirmed on this machine at the person's current access level. The plugin's hooks and its `semanticly` commands recall nothing from it and send nothing to it unless the person names the repository, and the person can turn the default on by running `semanticly login` in a terminal.",
     "context": "Semantic.ly memory from {org}/{slug}, {phrase}.",
     "header": "The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a fact on this connection's bound branch that nobody has reviewed.",

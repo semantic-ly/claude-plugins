@@ -29,7 +29,7 @@ CLI_PATH = PLUGIN / "scripts" / "semanticly"
 sys.path.insert(0, str(REPO_ROOT / "tests" / "cli"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fakes  # noqa: E402
-from strings import SENTENCE_12A, SENTENCE_12C, fill  # noqa: E402
+from strings import REMINDER, SENTENCE_12A, SENTENCE_12C, fill  # noqa: E402
 
 
 def load_cli():
@@ -45,7 +45,7 @@ REPO = "acme/support"
 SESSION = "sess-start-1"
 UNSCOPED_TOKEN = "slt_unscoped_test"
 COWORK_PROJECT_DIR = "/private/var/empty"
-UNBOUND = "Semantic.ly isn't bound to this project; run `/semanticly:init`."
+UNBOUND = REMINDER
 READ_ONLY = f"You hold read on `{REPO}`, so this session's conversation is not captured."
 CLI_NO_BRANCH = ("This connection has no branch for `acme/support`. Choose one at "
                  "http://console.test/acme/support/-/connections, or run `semanticly init` "

@@ -18,14 +18,21 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "cli"))
 import contract  # noqa: E402
 
-REMINDER = contract.REMINDER
+# Contract §11.1's reminder, then question D100's sentence (Task 15.13, `15-reminder-after`).
+# `tests/smoke/test_smoke.py` holds its own copy.
+REMINDER_AFTER = (
+    "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in "
+    "Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and "
+    "`semanticly init` in your own terminal writes the .semanticly file that does.")
+REMINDER = REMINDER_AFTER
 
-# §6.24
+# §6.24, Task 15.4's 15-lookup-after
 LOOKUP_SENTENCE = (
     "Semantic.ly could not check which repository this project uses, so no prompt is sent and "
-    "nothing is recalled or uploaded in this session. The next session start checks again.")
+    "the hooks recall and upload nothing in this session. The next session start checks again.")
 
-# §6.251, variants 1 to 5. Variant 1 is the contract's §11.4 sentence.
+# §6.251, variants 1 to 5. Variant 1 is the contract's §11.4 sentence. Variant 5 is Task
+# 15.4's 15-strings-variant5-after.
 VARIANT_1 = contract.DEFAULT_SENTENCE
 VARIANT_2 = (
     "Semantic.ly is recalling from {org}/{slug}, {phrase}. Prompts in this project are sent to "
@@ -42,9 +49,9 @@ VARIANT_4 = (
     "search Semantic.ly itself through the connector or `/semanticly:recall`. A .semanticly "
     "file in this project would recall from the repository it names.")
 VARIANT_5 = (
-    "Semantic.ly sends nothing from this session, because it could not confirm a branch for you "
-    "on {org}/{slug}, {phrase}. No prompt is sent and nothing is recalled or uploaded until "
-    "this connection has a branch. Each session start checks again.")
+    "The Semantic.ly hooks send nothing from this session, because they could not confirm a "
+    "branch for you on {org}/{slug}, {phrase}. No prompt is sent, and they recall and upload "
+    "nothing until this connection has a branch. Each session start checks again.")
 
 # §6.252
 UNANNOUNCED_LINE = (
@@ -82,15 +89,21 @@ FOREIGN = "This session is not uploaded to {org}/{slug}, because it started unde
 NO_TOKEN = ("Nothing is uploaded from this session, because this machine holds no token for "
             "{org}/{slug}. Run `semanticly login` in a terminal.")
 
-# §6.262 to §6.265
+# §6.262 to §6.265. Sentence 12b is Task 15.13's 15-12b-after, and 12c is the fix round's H1.
 HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
           "fact on this connection's bound branch that nobody has reviewed.")
 SENTENCE_12A = "This project's .semanticly file names `{repo}` as its Semantic.ly repository."
 SENTENCE_12B = ("This project has no Semantic.ly repository. No .semanticly file names one, and "
-                "no organization default applies.")
+                "no organization default applies. A repository the person chose in Cowork or on "
+                "Claude.ai does not apply to the plugin's hooks and commands here. The person can "
+                "write a .semanticly file by running `semanticly init` in their own terminal, "
+                "outside Claude Code.")
 SENTENCE_12C = ("This project has no Semantic.ly repository the plugin can use. No .semanticly "
                 "file names one, and the plugin could not learn whether an organization default "
-                "applies.")
+                "applies. A repository the person chose in Cowork or on Claude.ai does not apply "
+                "to the plugin's hooks and commands here. Once `semanticly login` works in their "
+                "own terminal, outside Claude Code, the person can write a .semanticly file there "
+                "by running `semanticly init`.")
 CONTEXT_SENTENCE = contract.CONTEXT_SENTENCE
 
 # §6.82 log rows
@@ -105,7 +118,7 @@ ROW_24 = "no branch could be confirmed for this connection on `{repo}`; nothing 
 # Every sentence the wrapper must no longer hold (L-08). Each is a distinctive part of its row.
 WRAPPER_BANNED = (
     "recalling from", "could not check which repository", "recall nothing from",
-    "not confirmed on this machine", "sends nothing from this session",
+    "not confirmed on this machine", "send nothing from this session",
     "still being created", "Earlier sessions of this project", "memory directory for this project",
     "is false in ~/.semanticly/config.json", "started under another repository",
     "holds no token for", "has no Semantic.ly repository", "Semantic.ly memory from",

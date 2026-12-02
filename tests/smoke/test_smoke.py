@@ -35,6 +35,12 @@ HOOKS = ("session-start.sh", "sweep.sh", "prompt-recall.sh", "ingest.sh", "memor
 WINDOWS = sys.platform == "win32"
 SECRET = "slt_0123456789abcdef0123456789abcdef"
 
+# Contract §11.1's reminder, then question D100's sentence (Task 15.13), as in `strings.py`.
+UNBOUND = (
+    "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in "
+    "Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and "
+    "`semanticly init` in your own terminal writes the .semanticly file that does.")
+
 
 def find_bash() -> str | None:
     """Git Bash on Windows, where a bare `bash` can be WSL's, else `bash` on PATH."""
@@ -296,13 +302,16 @@ class Hooks(SmokeTestCase):
         done = self.run_hook("session-start.sh")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(json.loads(done.stdout), {
-            "systemMessage": "Semantic.ly isn't bound to this project; run `/semanticly:init`.",
+            "systemMessage": UNBOUND,
             "hookSpecificOutput": {
                 "hookEventName": "SessionStart",
                 "additionalContext": (
                     "This project has no Semantic.ly repository the plugin can use. No "
                     ".semanticly file names one, and the plugin could not learn whether an "
-                    "organization default applies.")}})
+                    "organization default applies. A repository the person chose in Cowork or "
+                    "on Claude.ai does not apply to the plugin's hooks and commands here. Once "
+                    "`semanticly login` works in their own terminal, outside Claude Code, the "
+                    "person can write a .semanticly file there by running `semanticly init`.")}})
 
     def test_a_bound_project_reaches_the_cli_and_stops_at_the_missing_token(self):
         """The hook reads `.semanticly`, runs the CLI, and logs its refusal in one line."""

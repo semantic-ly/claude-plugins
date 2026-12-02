@@ -48,11 +48,14 @@ RECALLED = {"lines": [], "text": "", "level": "write"}
 # not pin, so `contract.py` does not hold them.
 NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
 NO_REPO = ("No repo. Neither --repo nor a .semanticly file names one, and no organization "
-           "default applies. Run `semanticly init` in a terminal to write a .semanticly file "
-           "at the project root.")
+           "default applies. A repository chosen in Cowork or on Claude.ai does not apply to "
+           "this CLI, which the plugin's hooks and commands run in Claude Code. Run `semanticly "
+           "init` in a terminal to write a .semanticly file at the project root.")
 NO_REPO_EXPORT = ("No repo. Neither --repo nor a .semanticly file names one, and `export` "
-                  "does not read an organization default. Run `semanticly init` in a terminal "
-                  "to write a .semanticly file at the project root.")
+                  "does not read an organization default. A repository chosen in Cowork or on "
+                  "Claude.ai does not apply to this CLI, which the plugin's hooks and commands "
+                  "run in Claude Code. Run `semanticly init` in a terminal to write a "
+                  ".semanticly file at the project root.")
 NOT_ANNOUNCED = ("An organization default applies to you, and you have not yet been shown what "
                  "the plugin sends under it, so this call was not made. Run `semanticly login` "
                  "in a terminal.")

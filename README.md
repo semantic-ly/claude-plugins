@@ -22,7 +22,11 @@ one repository.
 In Claude Code, the plugin's hooks and its three commands send nothing
 before you sign in with `semanticly login`. A token in the
 `SEMANTICLY_TOKEN` environment variable counts as signed in. Claude's own
-tool calls go through the plugin's connector, which has its own sign-in.
+tool calls go through a Semantic.ly connector, which has its own sign-in.
+In the terminal that is the plugin's connector. When you also connected
+Semantic.ly in Claude.ai, Claude Code uses that connector instead in VS
+Code, in `claude -p` and in the Agent SDK, as "When you also use
+Semantic.ly in Claude.ai" says.
 Claude can also run `/semanticly:recall` or `/semanticly:remember` itself,
 which sends through the CLI and needs `semanticly login`. In Cowork or a
 Claude.ai chat, the three commands go through the plugin's connector too.
@@ -111,8 +115,8 @@ The plugin's hooks send nothing from a session in these cases.
   repository rose from read to write since `login` last showed them. A
   session that was already open when you ran `login` stays silent until its
   next session start, and a compaction or a resume counts as one.
-- The server refused your branch. No prompt is sent, and nothing is recalled
-  or uploaded. Each session start checks again.
+- The server refused your branch. No prompt is sent, and the hooks recall
+  and upload nothing. Each session start checks again.
 - The plugin could not check which repository the project uses. The message
   at session start says so, where Claude Code shows it.
 - The session has been open for more than 7 days with no resume, clear or
@@ -150,7 +154,9 @@ that ran under a default.
 A `.semanticly` file sends a project's uploads to another repository, and it
 does not stop them. `"capture": false` stops them. To stop all sending, turn
 the plugin off with `claude plugin disable semanticly@semanticly`, or
-uninstall it.
+uninstall it. A copy of the plugin you added in Claude.ai or Cowork appears
+in Claude Code as `semanticly@synced`. If that copy is on, turn it off too,
+with `claude plugin disable semanticly@synced`.
 
 ### What is sent, and when
 
@@ -172,7 +178,7 @@ into every session.
 | Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
 | Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
-| Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through the plugin's connector. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. | The connector connected and signed in. No `semanticly login` is needed |
+| Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through a Semantic.ly connector, the plugin's or the one you connected in Claude.ai. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. | The connector connected and signed in. No `semanticly login` is needed |
 
 #### Requests with no prompt and no transcript
 
@@ -227,7 +233,10 @@ verbatim, with each message's id and role. These are left out.
 
 A slash command you type goes as your message, with its arguments. Text you
 paste into a message goes too. A prompt that a program writes through the
-Claude Agent SDK is uploaded like one you type.
+Claude Agent SDK is uploaded like one you type. A `/semanticly:` command
+that Claude runs itself is left out of the upload, both Claude's call and
+the command text Claude Code adds. When a reply of Claude's repeats the
+text Claude gave the command, that text goes with the reply.
 
 Some of what you type is left out with them. A message that opens with the
 output of a built-in command, a shell command run with `!` or its output, or
@@ -265,6 +274,12 @@ chat has Claude make the matching call, `recall` for `/semanticly:recall`,
 named a repository, `/semanticly:recall` and `/semanticly:remember` first
 make a `list_repos` call, and they send your search text or your fact only
 once a repository applies. The command needs only the connector's sign-in.
+Where Semantic.ly offers a repository picker, `/semanticly:init` calls
+`choose_repository` in place of `list_repos`. `/semanticly:recall` and
+`/semanticly:remember` call it after `list_repos` when no repository
+applies. That call carries nothing and shows you the picker. A repository
+you pick there is stored for the connection, as a choice made in the
+console is.
 
 A Cowork task has no project folder, so no `.semanticly` file applies. On
 Windows the hooks may still use one, as the last paragraph of this section
@@ -448,7 +463,7 @@ send nothing under a default. That does not hold in Cowork, because the
    | A default applies | `Semantic.ly is recalling from acme/support, your organization's default. Prompts in this project are sent to it as search queries, and this session is uploaded for extraction. A .semanticly file in this project would send them elsewhere.` A line about your branch follows while the branch is still being created. |
    | A default applies, and `semanticly login` has not shown you its statements | ``The Semantic.ly plugin's hooks and commands recall nothing from acme/support, your organization's default, and send nothing to it unless you name the repository. You can turn the default on by running `semanticly login` in a terminal.`` |
    | A `.semanticly` file | No message about the repository. A line appears when facts await review, when you only read the repository, or when the connection has no branch. |
-   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`.`` |
+   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and `semanticly init` in your own terminal writes the .semanticly file that does.`` |
 
    The first message leaves out the upload clause when nothing from the
    session will be uploaded, and a second line then says why. That is the
@@ -457,10 +472,10 @@ send nothing under a default. That does not hold in Cowork, because the
    no token for the repository. The message says prompts are not sent when
    per-prompt recall is off. When the session is uploaded, a second line says
    that Claude Code's memory entries for the project are uploaded too. When
-   no branch could be confirmed for you, the message says instead that
-   nothing is sent from the session, and gives the link where you choose a
-   branch. When the plugin could not check which repository the project
-   uses, the message says so, and nothing is sent from the session.
+   no branch could be confirmed for you, the message says instead that the
+   hooks send nothing from the session, and gives the link where you choose
+   a branch. When the plugin could not check which repository the project
+   uses, the message says so, and the hooks send nothing from the session.
 
 6. Sign in to the plugin's connector, so that Claude can call Semantic.ly
    itself. Inside the session, run `/mcp`, pick
@@ -473,12 +488,37 @@ send nothing under a default. That does not hold in Cowork, because the
    From a shell, `claude mcp login plugin:semanticly:semanticly` does the
    same. The hooks and the three commands work without this step. A session
    run with `claude -p` cannot do this sign-in, so sign in once from an
-   interactive session first.
+   interactive session first. When you also connected Semantic.ly in
+   Claude.ai, read "When you also use Semantic.ly in Claude.ai" below.
 
 The CLI reaches `https://api.semantic.ly` with no configuration. When the
 `HTTPS_PROXY` environment variable names a proxy, the CLI's requests go
 through it. On macOS and Windows, a proxy in the system's network settings
 counts too. On Linux, only the variable counts.
+
+### When you also use Semantic.ly in Claude.ai
+
+A plugin you added in Claude.ai or Cowork also appears in Claude Code, as
+`semanticly@synced`, and it can arrive turned off. Keep one copy of the
+plugin on. If you installed `semanticly@semanticly` by step 1, leave the
+synced copy off. Otherwise run `/plugin`, turn `semanticly@synced` on, and
+restart Claude Code. To turn the synced copy off, use `/plugin` too.
+
+When you also connected Semantic.ly in Claude.ai, Claude Code loads that
+connector as `claude.ai semanticly`, beside the plugin's own. Both stay
+loaded until you restart Claude Code. After a restart it keeps one of the
+two, because both reach the same address.
+
+- In the terminal, Claude Code keeps the plugin's connector.
+- In VS Code, in `claude -p` and in the Claude Agent SDK, it keeps
+  `claude.ai semanticly`.
+
+So restart Claude Code after you turn the plugin on or connect the
+connector. Where `claude.ai semanticly` is kept, Claude's own tool calls go
+through it, under your Claude.ai sign-in, and step 6 is not needed. That
+connection is the one you use in Claude.ai, Claude Desktop and Cowork, so a
+repository you chose for it there applies to Claude's calls in Claude Code
+too.
 
 ### If a command says to run `semanticly login`
 
@@ -569,8 +609,8 @@ plugin's connector, and the plugin's skill teaches it when to recall and
 remember.
 
 1. Add the plugin and connect Semantic.ly, as steps 1 to 3 of "Cowork" below
-   say. In a chat, start a new conversation where step 3 says to start a new
-   task.
+   say. Where step 3 says to start a new task, start a new conversation
+   instead.
 2. Turn on Code execution and file creation under Settings > Capabilities.
    Skills need it. On a Team or Enterprise plan the setting is in
    Organization settings.
@@ -690,15 +730,29 @@ you name in conversation, or that the project's instructions name, changes
 the calls Claude makes itself. It does not change where the hooks send.
 
 `/semanticly:init` and `semanticly whoami` show what the plugin's hooks use.
-Claude's own tool calls go through the connector. With no `.semanticly`
-file, those calls can use another repository, the one you chose for Claude
-Code's connection at `https://app.semantic.ly/settings/connections`. Claude
-names the repository it used when you ask. To make the two agree, open that
-page and set the connection's repository to the one `whoami` shows.
+Claude's own tool calls go through the connector. The hooks and Claude's
+calls take their repository from two separate settings. With no
+`.semanticly` file, Claude's calls use the repository chosen for the
+connector's connection, when there is one, before any default. You see
+and change that choice at `https://app.semantic.ly/settings/connections`.
+So the session-start message can say a project has no Semantic.ly
+repository, or name the default, while Claude's own calls use another
+repository. Claude names the repository it used when you ask.
+
+To make the hooks and Claude's calls agree in a project, give it a
+`.semanticly` file that names the repository. Run
+`semanticly init --repo <org>/<repo>` in your own terminal, inside the
+project. From the next session start, the hooks and the commands use that
+repository, and Claude passes it as `repo` on its own calls. Through
+`claude.ai semanticly` those calls can be refused until that connection has
+a branch there, as the next paragraph says.
 
 A Semantic.ly connector you added in Claude.ai can also appear in Claude
 Code, and it is a separate connection from the plugin's own. `semanticly
-login` sets up your branch for the plugin's connector and not for that one.
+login` and `semanticly init` set up your branch for the plugin's connector
+and not for that one. When you can write to the repository a `.semanticly`
+file names, Claude's calls through that connector are refused until it has
+a branch there. The refusal gives the link where you choose one.
 
 ### In Claude.ai, Claude Desktop and Cowork
 
@@ -735,6 +789,7 @@ This table says how to change the repository.
 |---|---|
 | Another repository for this conversation | Tell Claude its name, as `org/name`. Nothing is stored, and the next conversation starts from the list above again. |
 | Another repository for every conversation | Open `https://app.semantic.ly/settings/connections` and choose the repository for the connection. Claude's message carries a link to the console's page for this when it asks you to choose. |
+| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. Where Claude shows a picker, pick the repository there. It is stored for the connection, as a choice made in the console is, and Claude uses it once it checks the list again. If no picker shows, select "Refresh tools list" in the Semantic.ly connector's menu, then run `/semanticly:init` again. If none shows after that, use the row above. |
 
 A repository you name in the conversation overrides your stored choice and
 any default. So does a repository that a project's instructions name, for
@@ -881,8 +936,10 @@ their own machine.
   member runs by hand.
 
 Turning the plugin off, with `claude plugin disable semanticly@semanticly`,
-or uninstalling it is the full stop. Nothing an admin sets turns either key
-off for a member. Tell your members before you set a default.
+or uninstalling it is the full stop. A member who also added the plugin in
+Claude.ai or Cowork turns off its synced copy too, with
+`claude plugin disable semanticly@synced`. Nothing an admin sets turns
+either key off for a member. Tell your members before you set a default.
 
 ## Uninstalling
 
