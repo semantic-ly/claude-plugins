@@ -644,5 +644,22 @@ class ReadmeTask22Test(unittest.TestCase):
         self.assertNotIn("Customize >", said)
 
 
+PRIVACY_URL = "https://resultstheory.com/privacy"
+
+
+class ReadmePrivacyLinkTest(unittest.TestCase):
+    """The README holds the privacy link, and `claude plugin validate` reads it there."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_privacy_section_links_the_privacy_policy(self):
+        """R-19. The manifest drops `privacyPolicyUrl`, so the README's section carries the URL."""
+
+        self.assertIn("Privacy", re.findall(r"^## (.+)$", self.text, re.MULTILINE))
+        targets = re.findall(r"\[[^\]]+\]\(([^)\s]+)\)", section(self.text, "## Privacy"))
+        self.assertIn(PRIVACY_URL, targets)
+
+
 if __name__ == "__main__":
     unittest.main()

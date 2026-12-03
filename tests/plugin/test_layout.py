@@ -303,6 +303,15 @@ class PluginManifest(unittest.TestCase):
     def test_the_manifest_carries_no_displayName(self):
         self.assertNotIn("displayName", self.manifest())
 
+    def test_the_manifest_carries_no_privacy_policy_url(self):
+        """Claude Desktop strips the key and warns, so the README carries the link."""
+
+        self.assertNotIn("privacyPolicyUrl", self.manifest())
+
+    def test_the_marketplace_entry_carries_no_privacy_policy_url(self):
+        entry = json.loads(MARKETPLACE.read_text(encoding="utf-8"))["plugins"][0]
+        self.assertNotIn("privacyPolicyUrl", entry)
+
     def test_the_manifest_name_is_kebab_case(self):
         self.assertRegex(self.manifest()["name"], KEBAB)
 
