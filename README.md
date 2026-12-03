@@ -327,6 +327,11 @@ Claude Code. There the session-start message may say the plugin's commands
 send nothing under a default. That does not hold in Cowork, because the
 `/semanticly:` commands there go through the plugin's connector.
 
+## Privacy
+
+The plugin's privacy policy is at
+[resultstheory.com/privacy](https://resultstheory.com/privacy).
+
 ## Prerequisites
 
 - An invitation from Semantic.ly
