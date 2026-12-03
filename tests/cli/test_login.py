@@ -86,7 +86,7 @@ def unscoped_answer() -> dict:
     return fakes.http_answer(201, {
         "token": UNSCOPED_SECRET, "token_id": "tok-0", "repo": None, "scopes": ["read"],
         "level": None, "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
-        "username": "jordan"})
+        "username": "tester"})
 
 
 def repo_answer(level: str = "write") -> dict:
@@ -94,7 +94,7 @@ def repo_answer(level: str = "write") -> dict:
     return fakes.http_answer(201, {
         "token": REPO_SECRET, "token_id": "tok-1", "repo": "acme/support", "scopes": scopes,
         "level": level, "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
-        "username": "jordan"})
+        "username": "tester"})
 
 
 # The strings below are the plan's own (§5.48, §5.49 and §5.91 row 27), so
@@ -131,7 +131,7 @@ def statements(level: str = "write", basis: str = "org_default") -> list[str]:
 
     phrase = contract.CLIENT_PHRASES[basis].format(org="acme")
     lines = contract.STATEMENTS_READ if level == "read" else contract.STATEMENTS_WRITE
-    fields = {"username": "jordan", "org": "acme", "slug": "support", "basis phrase": phrase}
+    fields = {"username": "tester", "org": "acme", "slug": "support", "basis phrase": phrase}
     shown = [line.format(**fields) for line in lines]
     if level != "read":
         shown += [MEMORY_LINE.format(**fields), CAPTURE_LINE]
@@ -234,7 +234,7 @@ class LoginTests(LoginTestCase):
         code, out, err = self.run_cli(["login"])
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out, self.signin_banner() + "Signed in as jordan.\n",
+        self.assertEqual(out, self.signin_banner() + "Signed in as tester.\n",
                          "the line names no host, and nothing follows it")
         mints = self.requests_to(mount, "POST", CLI_TOKEN_PATH)
         self.assertEqual(len(mints), 1, "no repository was named, so one mint")
@@ -243,7 +243,7 @@ class LoginTests(LoginTestCase):
         self.assertEqual(self.shim.entries(),
                          {("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET})
         self.assertEqual(self.config(), {"api_url": mount.url, "console_url": CONSOLE,
-                                         "username": "jordan", "prompt_recall": False})
+                                         "username": "tester", "prompt_recall": False})
         [lookup] = tool_calls(mount)
         self.assertEqual((lookup["name"], lookup["arguments"]), ("list_repos", {}))
         self.assertEqual(lookup["bearer"], f"Bearer {UNSCOPED_SECRET}")
@@ -393,7 +393,7 @@ class LoginWithRepoTests(LoginTestCase):
         self.assertIn(GUIDANCE, out)
         self.assertIn(f"{CONSOLE}/acme/support/branches", out)
         [binding] = self.requests_to(mount, "PUT", BINDING_PATH)
-        self.assertEqual(binding["body"], {"branch": "agents/jordan/claude-code"})
+        self.assertEqual(binding["body"], {"branch": "agents/tester/claude-code"})
         self.assertEqual(binding["headers"]["authorization"], f"Bearer {REPO_SECRET}")
         self.assertEqual(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH), [],
                          "login binds the CLI's connection alone")
@@ -474,7 +474,7 @@ class LoginDefaultTestCase(LoginTestCase):
     def default_mount(self, *, level: str = "write", resolved: object = ORG_DEFAULT,
                       plain: list | None = None, connector: list | None = None,
                       **overrides) -> fakes.FakeMount:
-        route = provision_route(plain or [provision_bound("agents/jordan")], connector)
+        route = provision_route(plain or [provision_bound("agents/tester")], connector)
 
         def provision(body):
             self.noted["provision"].append({**self.note(), "body": body})
@@ -493,7 +493,7 @@ class LoginDefaultTestCase(LoginTestCase):
         })
 
     def key(self) -> str:
-        return f"jordan@{self.host()}:acme/support"
+        return f"tester@{self.host()}:acme/support"
 
     def shown(self, level: str = "write", basis: str = "org_default") -> str:
         """What a run prints before its branch line, the sign-in lines and the statements."""
@@ -510,7 +510,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         code, out, err = self.run_tty(["login"])
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/jordan") + "\n")
+        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/tester") + "\n")
         self.assertEqual(sequence(mount), [
             "mint unscoped", "tool list_repos", "mint acme/support", "provision {}",
             f'provision {{"client_id": "{CLAUDE_CODE_CLIENT_ID}"}}'])
@@ -540,7 +540,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
 
         self.assertEqual(code, 0, err)
         self.assertEqual(out, self.shown(basis="member_default")
-                         + branch_line("bound", branch="agents/jordan") + "\n")
+                         + branch_line("bound", branch="agents/tester") + "\n")
         self.assertIn("Semantic.ly will use acme/support, the default an admin of acme set "
                       "for you, on this machine.\n", out)
 
@@ -577,12 +577,12 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
     def test_the_poll_waits_the_interval_the_server_names(self):
         """Drives `provision_both`'s poll over three `202` answers a tenth of a second apart."""
 
-        self.default_mount(plain=[provision_pending(0.1)] * 3 + [provision_bound("agents/jordan")])
+        self.default_mount(plain=[provision_pending(0.1)] * 3 + [provision_bound("agents/tester")])
 
         code, out, err = self.run_tty(["login"])
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out.splitlines()[-1], branch_line("bound", branch="agents/jordan"))
+        self.assertEqual(out.splitlines()[-1], branch_line("bound", branch="agents/tester"))
         times = [n["at"] for n in self.noted["provision"] if n["body"] == {}]
         self.assertEqual(len(times), 4)
         for earlier, later in zip(times, times[1:]):
@@ -603,12 +603,12 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
             with self.subTest(interval=name):
                 self.noted = {"mint": [], "provision": []}
                 self.default_mount(plain=[
-                    fakes.http_answer(202, body), provision_bound("agents/jordan")])
+                    fakes.http_answer(202, body), provision_bound("agents/tester")])
                 with mock.patch.object(cli, "PROVISION_RETRY", 0.4):
                     code, out, err = self.run_tty(["login"])
                 self.assertEqual(code, 0, err)
                 self.assertEqual(out.splitlines()[-1],
-                                 branch_line("bound", branch="agents/jordan"))
+                                 branch_line("bound", branch="agents/tester"))
                 times = [n["at"] for n in self.noted["provision"] if n["body"] == {}]
                 self.assertEqual(len(times), 2)
                 self.assertGreaterEqual(times[1] - times[0], 0.38,
@@ -662,7 +662,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         code, out, err = self.run_cli(["login"])
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out, self.signin_banner() + "Signed in as jordan.\n")
+        self.assertEqual(out, self.signin_banner() + "Signed in as tester.\n")
         self.assertEqual(sequence(mount), ["mint unscoped", "tool list_repos"])
         self.assertIsNone(self.requests_to(mount, "POST", CLI_TOKEN_PATH)[0]["body"])
         self.assertEqual(set(self.shim.entries()), {("semanticly", f"{self.host()}:*")})
@@ -780,7 +780,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                     self.marker().write_text("acme/support\n", encoding="utf-8")
                 code, out, err = self.run_cli(argv, stdin="2\n")
                 self.assertEqual(code, 0, err)
-                self.assertEqual(out, self.signin_banner() + "Signed in as jordan.\n")
+                self.assertEqual(out, self.signin_banner() + "Signed in as tester.\n")
                 self.assertEqual(err, NO_BIND_LINE.format(repo="acme/support") + "\n")
                 self.assertEqual(sequence(mount), ["mint unscoped"],
                                  "after the sign-in nothing is looked up, minted, read or bound")
@@ -823,7 +823,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                 self.assertEqual(out.splitlines().count(branch_line("pending")), 1)
                 self.assertEqual(sends(mount, False), 1)
         with self.subTest(case="a 200 with a branch on the connector's call"):
-            mount = self.default_mount(connector=[provision_bound("agents/jordan")])
+            mount = self.default_mount(connector=[provision_bound("agents/tester")])
             self.run_tty(["login"])
             self.assertEqual(sends(mount, True), 1)
         with self.subTest(case="a 202 and then a 200"):
@@ -834,12 +834,12 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
     def test_the_branch_line_prints_once_the_empty_call_settles(self):
         """Drives `provision_both`'s poll with the connector's call still on `202`."""
 
-        mount = self.default_mount(plain=[provision_pending(0.05), provision_bound("agents/jordan")],
+        mount = self.default_mount(plain=[provision_pending(0.05), provision_bound("agents/tester")],
                                    connector=[provision_pending(0.05)])
         with mock.patch.object(cli, "PROVISION_WAIT", 3.0):
             code, out, err = self.run_tty(["login"])
         self.assertEqual(code, 0, err)
-        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/jordan") + "\n")
+        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/tester") + "\n")
         labels = [l for l in sequence(mount) if l.startswith("provision")]
         last_plain = max(i for i, l in enumerate(labels) if l == "provision {}")
         self.assertEqual([l for l in labels[last_plain + 1:] if "client_id" in l], [],
@@ -865,7 +865,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                                ("a repeat", ORG_DEFAULT)):
             with self.subTest(case=name):
                 self.default_mount(resolved=resolved)
-                other = f"jordan@{self.host()}:acme/old"
+                other = f"tester@{self.host()}:acme/old"
                 entries = {other: old}
                 if name == "a repeat":
                     entries[self.key()] = {**old, "at": "2026-11-21T10:00:00Z"}
@@ -887,10 +887,10 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         mount = self.default_mount()
         stop = self.home / "mint-stop.json"
         cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=mount.url)
-        cli.write_config({"console_url": CONSOLE, "username": "jordan"})
+        cli.write_config({"console_url": CONSOLE, "username": "tester"})
         host = self.host()
         (self.home / "announced.json").write_text(json.dumps({"announced": {
-            f"jordan@{host}:acme/support": {"at": "2026-11-26T18:04:11Z", "statements": 1,
+            f"tester@{host}:acme/support": {"at": "2026-11-26T18:04:11Z", "statements": 1,
                                             "variant": "write"}}}), encoding="utf-8")
         self.shim.refuse_store()
         out, err = io.StringIO(), io.StringIO()
@@ -952,7 +952,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
 
         sentence = "This token's holder does not hold the level this operation needs."
         mount = self.default_mount(
-            plain=[provision_bound("agents/jordan")],
+            plain=[provision_bound("agents/tester")],
             connector=[fakes.http_answer(403, {"error": {
                 "code": "insufficient_level", "message": sentence}})])
 
@@ -960,5 +960,5 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
 
         self.assertEqual(code, 0, err)
         self.assertIn(sentence, err)
-        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/jordan") + "\n")
+        self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/tester") + "\n")
         self.assertIn(f'provision {{"client_id": "{CLAUDE_CODE_CLIENT_ID}"}}', sequence(mount))

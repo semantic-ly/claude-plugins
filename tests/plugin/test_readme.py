@@ -459,8 +459,9 @@ class ReadmeTask15Test(unittest.TestCase):
                              "### In Claude Code"))
         for phrase in ("take their repository from two separate settings",
                        "give it a `.semanticly` file that names the repository",
-                       "the hooks and the commands use that repository, and Claude passes it "
-                       "as `repo` on its own calls",
+                       "From your next prompt the hooks and the commands use that repository, "
+                       "and from the next session start Claude passes it as `repo` on its own "
+                       "calls",
                        "`semanticly login` and `semanticly init` set up your branch for the "
                        "plugin's connector",
                        "Claude's calls through that connector are refused until it has a branch "
@@ -498,14 +499,27 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertNotIn("claude plugin uninstall semanticly@synced", self.readme)
 
     def test_the_readme_scopes_the_lookup_and_failed_branch_cases_to_the_hooks(self):
-        """R-11. Task 15.4, privacy L1. The hooks send nothing, and Claude's own calls still can."""
+        """R-11. Task 15.4, privacy L1. The hooks send nothing, and Claude's own calls still can.
+
+        The Task 15 re-audit fix round's D6 scopes both step 5 sentences, because a
+        `.semanticly` file added mid-session applies at the next prompt. Fix round
+        3's L1 bounds the lookup case at the next session start, because a
+        compaction or a resume runs the lookup again.
+        """
 
         steps = dict(numbered_steps(section(self.text, "## Claude Code")))
         step5 = flat(steps["5"])
-        for phrase in ("the message says instead that the hooks send nothing from the session",
-                       "the message says so, and the hooks send nothing from the session."):
+        for phrase in ("the message says instead that the hooks send nothing to that repository",
+                       "the hooks send nothing until the next session start, unless a "
+                       "`.semanticly` file is added to the project. A compaction or a resume "
+                       "counts as a session start."):
             with self.subTest(step5=phrase[:40]):
                 self.assertIn(phrase, step5)
+        for before in ("says instead that the hooks send nothing from the session",
+                       "the hooks send nothing from the session."):
+            with self.subTest(before=before[:40]):
+                self.assertNotIn(before, step5)
+        self.assertNotIn("send nothing from the session unless", self.readme)
         refused = flat(bullet(self.text, "- The server refused your branch."))
         self.assertIn("No prompt is sent, and the hooks recall and upload nothing.", refused)
         for banned in ("nothing is sent from the session", "nothing is recalled or uploaded"):
@@ -538,6 +552,69 @@ class ReadmeTask15Test(unittest.TestCase):
         self.assertNotIn(README_REMINDER_BEFORE, self.text.splitlines())
 
 
+# Fix round 3's D11. It names the memory upload, the recalls that count, and the
+# repository the session already uploaded to. The README wraps it at 76.
+README_MIDSESSION_AFTER = (
+    "A `.semanticly` file added to the project during a session applies at your next prompt, "
+    "and prompts then go to the repository it names. The session, and the project and "
+    "feedback entries of Claude Code's memory for the project, are uploaded there once the "
+    "hooks' recall shows you can write to it. That recall is the one at session start or with "
+    "each prompt, and `/semanticly:recall` and Claude's own calls do not count. The first "
+    "upload holds the whole session, including what you wrote before the file was added, "
+    "unless the session already uploaded there.")
+
+
+class ReadmeReauditTest(unittest.TestCase):
+    """The Task 15 re-audit fix rounds, D5, D7 to D11. Each phrase is compared folded."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.readme = flat(self.text)
+
+    def test_the_readme_says_a_file_added_mid_session_applies_at_the_next_prompt(self):
+        """R-15. D5, D9 and fix round 3's D11. The paragraph follows the cases the hooks send nothing in.
+
+        D9 names the hooks' recall, because `/semanticly:recall` runs the CLI
+        without `--session` and a connector `recall` writes nothing on this
+        machine, so neither records the level the capture gate reads.
+        """
+
+        blocks = self.text.split("\n\n")
+        lead = "The plugin's hooks send nothing from a session in these cases."
+        self.assertEqual(blocks.count(lead), 1)
+        at = blocks.index(lead)
+        self.assertTrue(blocks[at + 1].startswith("- "), blocks[at + 1][:60])
+        self.assertEqual(flat(blocks[at + 2]), README_MIDSESSION_AFTER)
+
+    def test_the_readme_says_a_new_file_moves_the_hooks_at_the_next_prompt(self):
+        """R-16. D7, privacy 1.4. The hooks move at the next prompt, and Claude's `repo` at the next start."""
+
+        self.assertIn("From your next prompt the hooks and the commands use that repository, and "
+                      "from the next session start Claude passes it as `repo` on its own calls.",
+                      self.readme)
+        self.assertNotIn("From the next session start, the hooks and the commands use that "
+                         "repository", self.readme)
+
+    def test_the_readme_says_a_choose_repository_call_carries_nothing(self):
+        """R-17. D8, scope gap 7. The sentence follows the `list_repos` one in the sends section."""
+
+        sends = flat(section(section(self.text, "## What the plugin sends to Semantic.ly"),
+                             "### In Claude.ai, Claude Desktop and Cowork"))
+        self.assertIn("A `list_repos` call carries nothing. A `choose_repository` call carries "
+                      "nothing too.", sends)
+
+
+    def test_the_readme_says_each_upload_runs_from_the_last_one_to_the_same_repository(self):
+        """R-18. Fix round 2's D10. A file added mid-session uploads the whole session to its repository."""
+
+        rows = [line for line in self.text.splitlines()
+                if line.startswith("| Before compaction and at session end |")]
+        self.assertEqual(len(rows), 1)
+        self.assertIn("| The session transcript since its last upload to the same repository, ",
+                      rows[0])
+        self.assertNotIn("since the last upload,", rows[0])
+
+
 class ReadmeTask22Test(unittest.TestCase):
     """Task 22.4. The README names `choose_repository` and the picker for a tester (kickoff 2f)."""
 
@@ -565,6 +642,23 @@ class ReadmeTask22Test(unittest.TestCase):
                  "`/semanticly:init` again. If none shows after that, use the row above.")
         self.assertIn(retry, said)
         self.assertNotIn("Customize >", said)
+
+
+PRIVACY_URL = "https://resultstheory.com/privacy"
+
+
+class ReadmePrivacyLinkTest(unittest.TestCase):
+    """The README holds the privacy link, and `claude plugin validate` reads it there."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_privacy_section_links_the_privacy_policy(self):
+        """R-19. The manifest drops `privacyPolicyUrl`, so the README's section carries the URL."""
+
+        self.assertIn("Privacy", re.findall(r"^## (.+)$", self.text, re.MULTILINE))
+        targets = re.findall(r"\[[^\]]+\]\(([^)\s]+)\)", section(self.text, "## Privacy"))
+        self.assertIn(PRIVACY_URL, targets)
 
 
 if __name__ == "__main__":

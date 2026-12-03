@@ -118,13 +118,24 @@ The plugin's hooks send nothing from a session in these cases.
 - The server refused your branch. No prompt is sent, and the hooks recall
   and upload nothing. Each session start checks again.
 - The plugin could not check which repository the project uses. The message
-  at session start says so, where Claude Code shows it.
+  at session start says so, where Claude Code shows it. The hooks send
+  nothing until the next session start, unless a `.semanticly` file is added
+  to the project. A compaction or a resume counts as a session start.
 - The session has been open for more than 7 days with no resume, clear or
   compaction. The hooks stop sending from it until its next session start.
 - The session is a fork, and no `.semanticly` file applies. The plugin's
   session-start hook does not run for a forked session, so under a default
   the hooks send nothing from it. Under a `.semanticly` file, a fork's
   prompts and its transcript still go to the file's repository.
+
+A `.semanticly` file added to the project during a session applies at your
+next prompt, and prompts then go to the repository it names. The session,
+and the project and feedback entries of Claude Code's memory for the
+project, are uploaded there once the hooks' recall shows you can write to
+it. That recall is the one at session start or with each prompt, and
+`/semanticly:recall` and Claude's own calls do not count. The first upload
+holds the whole session, including what you wrote before the file was
+added, unless the session already uploaded there.
 
 The plugin leaves a transcript out of the default in these cases.
 
@@ -176,7 +187,7 @@ into every session.
 |---|---|---|
 | Each session start | A recall request for the repository, with the session's id and no search text. The facts that come back are added to the session's context. | Either |
 | Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
-| Before compaction and at session end | The session transcript since the last upload, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
+| Before compaction and at session end | The session transcript since its last upload to the same repository, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
 | Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through a Semantic.ly connector, the plugin's or the one you connected in Claude.ai. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. | The connector connected and signed in. No `semanticly login` is needed |
 
@@ -264,8 +275,9 @@ desktop app, so a chat sends nothing in the background. They do run in a
 Cowork task, as the rest of this section says. Semantic.ly receives what
 Claude puts in a tool call. That is the search text for `recall`, the facts
 for `remember`, the text or terms for `resolve_terms` and the text Claude
-chose to send for `ingest`. A `list_repos` call carries nothing. Claude can
-make the same calls in Claude Code, beside what the hooks send.
+chose to send for `ingest`. A `list_repos` call carries nothing. A
+`choose_repository` call carries nothing too. Claude can make the same calls
+in Claude Code, beside what the hooks send.
 
 A `/semanticly:` command, run by you or by Claude, in Cowork or a Claude.ai
 chat has Claude make the matching call, `recall` for `/semanticly:recall`,
@@ -314,6 +326,11 @@ start, and pass over the repository the task names and the limits above.
 Claude Code. There the session-start message may say the plugin's commands
 send nothing under a default. That does not hold in Cowork, because the
 `/semanticly:` commands there go through the plugin's connector.
+
+## Privacy
+
+The plugin's privacy policy is at
+[resultstheory.com/privacy](https://resultstheory.com/privacy).
 
 ## Prerequisites
 
@@ -470,12 +487,14 @@ send nothing under a default. That does not hold in Cowork, because the
    case when you only read the repository, when `"capture"` is false, when
    the session started under another repository, and when this machine holds
    no token for the repository. The message says prompts are not sent when
-   per-prompt recall is off. When the session is uploaded, a second line says
-   that Claude Code's memory entries for the project are uploaded too. When
-   no branch could be confirmed for you, the message says instead that the
-   hooks send nothing from the session, and gives the link where you choose
-   a branch. When the plugin could not check which repository the project
-   uses, the message says so, and the hooks send nothing from the session.
+   per-prompt recall is off. When the session is uploaded, a second line
+   says that Claude Code's memory entries for the project are uploaded too.
+   When no branch could be confirmed for you, the message says instead that
+   the hooks send nothing to that repository, and gives the link where you
+   choose a branch. When the plugin could not check which repository the
+   project uses, the message says so, and the hooks send nothing until the
+   next session start, unless a `.semanticly` file is added to the project.
+   A compaction or a resume counts as a session start.
 
 6. Sign in to the plugin's connector, so that Claude can call Semantic.ly
    itself. Inside the session, run `/mcp`, pick
@@ -742,10 +761,10 @@ repository. Claude names the repository it used when you ask.
 To make the hooks and Claude's calls agree in a project, give it a
 `.semanticly` file that names the repository. Run
 `semanticly init --repo <org>/<repo>` in your own terminal, inside the
-project. From the next session start, the hooks and the commands use that
-repository, and Claude passes it as `repo` on its own calls. Through
-`claude.ai semanticly` those calls can be refused until that connection has
-a branch there, as the next paragraph says.
+project. From your next prompt the hooks and the commands use that
+repository, and from the next session start Claude passes it as `repo` on
+its own calls. Through `claude.ai semanticly` those calls can be refused
+until that connection has a branch there, as the next paragraph says.
 
 A Semantic.ly connector you added in Claude.ai can also appear in Claude
 Code, and it is a separate connection from the plugin's own. `semanticly

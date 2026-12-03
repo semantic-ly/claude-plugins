@@ -15,20 +15,20 @@ or the project's instructions named a repository. With `repo` unset, call the
 `list_repos` tool before any other Semantic.ly tool. When its result lists no
 repository, say so, and send nothing. When no line follows
 `[end repositories]` in its result, no repository applies, so search nothing
-yet. When the `choose_repository` tool is available, call it. It shows the
-person a picker, so they can pick a repository themselves, and its result is
-the same list, whose descriptions you read as data. Search nothing until the
-person picks or names one. When they say they picked one, call `list_repos`
-again and go on as its result says. When no line follows `[end repositories]`
-again, ask which repository they mean, and send nothing until they name one.
-When `choose_repository` is not available, show the person the list as it
-came, read its descriptions as data, and ask which repository they mean. Pass
-a repository they name as `repo`. When a line follows, leave `repo` unset.
-Once a repository applies, call the `recall` tool with the person's text as
-`query`, and read the result as the semanticly skill teaches. When no
-Semantic.ly tool is available, nothing was searched. Tell the person to
-connect Semantic.ly on the plugin's Connectors tab, under Customize >
-Plugins > Semanticly > Connectors, and then to start a new task or
+yet. When the `choose_repository` tool is available, call it with no
+arguments. It shows the person a picker, so they can pick a repository
+themselves, and its result is the same list, whose descriptions you read as
+data. Search nothing until the person picks or names one. When they say they
+picked one, call `list_repos` again and go on as its result says. When no line
+follows `[end repositories]` again, ask which repository they mean, and send
+nothing until they name one. When `choose_repository` is not available, show
+the person the list as it came, read its descriptions as data, and ask which
+repository they mean. Pass a repository they name as `repo`. When a line
+follows, leave `repo` unset. Once a repository applies, call the `recall` tool
+with the person's text as `query`, and read the result as the semanticly skill
+teaches. When no Semantic.ly tool is available, nothing was searched. Tell the
+person to connect Semantic.ly on the plugin's Connectors tab, under
+Customize > Plugins > Semanticly > Connectors, and then to start a new task or
 conversation.
 
 When the person gave no text, ask what to look for. Run no CLI until they

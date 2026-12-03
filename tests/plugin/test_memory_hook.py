@@ -101,7 +101,7 @@ class Entries(MemoryHookTestCase):
 
     def test_only_project_and_feedback_entries_are_posted_in_path_then_position_order(self):
         self.ready()
-        self.write_memory("b_mixed.md", entry("user", "Jordan likes tea.", "u")
+        self.write_memory("b_mixed.md", entry("user", "The tester likes tea.", "u")
                           + entry("feedback", "Prefer short replies.", "f")
                           + entry("reference", "Docs live at /docs.", "r")
                           + entry("project", "The release is Friday.", "p"))
