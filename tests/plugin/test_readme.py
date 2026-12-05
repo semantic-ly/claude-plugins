@@ -661,5 +661,35 @@ class ReadmePrivacyLinkTest(unittest.TestCase):
         self.assertIn(PRIVACY_URL, targets)
 
 
+
+class ReadmeSignInRulingsTest(unittest.TestCase):
+    """The owner's rulings of 2026-12-05. Bare `init` picks a repository, and Cowork hooks need a sign-in."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_claude_code_init_step_shows_a_bare_init(self):
+        """R-20. Ruling A. `cmd_init` in a terminal lists the writable repositories to pick from."""
+
+        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
+                 if number == "4"]
+        self.assertTrue(steps, "the Claude Code section has no step 4")
+        lines = [line for block in fenced_blocks(steps[0]) for line in block]
+        self.assertIn("semanticly init", lines)
+
+    def test_the_cowork_section_names_the_sign_in_and_the_claude_code_steps(self):
+        """R-21. Ruling B. The computer signs in with `semanticly login` or `SEMANTICLY_TOKEN`."""
+
+        said = flat(section(self.text, "## Cowork"))
+        for phrase in ("semanticly login", "SEMANTICLY_TOKEN", '"Claude Code"'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, said)
+
+    def test_the_cowork_section_says_the_hooks_upload_nothing_before_the_sign_in(self):
+        """R-22. Ruling B. A Cowork task's hooks need this computer's sign-in to upload."""
+
+        self.assertIn("upload nothing", flat(section(self.text, "## Cowork")))
+
+
 if __name__ == "__main__":
     unittest.main()
