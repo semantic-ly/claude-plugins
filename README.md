@@ -462,11 +462,21 @@ The plugin's privacy policy is at
    run, because under it `init` only lists the repositories and binds nothing.
 
    ```bash
+   semanticly init
+   ```
+
+   `init` prints `Repositories you can write to` and a numbered list. It then
+   asks for a number, as `Repository [1-3]:` when it lists three. Type the
+   number of the repository. When you can write to no repository, `init`
+   stops with an error and writes nothing. When you know the repository's
+   name, you can name it instead of picking it.
+
+   ```bash
    semanticly init --repo <org>/<repo>
    ```
 
-   It writes a `.semanticly` file naming the repository and asks you to pick
-   a branch. The first choice is
+   Either way, `init` writes a `.semanticly` file naming the repository and
+   asks you to pick a branch. The first choice is
    `A branch of your own, created now from the template`, and the
    repository's existing branches follow.
 
@@ -654,6 +664,22 @@ On a Team or Enterprise plan, an Owner first adds the connector for everyone
 with Add for your team, on the same tab. Each member then connects it and
 signs in with their own account. Each member still adds the marketplace and
 installs the plugin for themselves.
+
+The plugin's hooks run in a Cowork task, and they send no prompt and upload
+nothing until this computer is signed in. Sign in as steps 2 and 3 of
+"Claude Code" say. Install the `semanticly` file, then run
+`semanticly login` in your own terminal. On Windows, "Windows" under
+"Claude Code" gives the commands. A token in `SEMANTICLY_TOKEN` counts as
+signed in too. The hooks run the copy of the CLI inside the plugin, so in
+Cowork the copy you install is only for signing in. Without the sign-in, a
+task gets only Claude's own calls through the plugin's connector, which step
+3 signed in.
+
+An upload also needs this computer's keychain to hold a token for the
+task's repository. `login` stores one for your organization's default. For
+any other repository, also run `semanticly login --repo <org>/<name>` in
+your own terminal and pick a branch. "In Claude.ai, Claude Desktop and
+Cowork" says what else the hooks need before they send.
 
 A Cowork task has no project folder, so no `.semanticly` file applies. On
 Windows the plugin's hooks may still find one, tell Claude to use it for its
