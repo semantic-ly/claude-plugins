@@ -691,5 +691,40 @@ class ReadmeSignInRulingsTest(unittest.TestCase):
         self.assertIn("upload nothing", flat(section(self.text, "## Cowork")))
 
 
+class ReadmeInitWritesOnceSettledTest(unittest.TestCase):
+    """The owner's rulings of 2026-12-05. `init` writes `.semanticly` only once the branch is settled (d206942)."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
+                 if number == "4"]
+        self.assertTrue(steps, "the Claude Code section has no step 4")
+        self.step = flat(steps[0])
+
+    def test_the_init_step_no_longer_says_init_writes_the_file_before_the_branch(self):
+        """`init_interactive` asks for the branch before it writes `.semanticly`."""
+
+        self.assertNotIn("Either way, `init` writes a `.semanticly` file naming the repository "
+                         "and asks you to pick a branch.", self.step)
+
+    def test_the_init_step_says_no_file_is_written_when_no_valid_choice_is_typed(self):
+        """`init_interactive` returns before writing when the branch choice is invalid."""
+
+        self.assertIn("When you type no valid choice, it writes no file", self.step)
+
+    def test_the_init_step_says_an_existing_file_is_left_as_it_was(self):
+        """`init_interactive` leaves a `.semanticly` already in the project untouched."""
+
+        self.assertIn("leaves an existing one as it was", self.step)
+
+    def test_the_windows_steps_show_a_bare_init(self):
+        """Ruling A on Windows. A bare `init` picks a repository there too."""
+
+        windows = section(section(self.text, "## Claude Code"), "### Windows")
+        lines = [line.strip() for line in windows.splitlines()]
+        spans = re.findall(r"`([^`]+)`", flat(windows))
+        self.assertIn("python semanticly init", lines + spans)
+
+
 if __name__ == "__main__":
     unittest.main()
