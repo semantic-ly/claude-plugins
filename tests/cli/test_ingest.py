@@ -14,6 +14,7 @@ import hashlib
 import io
 import json
 import os
+import threading
 import time
 import unittest.mock
 from pathlib import Path
@@ -1572,3 +1573,325 @@ class ExpiryTests(CaptureMintTestCase):
         self.assertEqual(self.mints(mount), [])
         self.assertEqual(self.sequence(mount), ["ingest"])
         self.assertEqual(self.held(mount), OLD_SECRET)
+
+
+class ExpiryArmTests(CaptureMintTestCase):
+    """Task 15.184 step 5 in the arms the transcript test does not reach."""
+
+    def setUp(self):
+        super().setUp()
+        self.memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        self.memory.mkdir(parents=True)
+        (self.memory / "release.md").write_text(IngestMemoryTests.PROJECT_ENTRY,
+                                                encoding="utf-8")
+
+    def test_a_sweep_refused_as_expired_remints_once_and_sends_the_refused_session_then_the_rest(self):
+        """Drives `ingest_sweep` → `resent_on_expiry` around the first session's `transcript_tail`."""
+
+        for session in ("sa", "sb"):
+            (self.home / "sweep").mkdir(exist_ok=True)
+            (self.home / "sweep" / f"{session}.jsonl").write_text(
+                json.dumps(row(f"{session}-1", "user", "one")) + "\n", encoding="utf-8")
+        posts = []
+
+        def ingest(arguments):
+            if "slice" not in arguments:
+                return cursor_answer(None)
+            posts.append(arguments["session_ref"])
+            if posts == ["sa"]:
+                return fakes.http_answer(401, EXPIRED)
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        mount = self.start({"ingest": ingest})
+        self.hold(mount, OLD_SECRET)
+        with expiry_codes(EXPIRED_CODE):
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--sweep",
+                                         str(self.home / "sweep")])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(self.sequence(mount), ["ingest", "ingest", "list_repos", "mint",
+                                                "ingest", "ingest", "ingest", "ingest"])
+        self.assertEqual([a["session_ref"] for a in self.ingest_arguments(mount)],
+                         ["sa", "sa", "sa", "sa", "sb", "sb"])
+        self.assertEqual(self.bearers(mount, "ingest"),
+                         [f"Bearer {OLD_SECRET}"] * 2 + [f"Bearer {REPO_SECRET}"] * 4)
+        self.assertEqual(posts, ["sa", "sa", "sb"])
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_memory_upload_refused_as_expired_remints_once_and_posts_the_same_slice(self):
+        """Drives `ingest_memory` → `resent_on_expiry` around `post_slice`."""
+
+        mount = self.start({"ingest": [fakes.http_answer(401, EXPIRED),
+                                       fakes.tool_result("Accepted.", ACCEPTED)]})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        with expiry_codes(EXPIRED_CODE):
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
+                                         "--memory-dir", str(self.memory)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(self.sequence(mount), ["ingest", "list_repos", "mint", "ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"),
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        refused, resent = self.ingest_arguments(mount)
+        self.assertEqual(resent, refused, "the same upload was not sent again")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_prepared_slice_and_a_document_refused_as_expired_each_remint_once_and_post_again(self):
+        """Drives `ingest_file` and `ingest_document` → `resent_on_expiry` around `post_slice`."""
+
+        prepared = self.home / "slice.json"
+        prepared.write_text(json.dumps(FIXTURE["wire"]), encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        arms = {
+            "--file": ["--session-id", SESSION, "--file", str(prepared)],
+            "--kind document": ["--kind", "document", "--file", str(document)],
+        }
+        for arm, flags in arms.items():
+            with self.subTest(arm=arm):
+                mount = self.start({"ingest": [fakes.http_answer(401, EXPIRED),
+                                               fakes.tool_result("Accepted.", ACCEPTED)]})
+                self.hold(mount, OLD_SECRET)
+                deletes = len(self.shim.deletes())
+                with expiry_codes(EXPIRED_CODE):
+                    code, _, err = self.run_cli(["ingest", "--repo", REPO, *flags])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.said(err),
+                                 [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+                self.assertEqual(len(self.shim.deletes()), deletes + 1)
+                self.assertEqual(self.sequence(mount), ["ingest", "list_repos", "mint", "ingest"])
+                self.assertEqual(self.bearers(mount, "ingest"),
+                                 [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+                refused, resent = self.ingest_arguments(mount)
+                self.assertEqual(resent, refused, "the same post was not sent again")
+                self.assertEqual(self.held(mount), REPO_SECRET)
+
+
+class ExpiryLineTests(CaptureMintTestCase):
+    """`TOKEN_EXPIRED_LINE` is said once the new token is stored, just before the resend.
+
+    The build departs from Task 15.184, which says the line first. Each
+    failure before the store therefore says one line, its own, and never
+    this one.
+    """
+
+    def expire(self, script: dict | None = None, **kwargs):
+        """A held token whose upload is refused as expired, run through the transcript arm."""
+
+        mount = self.start({"ingest": [cursor_answer(None), fakes.http_answer(401, EXPIRED),
+                                       cursor_answer(None),
+                                       fakes.tool_result("Accepted.", ACCEPTED)],
+                            **(script or {})}, **kwargs)
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        return mount
+
+    def run_expired(self):
+        with expiry_codes(EXPIRED_CODE):
+            return self.ingest_transcript()
+
+    def assert_one_line_without_the_expired_line(self, err: str) -> None:
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertNotIn(contract.TOKEN_EXPIRED_LINE.format(repo=REPO), err)
+
+    def test_a_delete_that_fails_says_only_the_refusal_and_mints_nothing(self):
+        """Drives the arm's `keychain_delete` into a failed exit and into a read-back that finds the token."""
+
+        for name, exit_code in (("an exit of 51", 51), ("a read-back that finds it", 0)):
+            with self.subTest(delete=name):
+                mount = self.expire()
+                self.shim.answer_delete(exit_code, keep=True)
+                self.addCleanup(self.shim.answer_delete, None)
+                code, out, err = self.run_expired()
+                self.assertEqual((code, out), (cli.EXIT_API, ""))
+                self.assert_one_line_without_the_expired_line(err)
+                self.assertIn(EXPIRED_CODE, err)
+                self.assertEqual(self.sequence(mount), ["ingest", "ingest"])
+                self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_a_default_check_that_stops_the_remint_says_only_the_refusal(self):
+        """Drives the arm into `mint_and_store`'s default check under each default basis."""
+
+        for resolved in (ORG_DEFAULT, MEMBER_DEFAULT):
+            with self.subTest(basis=resolved["repo_basis"]):
+                mount = self.expire(resolved=resolved)
+                code, out, err = self.run_expired()
+                self.assertEqual((code, out), (cli.EXIT_API, ""))
+                self.assert_one_line_without_the_expired_line(err)
+                self.assertIn(EXPIRED_CODE, err)
+                self.assertEqual(self.sequence(mount), ["ingest", "ingest", "list_repos"])
+                self.assertEqual(self.mints(mount), [])
+
+    def test_a_list_read_that_fails_says_only_its_own_failure(self):
+        """Drives the arm into a `list_repos` refused `missing_scope`."""
+
+        mount = self.expire({"list_repos": fakes.refusal("missing_scope", "No list.")})
+        code, out, err = self.run_expired()
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assert_one_line_without_the_expired_line(err)
+        self.assertIn("missing_scope", err)
+        self.assertEqual(self.sequence(mount), ["ingest", "ingest", "list_repos"])
+        self.assertEqual(self.mints(mount), [])
+
+    def test_a_new_token_that_is_not_stored_says_only_why(self):
+        """Drives the arm's store into a refusal and into the lowered `MINT_DEADLINE`."""
+
+        with self.subTest(store="refused"):
+            mount = self.expire()
+            self.shim.refuse_store()
+            self.addCleanup(self.shim.refuse_store, False)
+            code, out, err = self.run_expired()
+            self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+            self.assertEqual(self.said(err),
+                             [f"semanticly: {contract.MINT_NOT_STORED.format(repo=REPO)}"])
+        with self.subTest(store="late"), mint_deadline(2.0):
+            self.shim.refuse_store(False)
+            mount = self.expire()
+            self.shim.slow_store(10)
+            self.addCleanup(self.shim.slow_store, None)
+            code, out, err = self.run_expired()
+            self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+            self.assertEqual(self.said(err),
+                             [f"semanticly: {contract.MINT_LATE.format(repo=REPO)}"])
+            self.assertEqual(self.sequence(mount), ["ingest", "ingest", "list_repos", "mint"])
+
+    def test_the_expired_line_comes_before_the_resent_calls_own_refusal(self):
+        """Drives the resend under the new token into `no_branch`, as question S7's default has it."""
+
+        mount = self.expire({"ingest": [cursor_answer(None), fakes.http_answer(401, EXPIRED),
+                                        refusal("no_branch", CLI_NO_BRANCH)]})
+        code, out, err = self.run_expired()
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        said = self.said(err)
+        self.assertEqual(said[:1], [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)], err)
+        self.assertEqual(len(said), 2, err)
+        self.assertIn("no_branch", said[1])
+        self.assertEqual(self.sequence(mount),
+                         ["ingest", "ingest", "list_repos", "mint", "ingest"])
+
+
+class CaptureTokenStepOneTests(CaptureMintTestCase):
+    """`capture_token` mints only after `token_for` refuses for want of a repository token."""
+
+    def test_a_corrupt_repository_entry_mints_nothing_and_stays_as_it_was(self):
+        """Drives step 1 into `keychain_get`'s "is not a token" refusal."""
+
+        mount = self.start()
+        self.record_level(mount)
+        self.hold(mount, "not a token")
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(self.said(err), [
+            f"semanticly: The keychain entry for `{REPO}` is not a token. "
+            "Run `semanticly login`."])
+        self.assertEqual(mount.requests, [])
+        self.assertEqual(self.held(mount), "not a token")
+
+    def test_a_repository_token_read_that_never_answers_mints_nothing_and_leaves_the_entry(self):
+        """Drives step 1 into a keychain read of the repository's token that outlasts KEYCHAIN_TIMEOUT.
+
+        The unscoped token reads at once, as a macOS item with no access
+        prompt does beside one whose prompt waits.
+        """
+
+        mount = self.start()
+        self.record_level(mount)
+        self.hold(mount, OLD_SECRET)
+        self.shim.slow_read(self.account(mount), 5)
+        self.addCleanup(self.shim.slow_read, None)
+        with unittest.mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 1.0):
+            code, out, err = self.ingest_transcript()
+        self.shim.slow_read(None)
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(out, "")
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertEqual(self.mints(mount), [], "a read that never answered was taken as no token")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+        self.assertEqual(self.ingest_arguments(mount), [])
+
+
+class CaptureDefaultCheckTests(CaptureMintTestCase):
+    def test_a_default_whose_row_has_no_level_is_still_not_minted(self):
+        """Drives step 5 over a `resolved` default that `default_resolution` would call unusable."""
+
+        rows = [{"repo": REPO, "org": "acme", "slug": "support", "description": "",
+                 "held": True}]
+        for resolved in (ORG_DEFAULT, MEMBER_DEFAULT):
+            with self.subTest(basis=resolved["repo_basis"]):
+                mount = self.start({"list_repos": fakes.tool_result(
+                    "", {"repos": rows, "resolved": resolved})})
+                self.record_level(mount)
+                code, out, err = self.ingest_transcript()
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertIn(NO_REPO_TOKEN, err)
+                self.assertEqual(self.sequence(mount), ["list_repos"])
+                self.assertIsNone(self.held(mount))
+
+
+class CaptureMintBoundTests(CaptureMintTestCase):
+    def test_a_list_read_that_stalls_inside_the_mint_deadline_says_late_and_writes_no_stop(self):
+        """Drives step 5's `list_repos` into a stall with `MINT_DEADLINE` lowered."""
+
+        with mint_deadline(2.0):
+            mount = self.start({"list_repos": [
+                fakes.stalled(fakes.repos_answer(ROWS, None)), fakes.repos_answer(ROWS, None)]})
+            self.record_level(mount)
+            started = time.monotonic()
+            code, out, err = self.ingest_transcript()
+            self.assertLess(time.monotonic() - started, 5, "the deadline did not end the run")
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(self.said(err), [f"semanticly: {contract.MINT_LATE.format(repo=REPO)}"])
+        self.assertEqual(self.sequence(mount), ["list_repos"])
+        self.assertFalse(self.stop_path().exists(), "a late list read wrote a stop")
+        self.assertIsNone(self.held(mount))
+
+        mount.requests.clear()
+        code, _, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+
+
+class WindowsExpiryDeleteTests(CaptureMintTestCase):
+    """The arm's delete on the Credential Manager, bounded by `bound_wincred`.
+
+    As in `test_resolve.WindowsKeychainBoundTests`, the backend and the three
+    Credential Manager calls are patched over a dict, so it runs on every OS.
+    """
+
+    HANG = 6.0
+
+    def test_a_credential_manager_delete_that_hangs_ends_the_arm_at_the_mint_deadline(self):
+        """Drives `resent_on_expiry` → `keychain_delete` → `bound_wincred` with `wincred_delete` hung."""
+
+        mount = self.start({"ingest": [cursor_answer(None), fakes.http_answer(401, EXPIRED)]})
+        target = lambda scope: cli.wincred_target(cli.keychain_account(scope, mount.url))
+        store = {target(cli.UNSCOPED): UNSCOPED_SECRET, target(REPO): OLD_SECRET}
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def delete(name: str) -> bool:
+            release.wait(self.HANG)
+            store.pop(name, None)
+            return True
+
+        def write(name: str, account: str, secret: str) -> bool:
+            store[name] = secret
+            return True
+
+        for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
+                            ("wincred_read", store.get), ("wincred_write", write),
+                            ("wincred_delete", delete)):
+            self.enterContext(unittest.mock.patch.object(cli, name, value))
+        self.record_level(mount)
+        started = time.monotonic()
+        with mint_deadline(2.0), expiry_codes(EXPIRED_CODE):
+            code, out, err = self.ingest_transcript()
+        self.assertLess(time.monotonic() - started, 4, "the run waited for the delete")
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertIn(EXPIRED_CODE, err)
+        self.assertEqual(self.sequence(mount), ["ingest", "ingest"])
+        self.assertEqual(store[target(REPO)], OLD_SECRET)
+        self.assertFalse(self.stop_path().exists())

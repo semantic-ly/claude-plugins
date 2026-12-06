@@ -31,6 +31,7 @@ from test_session_start import (
 SWEEP = PLUGIN / "hooks" / "sweep.sh"
 COWORK_PROJECT_DIR = "/private/var/empty"
 ACCEPTED = {"status": "accepted", "accepted_through": "u2", "batch": "ib_1"}
+NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
 
 
 def record(uuid: str, kind: str, content: str) -> dict:
@@ -162,12 +163,14 @@ class SweepExitsZero(SweepTestCase):
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("semanticly[sweep]:", result.stderr)
 
-    def test_no_stored_token_exits_0_with_one_line(self):
+    def test_no_token_and_no_sign_in_under_the_file_exits_0_with_the_not_signed_in_line(self):
+        """`capture_token` may mint under the file, so the missing unscoped token is what ends it."""
+
         self.bind()
         self.session_file("older", record("a1", "user", "one"))
         result = self.run_sweep()
-        self.assertIn("No token for", result.stderr)
-        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertEqual(result.stderr, f"semanticly[sweep]: {NOT_SIGNED_IN}\n")
+        self.assertEqual(self.mount.requests, [])
 
     def test_a_payload_with_no_transcript_exits_0_with_one_line(self):
         self.bind()

@@ -58,6 +58,7 @@ SESSION_REPO = PLUGIN / "hooks" / "session_repo.py"
 FIXTURE = json.loads(
     (REPO_ROOT / "tests" / "testdata" / "ingest_slice.json").read_text(encoding="utf-8"))
 OTHER_REPO = "acme/other"
+NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
 ACCEPTED = {"id": "ib_1", "repo": REPO, "branch": "agent/claude-code/ci",
             "accepted_through": "u3", "status": "queued",
             "note": "extraction is queued; whatever it keeps lands on agent/claude-code/ci"}
@@ -502,13 +503,15 @@ class ExitsZero(IngestHookTestCase):
         self.assertIn(str(self.transcript), result.stderr)
         self.assertEqual(self.ingest_calls(), [])
 
-    def test_no_stored_token_exits_0_with_one_line(self):
+    def test_no_token_and_no_sign_in_under_the_file_exits_0_with_the_not_signed_in_line(self):
+        """`capture_token` may mint under the file, so the missing unscoped token is what ends it."""
+
         self.ready()
         self.keychain.store.write_text(json.dumps({"entries": {}, "calls": []}),
                                        encoding="utf-8")
         self.write_transcript(*THREE)
         result = self.run_ingest()
-        self.assertIn("No token for", result.stderr)
+        self.assertEqual(result.stderr, f"semanticly[ingest]: {NOT_SIGNED_IN}\n")
         self.assertEqual(self.mount.requests, [])
 
     def test_a_revoked_token_exits_0_with_one_line(self):

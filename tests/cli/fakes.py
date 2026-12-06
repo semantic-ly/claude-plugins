@@ -37,6 +37,7 @@ STORE = Path(__file__).resolve().parent / "keychain.json"
 REFUSE_STORE = Path(__file__).resolve().parent / "refuse_store"
 SLOW_STORE = Path(__file__).resolve().parent / "slow_store"
 DELETE_ANSWER = Path(__file__).resolve().parent / "delete_answer.json"
+SLOW_READ = Path(__file__).resolve().parent / "slow_read.json"
 
 
 def load():
@@ -68,6 +69,17 @@ def slow():
         pass
 
 
+def slow_read(account):
+    """Sleep before a read of `account` when a test asked for it."""
+
+    try:
+        answer = json.loads(SLOW_READ.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if answer["account"] == account:
+        time.sleep(answer["seconds"])
+
+
 def forced_delete(state, key):
     """The scripted exit code of a delete, or None to answer as the tool does."""
 
@@ -92,6 +104,7 @@ def security(state, args, stdin):
                 state["entries"][key] = flag(words, "-w")
         return 0
     if args[:1] == ["find-generic-password"]:
+        slow_read(flag(args, "-a"))
         key = flag(args, "-s") + "\n" + flag(args, "-a")
         if key not in state["entries"]:
             return 44
@@ -118,6 +131,7 @@ def secret_tool(state, args, stdin):
         state["entries"][key] = stdin
         return 0
     if args[:1] == ["lookup"]:
+        slow_read(attribute(args, "account"))
         if key not in state["entries"]:
             return 1
         sys.stdout.write(state["entries"][key])
@@ -157,6 +171,7 @@ class KeychainShim:
         self.refusal = bin_dir / "refuse_store"
         self.slowness = bin_dir / "slow_store"
         self.delete_script = bin_dir / "delete_answer.json"
+        self.read_slowness = bin_dir / "slow_read.json"
 
     def _state(self) -> dict:
         try:
@@ -204,6 +219,19 @@ class KeychainShim:
             self.slowness.unlink(missing_ok=True)
         else:
             self.slowness.write_text(str(seconds), encoding="utf-8")
+
+    def slow_read(self, account: str | None, seconds: float = 0) -> None:
+        """Make every read of `account` sleep `seconds` before it answers, or stop with None.
+
+        A read of any other account answers at once, as a macOS keychain item
+        whose access prompt waits does beside one that needs none.
+        """
+
+        if account is None:
+            self.read_slowness.unlink(missing_ok=True)
+        else:
+            self.read_slowness.write_text(json.dumps({"account": account, "seconds": seconds}),
+                                          encoding="utf-8")
 
     def answer_delete(self, code: int | None, *, keep: bool = True) -> None:
         """Make every delete exit `code`, keeping the entry when `keep`, or answer as the tool does.
