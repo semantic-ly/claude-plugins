@@ -27,8 +27,18 @@ import urllib.parse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from proof import ORG_DEFAULT, ProofTestCase
-from strings import ROW_17, ROW_20, ROW_21, logged
+from proof import (
+    BRANCH_PATHS,
+    CAPTURE_TOKEN,
+    MINT,
+    ORG_DEFAULT,
+    ROWS,
+    ProofTestCase,
+    bearers,
+    capture_minted,
+    mints,
+)
+from strings import ROW_17, ROW_20, ROW_21, contract, logged
 from test_session_start import (
     CLI_NO_BRANCH,
     CLI_PATH,
@@ -38,6 +48,7 @@ from test_session_start import (
     REPO_ROOT,
     SESSION,
     SessionStartTestCase,
+    cli,
     context,
     fakes,
 )
@@ -579,6 +590,79 @@ class BranchPendingTests(IngestHookTestCase):
         self.assertEqual(second.stdout, "")
         third = self.run_ingest()
         self.assertIn("nothing new after u3", third.stderr)
+
+
+class CaptureMintTestCase(IngestHookTestCase):
+    """A project whose `.semanticly` names the repository, with the unscoped token alone held."""
+
+    def mint_ready(self) -> None:
+        self.bind()
+        self.sign_in()
+        self.mount.script["list_repos"] = fakes.repos_answer(ROWS, None)
+        self.mount.script[MINT] = capture_minted()
+        self.record_level("write")
+        self.write_transcript(*THREE)
+
+    def held(self) -> str | None:
+        return self.keychain.entries().get(
+            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin)))
+
+
+class CaptureMint(CaptureMintTestCase):
+    def test_the_hook_mints_a_token_uploads_under_it_and_logs_one_line(self):
+        """H-125. Drives `ingest.sh` → `ingest --transcript` → `capture_token`."""
+
+        self.mint_ready()
+        result = self.run_ingest()
+        self.assertEqual((result.stdout, result.stderr),
+                         ("", "semanticly[ingest]: accepted through u3 (batch ib_1)\n"))
+        [mint] = mints(self.mount)
+        self.assertEqual(mint["body"], {"repo": REPO})
+        self.assertEqual(self.held(), CAPTURE_TOKEN)
+        self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"] * 2)
+        self.assertEqual([r for r in self.mount.requests if r["path"].endswith(BRANCH_PATHS)],
+                         [])
+
+    def test_a_mint_past_its_deadline_ends_the_hook_at_exit_0_with_one_line(self):
+        """H-128. Drives a stalled mint in a plugin copy whose `MINT_DEADLINE` is lowered."""
+
+        probe = "MINT_DEADLINE = 10.0\n"
+        if probe not in CLI_PATH.read_text(encoding="utf-8"):
+            self.fail("the CLI holds no `MINT_DEADLINE = 10.0` (Task 15.183), "
+                      "so no mint deadline bounds the hook")
+        self.plugin_root = self.plugin_with({probe: "MINT_DEADLINE = 2.0\n"})
+        self.mint_ready()
+        self.mount.script[MINT] = fakes.stalled(capture_minted())
+        started = time.monotonic()
+        result = self.run_ingest(self.plugin_root / "hooks" / "ingest.sh")
+        self.assertLess(time.monotonic() - started, 10, "the deadline did not end the hook")
+        self.assertEqual(result.stderr, "semanticly[ingest]: "
+                         + contract.MINT_LATE.format(repo=REPO) + "\n")
+        self.assertIsNone(self.held())
+        self.assertEqual(self.ingest_calls(), [])
+
+
+class CaptureMintCowork(CaptureMintTestCase):
+    """H-127, a guard. The copy's lookup finds the file, so only `--surface cowork` stops the mint."""
+
+    def test_a_cowork_task_mints_nothing_and_uploads_under_a_held_token(self):
+        self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
+        self.mint_ready()
+        self.write_transcript(record("c1", "user", "What is the refund window?"),
+                              *answered(REPO), record("c2", "assistant", "Thirty days."))
+        hook = self.plugin_root / "hooks" / "ingest.sh"
+        with self.subTest(token="none held"):
+            result = self.run_ingest(hook, CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
+            self.assertIn(f"No token for `{REPO}`", result.stderr)
+            self.assertEqual(mints(self.mount), [])
+            self.assertEqual(self.mount.requests, [])
+        with self.subTest(token="held"):
+            self.store_token()
+            result = self.run_ingest(hook, CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
+            self.assertIn("accepted through", result.stderr)
+            self.assertEqual(mints(self.mount), [])
+            self.assertEqual({c["source_surface"] for c in self.ingest_calls()}, {"cowork"})
+            self.assertEqual(bearers(self.mount, "ingest"), ["Bearer slt_test"] * 2)
 
 
 class DecoyOnPath(ProofTestCase):

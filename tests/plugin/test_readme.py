@@ -726,5 +726,54 @@ class ReadmeInitWritesOnceSettledTest(unittest.TestCase):
         self.assertIn("python semanticly init", lines + spans)
 
 
+
+# Task 15.188's 15-readme-mint-row. Question S8's expiry sentence is not in it
+# until S8 names a code, and the S7 sentence comes out once S7's ask holds.
+README_MINT_ROW = (
+    "| Before an upload from a project whose `.semanticly` file names the repository, by the "
+    "plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or "
+    "`/semanticly:remember` writes there | A request for a token for the repository the file "
+    "names, when this computer holds none. Before it goes, the list request, to check that the "
+    "repository is not a default an admin set. It carries the repository's name. No branch "
+    "request goes with it. A token requested this way has no branch at first, so Semantic.ly "
+    "refuses its uploads and facts for want of a branch until you run `semanticly init` in that "
+    "project or bind a branch in the console. Nothing is requested in Cowork or under "
+    "`SEMANTICLY_TOKEN`. After your keychain would not store a token, nothing is requested "
+    "until you run `semanticly login --repo` in your own terminal. | A `.semanticly` file |")
+README_MINT_ROW_OPENING = (
+    "| Before an upload from a project whose `.semanticly` file names the repository,")
+README_NO_BRANCH_SENTENCE = (
+    "A token requested this way has no branch at first, so Semantic.ly refuses its uploads and "
+    "facts for want of a branch until you run `semanticly init` in that project or bind a "
+    "branch in the console.")
+README_DEFAULT_ROW_OPENING = "| The same moments, under a default that `semanticly login` showed you |"
+
+
+class ReadmeCaptureMintTest(unittest.TestCase):
+    """Task 15.188. The README names the capture mint among the requests that carry no content."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.lines = section(self.text, "#### Requests with no prompt and no transcript").splitlines()
+
+    def mint_rows(self) -> list[str]:
+        return [line for line in self.lines if line.startswith(README_MINT_ROW_OPENING)]
+
+    def test_the_no_content_requests_hold_the_mint_row_after_the_default_row(self):
+        """R-27. The row is `15-readme-mint-row` byte for byte, right after the default's row."""
+
+        self.assertEqual(self.mint_rows(), [README_MINT_ROW])
+        defaults = [n for n, line in enumerate(self.lines)
+                    if line.startswith(README_DEFAULT_ROW_OPENING)]
+        self.assertEqual(len(defaults), 1)
+        self.assertEqual(self.lines[defaults[0] + 1], README_MINT_ROW)
+
+    def test_the_mint_row_says_a_minted_token_has_no_branch_at_first(self):
+        """R-28. Holds until question S7's ask holds. Then the sentence goes and this test inverts."""
+
+        rows = self.mint_rows()
+        self.assertEqual(len(rows), 1, "the README has no mint row")
+        self.assertIn(README_NO_BRANCH_SENTENCE, rows[0])
+
 if __name__ == "__main__":
     unittest.main()

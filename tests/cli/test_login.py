@@ -454,6 +454,32 @@ class LoginWithRepoTests(LoginTestCase):
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn(sentence, err)
 
+    def test_login_with_a_repo_in_a_terminal_clears_the_stop_a_capture_mint_left(self):
+        """C-183. A capture mint the keychain refused writes a stop, and `mint_repo_token` clears it."""
+
+        authkit = self.authkit()
+        self.login_mount(authkit, mints=[repo_answer(), unscoped_answer(), repo_answer()])
+        self.sign_in(repo_token=False)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        stop = self.home / "mint-stop.json"
+        account = f"{self.host()}:acme/support"
+
+        self.shim.refuse_store()
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, cli.EXIT_USAGE, err)
+        self.assertTrue(stop.exists() and account in stop.read_text(encoding="utf-8"),
+                        "the refused capture mint left no stop")
+        self.shim.refuse_store(False)
+
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`login --repo` in a terminal left the stop standing")
+
 
 # --- `login` under an organization default -----------------------------
 

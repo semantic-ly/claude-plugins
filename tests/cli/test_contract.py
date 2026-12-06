@@ -81,5 +81,17 @@ class ContractLists(unittest.TestCase):
         self.assertEqual(tuple(cli.RESENDABLE_CODES), contract.RESENDABLE)
 
 
+class CaptureMintStrings(unittest.TestCase):
+    """C-195. The four strings of plan Task 15.187, in the code byte for byte."""
+
+    NAMES = ("MINT_NOT_STORED", "MINT_NOT_STORED_REMEMBER", "MINT_LATE", "TOKEN_EXPIRED_LINE")
+
+    def test_the_capture_mint_strings_are_the_plans(self):
+        for name in self.NAMES:
+            with self.subTest(constant=name):
+                self.assertEqual(getattr(cli, name, None), getattr(contract, name))
+                self.assertIn("{repo}", getattr(contract, name))
+
+
 if __name__ == "__main__":
     unittest.main()

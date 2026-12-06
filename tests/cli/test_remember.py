@@ -11,7 +11,9 @@ import os
 import time
 import unittest.mock
 
+import contract
 import fakes
+from test_ingest import EXPIRED, EXPIRED_CODE, OLD_SECRET, CaptureMintTestCase, expiry_codes
 from test_mcp_client import McpTestCase
 from test_resolve import DefaultTestCase, using_note
 from test_semanticly import cli
@@ -266,3 +268,71 @@ class RememberDefaultTests(DefaultTestCase):
         lookup, write = self.tool_calls(mount)
         self.assertEqual((lookup["name"], write["name"]), ("list_repos", "remember"))
         self.assertEqual(write["arguments"]["repo"], REPO)
+
+
+class RememberMintTests(CaptureMintTestCase):
+    """`remember` under a `.semanticly` file, with the unscoped token alone held (Task 15.183)."""
+
+    FACT = "Refunds take 30 days."
+
+    def remember(self):
+        return self.run_cli(["remember", "--repo", REPO, self.FACT])
+
+    def test_remember_under_the_file_with_no_token_mints_stores_and_writes_the_fact(self):
+        """C-188. Drives `cmd_remember` → `capture_token`. No session level is recorded."""
+
+        mount = self.start({"remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
+        code, out, err = self.remember()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "remember"])
+        [mint] = self.mints(mount)
+        self.assertEqual(mint["body"], {"repo": REPO})
+        self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {REPO_SECRET}"])
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertIn("F-9 fact:f9f9f9", out)
+
+    def test_a_refused_store_says_nothing_was_written_and_writes_the_stop(self):
+        """C-189. Drives step 8 from `remember`, with a keychain stand-in that refuses every store."""
+
+        mount = self.start({"remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
+        self.shim.refuse_store()
+        code, out, err = self.remember()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(self.said(err), [
+            f"semanticly: {contract.MINT_NOT_STORED_REMEMBER.format(repo=REPO)}"])
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint"])
+        self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
+        self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
+
+    def test_a_fact_refused_as_expired_deletes_the_token_mints_once_and_is_written_again(self):
+        """C-191. Drives the expiry arm on `send_remember`, with `EXPIRED_TOKEN_CODES` patched."""
+
+        mount = self.start({"remember": [fakes.http_answer(401, EXPIRED),
+                                         fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)]})
+        self.hold(mount, OLD_SECRET)
+        with expiry_codes(EXPIRED_CODE):
+            code, out, err = self.remember()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
+        self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])
+        self.assertEqual(self.bearers(mount, "remember"),
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        refused, resent = (c["arguments"] for c in self.tool_calls(mount)
+                           if c["name"] == "remember")
+        self.assertEqual(resent, refused, "the same fact was not sent again")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_second_expiry_refusal_on_remember_is_relayed_and_mints_no_more(self):
+        """C-191. Drives the arm twice in one `remember`. It runs once and never loops."""
+
+        mount = self.start({"remember": fakes.http_answer(401, EXPIRED)})
+        self.hold(mount, OLD_SECRET)
+        with expiry_codes(EXPIRED_CODE):
+            code, out, err = self.remember()
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertIn(EXPIRED_CODE, err)
+        self.assertEqual(err.count(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), 1)
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(len(self.shim.deletes()), 1)
+        self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])

@@ -61,6 +61,32 @@ ALLOWED_HEADERS = {"authorization", "accept", "content-type", "content-length", 
                    "mcp-protocol-version"}
 CONTENT_KEYS = {"query", "slice", "facts", "text", "terms"}
 UNBOUND = REMINDER
+
+# The capture mint of plan Task 15.183, and the token the fake mints for it.
+MINT = "POST /mcp/cli-token"
+CAPTURE_TOKEN = "slt_repo_captured_0123456789abcdef"
+BRANCH_PATHS = ("/provision", "/binding", "/client-binding")
+
+
+def capture_minted() -> dict:
+    """`POST /mcp/cli-token`'s answer to a capture mint for `acme/support`."""
+
+    return fakes.http_answer(201, {
+        "token": CAPTURE_TOKEN, "token_id": "tok-c1", "repo": REPO,
+        "scopes": ["read", "write"], "level": "write", "expires_at": "2027-02-05T12:00:00Z",
+        "console_url": "http://console.test", "username": USERNAME})
+
+
+def bearers(mount: fakes.FakeMount, tool: str) -> list[str]:
+    """The bearer of each `tools/call` of `tool` the mount received."""
+
+    return [r["headers"]["authorization"] for r in mount.requests
+            if (r["body"] or {}).get("method") == "tools/call"
+            and r["body"]["params"]["name"] == tool]
+
+
+def mints(mount: fakes.FakeMount) -> list[dict]:
+    return [r for r in mount.requests if r["path"] == "/mcp/cli-token"]
 ROW_12B = SENTENCE_12B
 ROW_12C = SENTENCE_12C
 

@@ -30,10 +30,13 @@ import json
 import os
 import shlex
 import sys
+import time
 from pathlib import Path
 
 STORE = Path(__file__).resolve().parent / "keychain.json"
 REFUSE_STORE = Path(__file__).resolve().parent / "refuse_store"
+SLOW_STORE = Path(__file__).resolve().parent / "slow_store"
+DELETE_ANSWER = Path(__file__).resolve().parent / "delete_answer.json"
 
 
 def load():
@@ -58,8 +61,28 @@ def attribute(args, name):
     return None
 
 
+def slow():
+    try:
+        time.sleep(float(SLOW_STORE.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+
+
+def forced_delete(state, key):
+    """The scripted exit code of a delete, or None to answer as the tool does."""
+
+    try:
+        answer = json.loads(DELETE_ANSWER.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not answer["keep"]:
+        state["entries"].pop(key, None)
+    return answer["code"]
+
+
 def security(state, args, stdin):
     if args[:1] == ["-i"]:
+        slow()
         if REFUSE_STORE.exists():
             return 1
         for line in stdin.splitlines():
@@ -74,12 +97,22 @@ def security(state, args, stdin):
             return 44
         print(state["entries"][key])
         return 0
+    if args[:1] == ["delete-generic-password"]:
+        key = flag(args, "-s") + "\n" + flag(args, "-a")
+        forced = forced_delete(state, key)
+        if forced is not None:
+            return forced
+        if key not in state["entries"]:
+            return 44
+        del state["entries"][key]
+        return 0
     return 2
 
 
 def secret_tool(state, args, stdin):
     key = (attribute(args, "service") or "") + "\n" + (attribute(args, "account") or "")
     if args[:1] == ["store"]:
+        slow()
         if REFUSE_STORE.exists():
             return 1
         state["entries"][key] = stdin
@@ -88,6 +121,14 @@ def secret_tool(state, args, stdin):
         if key not in state["entries"]:
             return 1
         sys.stdout.write(state["entries"][key])
+        return 0
+    if args[:1] == ["clear"]:
+        forced = forced_delete(state, key)
+        if forced is not None:
+            return forced
+        if key not in state["entries"]:
+            return 1
+        del state["entries"][key]
         return 0
     return 2
 
@@ -114,6 +155,8 @@ class KeychainShim:
         self.bin = bin_dir
         self.store = bin_dir / "keychain.json"
         self.refusal = bin_dir / "refuse_store"
+        self.slowness = bin_dir / "slow_store"
+        self.delete_script = bin_dir / "delete_answer.json"
 
     def _state(self) -> dict:
         try:
@@ -146,6 +189,42 @@ class KeychainShim:
             self.refusal.write_text("", encoding="utf-8")
         else:
             self.refusal.unlink(missing_ok=True)
+
+    def forget(self, service: str, account: str) -> None:
+        """Drop one secret and keep every other entry and every call recorded."""
+
+        state = self._state()
+        state["entries"].pop(f"{service}\n{account}", None)
+        self.store.write_text(json.dumps(state), encoding="utf-8")
+
+    def slow_store(self, seconds: float | None) -> None:
+        """Make every store sleep `seconds` before it runs, or stop doing so with None."""
+
+        if seconds is None:
+            self.slowness.unlink(missing_ok=True)
+        else:
+            self.slowness.write_text(str(seconds), encoding="utf-8")
+
+    def answer_delete(self, code: int | None, *, keep: bool = True) -> None:
+        """Make every delete exit `code`, keeping the entry when `keep`, or answer as the tool does.
+
+        `security delete-generic-password` exits 0 when it deleted and 44 when
+        nothing matched. `secret-tool clear` exits 0 when it deleted and 1
+        when nothing matched, with empty stderr. A scripted answer plays the
+        other cases, such as a locked collection that keeps the item.
+        """
+
+        if code is None:
+            self.delete_script.unlink(missing_ok=True)
+        else:
+            self.delete_script.write_text(json.dumps({"code": code, "keep": keep}),
+                                          encoding="utf-8")
+
+    def deletes(self) -> list[dict]:
+        """Every delete run, `security delete-generic-password` or `secret-tool clear`."""
+
+        return [c for c in self.calls()
+                if c["argv"][:1] in (["delete-generic-password"], ["clear"])]
 
 
 def keychain_shim(directory: Path, tools: tuple[str, ...] = KEYCHAIN_TOOLS,

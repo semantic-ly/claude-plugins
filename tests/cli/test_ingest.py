@@ -15,11 +15,20 @@ import io
 import json
 import os
 import time
+import unittest.mock
 from pathlib import Path
 
+import contract
 import fakes
-from test_mcp_client import McpTestCase
-from test_resolve import ORG_DEFAULT, ROWS, ResolveRepoTestCase
+from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET, McpTestCase
+from test_resolve import (
+    MEMBER_DEFAULT,
+    ORG_DEFAULT,
+    ROWS,
+    DefaultTestCase,
+    ResolveRepoTestCase,
+    mint_answer,
+)
 from test_semanticly import REPO_ROOT, cli
 
 REPO = "acme/support"
@@ -1006,3 +1015,560 @@ class SweepUnderDefaultTests(ResolveRepoTestCase):
                                                   *extra, "--sweep", str(directory)])
                 self.assertEqual(self.swept(mount), {}, "nothing is read or posted")
                 self.assertNotIn("--under-default", err, "no line names the hidden flag")
+
+
+# --- the capture mint, plan Task 15.18 ----------------------------------------
+
+MINT = "POST /mcp/cli-token"
+NO_REPO_TOKEN = f"No token for `{REPO}`. Run `semanticly init` in a terminal."
+OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
+ENV_SECRET = "slt_env_99887766554433221100ffeeddcc"
+
+# C-190's literal. Question S8 names the server's code, and this line takes it.
+EXPIRED_CODE = "token_expired"
+EXPIRED = {"error": {"code": EXPIRED_CODE, "message": "The token has expired."}}
+INVALID_TOKEN = {"error": {"code": "invalid_token",
+                           "message": "That token is unknown, expired, or revoked."}}
+BRANCH_PATHS = ("/provision", "/binding", "/client-binding")
+
+
+def expiry_codes(*codes: str):
+    """`EXPIRED_TOKEN_CODES` as question S8 would fill it. It ships empty."""
+
+    return unittest.mock.patch.object(cli, "EXPIRED_TOKEN_CODES", codes, create=True)
+
+
+def mint_deadline(seconds: float):
+    """`MINT_DEADLINE`, lowered in process as Task 15.183 says tests lower it."""
+
+    return unittest.mock.patch.object(cli, "MINT_DEADLINE", seconds, create=True)
+
+
+class CaptureMintTestCase(DefaultTestCase):
+    """A project whose `.semanticly` names `acme/support`, with the unscoped token alone held.
+
+    The mount answers `list_repos` with no default, the mint with
+    REPO_SECRET, `recall` at `write`, and `ingest` with a cursor read and then
+    an accepted post. Each run passes `--repo`, as every hook does, so only
+    the file can let a run mint. What left the machine is read off the mount.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.transcript = self.home / "transcript.jsonl"
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in (
+            row("u1", "user", "one"), row("u2", "assistant", [text("two")]),
+            row("u3", "user", "three"))), encoding="utf-8")
+
+    def start(self, script: dict | None = None, *, resolved: object = None,
+              repo_token: bool = False, bind: str | None = REPO) -> fakes.FakeMount:
+        mount = self.start_mount({
+            MINT: mint_answer(),
+            "recall": fakes.tool_result("", {"lines": [], "text": "", "level": "write"}),
+            "ingest": [cursor_answer(None), fakes.tool_result("Accepted.", ACCEPTED)],
+            **(script or {}),
+        }, resolved=resolved, repo_token=repo_token)
+        if bind is not None:
+            (self.project / ".semanticly").write_text(bind + "\n", encoding="utf-8")
+        return mount
+
+    def record_level(self, mount: fakes.FakeMount) -> None:
+        """The session-start recall that records `write`, as the hook runs it."""
+
+        code, _, err = self.run_cli(["recall", "--repo", REPO, "--session", SESSION,
+                                     "--standing"])
+        self.assertEqual(code, 0, err)
+        mount.requests.clear()
+
+    def ingest_transcript(self, *flags: str):
+        return self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
+                             "--transcript", str(self.transcript), *flags])
+
+    def account(self, mount: fakes.FakeMount) -> str:
+        return cli.keychain_account(REPO, mount.url)
+
+    def held(self, mount: fakes.FakeMount) -> str | None:
+        """The repository's token in the keychain stand-in, or None."""
+
+        return self.shim.entries().get(("semanticly", self.account(mount)))
+
+    def hold(self, mount: fakes.FakeMount, secret: str) -> None:
+        self.shim.put("semanticly", self.account(mount), secret)
+
+    @staticmethod
+    def mints(mount: fakes.FakeMount) -> list[dict]:
+        return [r for r in mount.requests if r["path"] == "/mcp/cli-token"]
+
+    @staticmethod
+    def sequence(mount: fakes.FakeMount) -> list[str]:
+        """What the run asked for, in order, without the MCP plumbing."""
+
+        labels = []
+        for request in mount.requests:
+            body = request["body"] or {}
+            if request["path"] == "/mcp":
+                if body.get("method") == "tools/call":
+                    labels.append(body["params"]["name"])
+            elif request["path"] == "/mcp/cli-token":
+                labels.append("mint")
+            else:
+                labels.append(f"{request['method']} {request['path']}")
+        return labels
+
+    def bearers(self, mount: fakes.FakeMount, tool: str) -> list[str]:
+        return [call["bearer"] for call in self.tool_calls(mount) if call["name"] == tool]
+
+    def ingest_arguments(self, mount: fakes.FakeMount) -> list[dict]:
+        return [call["arguments"] for call in self.tool_calls(mount) if call["name"] == "ingest"]
+
+    @staticmethod
+    def branch_requests(mount: fakes.FakeMount) -> list[str]:
+        return [r["path"] for r in mount.requests if r["path"].endswith(BRANCH_PATHS)]
+
+    def stop_path(self) -> Path:
+        return self.home / "mint-stop.json"
+
+    def plant_stop(self, mount: fakes.FakeMount) -> None:
+        """A mint stop for the repository's account, as a refused store leaves one."""
+
+        self.stop_path().write_text(json.dumps(
+            {"stops": {self.account(mount): {"written_at": time.time()}}}), encoding="utf-8")
+
+    @staticmethod
+    def said(err: str) -> list[str]:
+        """The `semanticly` lines of stderr, without a 3.15 `ResourceWarning`."""
+
+        return [line for line in err.splitlines() if line.startswith("semanticly")]
+
+
+class CaptureMintTests(CaptureMintTestCase):
+    def test_a_transcript_upload_under_the_file_with_no_token_mints_one_and_uploads_under_it(self):
+        """C-172. Drives `ingest_transcript` → `capture_token` → the cursor read and the post."""
+
+        mount = self.start()
+        self.record_level(mount)
+        code, out, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+        [lookup] = [c for c in self.tool_calls(mount) if c["name"] == "list_repos"]
+        self.assertEqual(lookup["arguments"], {})
+        self.assertEqual(lookup["bearer"], f"Bearer {UNSCOPED_SECRET}")
+        [mint] = self.mints(mount)
+        self.assertEqual(mint["method"], "POST")
+        self.assertEqual(mint["body"], {"repo": REPO})
+        self.assertEqual(mint["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"] * 2)
+        self.assertEqual(out, "accepted through u3 (batch ib_1)\n")
+
+    def test_a_capture_mint_sends_no_provision_or_binding_request(self):
+        """C-173. Drives a capture mint, then reads every path the mount was sent."""
+
+        mount = self.start()
+        self.record_level(mount)
+        code, _, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.mints(mount)), 1, "no capture mint was made")
+        self.assertEqual(self.branch_requests(mount), [])
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+
+    def test_semanticly_token_is_used_and_nothing_is_minted(self):
+        """C-174, a guard. Drives `capture_token` step 1 through `token_for`'s first arm."""
+
+        mount = self.start()
+        os.environ["SEMANTICLY_TOKEN"] = ENV_SECRET
+        self.record_level(mount)
+        stores = len(self.shim.calls())
+        code, _, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["ingest", "ingest"])
+        for request in mount.requests:
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {ENV_SECRET}")
+        self.assertEqual(len(self.shim.calls()), stores, "the keychain was touched")
+        self.assertIsNone(self.held(mount))
+
+    def test_a_cowork_upload_mints_nothing_and_uses_a_held_token(self):
+        """C-175, a guard. Drives `capture_token` step 2b with `--surface cowork`."""
+
+        mount = self.start()
+        self.record_level(mount)
+        with self.subTest(token="none held"):
+            code, out, err = self.ingest_transcript("--surface", "cowork")
+            self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+            self.assertIn(NO_REPO_TOKEN, err)
+            self.assertEqual(mount.requests, [])
+            self.assertIsNone(self.held(mount))
+        with self.subTest(token="held"):
+            self.hold(mount, OLD_SECRET)
+            code, _, err = self.ingest_transcript("--surface", "cowork")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.sequence(mount), ["ingest", "ingest"])
+            self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {OLD_SECRET}"] * 2)
+
+    def test_a_failed_capture_gate_sends_nothing_and_reads_no_keychain(self):
+        """C-176, a guard. Drives `capture_allowed` ahead of `capture_token` in both gated arms."""
+
+        mount = self.start()
+        memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        memory.mkdir(parents=True)
+        (memory / "release.md").write_text(IngestMemoryTests.PROJECT_ENTRY, encoding="utf-8")
+        arms = {
+            "transcript": ["--transcript", str(self.transcript)],
+            "memory": ["--memory-dir", str(memory)],
+        }
+        for arm, flags in arms.items():
+            with self.subTest(arm=arm):
+                calls = len(self.shim.calls())
+                code, out, err = self.run_cli(["ingest", "--repo", REPO, "--session-id",
+                                               SESSION, *flags])
+                self.assertEqual((code, out), (0, ""))
+                self.assertIn("is not captured", err)
+                self.assertEqual(mount.requests, [])
+                self.assertEqual(len(self.shim.calls()), calls, "the keychain was read")
+
+    def test_a_repository_no_file_names_mints_nothing_and_says_run_init(self):
+        """C-177, a guard. Drives `capture_token` step 2e, where `--repo` alone never mints."""
+
+        for name, content in (("no file", None), ("a file naming another", "acme/docs\n"),
+                              ("a file that does not read", "slt_not_a_repo\nsecond\n")):
+            with self.subTest(case=name):
+                (self.project / ".semanticly").unlink(missing_ok=True)
+                mount = self.start(bind=None)
+                if content is not None:
+                    (self.project / ".semanticly").write_text(content, encoding="utf-8")
+                self.record_level(mount)
+                code, out, err = self.ingest_transcript()
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertIn(NO_REPO_TOKEN, err)
+                self.assertNotIn("must hold org/slug", err)
+                self.assertNotIn("slt_not_a_repo", err)
+                self.assertEqual(mount.requests, [])
+
+    def test_a_standing_mint_stop_sends_nothing(self):
+        """C-178, a guard. Drives `capture_token` step 2c over a stop a refused store left."""
+
+        mount = self.start()
+        self.record_level(mount)
+        self.plant_stop(mount)
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertIn(NO_REPO_TOKEN, err)
+        self.assertEqual(mount.requests, [])
+
+    def test_no_keychain_sends_nothing(self):
+        """C-179, a guard. Drives `capture_token` step 2d with no keychain tool on `PATH`."""
+
+        mount = self.start()
+        self.record_level(mount)
+        for tool in fakes.KEYCHAIN_TOOLS:
+            (self.tools / tool).unlink()
+        self.assertIsNone(cli.keychain_backend())
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertIn(NO_REPO_TOKEN, err)
+        self.assertEqual(mount.requests, [])
+
+    def test_a_held_repository_token_is_used_with_no_lookup_and_no_mint(self):
+        """C-180, a guard. Drives `capture_token` step 1 through the keychain's token."""
+
+        mount = self.start(repo_token=True)
+        self.record_level(mount)
+        code, _, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["ingest", "ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"] * 2)
+
+    def test_a_repository_the_list_names_as_a_default_is_not_minted(self):
+        """C-181. Drives `capture_token` step 5, the default check, under each default basis."""
+
+        for resolved in (ORG_DEFAULT, MEMBER_DEFAULT):
+            with self.subTest(basis=resolved["repo_basis"]):
+                mount = self.start(resolved=resolved)
+                self.record_level(mount)
+                code, out, err = self.ingest_transcript()
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertIn(NO_REPO_TOKEN, err)
+                self.assertEqual(self.sequence(mount), ["list_repos"],
+                                 "the default check made no `list_repos` read")
+                self.assertEqual(self.bearers(mount, "list_repos"),
+                                 [f"Bearer {UNSCOPED_SECRET}"])
+                self.assertIsNone(self.held(mount))
+
+    def test_an_old_servers_list_with_no_resolved_key_goes_on_to_the_mint(self):
+        """C-182. Drives step 5 over `list_repos` from a server without `resolved`."""
+
+        mount = self.start(resolved=fakes.ABSENT)
+        self.record_level(mount)
+        code, _, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_refused_or_unanswered_list_mints_nothing_and_says_its_own_failure(self):
+        """C-182. Drives step 5 into a refusal and into a reset connection."""
+
+        with self.subTest(read="refused"):
+            mount = self.start({"list_repos": fakes.refusal("missing_scope", "No list.")})
+            self.record_level(mount)
+            code, out, err = self.ingest_transcript()
+            self.assertEqual((code, out), (cli.EXIT_API, ""))
+            self.assertIn("missing_scope", err)
+            self.assertNotIn(NO_REPO_TOKEN, err)
+            self.assertEqual(self.sequence(mount), ["list_repos"])
+            self.assertIsNone(self.held(mount))
+        with self.subTest(read="unanswered"):
+            mount = self.start()
+            self.record_level(mount)
+            before = mount.connections
+            mount.reset_first = before + 1
+            code, out, err = self.ingest_transcript()
+            self.assertNotEqual(code, 0)
+            self.assertEqual(out, "")
+            self.assertEqual(mount.connections, before + 1,
+                             "the default check made no `list_repos` attempt")
+            self.assertNotIn(NO_REPO_TOKEN, err)
+            self.assertEqual(self.mints(mount), [])
+            self.assertIsNone(self.held(mount))
+
+    def test_a_refused_store_writes_the_stop_says_so_and_the_next_run_sends_nothing(self):
+        """C-183. Drives step 8 with a keychain stand-in that refuses every store."""
+
+        mount = self.start()
+        self.record_level(mount)
+        self.shim.refuse_store()
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(self.said(err),
+                         [f"semanticly: {contract.MINT_NOT_STORED.format(repo=REPO)}"])
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint"])
+        self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
+        self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
+
+        mount.requests.clear()
+        self.shim.refuse_store(False)
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertIn(NO_REPO_TOKEN, err)
+        self.assertEqual(mount.requests, [])
+
+    def test_a_mint_or_a_store_past_the_deadline_says_so_writes_no_stop_and_the_next_run_mints(self):
+        """C-184. Drives steps 3 and 9 with `MINT_DEADLINE` lowered, a stalled mint and a slow store."""
+
+        for late in ("the mint", "the keychain store"):
+            with self.subTest(late=late), mint_deadline(2.0):
+                script = {MINT: [fakes.stalled(mint_answer()), mint_answer()]} \
+                    if late == "the mint" else {}
+                mount = self.start(script)
+                self.record_level(mount)
+                if late == "the keychain store":
+                    self.shim.slow_store(10)
+                started = time.monotonic()
+                code, out, err = self.ingest_transcript()
+                self.assertLess(time.monotonic() - started, 5, "the deadline did not end the run")
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertEqual(self.said(err),
+                                 [f"semanticly: {contract.MINT_LATE.format(repo=REPO)}"])
+                self.assertFalse(self.stop_path().exists(), "a late mint wrote a stop")
+                self.assertIsNone(self.held(mount))
+                self.assertEqual(self.ingest_arguments(mount), [])
+
+                self.shim.slow_store(None)
+                mount.requests.clear()
+                code, _, err = self.ingest_transcript()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+                self.shim.forget("semanticly", self.account(mount))
+
+    def test_a_memory_upload_under_the_file_with_no_token_mints_once_and_posts(self):
+        """C-185. Drives `ingest_memory` → `capture_allowed`, the entries, then `capture_token`."""
+
+        mount = self.start({"ingest": fakes.tool_result("Accepted.", ACCEPTED)})
+        self.record_level(mount)
+        memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        memory.mkdir(parents=True)
+        (memory / "release.md").write_text(IngestMemoryTests.PROJECT_ENTRY, encoding="utf-8")
+        code, _, err = self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
+                                     "--memory-dir", str(memory)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"])
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+
+class CaptureMintSweepTests(CaptureMintTestCase):
+    """`ingest --sweep` under the file. No session level is recorded, because the sweep reads none."""
+
+    def setUp(self):
+        super().setUp()
+        self.sweep_dir = self.home / "transcripts"
+        self.sweep_dir.mkdir()
+        for session in ("sa", "sb"):
+            (self.sweep_dir / f"{session}.jsonl").write_text(
+                json.dumps(row(f"{session}-1", "user", "one")) + "\n", encoding="utf-8")
+
+    def sweep(self):
+        return self.run_cli(["ingest", "--repo", REPO, "--sweep", str(self.sweep_dir)])
+
+    @staticmethod
+    def answering(arguments):
+        if "slice" not in arguments:
+            return cursor_answer(None)
+        return fakes.tool_result("Accepted.", ACCEPTED)
+
+    def test_the_sweep_mints_once_before_its_first_cursor_read_and_sweeps_under_that_token(self):
+        """C-186. Drives `ingest_sweep` → `capture_token` ahead of the first `transcript_tail`."""
+
+        mount = self.start({"ingest": self.answering})
+        code, _, err = self.sweep()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sequence(mount),
+                         ["list_repos", "mint", "ingest", "ingest", "ingest", "ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"] * 4)
+        self.assertEqual([a["session_ref"] for a in self.ingest_arguments(mount)],
+                         ["sa", "sa", "sb", "sb"])
+
+    def test_a_minted_token_refused_as_a_reader_ends_the_sweep_and_the_next_sweep_mints_nothing(self):
+        """C-186. A cursor read refused `insufficient_level` keeps the minted token."""
+
+        message = "You hold read on acme/support. Capture needs write."
+        mount = self.start({"ingest": fakes.refusal("insufficient_level", message)})
+        code, out, err = self.sweep()
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertIn(f"insufficient_level — {message}", err)
+        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest"])
+        self.assertEqual(self.held(mount), REPO_SECRET, "the minted token was not kept")
+
+        mount.requests.clear()
+        code, _, err = self.sweep()
+        self.assertEqual(code, cli.EXIT_API)
+        self.assertEqual(self.sequence(mount), ["ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"])
+
+
+class CaptureMintExplicitPostTests(CaptureMintTestCase):
+    def test_a_prepared_slice_and_a_document_each_mint_once_and_post(self):
+        """C-187. Drives `ingest_file` and `ingest_document` → `capture_token`, which run no gate."""
+
+        prepared = self.home / "slice.json"
+        prepared.write_text(json.dumps(FIXTURE["wire"]), encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        arms = {
+            "--file": ["--session-id", SESSION, "--file", str(prepared)],
+            "--kind document": ["--kind", "document", "--file", str(document)],
+        }
+        for arm, flags in arms.items():
+            with self.subTest(arm=arm):
+                mount = self.start({"ingest": fakes.tool_result("Accepted.", ACCEPTED)})
+                self.shim.forget("semanticly", self.account(mount))
+                code, _, err = self.run_cli(["ingest", "--repo", REPO, *flags])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest"])
+                self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+
+
+class CaptureMintRefusalTests(CaptureMintTestCase):
+    def test_a_no_branch_after_a_mint_is_relayed_and_the_cursor_holds(self):
+        """C-194. Drives the first cursor read under a minted token into `no_branch`."""
+
+        mount = self.start({"ingest": refusal("no_branch", CLI_NO_BRANCH)})
+        self.record_level(mount)
+        for run in ("first", "next"):
+            with self.subTest(run=run):
+                mount.requests.clear()
+                code, out, err = self.ingest_transcript()
+                self.assertEqual((code, out), (cli.EXIT_API, ""))
+                self.assertIn(f"no_branch — {CLI_NO_BRANCH}", err)
+                expected = ["list_repos", "mint", "ingest"] if run == "first" else ["ingest"]
+                self.assertEqual(self.sequence(mount), expected)
+                [read] = self.ingest_arguments(mount)
+                self.assertNotIn("slice", read, "a slice was posted past a held cursor")
+                self.assertEqual(self.branch_requests(mount), [])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+
+
+class ExpiryTests(CaptureMintTestCase):
+    """Task 15.184. The arm is idle until question S8 names a code, so these patch the set."""
+
+    def test_an_upload_refused_as_expired_deletes_the_token_mints_once_and_sends_it_again(self):
+        """C-190. Drives the expiry arm from the post, then a fresh cursor read and the same post."""
+
+        mount = self.start({"ingest": [cursor_answer(None), fakes.http_answer(401, EXPIRED),
+                                       cursor_answer(None),
+                                       fakes.tool_result("Accepted.", ACCEPTED)]})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        with expiry_codes(EXPIRED_CODE):
+            code, out, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
+        self.assertEqual(self.sequence(mount),
+                         ["ingest", "ingest", "list_repos", "mint", "ingest", "ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"),
+                         [f"Bearer {OLD_SECRET}"] * 2 + [f"Bearer {REPO_SECRET}"] * 2)
+        refused, resent = (a for a in self.ingest_arguments(mount) if "slice" in a)
+        self.assertEqual(resent, refused, "the same upload was not sent again")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertEqual(out, "accepted through u3 (batch ib_1)\n")
+
+    def test_a_second_expiry_refusal_in_the_run_is_relayed_and_mints_no_more(self):
+        """C-190. Drives the arm twice in one run. It runs once and never loops."""
+
+        mount = self.start({"ingest": fakes.http_answer(401, EXPIRED)})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        with expiry_codes(EXPIRED_CODE):
+            code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertIn(EXPIRED_CODE, err)
+        self.assertEqual(err.count(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), 1)
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(len(self.shim.deletes()), 1)
+        self.assertEqual(self.sequence(mount), ["ingest", "list_repos", "mint", "ingest"])
+
+    def test_an_expiry_under_a_default_or_semanticly_token_deletes_and_mints_nothing(self):
+        """C-192, a guard. Drives an expiry refusal where `capture_token` could not mint."""
+
+        prepared = self.home / "slice.json"
+        prepared.write_text(json.dumps(FIXTURE["wire"]), encoding="utf-8")
+        with self.subTest(source="a default"), expiry_codes(EXPIRED_CODE):
+            mount = self.start({"ingest": fakes.http_answer(401, EXPIRED)},
+                               resolved=ORG_DEFAULT, repo_token=True, bind=None)
+            self.announce(mount)
+            code, _, err = self.run_cli(["ingest", "--session-id", SESSION,
+                                         "--file", str(prepared)])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertIn(EXPIRED_CODE, err)
+            self.assertEqual(self.shim.deletes(), [])
+            self.assertEqual(self.mints(mount), [])
+            self.assertEqual(self.held(mount), REPO_SECRET)
+        with self.subTest(source="SEMANTICLY_TOKEN"), expiry_codes(EXPIRED_CODE):
+            mount = self.start({"ingest": fakes.http_answer(401, EXPIRED)})
+            self.hold(mount, OLD_SECRET)
+            os.environ["SEMANTICLY_TOKEN"] = ENV_SECRET
+            self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
+                                         "--file", str(prepared)])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(self.shim.deletes(), [])
+            self.assertEqual(self.mints(mount), [])
+            self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_a_plain_401_as_shipped_deletes_nothing_and_mints_nothing(self):
+        """C-193, a guard. Drives `invalid_token` with `EXPIRED_TOKEN_CODES` as it ships."""
+
+        self.assertEqual(tuple(getattr(cli, "EXPIRED_TOKEN_CODES", ())), ())
+        mount = self.start({"ingest": fakes.http_answer(401, INVALID_TOKEN)})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_API, ""))
+        self.assertIn("invalid_token", err)
+        self.assertIn("Run `semanticly login`.", err)
+        self.assertEqual(self.shim.deletes(), [])
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual(self.sequence(mount), ["ingest"])
+        self.assertEqual(self.held(mount), OLD_SECRET)

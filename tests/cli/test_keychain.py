@@ -371,3 +371,157 @@ class KeychainBackendTests(KeychainTestCase):
         self.assertNotIn("hunter2", repr(shim.calls()))
         self.assertNotIn("bob", repr(shim.calls()))
 
+
+
+# --- deleting an entry (Task 15.184) -----------------------------------------
+
+
+class FakeCall:
+    """One advapi32 function. It records its arguments and keeps what `wincred_api` declares."""
+
+    def __init__(self, answer=None) -> None:
+        self.answer = answer
+        self.calls: list[tuple] = []
+        self.argtypes = None
+        self.restype = None
+
+    def __call__(self, *args):
+        self.calls.append(args)
+        return self.answer
+
+
+class FakeAdvapi32:
+    """advapi32 as `ctypes.WinDLL` would load it, with CredDeleteW answering `deleted`."""
+
+    def __init__(self, deleted: bool) -> None:
+        self.CredWriteW = FakeCall(True)
+        self.CredReadW = FakeCall(False)
+        self.CredFree = FakeCall(None)
+        self.CredDeleteW = FakeCall(deleted)
+
+
+class KeychainDeleteTests(KeychainTestCase):
+    """C-196. `keychain_delete` runs each backend's call and trusts only the read-back.
+
+    A delete counts as done when the call returns without raising and
+    answers anything but False, and as failed when it raises `CliError` or
+    answers False. The plan does not say which of the two the build uses.
+    """
+
+    def deleted(self, scope: str) -> bool:
+        delete = getattr(cli, "keychain_delete", None)
+        self.assertIsNotNone(delete, "`keychain_delete` is not built (Task 15.184)")
+        try:
+            answered = delete(scope)
+        except cli.CliError:
+            return False
+        return answered is not False
+
+    def account(self, scope: str = "acme/support") -> str:
+        return f"{self.host()}:{scope}"
+
+    def assert_no_secret_on_argv(self, shim: fakes.KeychainShim) -> None:
+        for call in shim.calls():
+            self.assertNotIn(SECRET, " ".join(call["argv"]), "the secret reached argv")
+
+    def test_security_deletes_by_service_and_account_and_reads_back_to_confirm(self):
+        """Drives `keychain_delete` over `security` on darwin. Exits 0 and 44 each go to the read-back."""
+
+        self.mount_without_token()
+        shim = self.install_keychain()
+        with unittest.mock.patch.object(cli.sys, "platform", "darwin"):
+            self.seed("acme/support", SECRET)
+            before = len(shim.calls())
+            with self.subTest(exit="0, deleted"):
+                self.assertTrue(self.deleted("acme/support"))
+                self.assertNotIn(("semanticly", self.account()), shim.entries())
+                calls = shim.calls()[before:]
+                self.assertEqual(calls[0]["argv"], ["delete-generic-password", "-s", "semanticly",
+                                                    "-a", self.account()])
+                self.assertIn(["find-generic-password", "-s", "semanticly", "-a",
+                               self.account(), "-w"], [c["argv"] for c in calls[1:]],
+                              "no read-back followed the delete")
+            with self.subTest(exit="44, nothing found"):
+                self.assertTrue(self.deleted("acme/missing"))
+            with self.subTest(exit="51, any other"):
+                self.seed("acme/support", SECRET)
+                shim.answer_delete(51, keep=True)
+                self.assertFalse(self.deleted("acme/support"))
+                shim.answer_delete(51, keep=False)
+                self.assertFalse(self.deleted("acme/support"))
+        self.assert_no_secret_on_argv(shim)
+
+    def test_secret_tool_clears_by_service_and_account_and_the_read_back_decides(self):
+        """Drives `keychain_delete` over `secret-tool` off darwin. Exit 1 goes to the read-back."""
+
+        self.mount_without_token()
+        shim = self.install_keychain()
+        with unittest.mock.patch.object(cli.sys, "platform", "linux"):
+            self.seed("acme/support", SECRET)
+            before = len(shim.calls())
+            with self.subTest(exit="0, deleted"):
+                self.assertTrue(self.deleted("acme/support"))
+                self.assertNotIn(("semanticly", self.account()), shim.entries())
+                calls = shim.calls()[before:]
+                self.assertEqual(calls[0]["argv"],
+                                 ["clear", "service", "semanticly", "account", self.account()])
+                self.assertIn(["lookup", "service", "semanticly", "account", self.account()],
+                              [c["argv"] for c in calls[1:]], "no read-back followed the delete")
+            with self.subTest(exit="1, nothing matched"):
+                self.assertTrue(self.deleted("acme/missing"))
+            with self.subTest(exit="1, a locked collection kept the item"):
+                self.seed("acme/support", SECRET)
+                shim.answer_delete(1, keep=True)
+                self.assertFalse(self.deleted("acme/support"))
+        self.assert_no_secret_on_argv(shim)
+
+    def test_windows_deletes_through_cred_delete_w_and_reads_back_to_confirm(self):
+        """Drives `keychain_delete` on win32 over a stand-in advapi32 and Credential Manager store.
+
+        The stand-in replaces `ctypes.WinDLL`, `ctypes.get_last_error` and the
+        read alone, so `wincred_api`'s declarations and the target are the CLI's own.
+        """
+
+        from ctypes import wintypes
+
+        self.mount_without_token()
+        shim = self.install_keychain()
+        target = f"semanticly:{self.account()}"
+        cases = (("TRUE, deleted", True, 0, None, True),
+                 ("FALSE with 1168, not found", False, 1168, None, True),
+                 ("FALSE with 5, access denied", False, 5, None, False))
+        for name, answer, error, left, expected in cases:
+            with self.subTest(call=name):
+                advapi32 = FakeAdvapi32(answer)
+                with unittest.mock.patch.object(cli.sys, "platform", "win32"), \
+                        unittest.mock.patch("ctypes.WinDLL", lambda *a, **k: advapi32,
+                                            create=True), \
+                        unittest.mock.patch("ctypes.get_last_error", lambda: error,
+                                            create=True), \
+                        unittest.mock.patch.object(cli, "wincred_read", lambda t: left):
+                    self.assertEqual(self.deleted("acme/support"), expected)
+                self.assertEqual(advapi32.CredDeleteW.calls, [(target, 1, 0)])
+                self.assertEqual(advapi32.CredDeleteW.argtypes,
+                                 [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD])
+                self.assertEqual(advapi32.CredDeleteW.restype, wintypes.BOOL)
+        self.assertEqual(shim.calls(), [], "no keychain tool runs on Windows")
+
+    def test_a_read_back_that_still_finds_the_token_is_a_failure(self):
+        """Drives each backend's success answer with the entry left in place."""
+
+        self.mount_without_token()
+        shim = self.install_keychain()
+        for platform in ("darwin", "linux"):
+            with self.subTest(platform=platform), \
+                    unittest.mock.patch.object(cli.sys, "platform", platform):
+                self.seed("acme/support", SECRET)
+                shim.answer_delete(0, keep=True)
+                self.assertFalse(self.deleted("acme/support"))
+                shim.answer_delete(None)
+        with self.subTest(platform="win32"):
+            advapi32 = FakeAdvapi32(True)
+            with unittest.mock.patch.object(cli.sys, "platform", "win32"), \
+                    unittest.mock.patch("ctypes.WinDLL", lambda *a, **k: advapi32, create=True), \
+                    unittest.mock.patch("ctypes.get_last_error", lambda: 0, create=True), \
+                    unittest.mock.patch.object(cli, "wincred_read", lambda t: SECRET):
+                self.assertFalse(self.deleted("acme/support"))

@@ -23,6 +23,8 @@ from pathlib import Path
 from proof import (
     ACCEPTED,
     ALLOWED_HEADERS,
+    BRANCH_PATHS,
+    MINT,
     CONTENT_MARKS,
     HOOKS,
     MARKS,
@@ -38,9 +40,12 @@ from proof import (
     TRANSCRIPT_MARK,
     UNBOUND,
     ProofTestCase,
+    capture_minted,
     fakes,
+    mints,
 )
 from strings import LOOKUP_SENTENCE
+from test_ingest_hook import answered
 from test_session_start import COWORK_PROJECT_DIR, UNSCOPED_TOKEN, cli, closed_port_origin
 
 LOOKUP_WAIT = "waits for session start's lookup (Task 7)"
@@ -1200,6 +1205,72 @@ class CaptureThroughTheHooksTests(ProofTestCase):
             for part in (PROJECT_MARK, str(self.project), str(self.store), "-Users-someone"):
                 self.assertNotIn(part.encode(), sent.blob(), f"{part} left the machine")
 
+
+
+class CaptureMintTests(ProofTestCase):
+    """The capture mint of plan Task 15.183, under a file with the unscoped token alone held."""
+
+    def file_bound(self) -> None:
+        self.sign_in()
+        self.serve(None)
+        self.mount.script[MINT] = capture_minted()
+        self.bind()
+
+    def test_the_mint_request_carries_the_repository_name_and_nothing_else(self):
+        """P-23. Drives a whole session, then reads the bytes of each mint and the list before it."""
+
+        self.file_bound()
+        self.session()
+        minted = mints(self.mount)
+        self.assertTrue(minted, "no capture mint was sent: waits for Task 15.183")
+        for request in minted:
+            self.assertEqual(request["body"], {"repo": REPO})
+            self.assertEqual(json.loads(request["raw"]), {"repo": REPO})
+        first = self.mount.requests.index(minted[0])
+        lookups = [r for r in self.mount.requests[:first]
+                   if (r["body"] or {}).get("method") == "tools/call"
+                   and r["body"]["params"]["name"] == "list_repos"]
+        self.assertTrue(lookups, "no `list_repos` read came before the mint")
+        self.assertEqual(lookups[-1]["body"]["params"]["arguments"], {})
+        for request in [*minted, lookups[-1]]:
+            blob = b"\n".join([request["target"].encode(), *(
+                value.encode() for value in request["header_values"]), request["raw"]])
+            for mark in MARKS:
+                for form in self.forms(mark):
+                    self.assertNotIn(form, blob, f"{mark} rode on {request['path']}")
+            self.assertNotIn(str(self.project).encode(), blob)
+
+    def test_no_hook_or_cli_path_provisions_or_binds_after_a_capture_mint(self):
+        """P-24, a guard. Drives a whole session and two hand runs, then reads every path sent."""
+
+        self.file_bound()
+        self.session()
+        self.fire("ingest", event="SessionEnd")
+        self.fire("sweep")
+        branch = [r["path"] for r in self.mount.requests if r["path"].endswith(BRANCH_PATHS)]
+        self.assertEqual(branch, [])
+
+    def test_a_whole_cowork_task_sends_no_mint_request(self):
+        """P-25, a guard. Drives five hooks under Cowork, with a copy whose lookup finds the file."""
+
+        self.file_bound()
+        self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
+        self.transcript.write_text("".join(
+            json.dumps(row) + "\n" for row in answered(REPO)), encoding="utf-8")
+        injected = self.record_path("injected.json")
+        injected.parent.mkdir(parents=True, exist_ok=True)
+        injected.write_text(json.dumps({"repo": REPO, "level": "write", "standing": [],
+                                        "fact_ids": []}), encoding="utf-8")
+        env = {"CLAUDE_PROJECT_DIR": COWORK_PROJECT_DIR}
+        said = []
+        for hook, event in (("session-start", "SessionStart"), ("sweep", "SessionStart"),
+                            ("prompt", "UserPromptSubmit"), ("ingest", "PreCompact"),
+                            ("memory", "PreCompact"), ("ingest", "SessionEnd"),
+                            ("memory", "SessionEnd")):
+            said.append(self.fire(hook, event=event, **env).stderr)
+        self.assertIn(f"No token for `{REPO}`", "".join(said),
+                      "the Cowork capture never reached the token step")
+        self.assertEqual(mints(self.mount), [])
 
 if __name__ == "__main__":
     unittest.main()

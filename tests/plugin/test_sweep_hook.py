@@ -15,8 +15,18 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from proof import CAPTURE_TOKEN, MINT, REPO, ROWS, bearers, capture_minted, mints
 from strings import SENTENCE_12A, fill
-from test_session_start import PLUGIN, SESSION_START, SessionStartTestCase, context, fakes, line
+from test_session_start import (
+    CLI_PATH,
+    PLUGIN,
+    SESSION_START,
+    SessionStartTestCase,
+    cli,
+    context,
+    fakes,
+    line,
+)
 
 SWEEP = PLUGIN / "hooks" / "sweep.sh"
 COWORK_PROJECT_DIR = "/private/var/empty"
@@ -178,6 +188,43 @@ class SweepExitsZero(SweepTestCase):
         self.bind()
         result = self.run_hook(copied / "hooks" / "sweep.sh")
         self.assertIn("no runnable CLI", result.stderr)
+
+
+class CaptureMint(SweepTestCase):
+    """H-126. A project whose `.semanticly` names the repository, with the unscoped token alone held."""
+
+    def test_the_sweep_mints_and_uploads_and_the_memory_hook_after_it_mints_nothing(self):
+        """Drives `sweep.sh` → `ingest --sweep` → `capture_token`, then `memory.sh`."""
+
+        self.bind()
+        self.sign_in()
+        self.mount.script["list_repos"] = fakes.repos_answer(ROWS, None)
+        self.mount.script[MINT] = capture_minted()
+        self.session_file("older", record("a1", "user", "one"))
+
+        result = self.run_sweep()
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(len(mints(self.mount)), 1, "the sweep minted no token")
+        self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"] * 2)
+        self.assertEqual(self.keychain.entries().get(
+            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))), CAPTURE_TOKEN)
+
+        self.mount.script["recall"] = fakes.tool_result("", context([], level="write"))
+        recorded = subprocess.run(
+            [str(CLI_PATH), "recall", "--repo", REPO, "--session", "live", "--standing"],
+            env=self.env(), cwd=str(self.home), capture_output=True, text=True, timeout=60)
+        self.assertEqual(recorded.returncode, 0, recorded.stderr)
+        memory = self.transcripts / "memory"
+        memory.mkdir()
+        (memory / "release.md").write_text(
+            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n",
+            encoding="utf-8")
+        self.mount.requests.clear()
+        self.mount.script["ingest"] = fakes.tool_result("Accepted.", ACCEPTED)
+        self.run_hook(PLUGIN / "hooks" / "memory.sh")
+        self.assertEqual(mints(self.mount), [], "the memory hook minted a second token")
+        self.assertNotIn("list_repos", [c["name"] for c in self.tool_calls()])
+        self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"])
 
 
 class FallbackLog(SweepTestCase):
