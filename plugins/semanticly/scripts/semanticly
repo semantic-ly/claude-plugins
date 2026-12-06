@@ -3479,7 +3479,8 @@ def in_terminal() -> bool:
 def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     """Pick a repository and one of its branches, then bind both connections.
 
-    `.semanticly` is written once the repository is picked. The repository's
+    `.semanticly` is written once the branch is bound, being created or
+    refused, and never on a run that binds nothing. The repository's
     token is minted only when the keychain holds none, and every call after
     the listing goes under it. On a server with this round the list opens
     with a row that provisions the person's own branch.
@@ -3488,7 +3489,7 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     cfg.token = token_for(cfg, None)
     body = repos_body(cfg)
     repo = choose_repo(writable_repos(body), (args.repo or "").strip())
-    write_semanticly(repo)
+    check_semanticly(repo)
     cfg.token = keychain_get(repo, origin=cfg.api_url) or mint_repo_token(cfg, repo)
     branches = list_branches(cfg, repo)
     own_row = "resolved" in body
@@ -3501,6 +3502,7 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
         line = provision_both(cfg, repo)
         if line is not None:
             print(line)
+            write_semanticly(repo)
             return 0
         if not branches:
             print_nothing_bound(cfg, repo)
@@ -3510,6 +3512,7 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     branch = branches[pick - own_row]["name"]
     bind_both(cfg, repo, branch)
     print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
+    write_semanticly(repo)
     return 0
 
 
@@ -3626,11 +3629,17 @@ def repo_token(cfg: Config, repo: str) -> str | None:
     return token_for(cfg, None) if from_env else keychain_get(repo, origin=cfg.api_url)
 
 
-def write_semanticly(repo: str) -> None:
-    """Write `org/slug` to `.semanticly` at the project root."""
+def check_semanticly(repo: str) -> None:
+    """Refuse `repo` when `.semanticly` could not hold it as `org/slug`."""
 
     if not SEMANTICLY_FILE_RULE.fullmatch(repo):
         raise CliError(f"`{repo}` is not org/slug, so no {SEMANTICLY_FILE} was written.")
+
+
+def write_semanticly(repo: str) -> None:
+    """Write `org/slug` to `.semanticly` at the project root."""
+
+    check_semanticly(repo)
     path = project_root() / SEMANTICLY_FILE
     try:
         path.write_text(repo + "\n", encoding="utf-8")
