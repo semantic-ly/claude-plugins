@@ -272,6 +272,32 @@ SESSION_WITH_REPO = (
 )
 SESSION_NEEDS_ID = "`--session` needs a session id."
 
+# The capture mint's one bound, in seconds, on the default check, the mint
+# and the keychain calls together. Tests lower it in process.
+MINT_DEADLINE = 10.0
+
+# The `error.code`s that name an expired token. The expiry arm is idle while
+# this is empty.
+EXPIRED_TOKEN_CODES = ()
+
+# What the capture mint and the expiry arm say. `{repo}` is `org/slug`.
+MINT_NOT_STORED = (
+    "The keychain did not store the token for `{repo}`, so nothing was captured. No new "
+    "token is requested until you run `semanticly login --repo={repo}` in a terminal."
+)
+MINT_NOT_STORED_REMEMBER = (
+    "The keychain did not store the token for `{repo}`, so nothing was written. No new "
+    "token is requested until you run `semanticly login --repo={repo}` in a terminal."
+)
+MINT_LATE = (
+    "The token for `{repo}` was not requested and stored in time, so nothing was sent. The "
+    "next upload or `remember` in this project tries again."
+)
+TOKEN_EXPIRED_LINE = (
+    "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and "
+    "one new token was requested."
+)
+
 # What `resolve-repo --help` says.
 RESOLVE_HELP = "Print the repository a call would use, its basis and your level, as one JSON line."
 
@@ -474,6 +500,10 @@ class NotSignedIn(CliError):
     """No token to send. Exits 2."""
 
 
+class NoWriteToken(CliError):
+    """No repository token for a write, refused before any request. Exits 2."""
+
+
 class ApiError(CliError):
     """A `/v1` error envelope, rendered as the server worded it. Exits 1.
 
@@ -586,7 +616,8 @@ class Config:
     knows the repository and whether the call writes. `under_default` is set
     by a command whose repository came from a default, and `token_for` words
     its refusal by it. `deadline` is a `time.monotonic` value after which no
-    request starts, and none is set by default.
+    request starts, and none is set by default. `reminted` is set once the
+    expiry arm has run, so it runs once per run.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -600,6 +631,7 @@ class Config:
         self.timeout = timeout
         self.under_default = False
         self.deadline: float | None = None
+        self.reminted = False
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -792,7 +824,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
             return scoped
     if write:
         remedy = "login" if cfg.under_default else "init"
-        raise CliError(f"No token for `{repo}`. Run `semanticly {remedy}` in a terminal.")
+        raise NoWriteToken(f"No token for `{repo}`. Run `semanticly {remedy}` in a terminal.")
     unscoped = keychain_get(UNSCOPED, origin=cfg.api_url, deadline=cfg.deadline)
     if unscoped:
         return unscoped
@@ -959,6 +991,38 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
                        f"for `{scope}`.")
 
 
+def keychain_delete(scope: str, *, origin: str | None = None,
+                    deadline: float | None = None) -> bool:
+    """Delete the stored token for `scope`. True only when a read-back finds none.
+
+    No secret goes on argv. `security` exits 44 and `secret-tool` exits 1
+    with empty stderr when nothing matched, and the Credential Manager
+    answers ERROR_NOT_FOUND. Each goes on to the read-back, which decides,
+    because a locked collection can keep an item whatever the tool says.
+    """
+
+    tool = keychain_backend()
+    if tool is None:
+        return False
+    account = keychain_account(scope, origin)
+    if tool == WINDOWS_CREDENTIALS:
+        if not bound_wincred(deadline, wincred_delete, wincred_target(account)):
+            return False
+    else:
+        if Path(tool).name == "security":
+            argv = [tool, "delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account]
+        else:
+            argv = [tool, "clear", "service", KEYCHAIN_SERVICE, "account", account]
+        done = run_keychain_tool(argv, "", deadline)
+        if done is None:
+            return False
+        nothing_found = (done.returncode == 44 if Path(tool).name == "security"
+                         else done.returncode == 1 and not done.stderr.strip())
+        if done.returncode != 0 and not nothing_found:
+            return False
+    return keychain_get(scope, origin=origin, deadline=deadline) is None
+
+
 # --- the Windows Credential Manager ------------------------------------------
 #
 # One generic credential per keychain account, named `semanticly:{account}`.
@@ -967,6 +1031,7 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
 
 WINCRED_TYPE_GENERIC = 1
 WINCRED_PERSIST_LOCAL_MACHINE = 2
+WINCRED_ERROR_NOT_FOUND = 1168
 
 
 def wincred_target(account: str) -> str:
@@ -1010,6 +1075,8 @@ def wincred_api():
     advapi32.CredReadW.restype = wintypes.BOOL
     advapi32.CredFree.argtypes = [ctypes.c_void_p]
     advapi32.CredFree.restype = None
+    advapi32.CredDeleteW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD]
+    advapi32.CredDeleteW.restype = wintypes.BOOL
     return ctypes, advapi32, Credential
 
 
@@ -1052,6 +1119,21 @@ def wincred_write(target: str, account: str, secret: str) -> bool:
     credential.Persist = WINCRED_PERSIST_LOCAL_MACHINE
     credential.UserName = account
     return bool(advapi32.CredWriteW(ctypes.byref(credential), 0))
+
+
+def wincred_delete(target: str) -> bool:
+    """Delete `target`'s credential. True when it is gone or was never there.
+
+    The last error is read here, in the thread `bound_wincred` runs the call in.
+    """
+
+    api = wincred_api()
+    if api is None:
+        return False
+    ctypes, advapi32, _ = api
+    if advapi32.CredDeleteW(target, WINCRED_TYPE_GENERIC, 0):
+        return True
+    return ctypes.get_last_error() == WINCRED_ERROR_NOT_FOUND
 
 
 def security_quote(value: str) -> str:
@@ -2762,8 +2844,9 @@ def print_refusal(exc: ApiError) -> None:
 def cmd_remember(args: argparse.Namespace) -> int:
     """One `remember` tool call carrying one statement.
 
-    A write never falls back to the unscoped token, so a repository with no
-    token of its own refuses here and sends nothing.
+    A write never falls back to the unscoped token. A repository with no
+    token of its own refuses here and sends nothing, unless `capture_token`
+    may mint one.
     """
 
     cfg = load_config()
@@ -2773,10 +2856,12 @@ def cmd_remember(args: argparse.Namespace) -> int:
     require_writer(repo, resolution)
     # A fact is uploaded, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
-    cfg.token = token_for(cfg, repo, write=True)
+    cfg.token = capture_token(cfg, repo, args.surface, remember=True)
     statement = statement_from(args)
-    text, body = send_remember(cfg, repo, remember_arguments(args, repo, statement),
-                               args.surface)
+    arguments = remember_arguments(args, repo, statement)
+    text, body = resent_on_expiry(
+        cfg, repo, args.surface, lambda: send_remember(cfg, repo, arguments, args.surface),
+        remember=True)
     print_remember(body, text, as_json=args.json)
     return 0
 
@@ -2923,9 +3008,10 @@ def ingest_transcript(cfg: Config, repo: str, session_id: str, transcript: Path,
 
     if not capture_allowed(session_id, repo, "its transcript"):
         return 0
-    cfg.token = token_for(cfg, repo, write=True)
-    print_ingest_answer(transcript_tail(cfg, repo, session_id, transcript, surface),
-                        as_json=as_json)
+    cfg.token = capture_token(cfg, repo, surface)
+    body = resent_on_expiry(cfg, repo, surface,
+                            lambda: transcript_tail(cfg, repo, session_id, transcript, surface))
+    print_ingest_answer(body, as_json=as_json)
     return 0
 
 
@@ -2943,10 +3029,12 @@ def ingest_memory(cfg: Config, repo: str, session_id: str, memory_dir: Path, *,
     messages = memory_entries(memory_dir)
     if not messages:
         return 0
-    cfg.token = token_for(cfg, repo, write=True)
+    cfg.token = capture_token(cfg, repo, DEFAULT_SURFACE)
     arguments = ingest_arguments(repo, memory_session_ref(memory_dir), messages,
                                  MEMORY_SURFACE)
-    print_ingest_answer(post_slice(cfg, repo, arguments, MEMORY_SURFACE), as_json=as_json)
+    body = resent_on_expiry(cfg, repo, DEFAULT_SURFACE,
+                            lambda: post_slice(cfg, repo, arguments, MEMORY_SURFACE))
+    print_ingest_answer(body, as_json=as_json)
     return 0
 
 
@@ -2991,7 +3079,7 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     if not transcripts:
         return 0
     foreign = foreign_transcripts(transcripts, repo) if under_default else set()
-    cfg.token = token_for(cfg, repo, write=True)
+    cfg.token = capture_token(cfg, repo, surface)
     skipped = 0
     for transcript in transcripts:
         session = transcript.stem
@@ -3001,7 +3089,8 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
             print(SWEEP_RECORD_CHANGED, file=sys.stderr)
             return 0
         try:
-            body = transcript_tail(cfg, repo, session, transcript, surface)
+            body = resent_on_expiry(cfg, repo, surface, lambda: transcript_tail(
+                cfg, repo, session, transcript, surface))
         except ApiError as exc:
             if sweep_stops_on(exc):
                 raise
@@ -3084,10 +3173,12 @@ def ingest_file(cfg: Config, repo: str, session_id: str, path: Path, surface: st
                 *, as_json: bool = False) -> int:
     """Post a prepared wire slice. A person's explicit post is not gated."""
 
-    cfg.token = token_for(cfg, repo, write=True)
+    cfg.token = capture_token(cfg, repo, surface)
     messages = read_prepared_slice(path)
     arguments = ingest_arguments(repo, session_id, messages, surface)
-    print_ingest_answer(post_slice(cfg, repo, arguments, surface), as_json=as_json)
+    body = resent_on_expiry(cfg, repo, surface,
+                            lambda: post_slice(cfg, repo, arguments, surface))
+    print_ingest_answer(body, as_json=as_json)
     return 0
 
 
@@ -3095,10 +3186,12 @@ def ingest_document(cfg: Config, repo: str, path: Path, surface: str, *,
                     as_json: bool = False) -> int:
     """Post a whole file as one document. A person's explicit post is not gated."""
 
-    cfg.token = token_for(cfg, repo, write=True)
+    cfg.token = capture_token(cfg, repo, surface)
     arguments = {"repo": repo, "kind": "document", "slice": read_document(path),
                  "source_surface": surface}
-    print_ingest_answer(post_slice(cfg, repo, arguments, surface), as_json=as_json)
+    body = resent_on_expiry(cfg, repo, surface,
+                            lambda: post_slice(cfg, repo, arguments, surface))
+    print_ingest_answer(body, as_json=as_json)
     return 0
 
 
@@ -3118,6 +3211,138 @@ def capture_allowed(session_id: str, repo: str, captured: str) -> bool:
     print(f"semanticly: this session {held} `{repo}`, so {captured} is not captured.",
           file=sys.stderr)
     return False
+
+
+def capture_token(cfg: Config, repo: str, surface: str, *, remember: bool = False) -> str:
+    """The write token for an upload or a fact, minted here when none is held.
+
+    `token_for` answers first. When it refuses for want of a repository
+    token, a mint runs only where `mint_allowed` holds, and every other
+    case keeps the refusal. The mint sends no provision call and writes no
+    record, no `config.json` and no `.semanticly`.
+    """
+
+    try:
+        return token_for(cfg, repo, write=True)
+    except NoWriteToken as refusal:
+        if not mint_allowed(cfg, repo, surface):
+            raise
+        with mint_window(cfg):
+            return capture_mint(cfg, repo, refusal, remember=remember)
+
+
+def mint_allowed(cfg: Config, repo: str, surface: str) -> bool:
+    """Whether `repo` may be minted here, read with no request.
+
+    SEMANTICLY_TOKEN is unset, the surface is not Cowork, no mint stop
+    stands, a keychain exists, and the nearest `.semanticly` reads as `repo`.
+    A file that does not read counts as naming nothing, and says nothing.
+    """
+
+    if os.environ.get("SEMANTICLY_TOKEN", "").strip() or surface == "cowork":
+        return False
+    if mint_stopped(cfg, repo) or keychain_backend() is None:
+        return False
+    marker = find_semanticly(project_root())
+    if marker is None:
+        return False
+    try:
+        return read_semanticly(marker) == repo
+    except CliError:
+        return False
+
+
+@contextlib.contextmanager
+def mint_window(cfg: Config):
+    """`cfg.deadline` at MINT_DEADLINE from now, or an earlier one, put back afterwards."""
+
+    earlier = cfg.deadline
+    bound = time.monotonic() + MINT_DEADLINE
+    cfg.deadline = bound if earlier is None else min(earlier, bound)
+    try:
+        yield
+    finally:
+        cfg.deadline = earlier
+
+
+def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False) -> str:
+    """`repo`'s new token, checked, minted and stored before `cfg.deadline`.
+
+    A deadline that passes, as a transport failure or a keychain call cut
+    off, raises MINT_LATE and writes no stop. Any other failure raises as it
+    came.
+    """
+
+    try:
+        return mint_and_store(cfg, repo, refusal, remember=remember)
+    except (TransportError, KeychainTimeout) as exc:
+        # A transport failure with under MIN_CAP left is the deadline's cut.
+        if isinstance(exc, KeychainTimeout) or cfg.deadline - time.monotonic() < MIN_CAP:
+            raise CliError(MINT_LATE.format(repo=repo)) from exc
+        raise
+
+
+def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool) -> str:
+    """The unscoped token, the default check, the mint and the store, in that order.
+
+    A `list_repos` that names `repo` as a default raises `refusal`, because
+    only `login` and session start mint a default's token. An answer with no
+    `resolved` is an old server and goes on. A store the keychain refused
+    writes the mint stop.
+    """
+
+    unscoped = token_for(cfg, None)
+    previous, cfg.token = cfg.token, unscoped
+    try:
+        try:
+            resolved = repos_body(cfg).get("resolved")
+            if (isinstance(resolved, dict) and resolved.get("repo") == repo
+                    and resolved.get("repo_basis") in DEFAULT_BASES):
+                raise refusal
+            token = request_repo_token(cfg, repo)
+        except OSError as exc:
+            raise TransportError(
+                f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}") from exc
+    finally:
+        cfg.token = previous
+    try:
+        keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)
+    except KeychainTimeout:
+        raise
+    except CliError as exc:
+        set_mint_stop(keychain_account(repo, cfg.api_url))
+        said = MINT_NOT_STORED_REMEMBER if remember else MINT_NOT_STORED
+        raise CliError(said.format(repo=repo)) from exc
+    return token
+
+
+def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bool = False):
+    """`send()`, sent once more under a new token when the server says the token expired.
+
+    The arm runs once per run, and only where `capture_token` could mint.
+    It deletes the held token, mints as `capture_token` does and sends the
+    same call again. A delete that fails, or that reads back a token,
+    relays the refusal and mints nothing. A second expiry is relayed as it
+    came.
+    """
+
+    try:
+        return send()
+    except ApiError as refusal:
+        if (refusal.code not in EXPIRED_TOKEN_CODES or cfg.reminted
+                or not mint_allowed(cfg, repo, surface)):
+            raise
+        cfg.reminted = True
+        with mint_window(cfg):
+            try:
+                deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)
+            except CliError:
+                deleted = False
+            if not deleted:
+                raise refusal
+            cfg.token = capture_mint(cfg, repo, refusal, remember=remember)
+    print(TOKEN_EXPIRED_LINE.format(repo=repo), file=sys.stderr)
+    return send()
 
 
 def read_cursor(cfg: Config, repo: str, session_ref: str, surface: str) -> str | None:
