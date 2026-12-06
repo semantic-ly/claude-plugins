@@ -28,6 +28,8 @@
 | privacy-auditor's read of `03ea511`, 2026-12-02 | Task 15.12 step 16i, the last re-audit round. Findings N1 to N4, with hook-review 3 carried from step 16e and tester-docs' nit of Task 15.157 | Recorded in Task 15.16. They were built in `b0a0308` and `d967d68`, red first where Task 15.16 says, and hook-review 3 and the nit are closed |
 | The owner's ruling of 2026-12-03 | Remove `privacyPolicyUrl` from `plugin.json` and put the link in the README, after Claude Desktop warned that it strips the key. The owner's report gives the warning's text | Recorded in §12.0 and Task 15.17. Built red first in `fbb827c` and landed in `d1e1079`. Questions B20 and B21 |
 | PR #7, the owner's answer to question B20 and `claude-platform-expert`'s answer to question B21 | PR #7's merge as `0f259e3` on 2026-12-03, with Tasks 15.14 to 15.17. The owner's "no" to B20 on 2026-12-05. `claude-platform-expert`'s answer to B21 on 2026-12-05, from Claude Code 2.1.311's documents and a sandboxed local test, citing https://code.claude.com/docs/en/plugins/loading.md, https://code.claude.com/docs/en/plugins/install.md, https://code.claude.com/docs/en/plugins/host-marketplace.md, https://code.claude.com/docs/en/plugins-reference, https://claude.com/docs/plugins/overview and https://claude.com/docs/cowork/guide/plugins.md | Recorded in §1.2 and questions B20 and B21 (§12.2). B21's answer adds the version note of §10.2, §10.7 and Task 16 |
+| The owner's rulings and reports of 2026-12-05 | D85 "no". Task 16 "not yet". `init` writes `.semanticly` only once the branch is settled, and the README says so. Step 4's bare `init` and the Windows bullet's `python semanticly init`. The Cowork section's sign-in paragraphs. A throwaway probe plugin for the unified claude.ai experience, written and not run. A research write-up on silent capture, a Claude Doc, recorded as existing and nothing more. `ingest` mints its own repository token | Recorded in §12.0. The commits are `058cf86`, `cbdb4d7`, `dc7304c`, `d206942`, `8bff0aa` and `3b0dc34`. Task 15.18 builds the mint |
+| The owner's rulings of 2026-12-06 | Four recommendations on the capture mint, accepted. Then, relayed by the coordinator, four more. Trust gates every upload, recall stays ungated, Cowork is exempt from trust, and the migration is accepted | Recorded in §12.0 and Task 15.181. Questions S7 to S9 hold the server asks, D108 and D112 record two rulings, and Task 15.18 builds the rest |
 
 - Where the contract and the rulings disagree, the contract wins on bytes and the rulings win on intent.
 - Each such disagreement is a question in §12.
@@ -37,11 +39,11 @@
 | Key | Value |
 |---|---|
 | Repository | `semantic-ly/claude-plugins` |
-| Branch | `feat/add-connection-modifications`, at `0f259e3` before this revision, which equals `origin/main`. `git log origin/main..HEAD` prints nothing. PR #7 merged the branch's `7b19b4d` to `c76371c`, through the sync merges `46643e2` and `022ec04` |
+| Branch | `feat/add-connection-modifications`, at `3b0dc34` before the revision of 2026-12-06. `git log origin/main..HEAD` lists seven commits, `09bba72` and the six of 2026-12-05, `058cf86` to `3b0dc34`. It printed nothing at `0f259e3`, before the revision of 2026-12-05. PR #7 merged the branch's `7b19b4d` to `c76371c`, through the sync merges `46643e2` and `022ec04` |
 | `main` | `0f259e3` on `origin/main`, at `0.1.0`, since PR #7 merged on 2026-12-03 (the merge commit's date) with Task 15.8's passes and Tasks 15.14 to 15.17. Its parents are `cae1602` and `022ec04`. Outside `docs/plans/`, its tree equals `d1e1079` (`git diff --stat d1e1079 0f259e3`). PR #6 had merged as `cae1602` on 2026-12-02, and PR #5 as `71bd3ab` on 2026-12-01. Tag `v0.1.0` is on `18085bd`, so the merge published nothing |
-| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README. Revised on 2026-12-01 at `956f24c`, which `main` also holds, for gate G2's pass and rulings D75 to D77, which add Task 20. Task 20 awaits answers to questions D78 to D83 and B18, and each has a default it can build on. Revised again on 2026-12-01 at `840834d` for the owner's later rulings D80, D81 and D84 and for the reviews of `f46f567`. Task 20 now awaits answers to questions D78, D79, D82, D83, D85, D86 and B18, and each has a default it can build on. Revised again on 2026-12-01 after `d35c41e` for the reviews of `d35c41e` by release-engineer, privacy-auditor and scope-keeper, and for the owner's ruling D87. Revised again on 2026-12-01 after `5b096e4` for the re-checks of `5b096e4`. release-engineer gave a go, privacy-auditor raised F1 to F4, and scope-keeper raised one question and four stale passages. The owner reconfirmed D87 that day. Revised again after `f9faeae` for privacy-auditor's narrow check, and the controller took question D88's alternative under D87. Task 20 was then built and merged as PR #4. Revised again on 2026-12-01 at `460f02f` for Task 20's build reviews and fix round, the owner's Task 20.7 checks, a server error the owner met, and the owner's ruling D89, which adds Task 21. Task 21 is ready to build, and its step 1 is in `460f02f`. Questions D78, D79, D82, D83, D85, D86, D90, D91 and B18 stay open, and each has a default the build can take. Revised again on 2026-12-01 at `71bd3ab`, after PR #5 merged Task 21, for question D90's rerun, privacy L1 and finding 8, build-review F3, the owner's Claude Code facts, the Windows tester and server PR #88. Task 15 gains Tasks 15.3 to 15.12, and Task 22 is new. Questions D92 to D99, B19 and S4 are new, and each has a default. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, which Task 15.13 builds. D100 and S5 are new. The owner says server PRs #88 and #89 were deployed on 2026-12-02. Revised again after scope-keeper's review of this revision and the merge of server PR #88 on 2026-12-02. Revised again on 2026-12-02 for `claude-platform-expert`'s answers to question B19 (a), (b), (c) and (e) and its new point (f). They add Task 15.7 changes 7 and 8, test P-22, one change to the committed Windows checklist and question D101, and they give Task 22 the control's real label. Revised again after `8ed5943`. The owner ruled D100 and D101 at their defaults on 2026-12-02. Task 15.5's fixture is recorded and picks `15-readme-command-after-dropped`, so question D96's disclosure is not triggered. Task 15.12 step 1 gains `VARIANT_5`, and Task 15.13 gains the README's reminder row and test R-14. Synced on 2026-12-02 at `695098c`, after PR #6 merged as `cae1602`, by Task 15.8's first pass. It folds the Task 15 fix round's bytes into Task 15's blocks, adds §11.2's owed rows, and records questions S5 and S6 as open for the owner. Its second pass the same day brings §3, §4, §5.911, §6, §8.2, §8.6 and §8.7 to the shipped files, so Task 15.8's done-check holds. Revised again on 2026-12-02 after `9581f2b` for the plan items of scope-keeper's and privacy-auditor's re-audit of `cae1602..9581f2b` (Task 15.12 step 16). The server repository is named by PR number alone, and no server source path or `gh` command naming it remains. §1.1, §3.8, §6.251, §8.6 claims 126, 127, 129, 132 to 134 and 136, §10.1, §10.2, §11.1 to §11.3, §12.0, questions B19 (d), D92, S4 and S6, §13.1, §13.3, §14.4, §14.6 and Tasks 15.8, 15.9, 16, 22 and 23 change. Question S6 widens to one report, at its default. Revised again on 2026-12-02 at `8e4322f`, after the re-audit's fix round was built, red first in `55d1972`. Task 15.14 is new and holds the fix round's bytes and tests. §1.1, §1.4, §4, §6.24, §6.251, §6.82, §8.21, §8.22, §8.27, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2, question D88, and Tasks 15, 15.4, 15.7, 15.8, 15.10 to 15.12, 22.4 and 22.6 change. Task 15.8's byte checks hold at `8e4322f`. Revised again on 2026-12-02 at `03ea511`, after hook-reviewer's and privacy-auditor's reads of `8e4322f` (step 16e) and the second fix round they started, red first in `2a59519`. Task 15.15 is new and holds that round's bytes and tests. §1.1, §1.4, §3.7, §3.11, §6.251, §6.82 row 5a, §8.21, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2 rows `hk-5a`, `sk-37`, `sk-39` and `rd-138`, the new row `rd-140`, and Tasks 15, 15.8, 15.10 to 15.12, 15.14 and 22.4 change. Task 15.8's byte checks hold at `03ea511` (its fourth pass). Revised again on 2026-12-02 at `d967d68`, after privacy-auditor's read of `03ea511` (step 16i), the last re-audit round, and the third fix round it started, red first in `b0a0308`. Task 15.16 is new and holds that round's bytes and tests. §1.1, §1.4, §6.24, §6.82 row 1a, §8.21, §8.22, §8.6 claims 133 and 135, §8.7, §9.93, §11.2 rows `hk-1a`, `rd-63`, `rd-124` and `rd-138`, §11.3, and Tasks 15, 15.4, 15.8, 15.10 to 15.12, 15.14 and 15.15 change. Task 15.8's byte checks hold at `d967d68` (its fifth pass). Revised again on 2026-12-03 at `d1e1079` for the owner's ruling of that day, which removes `privacyPolicyUrl` from `plugin.json` and puts the link in the README. It was built red first in `fbb827c`. Task 15.17 is new and holds its bytes and tests, and questions B20 and B21 are new, each with a default. §1.1, §1.2, §1.4, §8.2, §8.6 claim 139, §8.7, §9.93, §10.8, §11.1 to §11.3 with the new row `rd-141`, §12, §12.0, §12.2, §13.1, §13.2, §14.4, §14.6 and Task 15 change. Task 15.8's byte checks hold at `d1e1079` (its sixth pass, Task 15.177). Revised again on 2026-12-05 at `0f259e3`, after PR #7 merged Tasks 15.14 to 15.17, for the owner's "no" to question B20 and `claude-platform-expert`'s answer to question B21. B20 is closed. B21 is answered for Claude Code and open in part for Claude Desktop and Cowork. §1.1, §1.2, §7.44, §8.6 claim 139, §10.2, §10.7, §10.9, §11.2 row `rd-141`, §11.3, §12, §12.0, §12.2, §13.1, §13.2, and Tasks 15, 15.12, 15.17 and 16 change. No fenced block changes, so Task 15.8's byte checks were not re-run, and the sixth pass holds |
+| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README. Revised on 2026-12-01 at `956f24c`, which `main` also holds, for gate G2's pass and rulings D75 to D77, which add Task 20. Task 20 awaits answers to questions D78 to D83 and B18, and each has a default it can build on. Revised again on 2026-12-01 at `840834d` for the owner's later rulings D80, D81 and D84 and for the reviews of `f46f567`. Task 20 now awaits answers to questions D78, D79, D82, D83, D85, D86 and B18, and each has a default it can build on. Revised again on 2026-12-01 after `d35c41e` for the reviews of `d35c41e` by release-engineer, privacy-auditor and scope-keeper, and for the owner's ruling D87. Revised again on 2026-12-01 after `5b096e4` for the re-checks of `5b096e4`. release-engineer gave a go, privacy-auditor raised F1 to F4, and scope-keeper raised one question and four stale passages. The owner reconfirmed D87 that day. Revised again after `f9faeae` for privacy-auditor's narrow check, and the controller took question D88's alternative under D87. Task 20 was then built and merged as PR #4. Revised again on 2026-12-01 at `460f02f` for Task 20's build reviews and fix round, the owner's Task 20.7 checks, a server error the owner met, and the owner's ruling D89, which adds Task 21. Task 21 is ready to build, and its step 1 is in `460f02f`. Questions D78, D79, D82, D83, D85, D86, D90, D91 and B18 stay open, and each has a default the build can take. Revised again on 2026-12-01 at `71bd3ab`, after PR #5 merged Task 21, for question D90's rerun, privacy L1 and finding 8, build-review F3, the owner's Claude Code facts, the Windows tester and server PR #88. Task 15 gains Tasks 15.3 to 15.12, and Task 22 is new. Questions D92 to D99, B19 and S4 are new, and each has a default. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, which Task 15.13 builds. D100 and S5 are new. The owner says server PRs #88 and #89 were deployed on 2026-12-02. Revised again after scope-keeper's review of this revision and the merge of server PR #88 on 2026-12-02. Revised again on 2026-12-02 for `claude-platform-expert`'s answers to question B19 (a), (b), (c) and (e) and its new point (f). They add Task 15.7 changes 7 and 8, test P-22, one change to the committed Windows checklist and question D101, and they give Task 22 the control's real label. Revised again after `8ed5943`. The owner ruled D100 and D101 at their defaults on 2026-12-02. Task 15.5's fixture is recorded and picks `15-readme-command-after-dropped`, so question D96's disclosure is not triggered. Task 15.12 step 1 gains `VARIANT_5`, and Task 15.13 gains the README's reminder row and test R-14. Synced on 2026-12-02 at `695098c`, after PR #6 merged as `cae1602`, by Task 15.8's first pass. It folds the Task 15 fix round's bytes into Task 15's blocks, adds §11.2's owed rows, and records questions S5 and S6 as open for the owner. Its second pass the same day brings §3, §4, §5.911, §6, §8.2, §8.6 and §8.7 to the shipped files, so Task 15.8's done-check holds. Revised again on 2026-12-02 after `9581f2b` for the plan items of scope-keeper's and privacy-auditor's re-audit of `cae1602..9581f2b` (Task 15.12 step 16). The server repository is named by PR number alone, and no server source path or `gh` command naming it remains. §1.1, §3.8, §6.251, §8.6 claims 126, 127, 129, 132 to 134 and 136, §10.1, §10.2, §11.1 to §11.3, §12.0, questions B19 (d), D92, S4 and S6, §13.1, §13.3, §14.4, §14.6 and Tasks 15.8, 15.9, 16, 22 and 23 change. Question S6 widens to one report, at its default. Revised again on 2026-12-02 at `8e4322f`, after the re-audit's fix round was built, red first in `55d1972`. Task 15.14 is new and holds the fix round's bytes and tests. §1.1, §1.4, §4, §6.24, §6.251, §6.82, §8.21, §8.22, §8.27, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2, question D88, and Tasks 15, 15.4, 15.7, 15.8, 15.10 to 15.12, 22.4 and 22.6 change. Task 15.8's byte checks hold at `8e4322f`. Revised again on 2026-12-02 at `03ea511`, after hook-reviewer's and privacy-auditor's reads of `8e4322f` (step 16e) and the second fix round they started, red first in `2a59519`. Task 15.15 is new and holds that round's bytes and tests. §1.1, §1.4, §3.7, §3.11, §6.251, §6.82 row 5a, §8.21, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2 rows `hk-5a`, `sk-37`, `sk-39` and `rd-138`, the new row `rd-140`, and Tasks 15, 15.8, 15.10 to 15.12, 15.14 and 22.4 change. Task 15.8's byte checks hold at `03ea511` (its fourth pass). Revised again on 2026-12-02 at `d967d68`, after privacy-auditor's read of `03ea511` (step 16i), the last re-audit round, and the third fix round it started, red first in `b0a0308`. Task 15.16 is new and holds that round's bytes and tests. §1.1, §1.4, §6.24, §6.82 row 1a, §8.21, §8.22, §8.6 claims 133 and 135, §8.7, §9.93, §11.2 rows `hk-1a`, `rd-63`, `rd-124` and `rd-138`, §11.3, and Tasks 15, 15.4, 15.8, 15.10 to 15.12, 15.14 and 15.15 change. Task 15.8's byte checks hold at `d967d68` (its fifth pass). Revised again on 2026-12-03 at `d1e1079` for the owner's ruling of that day, which removes `privacyPolicyUrl` from `plugin.json` and puts the link in the README. It was built red first in `fbb827c`. Task 15.17 is new and holds its bytes and tests, and questions B20 and B21 are new, each with a default. §1.1, §1.2, §1.4, §8.2, §8.6 claim 139, §8.7, §9.93, §10.8, §11.1 to §11.3 with the new row `rd-141`, §12, §12.0, §12.2, §13.1, §13.2, §14.4, §14.6 and Task 15 change. Task 15.8's byte checks hold at `d1e1079` (its sixth pass, Task 15.177). Revised again on 2026-12-05 at `0f259e3`, after PR #7 merged Tasks 15.14 to 15.17, for the owner's "no" to question B20 and `claude-platform-expert`'s answer to question B21. B20 is closed. B21 is answered for Claude Code and open in part for Claude Desktop and Cowork. §1.1, §1.2, §7.44, §8.6 claim 139, §10.2, §10.7, §10.9, §11.2 row `rd-141`, §11.3, §12, §12.0, §12.2, §13.1, §13.2, and Tasks 15, 15.12, 15.17 and 16 change. No fenced block changes, so Task 15.8's byte checks were not re-run, and the sixth pass holds. Revised again on 2026-12-06 at `3b0dc34` for the owner's rulings and reports of 2026-12-05 and the owner's rulings of 2026-12-06. D85 is answered "no", Task 16 waits for a fresh yes, and the six commits of 2026-12-05 are recorded. Task 15.18 is new. It holds the capture mint, the expiry arm and per-folder trust, which gates every upload outside Cowork. Questions B22, B23, D102 to D113 and S7 to S9 are new. D108 and D112 record rulings, and the rest carry defaults. §1.1, §1.2, §1.4, §6.13, §8.7, §11.1 to §11.3, §12, §12.0, §12.2, §12.4, §12.5, §13.1, §13.3, §14.2 and Tasks 15 and 16 change. No earlier fenced block changes. `cbdb4d7` and `3b0dc34` changed `README.md` lines 461 to 486, 608 to 613 and 670 to 684, so §8.22's block and Task 20.5's Cowork block no longer equal the README. The merged README is the text of record, and Task 15.8's next pass re-copies them |
 | Line references | The files at commit `6b62e34`. The plugin, the tests, the workflows and the README are byte-identical to `046ddd5`, where this plan first read them. `git diff --stat 046ddd5 6b62e34` lists files under `.claude/agents/` alone |
-| Phase B | Under way. Tasks 0 to 14 and 17 to 21 are done. Tasks 22 and 23 are built, and Task 22.8 step 7, the owner's check, is open. `main` holds all of them since `cae1602` (from `git log`). Task 15 is built and merged, and Task 15.8 has synced this plan. Step 16's re-audit ran, and its fix round, Task 15.14, is built and folded here. Step 16e's reads ran, and their fix round, Task 15.15, is built and folded here. Step 16i's read ran, and its fix round, Task 15.16, the last, is built and folded here. The owner's ruling of 2026-12-03, Task 15.17, is built and folded here. Tasks 15.14 to 15.17 merged as PR #7 (`0f259e3`). Step 16's README handoff is under way. tester-docs is writing its note at `.superpowers/sdd/2026-11-24-repo-resolution/readme-handoff.md`, a git-ignored path, and the closing summary follows it. Task 15.1 is open. Task 16, the version bump, remains (§13.1) |
+| Phase B | Under way. Tasks 0 to 14 and 17 to 21 are done. Tasks 22 and 23 are built, and Task 22.8 step 7, the owner's check, is open. `main` holds all of them since `cae1602` (from `git log`). Task 15 is built and merged, and Task 15.8 has synced this plan. Step 16's re-audit ran, and its fix round, Task 15.14, is built and folded here. Step 16e's reads ran, and their fix round, Task 15.15, is built and folded here. Step 16i's read ran, and its fix round, Task 15.16, the last, is built and folded here. The owner's ruling of 2026-12-03, Task 15.17, is built and folded here. Tasks 15.14 to 15.17 merged as PR #7 (`0f259e3`). Step 16's README handoff is under way. tester-docs is writing its note at `.superpowers/sdd/2026-11-24-repo-resolution/readme-handoff.md`, a git-ignored path, and the closing summary follows it. Task 15.1 is open. The owner's README and `init` rulings of 2026-12-05 are built on the branch, red first, in `058cf86` to `3b0dc34`, and are not merged. Task 15.18 is new on 2026-12-06 and not started. Task 16, the version bump, remains, and the owner said "not yet" on 2026-12-05 (§13.1) |
 | Files changed by Phase A | This plan and no other file |
 
 ### 1.3 Reading conventions
@@ -78,6 +80,8 @@
 | Commands, skill | On the Cowork and chat road, `/semanticly:init` calls `choose_repository` when it exists, and `recall` and `remember` do when nothing resolves, with `list_repos` as the fallback (D92) | Task 22 |
 | Skill | The label table reads `[term:superseded_by f-N]` and `[term:use_instead f-N]`, and says an older server sends no id. No outbound path changes | Task 23 |
 | Manifest, README | `privacyPolicyUrl` leaves `plugin.json`, and the README gains a "Privacy" section that links the same URL (the owner's ruling of 2026-12-03). The version stays `0.1.0`. No outbound path changes | Task 15.17 |
+| CLI | `ingest`'s transcript arm and `remember` may mint the repository token themselves, through `capture_token`, under eight conditions, and never provision. An expiry the server names deletes the token and mints once more. `semanticly trust` and `untrust` are new, and `init` records trust | Task 15.18 |
+| CLI, hooks, skill, commands, README | No session, memory or `remember` upload leaves a project that is not trusted for its repository, whichever token would carry it, except in Cowork. Recall stays ungated. Session start tells the person and Claude when an upload is skipped for want of trust. `login`'s statements and the README say uploads come from trusted projects | Task 15.18 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
 
@@ -122,6 +126,15 @@ Task 15 adds no route. Its commands send less, and its README sentences correct 
 
 - **`choose_repository` on the Cowork and chat road.** It carries no argument and no text, as `list_repos` does. The commands call it in `/semanticly:init`, and in `recall` and `remember` when nothing resolves (Task 22.7).
 - **The picker's own write.** On the person's tap the view writes the connection's chosen repository through `choose_repo`. Claude never calls it. The commands now open the picker where they did not (Task 22.7).
+
+Task 15.18, from the owner's rulings of 2026-12-05 and 2026-12-06, widens what the plugin sends on two paths and narrows it on five. It adds no route. §8.7 rows 16 to 18 are new.
+
+- **The capture mint (§8.7 row 16). Wider.** Before an upload from `ingest.sh` or a `remember`, in a trusted project whose `.semanticly` file names the repository, with no keychain token for it, the CLI sends one argument-less `list_repos` read and `POST /mcp/cli-token` with `{"repo": "<org/slug>"}`. Before, the CLI refused with no request.
+- **The uploads that follow (§8.7 rows 8, 10, 11 and 13). Wider.** In a trusted project, the slice and the fact now go where before they were refused for want of a token. The sweep and the memory upload find the stored token at their next run. Each keeps its other gates.
+- **The expiry re-mint (§8.7 row 17). Wider, and idle.** Once question S8 names an expiry code, a refused upload or `remember` deletes the token, sends row 16's requests once more, and sends the same call once more. Until then it never fires.
+- **`semanticly trust` with no `.semanticly` file (§8.7 row 18).** One argument-less `list_repos` read, which carries nothing.
+- **The trust gate (§8.7 rows 8, 10, 11, 13 and 14). Narrower.** Outside Cowork, no session, memory or `remember` upload leaves a project that is not trusted for its repository, whichever token would carry it, `SEMANTICLY_TOKEN` included. Under a default this ends "every session in every project is uploaded" (question D111). A project set up before the trust store existed uploads nothing until the person runs `semanticly trust`, as the owner ruled.
+- Recall is not gated, by the owner's ruling of 2026-12-06. The standing recall and the search query of every prompt go as before.
 
 §8.7 lists every outbound path, and every README statement is checked against it.
 
@@ -2152,6 +2165,8 @@ One function holds these checks for the record (`hook_inputs.decide` at Task 9's
 | `capture` | boolean | `cli.capture_setting()` |
 | `earlier` | integer | the count of other `*.jsonl` files beside the payload's `transcript_path` |
 | `first_session` | boolean | the first-session flag of §6.22 |
+| `trusted` | boolean | Task 15.18. `cli.trusted_here(repo)` under `file` or a default, else `true`. False selects the trust sentences (Task 15.186) |
+| `held` | boolean | Task 15.18. `SEMANTICLY_TOKEN` set or a keychain token for the repository under `file`, `provision.status != "no_token"` under a default. True selects the migration line |
 
 | `why` | From the run's `reason` | `systemMessage` (§6.24) | Context sentence (§6.265) |
 |---|---|---|---|
@@ -4864,14 +4879,17 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | 5 | `SessionStart`, `session-start.sh` | `list_repos` with `{}`, once per session start. A transport error repeats it once after 2 seconds | the unscoped token, or `SEMANTICLY_TOKEN` | nothing | no `.semanticly`, signed in, not Cowork |
 | 6 | The same, under a default | the mint when no repository token is held and no mint stop applies, at any level. `POST …/provision` with `{}` in every session at `write`. `{"client_id"}` in the run that minted. A `401` on the `{}` call gets no new mint and no second call, and the run reports `no_token` | the unscoped token, then the repository token | the repository name, the client id | a default resolved, with an `announced.json` entry that covers the level. `login` in a terminal wrote that entry after it showed the statements (§5.52 step 2a) |
 | 7 | The same | `recall` with `{repo, standing, session_ref}` | the repository token, else the unscoped token | the repository name and the session id | a `.semanticly` file. Or an announced default, with the branch not failed (§6.12) |
-| 8 | `SessionStart`, `sweep.sh` | no `list_repos` read. Per earlier transcript an `ingest` cursor read and the slice | the repository token | earlier session ids, and the typed messages and replies of each earlier transcript, with the rows and blocks of ruling TF-1 left out (§12.01) | `capture` not false. A `.semanticly` file. Or a default at `write`, announced by `login` before this session start, in a record no older than the sweep's start minus 5 seconds, with the branch neither pending nor failed and a repository token held. Under a default a transcript that belongs to another repository is passed over (§5.24) |
+| 8 | `SessionStart`, `sweep.sh` | no `list_repos` read. Per earlier transcript an `ingest` cursor read and the slice | the repository token | earlier session ids, and the typed messages and replies of each earlier transcript, with the rows and blocks of ruling TF-1 left out (§12.01) | `capture` not false. A `.semanticly` file. Or a default at `write`, announced by `login` before this session start, in a record no older than the sweep's start minus 5 seconds, with the branch neither pending nor failed and a repository token held. Under a default a transcript that belongs to another repository is passed over (§5.24). Since Task 15.18, the project is trusted for the repository, whichever token |
 | 9 | `UserPromptSubmit` | `recall` with `{repo, query, session_ref, exclude_facts, token_budget}` | the repository token, else the unscoped token | the prompt's first 2,000 characters and the session id | `prompt_recall` not false. A `.semanticly` file, or an announced default in session start's record, no older than 7 days, with the branch not failed. Cowork follows question A9 |
-| 10 | `PreCompact` and `SessionEnd`, `ingest.sh` | an `ingest` cursor read, then the slice | the repository token | the transcript tail, with the rows and blocks of ruling TF-1 left out, and the session id. After round 2 the tail is cut at the stored cursor among all rows, before the filter (§12.01) | `capture` not false. A `.semanticly` file. Or an announced default at `write` in session start's record, no older than 7 days, with the branch neither pending nor failed, a repository token held and the record's `origin` equal to its `repo` |
-| 11 | The same events, `memory.sh` | `ingest` with the ref `claude-code-memory:<sha256[:32]>` | the repository token | the `project` and `feedback` memory entries and a hashed label, and no path | as row 10, and never in Cowork |
+| 10 | `PreCompact` and `SessionEnd`, `ingest.sh` | an `ingest` cursor read, then the slice | the repository token | the transcript tail, with the rows and blocks of ruling TF-1 left out, and the session id. After round 2 the tail is cut at the stored cursor among all rows, before the filter (§12.01) | `capture` not false. A `.semanticly` file, with the repository token held or minted by row 16. Or an announced default at `write` in session start's record, no older than 7 days, with the branch neither pending nor failed, a repository token held and the record's `origin` equal to its `repo`. Since Task 15.18, the project is trusted for the repository, whichever token, except in Cowork |
+| 11 | The same events, `memory.sh` | `ingest` with the ref `claude-code-memory:<sha256[:32]>` | the repository token | the `project` and `feedback` memory entries and a hashed label, and no path | as row 10, the trust gate included, and never in Cowork |
 | 12 | `/semanticly:recall` and the CLI's `recall` | `list_repos` with `{}` when no flag and no file names a repository, then `recall` | the unscoped token, then the repository token or the unscoped one | the query | signed in. Under a default, `login` in a terminal showed the statements (§5.14) |
-| 13 | `/semanticly:remember` and the CLI's `remember` | `list_repos` with `{}` in the same case, then `remember`, resent on `branch_pending` at the server's interval for 20 seconds in total | the unscoped token, then the repository token | the fact and the topic | signed in, with the repository token held. Under a default, `login` in a terminal showed the statements |
-| 14 | The CLI's `ingest --transcript`, `--memory-dir`, `--file`, `--kind document`, `--sweep`, `export` and `whoami`, run by hand | `list_repos` with `{}` when no flag and no file names a repository, for `ingest` and `whoami`. Then the call each command names. `export` makes no `list_repos` read and needs a flag or a file. `whoami` sends `GET /v1/whoami`, and `GET …/branches` when the repository token is held and the repository is no unannounced default | the repository token, or the unscoped one for the read and for `whoami` | what the person passes. `ingest --transcript` and `--sweep` leave out the rows and blocks of ruling TF-1 (§12.01). `ingest --file` posts the list as written. `export` and `whoami` send no content | the person runs it by hand. Under a default, `login` in a terminal showed the statements. `whoami` under an unannounced default still runs and sends no `GET …/branches` (§5.622). A `--sweep` under a default passes over a transcript that belongs to another repository (§5.24). `"capture": false` does not gate a hand-run `ingest` |
+| 13 | `/semanticly:remember` and the CLI's `remember` | `list_repos` with `{}` in the same case, then `remember`, resent on `branch_pending` at the server's interval for 20 seconds in total | the unscoped token, then the repository token | the fact and the topic | signed in, with the repository token held, or minted by row 16. Under a default, `login` in a terminal showed the statements. Since Task 15.18, the project is trusted for the repository, whichever token, `SEMANTICLY_TOKEN` included |
+| 14 | The CLI's `ingest --transcript`, `--memory-dir`, `--file`, `--kind document`, `--sweep`, `export` and `whoami`, run by hand | `list_repos` with `{}` when no flag and no file names a repository, for `ingest` and `whoami`. Then the call each command names. `export` makes no `list_repos` read and needs a flag or a file. `whoami` sends `GET /v1/whoami`, and `GET …/branches` when the repository token is held and the repository is no unannounced default | the repository token, or the unscoped one for the read and for `whoami` | what the person passes. `ingest --transcript` and `--sweep` leave out the rows and blocks of ruling TF-1 (§12.01). `ingest --file` posts the list as written. `export` and `whoami` send no content | the person runs it by hand. Under a default, `login` in a terminal showed the statements. `whoami` under an unannounced default still runs and sends no `GET …/branches` (§5.622). A `--sweep` under a default passes over a transcript that belongs to another repository (§5.24). `"capture": false` does not gate a hand-run `ingest`. Since Task 15.18, `--transcript`, `--memory-dir`, `--sweep` and a `--file` slice of `--kind session` go only from a project trusted for the repository, whichever token. `--kind document` is not gated (question D113) |
 | 15 | Claude's own calls, driven by the skill. Since Task 20 also a `/semanticly:` command run in Cowork or a Claude.ai chat, by the person or, since ruling D89, by Claude, which calls `recall`, `remember` or `list_repos`, after an argument-less `list_repos` read when nobody named a repository. Since Task 22, in Cowork or a chat in Claude.ai or Claude Desktop, also `choose_repository`, from `/semanticly:init` when the tool is available, from `/semanticly:recall` or `/semanticly:remember` when `list_repos` resolves nothing, and from the skill's `repo_unresolved` row. The skill says never in Claude Code | the connector's `recall`, `remember`, `resolve_terms`, `list_repos`, `ingest` and, since Task 22, `choose_repository`. Since Task 20 the plugin's connector goes to `https://api.semantic.ly/mcp` on every surface, whatever `api_url` holds. In Claude Code a connection attempt with no sign-in likely goes there at each session start, unverified (question B18 (h)). Which connector carries Claude's calls in Claude Code depends on the surface (Task 15.7). In the terminal it is the plugin's. With Semantic.ly also connected in Claude.ai, VS Code, `claude -p` and the Agent SDK keep `claude.ai semanticly` after a restart, and both load until then. In Cowork, a Claude.ai chat and Claude Desktop it is the plugin's connector | the connector's OAuth session. Through `claude.ai semanticly` that is the Claude.ai sign-in, and the connection's chosen repository is the one the person chose in Claude.ai, Claude Desktop or Cowork (Task 15.7, derived) | the query for `recall`, the facts for `remember`, the text or terms for `resolve_terms`, the slice the model chose for `ingest`, and nothing for `list_repos` and `choose_repository`. A person's pick in `choose_repository`'s view sets the connection's chosen repository through the app-only `choose_repo`, which Claude never calls (Task 22.7 row 2) | the connector connected. No CLI sign-in and no `prompt_recall` setting gates it. The skill's rules and the session-start context restrain it (§3.3, §6.26). After a CLI `No repo.` the commands bar this road (Task 15.3, K2) |
+| 16 | `PreCompact` and `SessionEnd`, `ingest.sh`'s transcript arm, and `remember` (row 13). Since Task 15.18 | `list_repos` with `{}`, then `POST /mcp/cli-token` with `{"repo"}`. No provision, binding or client-binding call follows | the unscoped token | the repository name | `SEMANTICLY_TOKEN` unset. Not Cowork. For `ingest`, `capture_allowed` passed. The project is trusted for the repository on this API host. The nearest `.semanticly` names it. No mint stop. A keychain exists and holds no token for it. The `list_repos` read says the repository is no default. All within 10 seconds (Task 15.183) |
+| 17 | An upload or `remember` refused with a code in `EXPIRED_TOKEN_CODES`. Since Task 15.18 | the keychain entry deleted, then row 16's two requests, then the refused call once more | the unscoped token, then the new repository token | as row 16, then as row 10 or 13 | row 16's conditions, and question S8 answered. The list ships empty, so the row never fires until then. Once per run |
+| 18 | `semanticly trust` with no `.semanticly` file. Since Task 15.18 | `list_repos` with `{}` | the unscoped token | nothing | signed in, and run in the person's own terminal (question D102) |
 
 - Every MCP session also sends `initialize` with the surface name and the CLI version.
 - Ruling TF-1 of 2026-11-30 removes text from rows 8, 10 and 14. It adds no path (§12.01).
@@ -4893,6 +4911,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 - Task 15.15 adds no row and changes no send. Rows 9 to 11 already went to a mid-session `.semanticly` file that names the failed repository itself (H-121's second subtest). Row 10's first post to the file's repository already held the whole session, because that repository holds no cursor for it (H-122). Rows 10 and 11 already sent nothing until a hook's recall recorded a level, so with `"prompt_recall": false` a mid-session file uploads nothing until a session start, a compaction's included, recalls from its repository (H-123, derived for the compaction). Variant 5 and the README now say so. K4 writes row 15's argument-less `choose_repository` into the skill's own bytes.
 - Task 15.16 adds no row and changes no send. After a failed lookup, a compaction or a resume runs session start's rows 5 to 8 again in the same session, each under its usual condition, because each keeps the session id and its session start replaces the record (§6.93 result 3, H-82). When that lookup answers, rows 9 to 11 send under the new record as they would in a new session (derived). Row 11 already went to a mid-session file's repository with row 10, after a failed lookup or a failed branch that named that repository (H-122, H-124). The lookup sentence and the README now say so.
 - Task 15.17 adds no row and changes no send. `privacyPolicyUrl` was manifest metadata that no plugin code read, and a reader follows the README's privacy link in a browser. No non-Markdown file under `plugins/` names the manifest, the README or the word privacy at `d1e1079` (Task 15.174).
+- Task 15.18 adds rows 16 to 18, narrows rows 8, 10, 11, 13 and 14 with the trust gate, and widens rows 10 and 13 with row 16's token. Cowork is exempt from the gate and never mints. Rows 7, 9 and 12, the recalls, are not gated, by the owner's ruling of 2026-12-06. Session start's trust check reads local files and, under a file, the keychain, and sends nothing (Task 15.188).
 
 ## 9 Tests (kickoff 2g)
 
@@ -6222,7 +6241,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 
 ### 11.1 The rule and the method
 
-- The table holds every string a model or a person reads that this round adds or changes, across the skill, the commands, the manifests, the CLI, the hooks and the README. It has 293 rows, 27 of them added on 2026-11-27, 22 by Task 15.8 on 2026-12-02, `rd-137` and `wc-1` by the re-audit's revision the same day, `rd-138` and `rd-139` by Task 15.14's fold, `rd-140` by Task 15.15's, and `rd-141` by Task 15.17's on 2026-12-03.
+- The table holds every string a model or a person reads that this round adds or changes, across the skill, the commands, the manifests, the CLI, the hooks and the README. It has 293 rows, 27 of them added on 2026-11-27, 22 by Task 15.8 on 2026-12-02, `rd-137` and `wc-1` by the re-audit's revision the same day, `rd-138` and `rd-139` by Task 15.14's fold, `rd-140` by Task 15.15's, and `rd-141` by Task 15.17's on 2026-12-03. Task 15.18 adds 39 rows on 2026-12-06, `cli-40` to `cli-61`, `hk-12e`, `hk-32`, `hk-33`, `sk-42`, `cm-59` and `rd-142` to `rd-153`, so it has 332. They audit proposed strings, which are not built yet.
 - A step addressed to the person is allowed.
 - A step that tells the model to try another repository, another branch or another credential is not allowed.
 - Each row was checked against that rule for this plan. No verdict was copied from the section that proposed the string.
@@ -6526,6 +6545,45 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | rd-139 | `README.md:270-271` (Task 15.14 D8, `8e4322f`) | person | `15-reaudit-readme-calls-after`, "A `choose_repository` call carries nothing too." | no | none | allowed. Exact against Task 22.7 row 1 and the commands' "with no arguments" (K3). Rests on scope gap 7 |
 | rd-140 | `README.md:185` (Task 15.15 D10, `03ea511`) | person | `15-reaudit2-readme-sends-after`, "The session transcript since its last upload to the same repository" | no | none | allowed. It narrows a statement of what is sent to the cursor §8.7 row 10 already reads per repository (H-122), and names no step (hook-review F2) |
 | rd-141 | `README.md:330-333` (Task 15.17, `d1e1079`) | person | `15-privacy-readme-after`, "## Privacy" and "The plugin's privacy policy is at [resultstheory.com/privacy](https://resultstheory.com/privacy)." | no | none | allowed. No model reads the README, and the sentence changes no statement of what is sent. It claims the policy is at that URL. The backing is the owner's ruling of 2026-12-03 and the value the manifest held from `3391675` to `d1e1079`, which the ruling of 2026-11-30 gave (§8.6 claim 139). The README never says how Results Theory relates to Semantic.ly. The owner answered question B20 "no" on 2026-12-05, so the section stays as `d1e1079` shipped it |
+| cli-40 | `ingest` stderr, a capture mint the keychain did not store (Task 15.187) | person, in the hook log or a hand run | `15-mint-not-stored`, the owner's bytes | yes, run `semanticly login --repo={repo}` in a terminal | the person's | allowed. `login` without a terminal mints and binds nothing (§5.47) |
+| cli-41 | `remember` stderr, the same | person, model | `15-mint-not-stored-remember` | yes, the same | the person's | allowed, as `cli-40`. `remember.md` has the model relay it and not take the step |
+| cli-42 | `ingest` stderr, the trust gate | person, in the hook log or a hand run | `15-untrusted-capture` | yes, run `semanticly trust` in a terminal | the person's | allowed. `trust` records nothing without a terminal (question D102) |
+| cli-43 | `remember` stderr, the trust gate. It replaces §5.91 row 2's `init` line in an untrusted project | person, model | `15-untrusted-remember` | yes, the same | the person's | allowed, as `cli-42`. `cm-59` has the model relay it and not take it |
+| cli-44 | stderr, a mint past its deadline | person, model | `15-mint-late` | no. It states that the next upload tries again | none | allowed |
+| cli-45 | stderr, the expiry arm | person, in the hook log or a hand run | `15-token-expired-line` | no | none | allowed. It states a delete and a request that happened |
+| cli-46 | `trust --help` | person, model | `15-trust-help` | no | none | allowed |
+| cli-47 | `untrust --help` | person, model | `15-untrust-help` | no | none | allowed |
+| cli-48 | stderr, `trust` without a terminal | person, model | `15-trust-no-terminal` | yes, run `trust` in the person's own terminal | the person's | allowed, narrows. It tells a model's run that it cannot trust |
+| cli-49 | stderr, `trust` with nothing to trust | person, model | `15-trust-nothing` | yes, `semanticly init` in a terminal | the person's | allowed. `init` without a terminal writes nothing (contract §10.5) |
+| cli-50 | stdout, `trust` under a file | person | `15-trust-source-file` | no | none | allowed |
+| cli-51 | stdout, `trust` under a default | person | `15-trust-source-default` | no | none | allowed |
+| cli-52 | stdout, `trust` | person | `15-trust-statement` | no. It states what trusting allows | none | allowed. Each claim is traced to §8.7 rows 8, 10, 11, 13 and 16, and recall's to rows 7 and 9. It names the mint, the sweep, the memory upload and `remember`, and says recall is not gated |
+| cli-53 | stdout, `trust` | person | `15-trust-done` | yes, `untrust` to take it back | the person's | allowed. The step sends less |
+| cli-54 | stderr, `trust`'s failed write | person | `15-trust-write-failed` | no | none | allowed |
+| cli-55 | stdout, `untrust` | person, model | `15-untrust-done` | no | none | allowed |
+| cli-56 | stdout, `untrust` with no entry | person, model | `15-untrust-none` | no | none | allowed |
+| cli-57 | stderr, `untrust`'s failed write | person, model | `15-untrust-write-failed` | no | none | allowed |
+| cli-58 | stdout, `init` in a terminal | person | `15-init-trusted` | yes, `untrust` to take it back | the person's | allowed. The step sends less |
+| cli-59 | stderr, `init`'s failed trust write | person | `15-init-trust-failed` | yes, run `semanticly trust` | the person's | allowed. `init` runs in a terminal, so the person reads it |
+| cli-60 | `login`'s statements, the sessions line (question D111) | person | `15-statements-after`, first line | yes, `semanticly trust` | the person's | allowed. It states less than rulings §26.10's words, because the trust gate sends less. Question D111 holds the conflict |
+| cli-61 | `login`'s statements, the memory line (question D111) | person | `15-statements-after`, second line | no | none | allowed, as `cli-60` |
+| hk-12e | `additionalContext`, an untrusted project at `write` | model | `15-hook-12e` | yes, run `semanticly trust` in the person's own terminal | the person's | allowed. `sk-42` has the model tell the person once and not take the step, and the step needs a terminal |
+| hk-32 | `systemMessage`, an untrusted project at `write`, no token held | person | `15-hook-untrusted` | yes, the same | the person's | allowed |
+| hk-33 | `systemMessage`, an untrusted project at `write`, a token held, the migration | person | `15-hook-untrusted-held` | yes, the same | the person's | allowed |
+| sk-42 | `SKILL.md`, after line 62 (Task 15.187) | model | `15-skill-trust-after` | yes, tell the person once | the model's, to relay. The step is the person's | allowed, narrows. "do not take that step yourself" |
+| cm-59 | `remember.md:81-88` (Task 15.187) | model | `15-remember-relay-after` | yes, relay a `trust` line | the model's, to relay. The step is the person's | allowed, narrows |
+| rd-142 | `README.md`, after line 204 | person | `15-readme-mint-row`, and `15-readme-mint-row-expiry` once question S8 is answered | yes, `semanticly login --repo` in a terminal | the person's | allowed. Traced to §8.7 rows 16 and 17 |
+| rd-143 | `README.md:190`, `:191`, `:218` and `:220` | person | `15-readme-needs-cells` | no | none | allowed. Traced to §8.7 rows 8, 10, 11, 13 and 14 |
+| rd-144 | `README.md`, after line 221 | person | `15-readme-trust-row` | no | none | allowed. Traced to §8.7 row 18 |
+| rd-145 | `README.md`, after line 777 | person | `15-readme-trust-paragraph` | yes, `semanticly trust` in a terminal | the person's | allowed. It says recall is not gated and Cowork needs no trust |
+| rd-146 | `README.md:608-615` | person | `15-readme-windows-after` | yes, where to run `trust` | the person's | allowed |
+| rd-147 | `README.md:66-71` | person | `15-readme-statements-after` | yes, `semanticly trust` | the person's | allowed, as `cli-60` |
+| rd-148 | `README.md:95-96` | person | `15-readme-start-sending-after` | no | none | allowed |
+| rd-149 | `README.md:391-393` | person | `15-readme-step3-after` | yes, `semanticly trust` | the person's | allowed |
+| rd-150 | `README.md:423` and `:425` | person | `15-statements-after` with `acme/support` | yes, `semanticly trust` | the person's | allowed, as `cli-60` |
+| rd-151 | `README.md:498-501` | person | `15-readme-message-cases-after` | no | none | allowed |
+| rd-152 | `README.md:133-134` | person | `15-readme-midsession-after` | no | none | allowed |
+| rd-153 | `README.md:962-967` | person, an admin | `15-readme-admin-after` | no | none | allowed. It states less than rulings §26.10's words, as `cli-60` |
 | wc-1 | `docs/testing/windows-cowork-checklist.md` (Task 15.6, `93a9159`, `4c665d5`) | person, the Windows tester | `15-windows-checklist` whole. Among its steps, "Do not run `semanticly login`, and do not set `SEMANTICLY_TOKEN`.", "Do not create a `.semanticly` file anywhere on this computer.", the probe and `settings.json` steps, "Add the plugin and connect Semantic.ly, as steps 1 to 3 of "Cowork" in the plugin's README say.", part 4's list of what to send back, "Read the transcript before you send it, and remove your name, your email address and any line you would not share." and part 5's clean-up | yes, install Git for Windows, write the probe, edit `settings.json`, add and connect the plugin, run one task and one session, send files, clean up | the tester's | allowed. No model reads it. The sign-in and `.semanticly` bans keep the hooks sending nothing. What the tester sends goes to the owner and not to Semantic.ly, after the tester scrubs it (Task 15.10, fix round C2) |
 
 ### 11.3 Result
@@ -6579,6 +6637,11 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 - Rows `hk-5a`, `rd-138` and `rd-140` hold Task 15.15's V1, D9 and D10, and `sk-37` and `sk-39` hold its K4. Each states a path that already existed or a restraint the server's schema already enforces, and none names a step for the model.
 - Rows `hk-1a`, `rd-63` and `rd-124` hold Task 15.16's L1, and `rd-138` holds its D11. Each states a path that already existed (Task 15.164), and none names a step for the model.
 - Row `rd-141` holds Task 15.17's "Privacy" section. It names a page and no step, and no model reads it. It does not say how Results Theory relates to Semantic.ly, and the owner's "no" to question B20 on 2026-12-05 keeps it so.
+- Rows `cli-40` to `cli-61`, `hk-12e`, `hk-32`, `hk-33`, `sk-42`, `cm-59` and `rd-142` to `rd-153` hold Task 15.18's proposed strings. They need the owner's wording (question D109).
+  - Five rows a model can read name `semanticly trust` as a step, `cli-43`, `cli-48`, `hk-12e`, `sk-42` and `cm-59`. `cli-46` and `cli-47` describe the commands in `--help`. The step is the person's in each. A model cannot take it, because `trust` records nothing without a terminal (question D102). A "no" to D102 makes these rows fail §11.1's rule.
+  - `cli-40` and `cli-41` name `semanticly login --repo` in a terminal, which mints and binds nothing without one (§5.47).
+  - None names a repository the project did not already use, and none names another branch or credential.
+  - `cli-60`, `cli-61`, `rd-147`, `rd-150` and `rd-153` state less than rulings §26.10's words "Every session in every project is uploaded", because the trust gate sends less. None softens a statement of what is sent. Question D111 asks the owner to confirm the departure.
 
 ### 11.4 Server strings the plugin relays unchanged
 
@@ -6603,15 +6666,15 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 - Group D holds small defaults the plan takes unless told otherwise.
 - A Group A question whose default sends more, or sooner, than its alternative says so in its first line.
 - Three ids are retired and not reused. C5 is now A13, D53 is now A14, and D54 is now A15.
-- §12.5 lists six questions for the server project. S5 and S6 also go to the owner, who decides whether each goes on to the server team.
+- §12.5 lists nine questions for the server project. S5 and S6 also go to the owner, who decides whether each goes on to the server team. S7 to S9 are the owner's own asks.
 
 | Group | Questions | Count | State |
 |---|---|---|---|
 | A | A1 to A17 | 17 | all answered on 2026-11-27. A10 answered again on 2026-11-28 |
-| B | B1 to B21 | 21 | B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 answered by the owner on 2026-11-30. B18 is new with Task 20, for `claude-platform-expert`, who answered points (a) to (e) on 2026-12-01. The owner's Task 20.7 check answered point (f) for Cowork the same day, and ruling D89 makes the rest of (f) moot. Points (b), (g) to (j) and the new (k) are open. Question D90's rerun of 2026-12-01 answered (k)'s Cowork half. B19 is new with Tasks 15 and 22. Its point (d) is answered from the server's source. `claude-platform-expert` answered (a) to (c) and (e) on 2026-12-02 and added (f). (b) is answered. (a), (c), (e) and (f) are answered in part, and the Windows tester's report, the owner's Task 22.8 check and Task 15.5's fixture settle the rest. B20, for the owner, and B21, for `claude-platform-expert`, came with Task 15.17 on 2026-12-03. The owner answered B20 "no" on 2026-12-05. `claude-platform-expert` answered B21 the same day for Claude Code, and its Claude Desktop and Cowork half is open, with a default |
+| B | B1 to B23 | 23 | B22 and B23 are new with Task 15.18 on 2026-12-06, for `claude-platform-expert`, and carry defaults. B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 answered by the owner on 2026-11-30. B18 is new with Task 20, for `claude-platform-expert`, who answered points (a) to (e) on 2026-12-01. The owner's Task 20.7 check answered point (f) for Cowork the same day, and ruling D89 makes the rest of (f) moot. Points (b), (g) to (j) and the new (k) are open. Question D90's rerun of 2026-12-01 answered (k)'s Cowork half. B19 is new with Tasks 15 and 22. Its point (d) is answered from the server's source. `claude-platform-expert` answered (a) to (c) and (e) on 2026-12-02 and added (f). (b) is answered. (a), (c), (e) and (f) are answered in part, and the Windows tester's report, the owner's Task 22.8 check and Task 15.5's fixture settle the rest. B20, for the owner, and B21, for `claude-platform-expert`, came with Task 15.17 on 2026-12-03. The owner answered B20 "no" on 2026-12-05. `claude-platform-expert` answered B21 the same day for Claude Code, and its Claude Desktop and Cowork half is open, with a default |
 | C | C1, C3, C4, C6, C7, C8, C9 | 7 | C1 to C8 answered. C9 is a new note for the server project |
-| D | D1 to D52 and D55 to D101, less the unused D6, D8 and D24 | 96 | D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults. D70 to D74 come with Task 17. The owner answered D70 and D72 on 2026-11-30. The controller took the defaults of D71, D73 and D74 that day, and the owner may override them. D74 closed on 2026-12-01 with gate G2's pass. D75 to D77 are the owner's rulings of 2026-12-01. D78 to D83 come with Task 20 and carry defaults. Later that day the owner overrode D80, ruled D81, and ruled D84 with no earlier question. D85 and D86 are new and carry defaults. D87 is the owner's ruling of 2026-12-01 on the Windows Cowork hooks, which the owner reconfirmed that day. The controller took D88's alternative under D87. D89 is the owner's ruling of 2026-12-01 that removes `disable-model-invocation`. D90 and D91 come with Task 21 and carry defaults. The owner ran D90's checks on 2026-12-01. D92 asks the owner for Task 22's ruling. D93 to D96 and D99 come with Task 15's sub-tasks, and D97 and D98 with Task 22. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, "better message" (Task 15.13). D100 came with Task 15.13, and D101 with question B19 (b)'s answer. The owner ruled D100 and D101 on 2026-12-02, each at its default |
-| S | S1 to S6 | 6 | S1 to S3 open, for the server project. S4 is answered by server PR #88, merged and deployed on 2026-12-02. S5 came with ruling D93, and S6 with ruling D100 and the Task 15 fix round. The re-audit of `cae1602..9581f2b` widened S6 to one report on three divergences. Both are open for the owner and carry defaults |
+| D | D1 to D52 and D55 to D113, less the unused D6, D8 and D24 | 108 | The owner answered D85 "no" on 2026-12-05. D102 to D113 come with Task 15.18 on 2026-12-06. D108 and D112 record the owner's rulings of that day, and the others carry defaults. D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults. D70 to D74 come with Task 17. The owner answered D70 and D72 on 2026-11-30. The controller took the defaults of D71, D73 and D74 that day, and the owner may override them. D74 closed on 2026-12-01 with gate G2's pass. D75 to D77 are the owner's rulings of 2026-12-01. D78 to D83 come with Task 20 and carry defaults. Later that day the owner overrode D80, ruled D81, and ruled D84 with no earlier question. D85 and D86 are new and carry defaults. D87 is the owner's ruling of 2026-12-01 on the Windows Cowork hooks, which the owner reconfirmed that day. The controller took D88's alternative under D87. D89 is the owner's ruling of 2026-12-01 that removes `disable-model-invocation`. D90 and D91 come with Task 21 and carry defaults. The owner ran D90's checks on 2026-12-01. D92 asks the owner for Task 22's ruling. D93 to D96 and D99 come with Task 15's sub-tasks, and D97 and D98 with Task 22. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, "better message" (Task 15.13). D100 came with Task 15.13, and D101 with question B19 (b)'s answer. The owner ruled D100 and D101 on 2026-12-02, each at its default |
+| S | S1 to S9 | 9 | S7 to S9 are the owner's asks of 2026-12-06 for the server team, with the client's behaviour under each in Task 15.182. S1 to S3 open, for the server project. S4 is answered by server PR #88, merged and deployed on 2026-12-02. S5 came with ruling D93, and S6 with ruling D100 and the Task 15 fix round. The re-audit of `cae1602..9581f2b` widened S6 to one report on three divergences. Both are open for the owner and carry defaults |
 
 ### 12.0 The owner's answers and the review of 2026-11-27
 
@@ -6766,6 +6829,33 @@ On 2026-12-03 the owner gave one ruling, after Claude Desktop warned "Plugin 'se
 | Remove `privacyPolicyUrl` from `plugin.json`, and put the link in the README. It sends nothing more | Task 15.17, built red first in `fbb827c` and landed in `d1e1079`. Tests L-13, L-14 and R-19, audit row `rd-141`, §8.6 claim 139, §13.2, questions B20 and B21 | The validator prints an ℹ note in place of nothing, and R-19 is the only guard on the link. A Claude Code install made before `d1e1079` keeps the old manifest until the version moves or the plugin is reinstalled, and Claude Code ignores the key at load, so it shows no warning (question B21, answered for Claude Code, the warning's absence derived). Whether a Claude Desktop or Cowork install keeps the warning is unconfirmed |
 
 On 2026-12-05 the owner answered question B20 "no", so the README stays as `d1e1079` shipped it. `claude-platform-expert` answered question B21 the same day for Claude Code, and left its Claude Desktop and Cowork half open (§12.2).
+
+Later on 2026-12-05 the owner gave these rulings and reports. Each was built red first on the branch where it changes a file, and none is merged.
+
+| Ruling or report of 2026-12-05 | Where it lands | Cost |
+|---|---|---|
+| **D85, no.** Only the owner holds the old connector, so no migration note is needed | §12.4 D85. Nothing is built, as the default had it | none |
+| **Task 16, not yet.** The `0.2.0` bump and the release wait for a fresh yes | Task 16, §13.1 | Every change since `0.1.0` reaches existing Claude Code installs only at the bump (question B21) |
+| `init` writes `.semanticly` only once the branch is settled. A run that binds nothing writes no file and leaves an existing one alone | `dc7304c` wrote nine tests, red first, which this plan numbers C-163 to C-171 in `test_init.py` order, lines 365, 378, 392, 407, 423, 438, 460, 668 and 685. `d206942` moved the write in `init_interactive:3479-3516` and split `check_semanticly:3632` from `write_semanticly:3639`. `8bff0aa` wrote four README tests, red first, R-23 to R-26 at `test_readme.py:704`, `:710`, `:715` and `:720`, and `3b0dc34` says so in step 4 | A Ctrl-C or a bad answer at the branch prompt leaves no `.semanticly` file. Task 15.18 records trust at the two lines that write it |
+| The README's step 4 shows a bare `semanticly init` before the `--repo` form, and the Windows bullet lists `python semanticly init` | `058cf86` (R-20, red first) and `cbdb4d7`, then `8bff0aa` (R-26) and `3b0dc34` for the Windows bullet | none |
+| The README's Cowork section says the hooks send nothing until the computer is signed in, and that an upload needs a keychain token for the task's repository | `058cf86` (R-21, R-22, red first) and `cbdb4d7`, at `README.md:670-684` | It publishes the sign-in part of Task 15.1's block ahead of question B7's Windows point, which question D86's default held back. The owner's ruling stands over that default (derived), and Task 15.1's remaining text is read against it before it lands. Cowork's exemption from trust (2026-12-06) leaves the paragraph true |
+| A throwaway probe plugin for the unified claude.ai experience was written. It lives in the git-ignored folder `.superpowers/sdd/2026-11-24-repo-resolution/probe-unified/` and has not been run | §13.3, the owner's steps. README lines 273 to 274 and 638, which say a plugin's hooks do not run in a Claude.ai chat, may change after the owner runs it | none until it runs |
+| A research write-up on silent capture exists as a Claude Doc | Recorded here, and nothing more | none |
+| `ingest` mints its own repository token | Task 15.18, with the rulings of 2026-12-06 | §1.4 |
+
+On 2026-12-06 the owner accepted four recommendations on how `ingest` mints, modelled on how other CLIs handle credentials. Later that day the coordinator relayed four more rulings. Task 15.181 quotes them.
+
+| Ruling of 2026-12-06 | Where it lands | Cost |
+|---|---|---|
+| Ask the server team S-a, S-b and S-c | Questions S7 to S9, Task 15.182 | none in the build. Until S-a holds, a capture mint's token meets `no_branch`. Until S-b names a code, the expiry arm is idle |
+| `capture_token` replaces `token_for(..., write=True)` in `ingest`'s transcript arm and in `remember`, under eight conditions, never provisions, and has a 10-second deadline. `MINT_NOT_STORED`'s bytes | Task 15.183, Task 15.187 | §8.7 row 16 is new, and rows 10 and 13 widen |
+| An upload or `remember` refused as expired deletes the keychain token and mints once more in the same run, and never loops | Task 15.184 | §8.7 row 17, idle until question S8 |
+| Per-directory trust. The store, `trust`, `untrust`, `init` recording it, the lapse, and one line per session from the hooks | Tasks 15.185 and 15.186 | one terminal step per project. Questions D102, D103, D107 and D110 |
+| `remember`'s "Run `semanticly init`" message changes, and the README's sends table gains the mint row | Tasks 15.187 and 15.188 | none |
+| Trust gates every session, memory and `remember` upload, whichever token would carry it, `SEMANTICLY_TOKEN` included | Task 15.185's gate | Under a default only trusted projects upload, against rulings §26.10's words (question D111). A CI run under `SEMANTICLY_TOKEN` uploads nothing unless an exemption is ruled (question D106) |
+| Recall stays ungated | Question D108, recorded as ruled | The search query of every prompt still goes to a `.semanticly` file's repository, or to an announced default, in a project nobody trusted |
+| Cowork is exempt from the trust step and stays out of the mint. Its uploads keep today's rules | Question D112, recorded as ruled. Task 15.185, test C-215 | A Cowork task uploads with a held token and no trust record. On Windows a Cowork task's hooks look like Claude Code's, so the gate applies there (ruling D87, derived) |
+| The migration is accepted. Projects set up before the trust store existed upload nothing until `semanticly trust` runs there | Task 15.185, `15-hook-untrusted-held` | The owner's own projects stop uploading at the merge until the owner trusts each |
 
 These points are decided. Each line states its cost.
 
@@ -7381,6 +7471,22 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
 - If unanswered, the build takes the brief's reading. An existing install shows the warning until Task 16's bump or a remove-and-add, and nothing is built. The warning is harmless, because Desktop strips the key.
 - A different answer changes no file. It changes what the closing summary tells the owner to expect, and whether the owner removes and re-adds the plugin to clear the warning before Task 16. The version still moves only on the owner's word.
 
+**B22. For `claude-platform-expert`. Does a `systemMessage` from a `UserPromptSubmit` hook show to the person in the terminal, VS Code and the desktop app?** Raised on 2026-12-06 with Task 15.18.
+
+- The ruling of 2026-12-06 has the hooks tell the person once per session, in one line, when an upload is skipped for want of trust (Task 15.186).
+- Gate G1 found that a `SessionStart` `systemMessage` shows at neither `startup` nor `resume` on any surface it checked (§6.93, result 1). G1 tested `SessionStart` alone.
+- The hooks page calls `systemMessage` a "Warning message shown to the user" for every event (https://code.claude.com/docs/en/hooks, "JSON output"). Whether `UserPromptSubmit` shows it is not confirmed.
+- If unanswered, the line stays in session start as Task 15.186 builds it, and Claude passes it on (question D107).
+- A yes moves the person's line to the first prompt of a session that meets Task 15.186's conditions, with a per-session marker beside the record, `<session>.repo.trust`, so it prints once. hook-developer changes `prompt-recall.sh` and `prompt_inputs.py`, `clean_session_records` treats the marker as it treats `.repo.block`, and H-125 and H-133 change.
+
+**B23. For `claude-platform-expert`. Do these calls delete the keychain entry `keychain_set` wrote, on Linux and on Windows?** Raised on 2026-12-06 with Task 15.184.
+
+- Linux: `secret-tool clear service semanticly account <account>`.
+- Windows: `advapi32.CredDeleteW(target, 1, 0)` for the target `semanticly:{account}`, through ctypes as `wincred_read` and `wincred_write` do.
+- macOS needs no answer. `man security` on Darwin 24.6 lists `delete-generic-password [-h] [-a account] [-s service]`.
+- If unanswered, the build uses the two calls and confirms each delete by reading back with `keychain_get`. A delete that reads back a token ends the expiry arm, and nothing is minted. The arm is idle until question S8 anyway.
+- Another call changes `keychain_delete` and C-206 alone.
+
 ### 12.3 Group C, contract against the rulings or the kickoff
 
 Questions A3, A4, A5, A6, A8, A9, A12 and A13 also rest on a disagreement, and each quotes both sides in §12.1.
@@ -7550,7 +7656,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D82 | Task 20 changes `.mcp.json` and leaves `plugin.json` at `0.1.0`. Does the owner's check after the merge need a version bump to reach Cowork? | No bump. The merge at `0.1.0` publishes nothing, as question D70's merge did (`release.yml:35-37`), and ruling D84's workflow edits do not change that. After the merge the owner selects "Check for updates" on the marketplace, the documented control (question B18 (d)). If the "Add for your team" form still shows the placeholder, the owner removes the plugin and adds it again before the checks. Kept as the default on 2026-12-01. | Task 16 runs before the check, and the merge publishes `v0.2.0`. The version moves only on the owner's word. |
 | D83 | Should `init.md`'s Cowork paragraph name `https://app.semantic.ly/settings/connections`, where a person chooses a repository for every conversation? Ruling D77 names project instructions, the org default and a repository the person gave. | No. The paragraph names those three ways and the server's order, and the `repo_unresolved` and `repo_unconfirmed` refusals carry the link (contract §7.4). Contract §21 names the page, `/settings/connections`, as one a README may name, and the README names it (§8.27). Kept as the default on 2026-12-01, and again after scope-keeper's Q2 on `d35c41e`. | One more sentence in `init.md`, S-29 changed, and one more `cm-` audit row. The "no" has a cost. With `list_repos` read first, the commands never meet the `repo_unresolved` or `repo_unconfirmed` refusals, so in Cowork or a chat they never show the console link those refusals carry. README line 685 is then the only pointer to the page. |
 | D84 | The owner's ruling of 2026-12-01, given with no earlier question. Stop publishing the skill zip, because it is no longer used. | **Ruled by the owner on 2026-12-01.** In Task 20, `semanticly-skill.zip` leaves `release.yml`'s `gh release create` list and CI's build job. `scripts/package.sh` built nothing else, so it goes, and `tests/package/` and CI's packaging step go with it. The CLI asset `semanticly` and `SHA256SUMS` stay, because README lines 283 to 285 and 475 to 477 send a reader to the latest release for the CLI. The README drops every skill-zip line. release-engineer owns the workflow edits and the script's removal, test-engineer the suite's, and tester-docs the README's. | Task 20.11, Task 20.5 changes 9, 10 and 12, tests L-12 and R-05. |
-| D85 | Should the upgrade note tell a reader who uploaded the skill zip, or added a custom Semantic.ly connector, in Claude.ai to remove them? An uploaded skill syncs into Claude Code and Cowork beside the plugin's own (§8.43), and an old custom connector is a second connection (§8.27). No ruling asks for the note. | No. The upgrade note loses its zip step and gains nothing (Task 20.5 change 9). | One more step in "Upgrading from 0.1.0", such as "If you uploaded the Semantic.ly skill in Claude.ai, remove it under Customize > Skills, and remove a Semantic.ly connector you added there under Customize > Connectors." R-05 then allows those two paths in that step alone, and privacy-auditor reads it. |
+| D85 | Should the upgrade note tell a reader who uploaded the skill zip, or added a custom Semantic.ly connector, in Claude.ai to remove them? An uploaded skill syncs into Claude Code and Cowork beside the plugin's own (§8.43), and an old custom connector is a second connection (§8.27). No ruling asks for the note. | **Answered by the owner on 2026-12-05, "no".** Only the owner holds the old connector, so no migration note is needed. The upgrade note loses its zip step and gains nothing (Task 20.5 change 9), as the default had it. | One more step in "Upgrading from 0.1.0", such as "If you uploaded the Semantic.ly skill in Claude.ai, remove it under Customize > Skills, and remove a Semantic.ly connector you added there under Customize > Connectors." R-05 then allows those two paths in that step alone, and privacy-auditor reads it. |
 | D86 | Ruling D81 puts the fourth Cowork step and the two upload limits in Task 15, and question B7's Windows point must close first (derived by the controller from Task 14's rule). How does Task 15 handle a B7 that is still open? The hooks detect Cowork by the macOS path `/private/var/empty`, so on Windows a Cowork task's hooks would follow the Claude Code order (§14.3). | Task 15.1's block waits. Task 15 finishes without it, and its closing summary lists the block as waiting on B7. When B7's Windows point closes, tester-docs lands the block in its own commit with its tests, and Task 14's rule applies, so the README audit rows run again and the docs handoff repeats. Ruling D87's disclosure does not lift the wait, because step 4's `login` is the sign-in under which a Windows Cowork task's hooks may act as they do in Claude Code (scope-keeper Q1 of the re-check of `5b096e4`, the controller's default). | The block publishes in Task 15 with step 4 scoped to macOS, "On a Mac, …", and one more sentence says a Windows computer is not yet supported for the hooks in Cowork. privacy-auditor reads both. |
 | D87 | The owner's ruling of 2026-12-01, on scope-keeper's Q1 of the review of `d35c41e`. The hooks detect Cowork by the macOS path `/private/var/empty`, so on Windows a Cowork task's hooks may follow the Claude Code order, against rulings §26.10's Cowork clause. | **Ruled by the owner on 2026-12-01, "disclose it in the README". Reconfirmed by the owner on 2026-12-01, "keep disclosure", after the owner saw privacy-auditor F1's full list of the Windows sends.** That list is the session-start lookup and the standing recall, the sweep of earlier transcripts, the memory upload, a search query from the first prompt, and the Cowork limits passed over. Task 20.5 change 14 closes the Cowork part of "What the plugin sends to Semantic.ly" with one paragraph, privacy-auditor F1's text, and qualifies its `.semanticly` sentence for Windows (F3). Test R-07 pins both, and `rd-123` audits them. The hook guard is not built in Task 20. The hook fix waits on the Windows tester's run finding a signal that identifies Cowork (question B7). | A hook guard that sends nothing in a Cowork task on Windows it cannot recognise. That is hook-developer work and a hook-reviewer pass, and it needs a signal nobody has found yet. |
 | D88 | Change 11's Cowork section says "A Cowork task has no project folder, so no `.semanticly` file applies", about the repository Claude's calls use. On Windows a Cowork task's session-start hook may act as in Claude Code and tell Claude that the project's `.semanticly` file names a repository (`hooks/session_message.py:51`, sentence 12a), and `SKILL.md` lines 48 to 50 at `8e4322f`, lines 44 to 46 when the question was raised, then have Claude pass it as `repo` (derived, unverified on Windows). Should change 11's sentence carry a Windows qualifier, as change 14 gives line 238? Raised for privacy-auditor F3 of the re-check of `5b096e4`. | **Taken by the controller on 2026-12-01, within the owner's D87 ruling to disclose.** The default, no change, did not hold, because the sentence concerns Claude's calls and the session-start hook can name the file's repository to Claude on Windows. Change 11 gains "On Windows the plugin's hooks may still find one and tell Claude to use it for its calls.", test R-01 gains that phrase, and `rd-123` and §8.6 claim 126 cover it. The owner may override it. | The default the plan first carried. The sentence stays, and a Windows reader is not told that Claude's own calls may follow a `.semanticly` file. |
@@ -7567,10 +7673,22 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D99 | Where does Task 15.6's Windows Cowork checklist live? Task 15's earlier checklist item, written for the owner's answer to B7 and scope-keeper's Q7 of the review of `d35c41e`, said "The checklist goes to the owner, and no repository file holds it." The README is the word-for-word source of the tester docs, and a checklist outside it gives one tester steps the README does not hold. | **Ruled by the owner on 2026-12-02, the default.** A file, `docs/testing/windows-cowork-checklist.md`, that tester-docs writes and the docs agent does not publish. It points at the README's Cowork steps and repeats none of them. privacy-auditor and scope-keeper read it, and the next tester gets the same copy | No repository file, as the earlier item said. tester-docs hands the text to the owner, nobody reviews it in a PR, and Task 15.6's Files row and step 4 of Task 15.12 change. A README section is the third choice, and it would publish a throwaway probe to every tester |
 | D100 | Ruling D93 asks for a better message where the session start says the project has no repository. Claude reads that in sentence 12b, and the person reads the reminder, which is contract §11.1's bytes, "Semantic.ly isn't bound to this project; run `/semanticly:init`." Should the reminder gain the new sentence? | **Ruled by the owner on 2026-12-02, the default.** Yes. The contract sentence stays first and whole, and one sentence follows it (`15-reminder-after`). The person, and not only Claude, then learns that a chosen repository does not apply to the hooks. H-119 pins the contract sentence as the message's start. Whether to report the divergence from contract §11.1 to the server team is question S6 (§12.5), open | The reminder stays as contract §11.1 has it, and only Claude reads the new sentence, in 12b and 12c. H-119 is not written |
 | D101 | Question B19 (b) found no documented uninstall for `semanticly@synced`. The synced copy is removed through claude.ai. "Uninstalling" (`README.md:887-895`) removes `semanticly@semanticly` alone, so a person who follows it with the synced copy on keeps that copy's hooks running in Claude Code (derived). Task 15.7 changes 7 and 8 name `claude plugin disable semanticly@synced` where the README says how to stop all sending. Should "Uninstalling" say it too? No ruling asks for it | **Ruled by the owner on 2026-12-02, the default.** No. "Uninstalling" stays as it is. Changes 7 and 8 already tell a reader who wants to stop all sending how to turn the synced copy off, and the place in claude.ai where a person removes the copy is not documented | tester-docs adds one sentence after the code block, "A copy of the plugin you added in Claude.ai or Cowork stays in Claude Code as `semanticly@synced`. Turn it off with `claude plugin disable semanticly@synced`, and remove it in Claude.ai where you added it." R-10 gains its first sentence, Task 15.8 adds `rd-136`, and privacy-auditor reads it. It sends less |
+| D102 | Task 15.18. Does `semanticly trust` need a person's terminal? No ruling says so | Yes. It records nothing unless stdin and stdout are a TTY and neither `CLAUDECODE` nor `CLAUDE_CODE_CHILD_SESSION` is set, the test `in_terminal()` makes without its `SEMANTICLY_TOKEN` clause. `remember`'s line, the hooks' sentence 12e, the skill and `remember.md` name `semanticly trust` to the model, so a `trust` the model could run through Bash would let it widen its own reach, against the standing rule (derived) | `trust` records from any run. Claude can trust a project through Bash and turn its uploads on. C-196 inverts, and `cli-43`, `cli-48`, `hk-12e`, `sk-42` and `cm-59` fail §11.1's rule |
+| D103 | Task 15.18. Which folder and which host does a trust entry key on? The ruling says "per real project path" | The folder that holds the nearest `.semanticly` file, or `project_root()` with none, resolved and passed through `os.path.normcase`, and the API host. Trusting from a subfolder trusts the file's folder, and one entry covers every project below it that uses the file. An entry made against the local stack does not count against the hosted API. On macOS a path typed in another letter case is another key and reads as untrusted, which sends less (derived) | Key on `project_root()` alone, so each folder Claude Code opens needs its own trust, and drop the host. C-198 and C-203 change |
+| D104 | Task 15.18. Condition 8 says "the repository is not the org default (ruling A10)". Does it cover a member default too, and how is it learned? | Both default bases, because ruling A10 covers both. One argument-less `list_repos` read under the unscoped token, ahead of the mint. A read that fails or is refused mints nothing | `org_default` alone, one comparison. Or no request, reading `announced.json`, which would let an unannounced default's token be minted in a trusted project with a `.semanticly` file naming it. C-183, C-184 and §8.7 row 16 change |
+| D105 | Task 15.18. Where may the expiry arm delete a token and mint? | Only where `capture_token` could mint, with "holds no token" taken as true. In a trusted project under a default or `SEMANTICLY_TOKEN`, the refusal is relayed and the token kept. A plain `401` is never an expiry | Every expiry refusal deletes the token, so a default's next session start mints anew under §5.52. C-192 inverts |
+| D106 | Task 15.18. Is `SEMANTICLY_TOKEN` exempt from the trust gate? The ruling names it among the gated tokens, and asks for any exemption to be proposed separately | No, as ruled. An upload under `SEMANTICLY_TOKEN` from an untrusted project sends nothing (C-210, P-28). A CI job, which has no terminal to run `trust` in, then uploads no session, memory or fact | Recommended for the owner's consideration. Exempt `SEMANTICLY_TOKEN` only when neither `CLAUDECODE` nor `CLAUDE_CODE_CHILD_SESSION` is set. A CI job outside Claude Code keeps working. Inside Claude Code the gate stays, so neither the hooks nor a model that exports a token through Bash can pass it. The cost is that a person who sets the variable in their own terminal bypasses trust there, by their own act. C-210 and P-28 gain a subtest each, and the README's needs cells say so |
+| D107 | Task 15.18. Does Task 15.186 meet "the hooks tell the person once per session, in one line"? Gate G1 found that a startup `systemMessage` is never shown (§6.93) | The person's line prints at every session start where an upload would be skipped for want of trust, a compaction's included. The model's sentence 12e and the skill's new paragraph have Claude tell the person once per conversation. A line printed only once, at startup, would most often never be seen | A marker prints the line at most once per session id, at its first start. On the surfaces G1 checked it is then never seen, unless the session's first start is a compaction. H-125 changes. A yes to question B22 gives a third choice |
+| D108 | Task 15.18. Is recall gated by trust? | **Ruled by the owner on 2026-12-06, through the coordinator. "Recall stays ungated."** The standing recall, the search query of every prompt and a hand-run `recall` go to a `.semanticly` file's repository, or to an announced default, in a project nobody trusted. A `.semanticly` file committed to a project the person cloned therefore sends the project's prompts as search queries once the person is signed in. C-216 and P-27 pin it | A ruling the other way gates rows 7, 9 and 12 of §8.7, which would stop the per-prompt search query in a cloned project until trust |
+| D109 | Task 15.18. Are the strings of Task 15.187 and the README blocks of Task 15.188 the right wording? | Yes, as written. `15-mint-not-stored` keeps the owner's bytes | The changed bytes, in the code, `tests/cli/contract.py`, `tests/plugin/strings.py`, `skill_blocks.py` and the README tests |
+| D110 | Task 15.18. Does `login --repo` record trust, as `init` does? The ruling names `init` alone | No. `login --repo` mints its token itself, but the project uploads nothing until `semanticly trust` runs there | `login_repo` records trust after its mint and prints `15-init-trusted`. C-200 gains a subtest, and the README's trust paragraph names `login --repo` beside `init` |
+| D111 | Task 15.18. The trust gate covers uploads under a default, as ruled. Rulings §26.10, contract §10.3's statements and §11.4's session-start text say "Every session in every project is uploaded" under a default. How does a project trust a default? | Per project, as the ruling's "whichever token … org default" reads. `semanticly trust` with no `.semanticly` file trusts the folder for the repository the default resolves, and prints that repository and its basis phrase (§8.7 row 18). The trust lapses when the default resolves elsewhere or a file appears. `login`'s sessions and memory statements, the README's statements and the admin section say "a project you trust" (Task 15.187, Task 15.188 changes 6 to 12). `STATEMENTS_VERSION` stays 1, because the new statements send less | `login` in a terminal counts as trust for every project under the default it announced, so the statements and the README keep their bytes and §26.10 holds. A default upload needs no `trust` step. C-211, C-212, H-134, P-27's default case, R-31 to R-34 and `cli-60`, `cli-61` and `rd-147` to `rd-153` go |
+| D112 | Task 15.18. How does a person trust a Cowork task? A Cowork task has no project, its repository comes from its first successful `recall` (§6.5), and its project folder reads `/private/var/empty` on a Mac (§6.93, unconfirmed) | **Ruled by the owner on 2026-12-06, through the coordinator. Cowork is exempt from the trust step.** The owner treats Cowork as closer to claude.ai than to Claude Code. A Cowork upload keeps today's rules, a keychain token or `SEMANTICLY_TOKEN` for the task's repository and no trust record. Cowork stays out of the mint. C-215 and H-129 pin it. On Windows a Cowork task's hooks look like Claude Code's (ruling D87), so the gate applies there (derived) | none. The README's Cowork paragraphs keep their bytes |
+| D113 | Task 15.18. Which hand-run `ingest` arms does the gate cover? The ruling names "session and memory uploads" | `--transcript`, `--memory-dir`, `--sweep` and a `--file` slice of `--kind session`. `--kind document` is not gated, because it is neither. A `--file` slice was "A person's explicit post", ungated until now (`ingest_file`'s docstring) | `--file` stays ungated too, as an explicit post, and C-214 changes. Or `--kind document` is gated as well, and the README's row at line 220 says so |
 
 ### 12.5 Questions for the server project
 
-The server is in a private repository, so the contract is the one source for what it does. These six points are not in it. Each has the answer the plan builds on.
+The server is in a private repository, so the contract is the one source for what it does. These nine points are not in it. Each has the answer the plan builds on. S7 to S9 are the owner's own asks of 2026-12-06, and the owner sends them to the server team.
 
 | # | Question | Answer the plan builds on | What another answer changes |
 |---|---|---|---|
@@ -7580,6 +7698,9 @@ The server is in a private repository, so the contract is the one source for wha
 | S4 | Will the server attach the picker only when nothing resolves, with an opt-in for `/semanticly:init`? The owner asked on 2026-12-01, after the picker showed on every `list_repos` call in Cowork (Task 20.7) | Answered. Server PR #88 merged on 2026-12-02 as `d447527`, and the owner says it was deployed that day. Whether the hosted server sets `MCP_PICKER_ENABLED` is not confirmed. It moves the picker to a new tool, `choose_repository`, and leaves `list_repos` without it. Task 22 plans the plugin's side, and question D92 asks for the ruling | A later server change to the tool's name or description changes Task 22's bytes |
 | S5 | Should the CLI use the connection's chosen repository when no `--repo`, no `.semanticly` file and no default resolves? Raised by the owner with ruling D93 on 2026-12-02, after `/semanticly:recall` in Claude Code printed `No repo.` while Cowork used a chosen repository. It needs a server endpoint and a contract change. Whether the CLI's `login` and Cowork share a connection is unconfirmed (contract §4 keys the order on the OAuth client, and the CLI's unscoped token resolves defaults alone). **Open, for the owner.** It is not ruled | Default, no. The contract keeps the CLI road separate. Contract §4 gives the unscoped `cli` token "defaults only, `member_default` or `org_default`", and rulings §26.4 give Claude Code "`.semanticly`, then the configured default, then nothing". So no plugin work follows. The CLI keeps that order and never guesses one, and Task 15.13 changes the strings alone | Yes brings a contract change, a new ruling against rulings §26.10, and a CLI and hook design, because capture would then ride a person's chosen repository. That widens what the plugin sends, so the design's header would say so path by path |
 | S6 | Ruling D100 appends one sentence to the reminder, whose bytes contract §11.1 gives as "Semantic.ly isn't bound to this project; run `/semanticly:init`." (Task 15.13, `hk-1`, `rd-35`). The contract's header says "A disagreement between this document and the server is a bug to report to the server repository." Should the owner report the divergence to the server team, so the contract is reissued or notes it? Raised in the Task 15 fix round. The header names a disagreement with the server, and this one is between the contract and the plugin, so that it counts is derived. The re-audit of `cae1602..9581f2b` widened the question to two more divergences, so that one report can carry all three. The second is `choose_repository`, which departs from contract §2, §14, §15 and §20 under ruling D92 (Task 22.3). The third is the anchored labels of server PR #89, `[term:superseded_by f-N]` and `[term:use_instead f-N]`, which the skill now teaches and the contract does not name (Task 23.2). **Open, for the owner.** It is not ruled | Default, one report to the server team that covers all three, and the owner may overrule it. The contract's §11.1 sentence stays first and whole in the plugin (H-119). The report asks that the reissued contract record D100's sentence as client-owned, name `choose_repository` and its use on the Cowork and chat road, and name the two anchored labels (derived). The owner sends it, and §13.3 lists it among the owner's steps | Separate reports, or a report on D100 alone, leave the other divergences unrecorded at the server. Not reporting leaves the contract and the plugin apart on a pinned string and on a sixth tool, and a later reader of the contract takes its old bytes for the plugin's. The plugin's bytes do not change either way |
+| S7 | S-a. Will the server key a CLI connection's branch binding to the person and the CLI client, not to the token, so that a token `POST /mcp/cli-token` mints later inherits the branch and does not meet `no_branch`? Contract §8 says `…/provision` with `{}` "provisions the CLI token's own connection", and does not say what that connection is keyed on | Not held. A capture mint's token meets `no_branch`, which the client reports as it does today. The cursor holds, and the client never provisions (Task 15.182) | Yes: the first upload after a capture mint lands, with no client change |
+| S8 | S-b. Will tokens minted by `POST {api_url}/mcp/cli-token` be short-lived? What is the lifetime, and with which status and `error.code` is an expired token refused, so the client can tell expiry from other refusals? It extends S3 | No code named. `EXPIRED_TOKEN_CODES` ships empty, and Task 15.184's arm never fires | A named code fills `EXPIRED_TOKEN_CODES` and C-190's literal, and the README's mint row gains `15-readme-mint-row-expiry`. A code shared with other refusals, such as `invalid_token`, cannot tell expiry apart, so the arm stays idle (question D105) |
+| S9 | S-c. If minted tokens stay long-lived, will a second mint for the same person, CLI client and repository revoke the first? A person signed in on two computers mints on each, so the two would revoke each other's tokens. With which code is a revoked token refused? | No revocation. An unstored or cut-off mint, and each `login --repo` or `init` that mints again, leaves an earlier token live until its `expires_at` | Yes: tokens do not pile up at the server. If a revoked token is refused with S8's code, each of two computers mints once per run. With another code, the computer whose token was revoked uploads nothing until the person runs `semanticly login --repo` there (Task 15.182) |
 
 - Question C7 and question C9 also go to the server project. Each asks it to pin wording for a client-owned line.
 - On 2026-12-01 a Cowork `remember` through the connector failed on the server with "internal: Something broke on our side." Task 20.7 records it. It is a server fault outside this repository, the owner is reading the server's logs, and no question of this plan waits on it.
@@ -7613,6 +7734,8 @@ The server is in a private repository, so the contract is the one source for wha
 - Task 15.17 was added on 2026-12-03 for the owner's ruling of that day. It was built red first in `fbb827c` and landed in `d1e1079`. Task 16 waits on Task 15, so on Task 15.17 too.
 - Tasks 15.14 to 15.17 and Task 15.8's passes merged as PR #7 (`0f259e3`) on 2026-12-03. At `0.1.0` the merge published nothing. Step 16's README handoff is under way, and the closing summary follows it (Task 15.12). Task 15.1 is open, and Task 16 waits on Task 15.
 - Question B21's answer of 2026-12-05 means a merge at `0.1.0` reaches no existing Claude Code install. Task 16's bump brings each of those installs to the released commit, with whichever of Tasks 15 and 17 to 23 it lacked (§10.2, Task 16).
+- On 2026-12-05 the owner answered "not yet" to Task 16, so the bump waits for a fresh yes. The owner's README and `init` rulings of that day are built on the branch, in `058cf86` to `3b0dc34`.
+- Task 15.18 was added on 2026-12-06 for the owner's rulings of 2026-12-05 and 2026-12-06. It waits on nothing that is open. Its step 1 waits on the owner's answers to questions D111 and D112, or on the controller's word that their defaults stand, and D112 is ruled. Task 15.189 orders it. Task 16 waits on Task 15, so on Task 15.18 too.
 
 | Task | Name | Waits on |
 |---|---|---|
@@ -7631,8 +7754,8 @@ The server is in a private repository, so the contract is the one source for wha
 | 12 | The full run and the mutation checks | Tasks 2 to 11 |
 | 13 | The README | Task 12 |
 | 14 | Gate G2, the Cowork install attempt | nothing for the attempt. It gates the Cowork text of Task 13 alone |
-| 15 | The string re-audit, the closing summary and the handoff, the Cowork hooks step of Task 15.1, and Tasks 15.2 to 15.9 | Tasks 13, 17, 18, 19, 20 and 21, all merged. Task 15.1 also waits on question B7's Windows point (question D86). Task 15.12 orders the rest. Merged as PR #6 (`cae1602`), apart from Task 15.1 and Task 15.12 step 16. Task 15.8 is done. Tasks 15.14 to 15.17 merged as PR #7 (`0f259e3`). Step 16's README handoff is under way, and the closing summary follows it |
-| 16 | The version bump | Tasks 15 and 17, the owner's explicit instruction, given on 2026-11-30 (§12.0), and the owner's yes when the controller asks again before it starts (§10.1) |
+| 15 | The string re-audit, the closing summary and the handoff, the Cowork hooks step of Task 15.1, and Tasks 15.2 to 15.9 | Tasks 13, 17, 18, 19, 20 and 21, all merged. Task 15.1 also waits on question B7's Windows point (question D86). Task 15.12 orders the rest. Merged as PR #6 (`cae1602`), apart from Task 15.1 and Task 15.12 step 16. Task 15.8 is done. Tasks 15.14 to 15.17 merged as PR #7 (`0f259e3`). Step 16's README handoff is under way, and the closing summary follows it. Task 15.18 is new on 2026-12-06, and Task 15.189 orders it |
+| 16 | The version bump | Tasks 15 and 17, the owner's explicit instruction, given on 2026-11-30 (§12.0), and the owner's yes when the controller asks again before it starts (§10.1). The owner said "not yet" on 2026-12-05, so the yes must come after that date |
 | 17 | Move the bundled CLI to `scripts/` and call it through `${CLAUDE_PLUGIN_ROOT}` | Task 12. Step 7 waits on Task 13's fix round, and Task 17.8 check 2 waits on step 7. Step 9 is done (`a308211`) |
 | 18 | Ruling TF-1 round 2, the transcript filter | Task 17 step 6 |
 | 19 | The commands say they work only in Claude Code (question B17) | Task 17 step 6 |
@@ -8059,12 +8182,12 @@ The first attempt was refused on 2026-11-30.
 
 | Key | Value |
 |---|---|
-| Files | none in the repository for the re-audit. The summary goes to the owner, and the merged `README.md` goes to the docs agent. Task 15.1 changes `README.md`'s Cowork section and `tests/plugin/test_readme.py`. Task 15.2 changes one sentence of `README.md`'s Claude.ai section and `tests/plugin/test_readme.py`. Tasks 15.3 to 15.8 add `plugins/semanticly/commands/recall.md`, `remember.md`, `plugins/semanticly/hooks/session_message.py`, more of `README.md`, the new `docs/testing/windows-cowork-checklist.md`, `tests/plugin/skill_blocks.py`, `test_skill.py`, `strings.py`, `test_privacy.py` and this plan. Task 15.14 adds `init.md` and `tests/plugin/test_default_hooks.py`. Task 15.15 adds `plugins/semanticly/skills/semanticly/SKILL.md`. Task 15.17 removes one line of `plugins/semanticly/.claude-plugin/plugin.json` and adds `README.md`'s "Privacy" section and `tests/plugin/test_layout.py`. Each sub-task names its own lines |
-| Implements | §11, §13.2, §13.3, ruling D81's fourth step in Task 15.1, and the wording nit of the Task 20 fix round in Task 15.2 (§12.0). Build-review F3 in Task 15.3. Privacy L1 and finding 8 of the check of Task 21's fixes in Tasks 15.4 and 15.5. Question B7's tester checklist in Task 15.6. The owner's Claude Code facts of 2026-12-01 in Task 15.7. Question D90's rerun and Task 20.9 step 10 in Task 15.8. The server's picker in Task 15.9, a follow-up. The re-audit of `cae1602..9581f2b`, its privacy items 1.3, 1.4 and 1.6 (claim 137) and scope gap 7, in Task 15.14. Findings F1 to F3 of step 16e's reads of `8e4322f`, in Task 15.15. Findings N1 to N4 of step 16i's read of `03ea511`, hook-review 3 and tester-docs' nit, in Task 15.16. The owner's ruling of 2026-12-03 on the privacy link, in Task 15.17 |
-| Tests | No new test for the re-audit. The suites and the validator run as §13.2 lists them. Task 15.1 changes R-01 and adds R-06, and Task 15.2 adds R-09. Tasks 15.3 to 15.7 add S-34, R-10, R-11, R-12, P-21 and P-22, change R-08, and change the lookup sentence and variant 5 in `tests/plugin/strings.py`. Task 15.13 adds H-119 and R-14 and changes the `No repo.`, 12b, 12c and reminder comparisons (Task 15.11). The fix round adds S-35 and changes S-34, R-10, R-12, P-21 and the 12c comparisons. Task 15.14 adds H-120, H-121, R-15 to R-17 and S-40, and changes R-10, R-11, S-36, S-37, L-08's banned list and the lookup and variant 5 comparisons. Task 15.15 adds H-122, H-123, R-18 and S-41, and changes H-121, R-15, S-38, L-08, the block check and the variant 5 comparisons. Task 15.16 adds H-124, and changes H-122, R-11, R-15 and the lookup comparisons. Task 15.17 adds L-13, L-14 and R-19. Each is red first, except the guards P-21, P-22 and L-14 (Task 15.17), R-10's D7 phrase (Task 15.14), R-11's L1 phrase (Task 15.16), and H-121's new subtest, H-122, H-123 and H-124, which prove behaviour that already held (Tasks 15.15 and 15.16, derived) |
-| Agent | tester-docs writes the summary, applies the README changes of Tasks 15.1, 15.2, 15.4, 15.5, 15.7, 15.15 and 15.16, writes Task 15.6's checklist and hands the README over. tester-docs owns Task 15.17's "Privacy" section too. No agent's brief owns its manifest key, so removing it falls to the controller, as adding it in `3391675` did (derived). test-engineer writes every test. skill-author changes the two commands (Task 15.3), all three (Task 15.14) and `SKILL.md` (Task 15.15). hook-developer changes `session_message.py` (Tasks 15.4, 15.13, 15.14, 15.15 and 15.16). cli-developer changes `NO_REPO` and `NO_REPO_EXPORT` (Task 15.13). The owner, or test-engineer where its sandbox can run `claude -p`, makes Task 15.5's fixture. spec-writer records and syncs this plan (Task 15.8) |
+| Files | none in the repository for the re-audit. The summary goes to the owner, and the merged `README.md` goes to the docs agent. Task 15.1 changes `README.md`'s Cowork section and `tests/plugin/test_readme.py`. Task 15.2 changes one sentence of `README.md`'s Claude.ai section and `tests/plugin/test_readme.py`. Tasks 15.3 to 15.8 add `plugins/semanticly/commands/recall.md`, `remember.md`, `plugins/semanticly/hooks/session_message.py`, more of `README.md`, the new `docs/testing/windows-cowork-checklist.md`, `tests/plugin/skill_blocks.py`, `test_skill.py`, `strings.py`, `test_privacy.py` and this plan. Task 15.14 adds `init.md` and `tests/plugin/test_default_hooks.py`. Task 15.15 adds `plugins/semanticly/skills/semanticly/SKILL.md`. Task 15.17 removes one line of `plugins/semanticly/.claude-plugin/plugin.json` and adds `README.md`'s "Privacy" section and `tests/plugin/test_layout.py`. Task 15.18 changes `scripts/semanticly`, `hook_inputs.py`, `session_message.py`, `SKILL.md`, `remember.md`, `README.md` and the tests its key table lists. Each sub-task names its own lines |
+| Implements | §11, §13.2, §13.3, ruling D81's fourth step in Task 15.1, and the wording nit of the Task 20 fix round in Task 15.2 (§12.0). Build-review F3 in Task 15.3. Privacy L1 and finding 8 of the check of Task 21's fixes in Tasks 15.4 and 15.5. Question B7's tester checklist in Task 15.6. The owner's Claude Code facts of 2026-12-01 in Task 15.7. Question D90's rerun and Task 20.9 step 10 in Task 15.8. The server's picker in Task 15.9, a follow-up. The re-audit of `cae1602..9581f2b`, its privacy items 1.3, 1.4 and 1.6 (claim 137) and scope gap 7, in Task 15.14. Findings F1 to F3 of step 16e's reads of `8e4322f`, in Task 15.15. Findings N1 to N4 of step 16i's read of `03ea511`, hook-review 3 and tester-docs' nit, in Task 15.16. The owner's ruling of 2026-12-03 on the privacy link, in Task 15.17. The owner's rulings of 2026-12-05 and 2026-12-06 on the capture mint and per-folder trust, in Task 15.18 |
+| Tests | No new test for the re-audit. The suites and the validator run as §13.2 lists them. Task 15.1 changes R-01 and adds R-06, and Task 15.2 adds R-09. Tasks 15.3 to 15.7 add S-34, R-10, R-11, R-12, P-21 and P-22, change R-08, and change the lookup sentence and variant 5 in `tests/plugin/strings.py`. Task 15.13 adds H-119 and R-14 and changes the `No repo.`, 12b, 12c and reminder comparisons (Task 15.11). The fix round adds S-35 and changes S-34, R-10, R-12, P-21 and the 12c comparisons. Task 15.14 adds H-120, H-121, R-15 to R-17 and S-40, and changes R-10, R-11, S-36, S-37, L-08's banned list and the lookup and variant 5 comparisons. Task 15.15 adds H-122, H-123, R-18 and S-41, and changes H-121, R-15, S-38, L-08, the block check and the variant 5 comparisons. Task 15.16 adds H-124, and changes H-122, R-11, R-15 and the lookup comparisons. Task 15.17 adds L-13, L-14 and R-19. Task 15.18 adds C-172 to C-218, H-125 to H-135, P-23 to P-28, S-42, S-43 and R-27 to R-34, with the guards Task 15.189 names. Each is red first, except the guards P-21, P-22 and L-14 (Task 15.17), R-10's D7 phrase (Task 15.14), R-11's L1 phrase (Task 15.16), and H-121's new subtest, H-122, H-123 and H-124, which prove behaviour that already held (Tasks 15.15 and 15.16, derived) |
+| Agent | tester-docs writes the summary, applies the README changes of Tasks 15.1, 15.2, 15.4, 15.5, 15.7, 15.15 and 15.16, writes Task 15.6's checklist and hands the README over. tester-docs owns Task 15.17's "Privacy" section too. No agent's brief owns its manifest key, so removing it falls to the controller, as adding it in `3391675` did (derived). test-engineer writes every test. skill-author changes the two commands (Task 15.3), all three (Task 15.14) and `SKILL.md` (Task 15.15). hook-developer changes `session_message.py` (Tasks 15.4, 15.13, 15.14, 15.15 and 15.16). cli-developer changes `NO_REPO` and `NO_REPO_EXPORT` (Task 15.13). The owner, or test-engineer where its sandbox can run `claude -p`, makes Task 15.5's fixture. spec-writer records and syncs this plan (Task 15.8). Task 15.18 names its own builders, in the order of Task 15.189 |
 | Waits on | Tasks 13, 17, 18, 19, 20 and 21, all merged on `main` at `71bd3ab`. Task 15.1 also waits on question B7's Windows point (question D86), which the tester's report from Task 15.6 can close. Task 15.9 waits on the server. Task 15.12 gives the order |
-| Reviews after | privacy-auditor, scope-keeper. hook-reviewer for Task 15.4 |
+| Reviews after | privacy-auditor, scope-keeper. hook-reviewer for Tasks 15.4 and 15.18 |
 | Done-check | The privacy-auditor re-read every string in §11 as merged, and every string an owner's answer changed, against the rule in §11.1. It traced every row of §8.7 in the merged code. The summary holds every item in §13.3 and says that the version bump waits for the owner's instruction. The docs agent has the merged README and the note to publish after the Release run. Each done-check of Tasks 15.2 to 15.8 holds. `plugin.json:3` still reads `0.1.0` |
 
 Checklist for the builder.
@@ -8090,6 +8213,7 @@ Checklist for the builder.
 - [ ] The closing summary says that step 16i was the last re-audit round, so no reviewer read Task 15.16's strings, `hk-1a`, `rd-63`, `rd-124` and `rd-138` as built in `d967d68` (derived).
 - [ ] The closing summary lists the owner's ruling of 2026-12-03 as built in Task 15.17, questions B20 and B21 with their state, and the reviews Task 15.17 names for `rd-141` and §8.6 claim 139 with their result.
 - [ ] The closing summary tells the owner that a change reaches an existing Claude Code install only when the version moves, so the merges at `0.1.0` reach those installs at Task 16's bump, and that Claude Desktop and Cowork are unconfirmed (question B21, §10.2).
+- [ ] Task 15.18 lands as Task 15.189 orders it. The closing summary lists the owner's rulings of 2026-12-05 and 2026-12-06 and questions B22, B23, D102 to D113 and S7 to S9 with their state, and tells the owner that every project of the owner's own stops uploading at the merge until the owner runs `semanticly trust` in it (the migration ruling).
 
 #### 15.1 The Cowork hooks step, ruling D81
 
@@ -9709,6 +9833,628 @@ The check ran on 2026-12-03 at `d1e1079`, with the working tree equal to `d1e107
 
 - §4.1 to §4.3 and the §6 strings were not compared again. Outside `docs/plans/`, `git diff --stat d967d68 d1e1079` lists `README.md`, `plugin.json`, `test_layout.py` and `test_readme.py` alone, and this revision changes no §4 or §6 block, so the fifth pass's results for them hold.
 
+#### 15.18 Capture mints its own repository token, behind per-folder trust, the owner's rulings of 2026-12-05 and 2026-12-06
+
+On 2026-12-05 the owner ruled that `ingest` mints its own repository token. On 2026-12-06 the owner accepted four recommendations that say how, and they reach `remember` too. The recommendations follow how other CLIs handle credentials. aws SSO and gcloud mint short-lived, scoped credentials from a login session. direnv, mise and VS Code ask a person to trust a directory before they act on configuration committed to it. Later on 2026-12-06 the owner ruled, through the coordinator, that the trust step gates every upload and not the mint alone. §12.0 records all three.
+
+- Three recommendations are client work, and this section builds them. They are `capture_token` (Task 15.183), the expiry arm (Task 15.184) and per-folder trust (Tasks 15.185 and 15.186).
+- The fourth is three asks of the server team, S-a to S-c. They are questions S7 to S9 (§12.5). Task 15.182 says what the client does under each answer.
+- The later ruling makes trust the gate of every session, memory and `remember` upload, whichever token would carry it. Recall stays ungated (question D108).
+- The design widens what the plugin sends on one path, the capture mint, and narrows it on every upload path. §1.4 states both path by path, and §8.7 rows 8, 10, 11, 13, 14 and 16 to 18 hold them.
+- The version stays `0.1.0`. Task 16 waits for the owner's fresh yes (§12.0).
+- Line numbers are at `3b0dc34`.
+- The ruling asks this plan to keep cli-developer's earlier design conditions. No written record of them was found in the repository or in its git-ignored working folder. The eight conditions the ruling lists are taken as those conditions, and Task 15.183 keeps each (derived, and the owner confirms).
+
+| Key | Value |
+|---|---|
+| Files | `plugins/semanticly/scripts/semanticly`, at the constants after line 268 and the statements at lines 370 to 382, the keychain functions at lines 892 to 1054, `cmd_remember:2762-2781`, `ingest_transcript:2916-2929`, `ingest_memory:2932-2950`, `ingest_sweep:2965-3016`, `ingest_file:3083-3091`, `capture_allowed:3105`, `in_terminal:3463-3476`, `init_interactive:3479-3516` and the subcommand table after line 4578. `plugins/semanticly/hooks/hook_inputs.py:515-542`. `plugins/semanticly/hooks/session_message.py:28-57`, `:134-144` and `:155-192`. `plugins/semanticly/skills/semanticly/SKILL.md`, after line 62. `plugins/semanticly/commands/remember.md:81-87`. `README.md` in the places Task 15.188 lists. Tests in `tests/cli/test_ingest.py`, `test_remember.py`, `test_init.py`, `test_login.py`, `test_keychain.py`, `test_recall.py`, a new `tests/cli/test_trust.py`, `tests/cli/contract.py`, `tests/plugin/test_session_start.py`, `test_session_default.py`, `test_ingest_hook.py`, `test_memory_hook.py`, `test_sweep_hook.py`, `test_privacy.py`, `strings.py`, `skill_blocks.py`, `test_skill.py` and `test_readme.py` |
+| Implements | The owner's ruling of 2026-12-05 that `ingest` mints its own repository token, the four recommendations the owner accepted on 2026-12-06, and the owner's later ruling of 2026-12-06 that trust gates every upload |
+| Tests | C-172 to C-218, H-125 to H-135, P-23 to P-28, S-42, S-43 and R-27 to R-34 (Task 15.189). Each is red first, except the guards Task 15.189 names |
+| Agent | test-engineer writes every test. cli-developer builds Tasks 15.183 to 15.185 and the statements of Task 15.187. hook-developer builds Task 15.186. skill-author changes `SKILL.md` and `remember.md`. tester-docs changes the README |
+| Waits on | Nothing that is open. The build takes the defaults of questions S7 to S9, D102 to D113, B22 and B23. Questions D111 and D112 change what members and Cowork users upload, so the controller puts both to the owner before step 2 of Task 15.189 |
+| Reviews after | hook-reviewer, privacy-auditor and scope-keeper, in the order of Task 15.189 |
+| Done-check | The three suites of §13.2 pass. In `scripts/semanticly`, `ingest_transcript` and `cmd_remember` no longer call `token_for(cfg, repo, write=True)`, and no other caller of it changed. Every upload arm and `remember` runs the trust gate before its first request. Every string of Task 15.187 equals its block byte for byte, in the code and in `tests/cli/contract.py` or `tests/plugin/strings.py`. No request in the CLI or the hook suites reaches `…/provision`, `…/binding` or `…/client-binding` after a capture mint (P-25). `plugin.json:3` reads `0.1.0` |
+
+##### 15.181 The rulings, and what they change
+
+The coordinator relayed the later ruling of 2026-12-06 in these words. "The trust step gates every upload, not only the mint. Drop the flagged assumption that tokens the person already holds upload without trust." It applies to "`ingest` (session and memory uploads) and `remember`", which "send nothing to a repository from a project directory that isn't trusted for that repository", "whichever token they would use: org default, `login --repo`, minted, or `SEMANTICLY_TOKEN`". Task 15.185 builds the gate.
+
+Three more rulings of 2026-12-06, relayed the same way, settle what that ruling left open.
+
+| Ruling | Where it lands |
+|---|---|
+| "Recall stays ungated." It is a ruling, not a flagged assumption | Question D108, recorded as ruled. The search query of every prompt still goes to a `.semanticly` file's repository, or to an announced default, in a project nobody trusted |
+| "Cowork is exempt from the trust step." The owner treats Cowork as closer to claude.ai than to Claude Code. Cowork uploads keep today's rules, so they need a keychain token for the task's repository and no trust record. Cowork stays excluded from the mint | Question D112, recorded as ruled. The gate passes when `surface` is `cowork` (Task 15.185). Test C-215 |
+| "The migration is accepted." Projects set up before the trust store existed upload nothing until the person runs `semanticly trust` | Task 15.185's migration note and the hooks' line of Task 15.186. The owner is the one user today |
+
+The earlier ruling of 2026-12-06 states the mint's conditions. Each is quoted and placed.
+
+| # | Condition, as ruled | Where the build checks it |
+|---|---|---|
+| 1 | "`SEMANTICLY_TOKEN` is unset" | `capture_token` step 1, through `token_for`, and step 2a |
+| 2 | "`capture_allowed` passed (for `ingest`)" | `ingest_transcript:2924`, before `capture_token` runs, as today |
+| 3 | "the surface is not Cowork" | step 2b, `surface != "cowork"`. `ingest.sh:59-64` passes `--surface cowork` in a Cowork task |
+| 4 | "`.semanticly` names the repository" | step 2e. The nearest `.semanticly` at or above `project_root()` reads as the call's repository. Every hook passes `--repo`, so a flag alone never satisfies it |
+| 5 | "the project directory is trusted for that repository (new, see below)" | the upload gate of Task 15.185, which every caller runs before `capture_token` |
+| 6 | "no mint stop stands" | step 2c, `mint_stopped(cfg, repo)`, the stop of §5.52 |
+| 7 | "a keychain exists and holds no token for the repository" | step 1 finds no keychain token, and step 2d finds a keychain |
+| 8 | "the repository is not the org default (ruling A10)" | step 6, one argument-less `list_repos` read (question D104) |
+
+- "It never provisions (§26.9)." No `…/provision`, `…/binding` or `…/client-binding` call follows a capture mint. A branch is made only at the CLI's connection moments, `login` and `init` (rulings §26.9 item 4).
+- "The mint deadline is 10 s." It bounds the default check, the mint and the keychain calls together.
+
+The rulings change these points this plan held.
+
+| Earlier point | What it said | What changes |
+|---|---|---|
+| §5.22, §8.7 rows 10 and 13 | A write takes the repository token the keychain holds, or is refused before any request (`token_for:793-795`) | In `ingest`'s transcript arm and in `remember`, the CLI may mint that token itself. The sweep, the memory upload and every other `ingest` arm keep `token_for` |
+| §8.7 rows 8, 10, 11, 13 and 14, `ingest_file`'s docstring "A person's explicit post is not gated" | An upload goes wherever its repository's token is held | No session, memory or `remember` upload leaves a project that is not trusted for its repository, outside Cowork. A hand-run `ingest --file` slice is a session upload and is gated. `--kind document` is not (question D113) |
+| §5.52, the controller's ruling of 2026-11-27 | A `401` on the repository token gets no new mint | Unchanged for session start. On the capture road an expiry the server names (question S8) deletes the token and mints once more. A plain `401` still gets no new mint (question D105) |
+| §14.2 | Only `login` and `init` write local files of this kind | `trust`, `untrust` and `init` write `~/.semanticly/trust.json` |
+| §2 rule 3, question A10 | Only `login` in a terminal announces a default, and nothing mints a default's token before it | Unchanged. `capture_token` never mints a default's token (condition 8). An announced default now also needs the project's trust before it uploads from it (question D111) |
+| Rulings §26.10, contract §10.3 and §11.4, `login`'s statements and the README | "Every session in every project is uploaded" under a default | Under a default only a trusted project's sessions are uploaded. The statements, the README and the admin section change (Task 15.187, Task 15.188). Question D111 puts the conflict to the owner |
+
+##### 15.182 The server asks, and the client under each answer
+
+| Ask | Question | If the server agrees | Until then, or if it refuses |
+|---|---|---|---|
+| S-a. Key a CLI connection's branch binding to the person and the CLI client, not to the token, so a newly minted token inherits the branch and does not meet `no_branch` | S7 | A capture mint's token writes to the branch the person's CLI connection already has. The first upload after the mint lands. No client change | The new token's connection has no binding. Its first cursor read meets `no_branch` (contract §7.3). `ingest` reports it as today, with the server's CLI variant, exit 1 and one hook-log line. No batch is written, so the cursor never moves (contract §7.6). `remember` relays it as today. The client never provisions. Each later upload under that token meets the same refusal until the person binds through `semanticly init` in a terminal or the console. The token is kept, so no second mint follows |
+| S-b. Make tokens minted by `POST {api_url}/mcp/cli-token` short-lived. State the lifetime and how an expired token is refused, with its status and `error.code` | S8 | The named code goes into `EXPIRED_TOKEN_CODES`, one line with C-190's literal, and Task 15.184's arm runs. The README row gains its expiry sentence (Task 15.188) | `EXPIRED_TOKEN_CODES` ships empty, so no refusal counts as an expiry. An expired token's refusal is relayed as today. A `401` `invalid_token` prints the server's sentence and "Run `semanticly login`." (`REMEDIES:339`). Nothing is deleted or minted |
+| S-c. If minted tokens stay long-lived, a second mint for the same person, CLI client and repository revokes the first | S9 | At most one capture token per person and repository is live. A mint cut off after the server answered (Task 15.183 step 10) leaves no stray token | A capture mint the keychain did not store, a mint cut off by the deadline, and each `login --repo` or `init` that mints again leave an earlier token live at the server until its `expires_at` |
+
+- S-c has a cost that S9 puts to the server team. A person signed in on two computers mints a token on each, and under S-c each mint revokes the other computer's token. If a revoked token is refused with S-b's expiry code, each computer mints once per run, so every upload costs a mint. If it is refused with another code, the other computer uploads nothing until the person runs `semanticly login --repo` there (derived).
+- The contract does not say what today's CLI connection is keyed on. Contract §8 says only that `POST …/provision` with `{}` "provisions the CLI token's own connection". If the server already keys it on the person and the CLI client, S-a holds today (derived).
+
+##### 15.183 `capture_token`
+
+`capture_token(cfg, repo, surface, *, remember=False)` is new in `scripts/semanticly`, after `capture_allowed` (line 3105). It replaces `token_for(cfg, repo, write=True)` on two lines and nowhere else.
+
+- `ingest_transcript`, line 2926, with `surface` the arm's `--surface`.
+- `cmd_remember`, line 2776, with `args.surface` and `remember=True`.
+
+The sweep (`ingest_sweep:2994`), the memory upload (`ingest_memory:2946`), `ingest_file:3087` and `ingest_document:3098` keep `token_for`. Once a capture mint has stored a token, they find it in the keychain like any other.
+
+Every caller runs the upload gate of Task 15.185 first, so `capture_token` is reached only from a trusted project or a Cowork task. The function then runs these steps in order. Every check that reads nothing over the network comes before the one request ahead of the mint, so a project that fails one sends nothing.
+
+1. `token_for(cfg, repo, write=True)`. A token it returns is used, and no mint follows. That covers `SEMANTICLY_TOKEN` and a keychain token with no mint stop standing.
+2. When it raises `CliError`, these checks run in order. The first that fails re-raises `token_for`'s own refusal, unchanged.
+   a. `SEMANTICLY_TOKEN` is unset (condition 1).
+   b. `surface` is not `cowork` (condition 3).
+   c. No mint stop stands for the repository's keychain account (condition 6).
+   d. `keychain_backend()` is not None (condition 7).
+   e. The nearest `.semanticly` at or above `project_root()` reads as `repo` (condition 4). A file that does not read counts as failed, and its own refusal is not printed.
+3. Condition 5 already holds, because the gate passed. Step 2b has already ended a Cowork run, so no Cowork task reaches a mint.
+4. `cfg.deadline` becomes `time.monotonic() + MINT_DEADLINE`, unless an earlier deadline is already set. The old value comes back when the mint ends, however it ends.
+5. The unscoped token, `token_for(cfg, None)`. With none, `NOT_SIGNED_IN` as today.
+6. The default check (condition 8). One `list_repos` with `{}` under the unscoped token, through `lookup_default`. When `resolved` names `repo` with basis `member_default` or `org_default`, the run re-raises `token_for`'s refusal. An answer with no `resolved` key is an old server, and the run goes on. A read that fails or is refused raises that failure, and nothing is minted.
+7. The mint. `request_repo_token(cfg, repo)` sends `POST {api_url}/mcp/cli-token` with `{"repo": "<org/slug>"}`. A refusal is relayed through `ApiError`, as every refusal is, and writes no mint stop.
+8. The store. `keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)`. On success the run returns the token.
+9. A store that the keychain tool ran and refused writes the mint stop for the account, as `repository_token:2663-2666` does, and raises `MINT_NOT_STORED`, or `MINT_NOT_STORED_REMEMBER` from `remember`. `semanticly login --repo` in a terminal clears the stop through `mint_repo_token:3665`.
+10. A deadline that passes in steps 5 to 8, as a `TransportError` or a `KeychainTimeout`, raises `MINT_LATE` and writes no stop. The next upload or `remember` tries again. A server that minted before the cut leaves its token live (question S9).
+
+- `capture_token` sends no provision call and writes no session record, no `announced.json` entry, no `config.json` and no `.semanticly`.
+- `remember` reaches it after `require_writer`, `require_announced` (lines 2773 to 2775) and the upload gate. Under a default no file names the repository, so step 2e fails and `remember` keeps today's `login` refusal (§5.91 row 4).
+- `remember` does not run `capture_allowed`, as ruled. A person who reads the repository can mint a read token there, and the server then refuses the write with `missing_scope` or `insufficient_level` (contract §7.3). The token stays, so no second mint follows (derived).
+- On Windows a Cowork task's hooks pass `--surface claude-code`, because the Cowork test is a macOS path (ruling D87). There condition 3 does not hold and the Cowork exemption does not apply, so those hooks upload only from a trusted folder, as in Claude Code (derived).
+- New constant, `MINT_DEADLINE = 10.0`. Tests lower it in process, so no environment variable joins the allow-list of §6.81.
+
+##### 15.184 The expiry arm
+
+- New constant `EXPIRED_TOKEN_CODES`, an empty tuple until question S8 names the code. While it is empty the arm never fires.
+- `ingest_transcript` and `cmd_remember` each catch an `ApiError` whose `code` is in `EXPIRED_TOKEN_CODES`, on any call made under a token the keychain held or `capture_token` minted. A token from `SEMANTICLY_TOKEN` never takes the arm.
+- The arm runs only when the upload gate passed and Task 15.183's steps 2a to 2e hold for the repository, with "holds no token" read as true. Otherwise the refusal is relayed and nothing is deleted (question D105).
+- When it runs, it does this once per run.
+  1. Sets the deadline as step 4 does.
+  2. Says `TOKEN_EXPIRED_LINE` on stderr.
+  3. Deletes the keychain entry with the new `keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)`.
+  4. Runs steps 5 to 10.
+  5. Sends the refused call once more under the new token. For `ingest` that is `transcript_tail` from a fresh cursor read. For `remember` it is the same `send_remember`, with its own `branch_pending` resends.
+- A second expiry refusal in the same run is relayed as it came. The run never mints a third time and never loops.
+- A delete that fails, or that reads back a token, ends the arm. The refusal is relayed, and nothing is minted. The arm does not rely on a store replacing an entry (question B23).
+
+`keychain_delete(scope, *, origin=None, deadline=None)` is new beside `keychain_set` (line 925). It never puts a secret on argv, and it confirms the delete by reading back with `keychain_get`.
+
+| Backend | Call | Source |
+|---|---|---|
+| macOS `security` | `security delete-generic-password -s semanticly -a <account>` | `man security` on Darwin 24.6 lists `delete-generic-password [-h] [-a account] [-s service]`. The exit status for a missing item was not read, so the read-back decides |
+| Linux `secret-tool` | `secret-tool clear service semanticly account <account>` | unconfirmed, question B23 |
+| Windows | `advapi32.CredDeleteW(target, 1, 0)` for the target `semanticly:{account}`, through `wincred_api`, with `bound_wincred` for the deadline | unconfirmed, question B23 |
+
+##### 15.185 Per-folder trust, the gate of every upload
+
+The store is `trust.json` under `config_home()`, so `SEMANTICLY_HOME` moves it. It holds one entry per trusted folder.
+
+~~~~json 15-trust-store
+{"trusted": {"/Users/me/src/project": {"host": "api.semantic.ly", "repo": "acme/support", "trusted_at": 1795802651.42}}}
+~~~~
+
+- The trust folder of a run is the folder that holds the nearest `.semanticly` file at or above `project_root()`. With no file it is `project_root()` itself. Either is resolved by `Path.resolve()`, as `find_semanticly:1082` resolves its start, then passed through `os.path.normcase` (question D103).
+- `host` is `origin_host(cfg.api_url)`. An entry counts only on the host it was made for (question D103).
+- `write_atomic` writes the file with mode `0600`, as question D55 has for the session records. `read_state_file` reads it, so a malformed or oversized file trusts nothing.
+- The folder's path stays on this computer. No request carries it (P-26).
+- `trusted(folder, repo, host)` is true when the entry exists and both its `repo` and its `host` match. When the project's repository changes, the check fails and the trust lapses with no write, as ruled. That covers a `.semanticly` file that now names another repository, a file added where the default applied, and a default that now resolves elsewhere. `trust` replaces the entry, and `untrust` deletes it.
+
+**The gate.** `upload_trusted(cfg, repo, surface, captured)` is new beside `capture_allowed` (line 3105). It reads no network and no keychain. Its check for one project, `trusted_here(repo)`, is `trusted(trust folder, repo, host)` with the host taken from `resolve_host`, and session start calls it too (Task 15.186).
+
+- It passes when `surface` is `cowork`. Cowork is exempt by the owner's ruling of 2026-12-06, so a Cowork upload keeps today's rules. It still needs a keychain token or `SEMANTICLY_TOKEN` for the task's repository, and it is never minted (question D112, test C-215).
+- Otherwise it passes when `trusted(trust folder, repo, host)` holds, whichever token the call would use. A token from `SEMANTICLY_TOKEN`, from `login` under a default, from `login --repo` or `init`, or from a capture mint is gated alike (question D106 asks about an exemption for `SEMANTICLY_TOKEN`).
+- When it fails, an `ingest` arm says `15-untrusted-capture` on stderr, naming what is `captured` as `capture_allowed` does, and returns exit 0 with no request. `remember` raises `UNTRUSTED_REMEMBER`, exit 1, with no request after its resolution.
+
+Each caller runs the gate before its first request, and after its local checks.
+
+| Caller | Where | `captured` |
+|---|---|---|
+| `ingest_transcript` | after `capture_allowed`, line 2924, before `capture_token` | `its transcript` |
+| `ingest_memory` | after `capture_allowed`, line 2941, before `token_for` | `the project's memory` |
+| `ingest_sweep` | after the directory and `record_session` checks, lines 2986 to 2989, before `token_for` at line 2994. The sweep sends no cursor read when it fails | `the project's earlier sessions` |
+| `ingest_file` with `--kind session` | before `token_for`, line 3087 | `the slice` |
+| `cmd_remember` | after `require_announced`, line 2775, before `capture_token` | none, it raises `UNTRUSTED_REMEMBER` |
+
+- `ingest --kind document` is not gated. It is neither a session nor a memory upload, and the ruling names those (question D113).
+- Recall is not gated, by the owner's ruling of 2026-12-06. The standing recall, the search query of every prompt and a hand-run `recall` go as today, in a project nobody trusted (question D108, test C-216).
+- Under a default, `remember` and `ingest` send their one `list_repos` lookup before the gate, because the lookup is how they learn the repository. It carries nothing of the person's (§5.1).
+
+**`semanticly trust`** is a new subcommand, `cmd_trust`, registered after `whoami` (line 4578) with `TRUST_HELP`.
+
+1. Outside a person's terminal it records nothing, prints `TRUST_NO_TERMINAL` and exits 1. The test is `in_terminal()` without its `SEMANTICLY_TOKEN` clause. stdin and stdout are a TTY, and neither `CLAUDECODE` nor `CLAUDE_CODE_CHILD_SESSION` is set. `in_terminal` is split so that both share one TTY and marker test (question D102).
+2. It finds the nearest `.semanticly` from `project_root()`. A file that does not read gives `read_semanticly`'s refusal. A file that reads gives `{repo}`, and the run prints `15-trust-source-file`.
+3. With no file it resolves the default as `resolve` does, with one argument-less `list_repos` under the unscoped token (§8.7 row 18). Not signed in gives `NOT_SIGNED_IN`. A `member_default` or `org_default` gives `{repo}` and `{phrase}`, and the run prints `15-trust-source-default`. No default, an old server or a failed lookup prints `TRUST_NOTHING` and exits 1 (question D111).
+4. It prints `15-trust-statement`, with `{repo}` filled.
+5. It records the entry for the trust folder. A failed write raises `TRUST_WRITE_FAILED` and exits 1.
+6. It prints `TRUST_DONE` and exits 0.
+
+- With a `.semanticly` file, `trust` sends no request, reads no keychain and needs no sign-in.
+- `trust` records an unannounced default's repository too. Uploads there still wait for `semanticly login` in a terminal (question A10).
+
+**`semanticly untrust`** is a new subcommand, `cmd_untrust`, registered after `trust` with `UNTRUST_HELP`.
+
+- It runs anywhere, with or without a terminal, because it sends less.
+- It acts on the trust folder of the run.
+- With an entry for the folder it deletes the entry, and deletes the file once it holds none, as `clear_mint_stop:2191-2205` does. It prints `UNTRUST_DONE` with the entry's `repo` and exits 0.
+- With no entry it prints `UNTRUST_NONE` and exits 0. A failed write raises `UNTRUST_WRITE_FAILED` and exits 1.
+- It sends no request and deletes no keychain token. Uploads from the folder stop at the gate, so the token no longer matters there.
+
+**`semanticly init`** records trust.
+
+- `init_interactive` records an entry for `project_root()` resolved right after each `write_semanticly(repo)`, at lines 3505 and 3515, and prints `INIT_TRUSTED`.
+- A failed trust write says `INIT_TRUST_FAILED` on stderr. `init` still exits 0, because the binding and the file landed.
+- A run that writes no `.semanticly` records nothing (C-200). `init` without a terminal writes nothing and records nothing (contract §10.5).
+- `login --repo` records no trust (question D110).
+
+**The migration.** The owner ruled on 2026-12-06 that it is accepted.
+
+- A project where `init` ran before the trust store existed has no entry. Its uploads stop, and so do `remember`'s, until the person runs `semanticly trust` there.
+- So does every project under a default, if question D111 stands at its default.
+- The session-start hook tells the person, with the migration line of Task 15.186 when this computer already holds a token for the repository.
+- The owner is the one user today, which the owner gives as the reason the stop is acceptable.
+
+##### 15.186 The hooks' line, once per session
+
+The ruling asks the hooks to tell the person once per session, in one line, to run `semanticly trust` in the project. After the later ruling the line covers any upload the gate skips.
+
+- `hook_inputs.context_line` (lines 515 to 542) gains two keys. §6.13's table gains both rows.
+  - `trusted`, a boolean. Under a `file` or default basis it is `cli.trusted_here(repo)`, the gate's check for this project with `surface` `claude-code`. Otherwise it is `true`, so no sentence follows.
+  - `held`, a boolean. It is true when `SEMANTICLY_TOKEN` is set or the keychain holds a token for the repository. Under a `file` basis the keychain is read with `deadline=until`, and a `KeychainTimeout` or a `CliError` makes it false. Under a default it is `provision.status != "no_token"`, with no keychain read.
+- `session_message.file_output` (lines 134 to 144) adds two sentences when `trusted` is false, `capture` is not false, and the recall answer's `level` is `write` or `admin`.
+  - `12e` follows `12a` in `additionalContext`.
+  - The `systemMessage` opens with `untrusted held` when `held` is true, else with `untrusted`, ahead of `tail`.
+- `session_message.default_output` (lines 155 to 192) counts the session as uploaded only when `trusted` is true. With `trusted` false at `write` or `admin`:
+  - the variant is 2, or 4 under `"prompt_recall": false`, and the memory sentence and sentences a and b are left out,
+  - the cause is `untrusted held` or `untrusted`, after `capture off` and `foreign` and ahead of `no token`,
+  - `12e` follows `context` in `additionalContext`.
+- Neither sentence prints at `read`, because nothing would be uploaded after trust either.
+- `session-start.sh:58-61` exits in Cowork before it reads anything, so a Cowork task gets neither. Cowork is exempt anyway.
+- No hook sends anything new. The checks read `trust.json` and, under a file, the keychain entry the standing recall reads a moment later.
+
+Gate G1 found that a `SessionStart` `systemMessage` shows at neither `startup` nor `resume`, in the terminal, VS Code or the desktop app. VS Code and the desktop app show it on `compact` (§6.93, result 1). A line printed once, at `startup`, would most often never be seen. So the build does this, and question D107 asks whether it meets the ruling.
+
+- The person's line prints at every session start where an upload would be skipped for want of trust, a compaction's included.
+- The model's sentence, `12e`, names the step as the person's. The skill's new paragraph has Claude tell the person once in the conversation and not take the step (Task 15.187).
+- Question B22 asks whether a `UserPromptSubmit` `systemMessage` shows. A yes would let the prompt hook print the line once, at a session's first prompt.
+
+##### 15.187 Strings
+
+`MINT_NOT_STORED` is the owner's bytes. Every other string here is proposed and needs the owner's wording (question D109). A placeholder is `{repo}`, `{folder}`, `{phrase}`, `{captured}`, `{path}` or `{reason}`. `CliError` strings carry no `semanticly: ` prefix, because `main` adds it (line 4608). Lines printed to stderr by the code itself carry it.
+
+~~~~text 15-mint-not-stored
+The keychain did not store the token for `{repo}`, so nothing was captured. No new token is requested until you run `semanticly login --repo={repo}` in a terminal.
+~~~~
+
+~~~~text 15-mint-not-stored-remember
+The keychain did not store the token for `{repo}`, so nothing was written. No new token is requested until you run `semanticly login --repo={repo}` in a terminal.
+~~~~
+
+The gate's line for an `ingest` arm goes to stderr, as `capture_allowed`'s does. `{captured}` is the arm's phrase in Task 15.185's table.
+
+~~~~text 15-untrusted-capture
+semanticly: this project is not trusted for `{repo}`, so {captured} is not captured. Run `semanticly trust` in a terminal, inside this project.
+~~~~
+
+`remember`'s message that says "Run `semanticly init`" is `token_for:795`, §5.91 row 2. In a project that is not trusted for the repository, `remember` now stops at the gate with the line below, whatever token it holds, and under a default too. In a trusted project the row 2 line stays for the cases trust does not cure. There `--repo` names a repository no file names, a mint stop stands, or no keychain exists, and `semanticly init` in a terminal still writes the file, mints, clears the stop and trusts.
+
+~~~~text 15-untrusted-remember
+This project is not trusted for `{repo}`, so nothing was written. Run `semanticly trust` in a terminal, inside this project.
+~~~~
+
+~~~~text 15-mint-late
+The token for `{repo}` was not requested and stored in time, so nothing was sent. The next upload or `remember` in this project tries again.
+~~~~
+
+~~~~text 15-token-expired-line
+semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and one new token was requested.
+~~~~
+
+~~~~text 15-trust-help
+Trust this project for the repository it uses, so the plugin may upload from it.
+~~~~
+
+~~~~text 15-untrust-help
+Stop trusting this project. Its uploads stop, and a token already stored stays.
+~~~~
+
+~~~~text 15-trust-no-terminal
+`semanticly trust` records nothing without a terminal. Run it in your own terminal, inside this project, outside Claude Code.
+~~~~
+
+~~~~text 15-trust-nothing
+No .semanticly file is in this folder or a folder above it, and no organization default applies, so there is nothing to trust. `semanticly init` in a terminal writes a file and trusts it.
+~~~~
+
+`trust` prints one source line, then the statement, before it records anything. The source line names the repository and why the project uses it.
+
+~~~~text 15-trust-source-file
+The .semanticly file in {folder} names {repo}.
+~~~~
+
+~~~~text 15-trust-source-default
+No .semanticly file applies in {folder}, so it uses {repo}, {phrase}.
+~~~~
+
+`{phrase}` is `default_phrase`'s, as `login` prints it (§5.45). The statement is three lines.
+
+~~~~text 15-trust-statement
+Trusting this project lets the plugin upload to {repo}, for extraction, this computer's Claude Code sessions in it, its earlier sessions, including ones from before the plugin was installed, and the project and feedback entries of Claude Code's memory for it. When this computer holds no token for {repo}, the plugin may request one. Uploads also need write access to {repo}, and under a default `semanticly login` run in a terminal. "capture": false in ~/.semanticly/config.json stops them. `semanticly remember` and `/semanticly:remember`, which Claude can run itself, can then write a fact there too.
+Recall, and the search query sent for every prompt, go to {repo} whether or not this project is trusted.
+The trust stops counting if this project's repository changes.
+~~~~
+
+~~~~text 15-trust-done
+Trusted. Run `semanticly untrust` inside this project to take it back.
+~~~~
+
+~~~~text 15-trust-write-failed
+Could not write {path}: {reason}. Nothing was trusted.
+~~~~
+
+~~~~text 15-untrust-done
+This project is no longer trusted for {repo}, so the plugin uploads nothing from it and `remember` writes nothing from it. A token this computer holds for {repo} stays in the keychain.
+~~~~
+
+~~~~text 15-untrust-none
+This project was not trusted, so nothing changed.
+~~~~
+
+~~~~text 15-untrust-write-failed
+Could not write {path}: {reason}. The trust stands.
+~~~~
+
+~~~~text 15-init-trusted
+This project is now trusted for {repo}, so the plugin may upload from it. `semanticly untrust` takes that back.
+~~~~
+
+~~~~text 15-init-trust-failed
+semanticly: could not record this project as trusted ({reason}). Run `semanticly trust` in this terminal to record it.
+~~~~
+
+The hooks' three sentences join `SENTENCES` in `session_message.py`, under the keys `untrusted`, `untrusted held` and `12e`. The first two are the person's one line, and Task 15.186 picks one by `held`. The second is the migration line the owner's ruling asks for. It prints when this computer already holds a token for the repository, which is the case for a project set up before the trust store existed. The third is the model's.
+
+~~~~text 15-hook-untrusted
+Semantic.ly uploads nothing from this session to {org}/{slug}, because this project is not trusted for it. Run `semanticly trust` in your own terminal, inside this project, to allow uploads.
+~~~~
+
+~~~~text 15-hook-untrusted-held
+Semantic.ly now uploads only from projects you trust, so nothing from this session goes to {org}/{slug}. Run `semanticly trust` in your own terminal, inside this project, to allow uploads from it.
+~~~~
+
+~~~~text 15-hook-12e
+The person has not trusted this project for `{repo}`, so the plugin's hooks upload nothing from this session. The person can allow uploads by running `semanticly trust` in their own terminal, inside this project, outside Claude Code.
+~~~~
+
+`SKILL.md` gains one paragraph after line 62, with a blank line before it.
+
+~~~~text 15-skill-trust-after
+When the plugin's opening of that context says the person has not trusted
+this project, so the hooks upload nothing, tell the person so once, with the
+step it names, and do not take that step yourself. Your own Semantic.ly calls
+do not depend on it.
+~~~~
+
+`login`'s two statements on uploads change, if question D111 stands at its default. The lines at `scripts/semanticly:370-374` and `:379-382` change from the first block to the second. The other statements keep their bytes. `STATEMENTS_VERSION` stays 1, because the new lines say less is sent, so an entry already recorded still covers them (derived).
+
+~~~~text 15-statements-before
+- Every session in every project is uploaded to {repo} for extraction. The first session in a project uploads that project's earlier transcripts, including ones from before this install.
+- The project and feedback entries in Claude Code's own memory directory are uploaded to {repo} too, from every project in which a session runs.
+~~~~
+
+~~~~text 15-statements-after
+- Every session in a project you trust with `semanticly trust` is uploaded to {repo} for extraction. The first upload from a project includes its earlier transcripts, including ones from before this install.
+- The project and feedback entries in Claude Code's own memory directory are uploaded to {repo} too, from every project you trust.
+~~~~
+
+`remember.md` lines 81 to 87 change from the first block to the second. §4.2's block and the `remember.md` key of `skill_blocks.py` take the same bytes.
+
+~~~~text 15-remember-relay-before
+When the CLI prints any other refusal, relay it to the person word for word,
+with its link. A `no_branch` refusal names where the person chooses a branch,
+so do not retry. A line that says to run `semanticly login` or
+`semanticly init` names a step the person takes themselves, so relay it and
+do not take that step yourself. The step needs the person's own terminal,
+outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.
+~~~~
+
+~~~~text 15-remember-relay-after
+When the CLI prints any other refusal, relay it to the person word for word,
+with its link. A `no_branch` refusal names where the person chooses a branch,
+so do not retry. A line that says to run `semanticly login`,
+`semanticly init` or `semanticly trust` names a step the person takes
+themselves, so relay it and do not take that step yourself. The step needs
+the person's own terminal, outside Claude Code. A `!` command inside Claude
+Code does not count, because there `login` and `init` bind nothing and turn
+no default on, and `trust` records nothing.
+~~~~
+
+§11.2 rows `cli-40` to `cli-61`, `hk-12e`, `hk-32`, `hk-33`, `sk-42`, `cm-59` and `rd-142` to `rd-153` audit these strings and the README's.
+
+##### 15.188 The README, and outbound paths
+
+tester-docs lands twelve changes, after privacy-auditor has read them here (Task 15.189). The README is the word-for-word source of the tester docs, so the trust step reaches a tester only through these lines. Line numbers are at `3b0dc34`. Changes 6 to 12 follow question D111's default, and a "no" to D111 drops them.
+
+Change 1 adds a row to "Requests with no prompt and no transcript", after the row at `README.md:204`. This is the row for the mint request.
+
+~~~~markdown 15-readme-mint-row
+| Before compaction, at session end, and when `semanticly remember` or `/semanticly:remember` writes, in a project you trusted whose `.semanticly` file names the repository | A request for a token for the repository the file names, when this computer holds none. Before it goes, the list request, to check that the repository is not a default an admin set. It carries the repository's name. No branch request goes with it. Nothing is requested in Cowork or under `SEMANTICLY_TOKEN`. After your keychain would not store a token, nothing is requested until you run `semanticly login --repo` in your own terminal. | A `.semanticly` file, in a project you trusted |
+~~~~
+
+When question S8 names an expiry code, and not before, the row's second cell gains one sentence after "No branch request goes with it."
+
+~~~~markdown 15-readme-mint-row-expiry
+When Semantic.ly says the token has expired, the plugin deletes it and requests one new token in the same run.
+~~~~
+
+Change 2 changes the "Needs" cell of three rows. In the rows at `README.md:190`, `:191` and `:218`, the last cell `Either, and write access` becomes the line below. The row at `:220` gains one sentence at the end of its last cell, the second line below.
+
+~~~~markdown 15-readme-needs-cells
+Either, write access, and a project you trusted
+`remember`, and an `ingest` of a transcript, a folder of transcripts, a memory folder or a session slice, also need a project you trusted.
+~~~~
+
+Change 3 adds a row to "Commands", after the row at `README.md:221`.
+
+~~~~markdown 15-readme-trust-row
+| `semanticly trust` and `semanticly untrust` | `trust`, run in your own terminal inside a project, records the project's folder and the repository it uses in `~/.semanticly/trust.json`, which stays on this computer. With a `.semanticly` file it sends nothing. Without one it sends the list request, to learn the default. `untrust` removes the record and sends nothing. `semanticly init` records the same when it writes a `.semanticly` file. | Your sign-in, for `trust` without a `.semanticly` file |
+~~~~
+
+Change 4 adds a paragraph to "Which repository Claude uses", after the paragraph at `README.md:774-777`.
+
+~~~~markdown 15-readme-trust-paragraph
+The plugin uploads nothing from a project until you trust it for the
+repository it uses. That holds for a `.semanticly` file and for a default,
+whichever token this computer holds. To trust a project, run
+`semanticly trust` in your own terminal, inside it. It prints the
+repository and what trusting allows. `semanticly init` trusts the project
+when it writes the file. `semanticly untrust` takes the trust back, and a
+token already stored stays. When the project's repository changes, because
+the file names another one or the default does, the trust no longer counts.
+Recall is not gated. A `.semanticly` file that came with a project, such as
+one committed to its git repository, sends the project's recall, and the
+search query of every prompt, to the repository it names once you are
+signed in, trusted or not. In a trusted project with a `.semanticly` file
+and no token for its repository, the plugin requests one itself. At a
+session start in a project you have not trusted, where you can write, the
+plugin's message says so, and Claude is asked to tell you once. Claude Code
+may not show the message. A Cowork task needs no trust.
+~~~~
+
+Change 5 adds `trust` to the Windows bullets, `README.md:608-615`.
+
+~~~~markdown 15-readme-windows-before
+  `python semanticly whoami`, `python semanticly init` and
+  `python semanticly init --repo <org>/<repo>`. With the `py` launcher,
+  write `py -3 semanticly login`. A bare `py semanticly` fails.
+- Run `init` in PowerShell, Command Prompt or Windows Terminal. In the Git
+  Bash window `init` cannot tell that it has a terminal, so it only lists the
+  repositories and binds nothing.
+~~~~
+
+~~~~markdown 15-readme-windows-after
+  `python semanticly whoami`, `python semanticly init`,
+  `python semanticly init --repo <org>/<repo>` and `python semanticly trust`.
+  With the `py` launcher, write `py -3 semanticly login`. A bare
+  `py semanticly` fails.
+- Run `init` and `trust` in PowerShell, Command Prompt or Windows Terminal.
+  In the Git Bash window they cannot tell that they have a terminal, so
+  `init` only lists the repositories and binds nothing, and `trust` records
+  nothing.
+~~~~
+
+Change 6 rewrites two of the statements under "When your organization has a default", `README.md:66-71`.
+
+~~~~markdown 15-readme-statements-before
+- Every session in every project is uploaded to the default repository for
+  extraction. The first session in a project uploads that project's earlier
+  transcripts, including ones from before you installed the plugin.
+- When you can write to the default repository, the project and feedback
+  entries in Claude Code's own memory directory are uploaded to it too, from
+  every project in which a session runs.
+~~~~
+
+~~~~markdown 15-readme-statements-after
+- Every session in a project you trust is uploaded to the default
+  repository for extraction. You trust a project by running
+  `semanticly trust` in your own terminal, inside it. The first upload from a
+  project includes that project's earlier transcripts, including ones from
+  before you installed the plugin.
+- When you can write to the default repository, the project and feedback
+  entries in Claude Code's own memory directory are uploaded to it too, from
+  every project you trust.
+~~~~
+
+Change 7 changes one sentence at `README.md:95-96`. "The hooks start sending at the next session start after that, in every project." becomes the line below.
+
+~~~~markdown 15-readme-start-sending-after
+The hooks start sending at the next session start after that, in every project, and they upload only from a project you trust.
+~~~~
+
+Change 8 changes the first sentence of step 3's second paragraph, `README.md:391-393`. "When your organization has a default, running this command in your own terminal starts uploads from every project on this machine at your next session start." becomes the two sentences below.
+
+~~~~markdown 15-readme-step3-after
+When your organization has a default, running this command in your own terminal starts uploads at your next session start from every project on this machine that you trust. You trust a project by running `semanticly trust` in your own terminal, inside it.
+~~~~
+
+Change 9 re-copies the two statements of `login`'s example output at `README.md:423` and `:425` from `15-statements-after`, with `{repo}` as `acme/support`.
+
+Change 10 changes one sentence at `README.md:498-501`. "That is the case when you only read the repository, when `"capture"` is false, when the session started under another repository, and when this machine holds no token for the repository." becomes the line below.
+
+~~~~markdown 15-readme-message-cases-after
+That is the case when you only read the repository, when `"capture"` is false, when you have not trusted the project, when the session started under another repository, and when this machine holds no token for the repository.
+~~~~
+
+Change 11 changes one clause at `README.md:133-134`. "are uploaded there once the hooks' recall shows you can write to it." becomes the line below.
+
+~~~~markdown 15-readme-midsession-after
+are uploaded there once the project is trusted for it and the hooks' recall shows you can write to it.
+~~~~
+
+Change 12 rewrites two bullets of the admin section, `README.md:962-967`.
+
+~~~~markdown 15-readme-admin-after
+- Every session in a project the member trusts is uploaded to the default
+  repository for extraction. The first upload from a project includes its
+  earlier transcripts, including ones from before the member installed the
+  plugin.
+- The project and feedback entries in Claude Code's own memory directory are
+  uploaded to the default repository too, from every project the member
+  trusts.
+~~~~
+
+- The blocks are derived from the rulings. The owner confirms their wording (question D109).
+- "Which repository Claude uses" keeps its statement that a `.semanticly` file "wins over the default for that project". Trust changes whether an upload goes, never where it goes.
+- `login`'s statement "A project with a .semanticly file sends its recall and capture to the repository that file names, and nowhere else." stays true. It says where capture goes.
+- The Cowork paragraphs at `README.md:296-315` and `:670-684` do not change, because Cowork is exempt by the owner's ruling of 2026-12-06. The Windows paragraph at `:317-326` already says a Windows Cowork task's hooks may act as in Claude Code, so trust applies there through "What is sent, and when" (derived).
+
+Task 15.18 adds three outbound paths, narrows five and widens two. §8.7 holds them.
+
+| Item | Path | Before | After |
+|---|---|---|---|
+| §8.7 row 16 | the capture mint, `list_repos` with `{}` and then `POST /mcp/cli-token` with `{"repo"}` | none. The CLI refused with no request | before an upload from `ingest.sh` or a `remember`, under the eight conditions of Task 15.181. It carries the repository name, and no session id, path, prompt or transcript |
+| §8.7 row 17 | the expiry re-mint | none | once per run, after a refusal with a code in `EXPIRED_TOKEN_CODES`. Idle until question S8 names a code |
+| §8.7 row 18 | `semanticly trust` with no `.semanticly` file | none | one `list_repos` with `{}` under the unscoped token. It carries nothing |
+| §8.7 rows 8, 10, 11, 13 and 14 | the sweep, the slice, the memory upload, the fact and a hand-run session slice | sent wherever the token was held | sent only from a project trusted for the repository, outside Cowork, whichever token carries it. Narrower |
+| §8.7 rows 10 and 13 | the slice and the fact | sent only with a repository token held | in a trusted project, sent with one held, or minted by row 16. The sweep (row 8) and the memory upload (row 11) find a minted token at their next run. Wider |
+| Session start | the trust check | none | no request. It reads `trust.json`, the `.semanticly` file and, under a file, the keychain |
+| `untrust`, `init` | the trust store | none | no request. They write `~/.semanticly/trust.json` |
+
+##### 15.189 Tests, builders and reviewers
+
+Each test is red before its code exists, except the guards. A guard proves that today's behaviour holds, so it passes from the start, and test-engineer shows it bite by a deliberate break, as C-162 was shown. The guards are C-174 to C-177, C-180 to C-182, C-192, C-193, C-215, C-216, H-127, H-135 and P-25. Every test that expects an upload writes a trust entry for its project, except the Cowork tests.
+
+| # | Suite | Behaviour it proves |
+|---|---|---|
+| C-172 | cli, `test_ingest.py` | In a trusted project whose `.semanticly` names the repository, with no keychain token, the transcript arm sends one `list_repos`, then `POST /mcp/cli-token` with exactly `{"repo"}` under the unscoped bearer, stores the token and uploads under it |
+| C-173 | cli, `test_ingest.py` | After a capture mint no request reaches `…/provision`, `…/binding` or `…/client-binding` |
+| C-174 | cli, `test_ingest.py` | In a trusted project with `SEMANTICLY_TOKEN` set, nothing is minted and the upload goes under it. Guard |
+| C-175 | cli, `test_ingest.py` | With `--surface cowork` and no keychain token, nothing is minted and the row 2 refusal prints. Guard |
+| C-176 | cli, `test_ingest.py` | When `capture_allowed` fails, no request and no keychain read follow. Guard |
+| C-177 | cli, `test_ingest.py` | In a trusted folder where no `.semanticly` names the `--repo` repository, nothing is minted and the row 2 refusal prints. Guard |
+| C-178 | cli, `test_ingest.py` | In an untrusted project with no token, the transcript arm sends no request and no keychain read, says `15-untrusted-capture` with `its transcript`, and exits 0 |
+| C-179 | cli, `test_ingest.py` | A trust entry for another repository, after the file changed, counts as untrusted |
+| C-180 | cli, `test_ingest.py` | In a trusted project with a mint stop standing, no request goes. Guard |
+| C-181 | cli, `test_ingest.py` | In a trusted project with no keychain backend, no request goes. Guard |
+| C-182 | cli, `test_ingest.py` | In a trusted project with a keychain token held, it is used, and neither `list_repos` nor the mint is sent. Guard |
+| C-183 | cli, `test_ingest.py` | When `list_repos` resolves the repository as `member_default` or as `org_default`, nothing is minted and the row 2 refusal prints |
+| C-184 | cli, `test_ingest.py` | An answer with no `resolved` key goes on to the mint. A refused or unanswered `list_repos` mints nothing |
+| C-185 | cli, `test_ingest.py` | A keychain store that ran and failed writes the mint stop and prints `15-mint-not-stored`. The next run sends nothing, and `login --repo` in a terminal clears the stop |
+| C-186 | cli, `test_ingest.py` | A mint or a keychain call past `MINT_DEADLINE` prints `15-mint-late`, writes no stop, and the next run mints again |
+| C-187 | cli, `test_remember.py` | `remember` in a trusted project under a `.semanticly` file with no token mints, stores and writes the fact, with no `capture_allowed` check |
+| C-188 | cli, `test_remember.py` | `remember` in an untrusted project sends no `remember` call and prints `15-untrusted-remember`, exit 1. It holds under a `.semanticly` file with a keychain token, under `--repo` alone, and under an announced default with the default's token, where only the argument-less `list_repos` lookup goes first |
+| C-189 | cli, `test_remember.py` | `remember`'s refused store prints `15-mint-not-stored-remember` and writes the stop |
+| C-190 | cli, `test_ingest.py` | With `EXPIRED_TOKEN_CODES` patched to one code, an upload refused with it deletes the keychain entry, prints `15-token-expired-line`, mints once and sends the same upload once more. A second such refusal is relayed, and no third mint goes |
+| C-191 | cli, `test_remember.py` | The same arm on `remember`, with the same once-only limit |
+| C-192 | cli, `test_ingest.py` | An expiry refusal in a trusted project under a default or `SEMANTICLY_TOKEN` deletes nothing and mints nothing. Guard |
+| C-193 | cli, `test_ingest.py` | With `EXPIRED_TOKEN_CODES` empty, as shipped, a `401` `invalid_token` deletes nothing and mints nothing. Guard |
+| C-194 | cli, `test_ingest.py` | A `no_branch` on the first cursor read after a mint is relayed as today, the cursor does not move, and no provision call goes |
+| C-195 | cli, `test_trust.py` | `trust` in a terminal, under a `.semanticly` file, prints `15-trust-source-file` and `15-trust-statement`, then records the folder, the repository and the host with mode `0600`, then prints `15-trust-done`. It sends no request |
+| C-196 | cli, `test_trust.py` | `trust` with no TTY, or with `CLAUDECODE` or `CLAUDE_CODE_CHILD_SESSION` set, records nothing and prints `15-trust-no-terminal`. With a TTY and `SEMANTICLY_TOKEN` set, it records |
+| C-197 | cli, `test_trust.py` | `trust` with no `.semanticly` and no default prints `15-trust-nothing`, and with a bad file prints `read_semanticly`'s refusal. Neither records |
+| C-198 | cli, `test_trust.py` | `trust` run from a subfolder keys the entry on the folder that holds the file |
+| C-199 | cli, `test_trust.py` | `untrust` deletes the entry and prints `15-untrust-done`, prints `15-untrust-none` with no entry, runs without a terminal, sends nothing and deletes no keychain token |
+| C-200 | cli, `test_init.py` | `init` in a terminal records trust right after it writes `.semanticly` and prints `15-init-trusted`. A run that writes no file records nothing |
+| C-201 | cli, `test_trust.py` | `trust` under a file and `untrust` anywhere read no keychain |
+| C-202 | cli, `test_trust.py` | The store sits under `SEMANTICLY_HOME` when it is set |
+| C-203 | cli, `test_trust.py` | An entry made for another API host does not count |
+| C-204 | cli, `test_semanticly.py` | `--help` lists `trust` and `untrust` with `15-trust-help` and `15-untrust-help` |
+| C-205 | cli, `test_contract.py` | `tests/cli/contract.py` holds every CLI string of Task 15.187 byte for byte, and the code's constants equal them |
+| C-206 | cli, `test_keychain.py` | `keychain_delete` runs the call Task 15.184 gives for each backend, never puts a token on argv, and reports failure when the read-back still finds a token |
+| C-207 | cli, `test_ingest.py` | In an untrusted project with a keychain token held, the transcript arm sends nothing, not even its cursor read |
+| C-208 | cli, `test_ingest.py` | In an untrusted project with a keychain token held, `--memory-dir` sends nothing and says the line with `the project's memory` |
+| C-209 | cli, `test_ingest.py` | In an untrusted project with a keychain token held, `--sweep` sends no cursor read for any transcript and says the line with `the project's earlier sessions`, under a file and under a default |
+| C-210 | cli, `test_ingest.py` | In an untrusted project with `SEMANTICLY_TOKEN` set, the transcript, memory and sweep arms send nothing (question D106) |
+| C-211 | cli, `test_ingest.py` | Under an announced default with its token held and `project_root()` untrusted, the three arms send nothing after the session record names the default |
+| C-212 | cli, `test_trust.py` | `trust` in a terminal with no `.semanticly` under a default sends one argument-less `list_repos`, prints `15-trust-source-default` and the statement, and records `project_root()` for the default's repository. The default's uploads then pass the gate |
+| C-213 | cli, `test_trust.py` | An entry recorded for a default stops counting when the default resolves to another repository, and when a `.semanticly` file naming another repository appears |
+| C-214 | cli, `test_ingest.py` | In an untrusted project, `ingest --file` with `--kind session` sends nothing, and `--kind document` posts as today (question D113) |
+| C-215 | cli, `test_ingest.py` | With `--surface cowork`, a keychain token held for the task's repository and no trust entry anywhere, the transcript upload goes under the held token, and nothing is minted. Guard |
+| C-216 | cli, `test_recall.py` | In an untrusted project `recall` sends its query to the file's repository, as today (question D108). Guard |
+| C-217 | cli, `test_ingest.py` | `trusted_here` and the gate read only `trust.json` and the `.semanticly` file, with no request and no keychain read |
+| C-218 | cli, `test_login.py` | `login` under a default prints `15-statements-after` in place of `15-statements-before`, and every other statement keeps its bytes |
+| H-125 | plugin, `test_session_start.py` | Under an untrusted `.semanticly`, with no keychain token and a `write` recall, the `systemMessage` opens with `15-hook-untrusted` and `additionalContext` holds `12a` then `15-hook-12e` |
+| H-126 | plugin, `test_session_start.py` | At `read`, neither sentence prints, under a file or a default |
+| H-127 | plugin, `test_session_start.py` | A trusted project, or `"capture": false`, leaves the trust sentences out. Guard |
+| H-128 | plugin, `test_session_start.py` | The check sends nothing. A keychain stand-in that hangs makes `held` false, and the hook exits 0 inside its deadline |
+| H-129 | plugin, `test_ingest_hook.py` | In a Cowork task `ingest.sh` passes `--surface cowork`, the CLI mints nothing, and with a held token and no trust entry the upload goes |
+| H-130 | plugin, `test_ingest_hook.py` | In a trusted project with a file and no token, `ingest.sh` mints and uploads, exits 0 and logs one line. `memory.sh` and `sweep.sh` mint nothing |
+| H-131 | plugin, `test_ingest_hook.py`, `test_memory_hook.py`, `test_sweep_hook.py` | In an untrusted project with a held token, `ingest.sh`, `memory.sh` and `sweep.sh` each send nothing, log the `15-untrusted-capture` line and exit 0 |
+| H-132 | plugin, `test_session_start.py` | The context line carries `trusted` and `held` under `file` and a default, and `trusted` true under `none` |
+| H-133 | plugin, `test_session_start.py` | Under an untrusted `.semanticly` with a keychain token held, the `systemMessage` opens with `15-hook-untrusted-held`, the migration line |
+| H-134 | plugin, `test_session_default.py` | Under an announced default at `write`, untrusted, the message is variant 2 with the cause `15-hook-untrusted-held`, no memory sentence and no sentence a or b, and `additionalContext` holds `context` then `15-hook-12e` |
+| H-135 | plugin, `test_session_default.py` | Under an announced default at `write`, trusted, the message is variant 1 as today. Guard |
+| P-23 | plugin, `test_privacy.py` | Across a whole session in an untrusted project with no token, start, prompts, compaction and end, no request reaches `/mcp/cli-token` and no `ingest` goes |
+| P-24 | plugin, `test_privacy.py` | The mint request's body is `{"repo": …}` alone, and no planted mark from the prompt, the transcript, the session id or the folder's path is in it |
+| P-25 | plugin, `test_privacy.py` | No hook or CLI path provisions or binds after a capture mint. Guard |
+| P-26 | plugin, `test_privacy.py` | The trusted folder's planted name appears in no request of any run |
+| P-27 | plugin, `test_privacy.py` | Across a whole session in an untrusted project with a held token, under a file and under an announced default, no `ingest` and no `remember` goes. The standing recall and the per-prompt recall still go, and carry the prompt (question D108) |
+| P-28 | plugin, `test_privacy.py` | The same session under `SEMANTICLY_TOKEN` sends no `ingest` |
+| S-42 | plugin, `test_skill.py` | `SKILL.md` holds `15-skill-trust-after` once, after the unconfirmed-default paragraph |
+| S-43 | plugin, `test_skill.py` | `remember.md` holds `15-remember-relay-after`, and the whole-file block check takes it through `skill_blocks.py` |
+| R-27 | plugin, `test_readme.py` | "Requests with no prompt and no transcript" holds `15-readme-mint-row` |
+| R-28 | plugin, `test_readme.py` | Rows 190, 191 and 218 of the sends tables end in the first line of `15-readme-needs-cells`, and row 220 holds its second line |
+| R-29 | plugin, `test_readme.py` | "Commands" holds `15-readme-trust-row`, and "Which repository Claude uses" holds `15-readme-trust-paragraph` |
+| R-30 | plugin, `test_readme.py` | The Windows bullets hold `15-readme-windows-after` |
+| R-31 | plugin, `test_readme.py` | "When your organization has a default" holds `15-readme-statements-after`, and no README line says "Every session in every project is uploaded" |
+| R-32 | plugin, `test_readme.py` | The README holds `15-readme-start-sending-after`, `15-readme-step3-after`, `15-readme-message-cases-after` and `15-readme-midsession-after` |
+| R-33 | plugin, `test_readme.py` | `login`'s example output holds `15-statements-after` with `acme/support` |
+| R-34 | plugin, `test_readme.py` | The admin section holds `15-readme-admin-after` |
+
+The builders and the reviewers go in this order.
+
+| Step | Agent | Work | Files | Tests | Waits on |
+|---|---|---|---|---|---|
+| 1 | test-engineer | Write the CLI tests and the CLI literals, red first. Show each guard bite. Add a trust entry to every existing CLI test that expects an upload or a `remember` outside Cowork, so the suite stays green once the gate lands | `tests/cli/test_ingest.py`, `test_remember.py`, `test_init.py`, `test_login.py`, `test_keychain.py`, `test_recall.py`, `test_semanticly.py`, `test_contract.py`, the new `test_trust.py`, `contract.py`, `fakes.py` | C-172 to C-218 | the owner's answers to D111 and D112, or the controller's word that their defaults stand |
+| 2 | cli-developer | Build Tasks 15.183 to 15.185, `trusted_here` and the statements of Task 15.187 | `plugins/semanticly/scripts/semanticly` | C-172 to C-218 green | step 1 |
+| 3 | test-engineer | Write the hook tests and the privacy proofs, red first, and add trust entries to the existing hook tests that expect uploads | `tests/plugin/test_session_start.py`, `test_session_default.py`, `test_ingest_hook.py`, `test_memory_hook.py`, `test_sweep_hook.py`, `test_privacy.py`, `strings.py`, `proof.py` | H-125 to H-135, P-23 to P-28 | step 2 |
+| 4 | hook-developer | Build Task 15.186 | `plugins/semanticly/hooks/hook_inputs.py`, `session_message.py` | H-125 to H-135, P-23 to P-28 green | step 3 |
+| 5 | test-engineer | Re-copy the `skill_blocks.py` keys and write the skill tests, red first | `tests/plugin/skill_blocks.py`, `test_skill.py` | S-42, S-43 | step 4 |
+| 6 | skill-author | Add `15-skill-trust-after` and `15-remember-relay-after` | `SKILL.md`, `commands/remember.md` | S-42, S-43 green | step 5 |
+| 7 | hook-reviewer | Read steps 2, 4 and 6. Every hook path exits 0 with at most one stderr line, the `held` read is bounded by the hook's deadline, and the mint's deadline holds | none | the three suites | step 6 |
+| 8 | privacy-auditor | Trace §8.7 rows 8, 10, 11, 13, 14 and 16 to 18 in the built code, read every string of Task 15.187 against §11.1, and read Task 15.188's README blocks against §8.7 | none | P-23 to P-28 | step 7 |
+| 9 | test-engineer | Write the README tests, red first | `tests/plugin/test_readme.py` | R-27 to R-34 | step 8 |
+| 10 | tester-docs | Land Task 15.188's twelve changes as privacy-auditor left them, and hand the README over with the rest (Task 15) | `README.md` | R-27 to R-34 green | step 9 |
+
+- scope-keeper reads the merged task for coverage of the rulings after step 10.
+- spec-writer then folds the built bytes into this section, §4.2, §6.13 and §8.2, as Task 15.8 did.
+- No step moves the version.
+
 ### Task 16: The version bump
 
 | Key | Value |
@@ -9717,7 +10463,7 @@ The check ran on 2026-12-03 at `d1e1079`, with the working tree equal to `d1e107
 | Implements | §10.2 |
 | Tests | No new test. `tests/plugin/test_layout.py:165-168` compares the two values |
 | Agent | release-engineer, on the owner's explicit instruction for this task (question D57) |
-| Waits on | Tasks 15 and 17. The owner's instruction of 2026-11-30, "bump the version to the next logical increment", is the instruction this task needs. The number is `0.2.0`, and the owner held the bump until Tasks 17 and 15 are done (§12.0). Before it starts, the controller asks the owner again and starts it only on a yes given then (§10.1) |
+| Waits on | Tasks 15 and 17. The owner's instruction of 2026-11-30, "bump the version to the next logical increment", is the instruction this task needs. The number is `0.2.0`, and the owner held the bump until Tasks 17 and 15 are done (§12.0). Before it starts, the controller asks the owner again and starts it only on a yes given then (§10.1). On 2026-12-05 the owner answered "not yet". The bump and the release wait for a fresh yes given after that date, and Task 15 now holds Task 15.18 too (§12.0) |
 | Reviews after | scope-keeper |
 | Done-check | The owner's instruction of 2026-11-30 and the yes the controller asked for are quoted in the task's report with their dates. Both values read `0.2.0`, or the number the owner gives. The commit changes those two lines and nothing else. The suites of §13.2 pass, three since Task 20 (ruling D84). `release-engineer` states whether a merge to `main` would publish, and names the tag. The merge stays the owner's act |
 
@@ -11521,8 +12267,8 @@ Phase B closes with a summary that holds every item the kickoff lists.
 | The fallback against an old server and how it was tested | §7, §9.71 |
 | The two privacy tests and their results | §9.5, tests P-01 to P-17 |
 | Open questions | Every question in §12 that is still open |
-| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs. In Cowork, any MCP server whose name contains `semanticly` counts as the connector (§6.54). A `repo` argument the model chose counts as `named` when the first result carries no first-call line (§6.53 step 8, H-60). A model that can write the transcript file could plant a `recall` the parser reads. Unverified, from question B16. Windows substitutes a `C:/` path with forward slashes, and whether Git Bash runs a quoted path of that form is unconfirmed. Without Git Bash, Claude Code uses its PowerShell tool, and the `#!/bin/sh` CLI cannot run there (§8.23). On Windows a Cowork task's hooks may follow the Claude Code order. Ruling D87 discloses it, and the hook fix waits on question B7. Build-review F3 of Task 20, empty arguments on the Claude Code road, is built in Task 15.3. Question D92 is ruled, and server PR #88 was deployed on 2026-12-02, the owner says. Task 22's owner check waits on Task 15's PR (Task 22.8 step 7). Ruling D93 adds Task 15.13's sentence where the CLI prints `No repo.` and where the session start says the project has no repository. The message still does not name the connector's repository, and question S5 holds the server follow-up. Since ruling D89 Claude may run a command on its own, and `/semanticly:remember` then skips the skill's "clearly settled" test (Task 21.1). The server error of Task 20.7 is with the owner |
-| Owner's steps with no task | Question D49, the CI jobs as required checks on `main`. Question B7, one scrubbed Cowork transcript, and the Windows tester's run of Task 15.6's checklist, which the owner sends. Task 22.8 step 7, after Task 15's PR merges. PR #88 is deployed. Question S6's one report to the server team, on D100's reminder sentence, `choose_repository` and the anchored labels, unless the owner overrules its default |
+| Open items carried forward | `announced_entry` keys on the `config.json` username while requests go out under the token's own identity. The design stays this round (Task 4 checklist). `whoami`, `init` and `repo_token` ignore the mint stop, because question D59 names `token_for` alone. The cost is at most one refused request from a command a person runs. In Cowork, any MCP server whose name contains `semanticly` counts as the connector (§6.54). A `repo` argument the model chose counts as `named` when the first result carries no first-call line (§6.53 step 8, H-60). A model that can write the transcript file could plant a `recall` the parser reads. Unverified, from question B16. Windows substitutes a `C:/` path with forward slashes, and whether Git Bash runs a quoted path of that form is unconfirmed. Without Git Bash, Claude Code uses its PowerShell tool, and the `#!/bin/sh` CLI cannot run there (§8.23). On Windows a Cowork task's hooks may follow the Claude Code order. Ruling D87 discloses it, and the hook fix waits on question B7. Build-review F3 of Task 20, empty arguments on the Claude Code road, is built in Task 15.3. Question D92 is ruled, and server PR #88 was deployed on 2026-12-02, the owner says. Task 22's owner check waits on Task 15's PR (Task 22.8 step 7). Ruling D93 adds Task 15.13's sentence where the CLI prints `No repo.` and where the session start says the project has no repository. The message still does not name the connector's repository, and question S5 holds the server follow-up. Since ruling D89 Claude may run a command on its own, and `/semanticly:remember` then skips the skill's "clearly settled" test (Task 21.1). The server error of Task 20.7 is with the owner. Task 15.18's expiry arm is idle until question S8 names a code, and a capture mint's token meets `no_branch` until question S7's ask holds. Recall is not gated by trust, by the owner's ruling (question D108) |
+| Owner's steps with no task | Question D49, the CI jobs as required checks on `main`. Question B7, one scrubbed Cowork transcript, and the Windows tester's run of Task 15.6's checklist, which the owner sends. Task 22.8 step 7, after Task 15's PR merges. PR #88 is deployed. Question S6's one report to the server team, on D100's reminder sentence, `choose_repository` and the anchored labels, unless the owner overrules its default. Questions S7 to S9, the owner's asks of 2026-12-06, which the owner sends to the server team. The run of the unified-experience probe plugin in the git-ignored `.superpowers/sdd/2026-11-24-repo-resolution/probe-unified/`, after which README lines 273 to 274 and 638 may change. `semanticly trust` in each of the owner's own projects after Task 15.18 merges |
 | What was left as it was | §14 |
 
 - Task 15 owns this summary and the handoff of the merged README to the docs agent.
@@ -11544,11 +12290,11 @@ Phase B closes with a summary that holds every item the kickoff lists.
 - `token_for`, `find_semanticly`, `read_semanticly` and `SEMANTICLY_FILE_RULE` stay. A `.semanticly` file keeps its slug rule.
 - `in_terminal` and `init_read_only` stay, so `/semanticly:init` stays read-only inside Claude Code.
 - `NOT_SIGNED_IN`, `TERMINAL_SENTENCE`, `GUIDANCE`, `print_bound`, `print_nothing_bound`, `print_read_only` and `print_create_hint` keep their strings.
-- `capture_allowed` and the sweep's cursor read stay as the CLI's capture gates.
+- `capture_allowed` and the sweep's cursor read stay as the CLI's capture gates. Task 15.18 adds the trust gate beside them.
 - The CLI stays one file on the Python standard library. Task 17 moved it from top-level `bin/` to `plugins/semanticly/scripts/semanticly` in `4144318`, a commit that changed no byte (owner's ruling of 2026-11-30). `e443297` changed the CLI just before the move, under ruling TF-1 (§12.01).
 - `CLAUDE_CODE_CLIENT_ID` keeps its value (question B3).
 - `MCP_PROTOCOL_VERSION` stays.
-- No call writes `config.json` or `.semanticly`. Only `login` and `init` write them.
+- No call writes `config.json` or `.semanticly`. Only `login` and `init` write them. Since Task 15.18, `trust`, `untrust` and `init` write `~/.semanticly/trust.json`, and nothing else does.
 - Every server refusal is still relayed unchanged through `ApiError`.
 
 ### 14.3 The hooks
