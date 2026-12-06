@@ -475,10 +475,12 @@ The plugin's privacy policy is at
    semanticly init --repo <org>/<repo>
    ```
 
-   Either way, `init` writes a `.semanticly` file naming the repository and
-   asks you to pick a branch. The first choice is
+   Either way, `init` asks you to pick a branch. The first choice is
    `A branch of your own, created now from the template`, and the
-   repository's existing branches follow.
+   repository's existing branches follow. `init` writes a `.semanticly` file
+   naming the repository once the branch is bound, being created or refused
+   by Semantic.ly. When you type no valid choice, it writes no file and
+   leaves an existing one as it was.
 
 5. Start a Claude Code session in the project. At each session start the
    plugin writes a message for you. Claude Code may not show it when a
@@ -606,9 +608,9 @@ The steps are the same, with four differences.
 - Skip `chmod` and the `~/.local/bin` commands. Keep the downloaded file in a
   folder of your own and run it from there. In PowerShell or Command Prompt,
   run the CLI through Python, as `python semanticly login`,
-  `python semanticly whoami` and `python semanticly init --repo <org>/<repo>`.
-  With the `py` launcher, write `py -3 semanticly login`. A bare `py semanticly`
-  fails.
+  `python semanticly whoami`, `python semanticly init` and
+  `python semanticly init --repo <org>/<repo>`. With the `py` launcher,
+  write `py -3 semanticly login`. A bare `py semanticly` fails.
 - Run `init` in PowerShell, Command Prompt or Windows Terminal. In the Git
   Bash window `init` cannot tell that it has a terminal, so it only lists the
   repositories and binds nothing.
