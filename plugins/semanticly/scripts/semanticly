@@ -529,6 +529,10 @@ class MintLockLate(CliError):
     """The mint's lock was not had before the deadline. Exits 2."""
 
 
+class MintLockUnwritten(CliError):
+    """The mint's lock file could not be made or written. Exits 2."""
+
+
 class KeychainUnread(CliError):
     """A keychain read that failed for a reason other than no entry. Exits 2."""
 
@@ -969,7 +973,7 @@ def keychain_get(scope: str, *, origin: str | None = None,
 
     With `strict`, None means the keychain said no entry exists, as
     `nothing_found` reads a tool's run and `wincred_read` reads the
-    Credential Manager. Any other failed read raises CliError.
+    Credential Manager. Any other failed read raises KeychainUnread.
 
     A stored value outside TOKEN_RULE is refused rather than sent, because a
     malformed header would raise with the value in its message.
@@ -984,8 +988,8 @@ def keychain_get(scope: str, *, origin: str | None = None,
             secret = bound_wincred(deadline, wincred_read, wincred_target(account)) or ""
         except KeychainUnread as exc:
             if strict:
-                raise CliError(f"The Windows Credential Manager did not read the token "
-                               f"for `{scope}`.") from exc
+                raise KeychainUnread(f"The Windows Credential Manager did not read the token "
+                                     f"for `{scope}`.") from exc
             secret = ""
     else:
         if Path(tool).name == "security":
@@ -995,8 +999,8 @@ def keychain_get(scope: str, *, origin: str | None = None,
         done = run_keychain_tool(argv, "", deadline)
         if done is None or done.returncode != 0:
             if strict and (done is None or not nothing_found(tool, done)):
-                raise CliError(f"The OS keychain (`{Path(tool).name}`) did not read the token "
-                               f"for `{scope}`.")
+                raise KeychainUnread(f"The OS keychain (`{Path(tool).name}`) did not read the "
+                                     f"token for `{scope}`.")
             return None
         secret = done.stdout.strip()
     if not secret:
@@ -2402,8 +2406,9 @@ def mint_lock(deadline: float):
     The file is made with O_CREAT|O_EXCL, so it works on Windows, and holds
     this run's pid and time. A thread touches it while the block runs. A
     lock untouched for twice MINT_DEADLINE is taken over, whether or not its
-    process lives. A lock not had by `deadline` raises MintLockLate. The
-    file is deleted at the end only while it is still this run's.
+    process lives. A lock not had by `deadline` raises MintLockLate, and a
+    file that cannot be made raises MintLockUnwritten. The file is deleted
+    at the end only while it is still this run's.
     """
 
     if MINT_LOCK_DEPTH[0]:
@@ -2450,24 +2455,24 @@ def touch_mint_lock(path: Path, stop: threading.Event) -> None:
 def take_mint_lock(path: Path, deadline: float) -> str:
     """Make the lock file at `path` and answer what it holds, or raise MintLockLate.
 
-    A directory that cannot hold the file raises CliError. A create refused
-    until `deadline` raises MintLockLate.
+    A directory that cannot hold the file, and a create refused off Windows,
+    raise MintLockUnwritten. A lock held by another run, or on Windows a
+    create refused, until `deadline` raises MintLockLate.
     """
 
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+        raise MintLockUnwritten(f"Could not write {path}: {exc.strerror or exc}") from exc
     while True:
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             take_over_stale(path)
-        except PermissionError:
-            # Windows refuses a file whose delete is pending, so the create is tried again.
-            pass
         except OSError as exc:
-            raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+            # Windows refuses a file whose delete is pending, so the create is tried again there.
+            if not (isinstance(exc, PermissionError) and sys.platform == "win32"):
+                raise MintLockUnwritten(f"Could not write {path}: {exc.strerror or exc}") from exc
         else:
             stamp = json.dumps({"pid": os.getpid(), "taken_at": time.time(),
                                 "nonce": secrets.token_hex(8)})
@@ -2476,7 +2481,7 @@ def take_mint_lock(path: Path, deadline: float) -> str:
                     handle.write(stamp)
             except OSError as exc:
                 path.unlink(missing_ok=True)
-                raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+                raise MintLockUnwritten(f"Could not write {path}: {exc.strerror or exc}") from exc
             return stamp
         if time.monotonic() + MINT_LOCK_POLL >= deadline:
             raise MintLockLate("The mint's lock was not had in time.")
@@ -2867,8 +2872,9 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     repository's token when the keychain holds none and no mint stop
     stands, and at `write` or above sends the `{}` call once and, in the run
     that minted, the connector's call once. Nothing polls and no failure
-    fails the run. A keychain call that did not finish, and a mint lock not
-    had by the deadline, are `unanswered`, whatever the reason, and send no mint.
+    fails the run. A keychain call that did not finish or did not read, a
+    mint lock not had by the deadline and a lock file not made are
+    `unanswered`, or `reader` for a reader, and send no mint.
     """
 
     repo, reader = found["repo"], found["level"] == "read"
@@ -2886,6 +2892,9 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         return provision_status("reader" if reader else "unanswered")
     except MintLockLate:
         say(MINT_LOCK_TIMED_OUT.format(repo=repo))
+        return provision_status("reader" if reader else "unanswered")
+    except (KeychainUnread, MintLockUnwritten) as exc:
+        say_failure(cfg, exc)
         return provision_status("reader" if reader else "unanswered")
     if reader:
         return provision_status("reader")
@@ -2947,22 +2956,24 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
     so on stderr. A token that a keychain tool ran and failed to store is not
     used, writes a mint stop and says so on stderr. A keychain call that did
     not finish before the deadline raises KeychainTimeout, writes no stop and
-    mints nothing it has not already minted. The mint runs under the mint's
-    lock, and a lock not had by the deadline raises MintLockLate and writes
-    no stop.
+    mints nothing it has not already minted. Both reads of `repo`'s token
+    are strict, so one that fails for a reason other than no entry raises
+    KeychainUnread, writes no stop and mints nothing. The mint runs under
+    the mint's lock. A lock not had by the deadline raises MintLockLate, a
+    lock file not made raises MintLockUnwritten, and neither writes a stop.
     """
 
     if mint_stopped(cfg, repo):
         return None, False
     try:
-        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline)
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
         if held:
             return held, False
         if keychain_backend() is None:
             return None, False
         with mint_lock(lock_wait_bound(cfg.deadline)):
             return start_mint(cfg, repo)
-    except (KeychainTimeout, MintLockLate):
+    except (KeychainTimeout, KeychainUnread, MintLockLate, MintLockUnwritten):
         raise
     except (CliError, OSError) as exc:
         say_failure(cfg, exc)
@@ -2978,7 +2989,7 @@ def start_mint(cfg: Config, repo: str) -> tuple[str | None, bool]:
 
     if mint_stopped(cfg, repo):
         return None, False
-    held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline)
+    held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
     if held:
         return held, False
     cfg.token = token_for(cfg, None)
@@ -3981,16 +3992,22 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
 
     `.semanticly` is written once the branch is bound, being created or
     refused, and never on a run that binds nothing. The repository's
-    token is minted only when the keychain holds none, and every call after
-    the listing goes under it. On a server with this round the list opens
-    with a row that provisions the person's own branch.
+    token is minted only when the keychain holds none or a mint stop stands
+    for it, and every call after the listing goes under it. On a server with
+    this round the list opens with a row that provisions the person's own
+    branch.
     """
 
     cfg.token = token_for(cfg, None)
     body = repos_body(cfg)
     repo = choose_repo(writable_repos(body), (args.repo or "").strip())
     check_semanticly(repo)
-    cfg.token = keychain_get(repo, origin=cfg.api_url) or mint_repo_token(cfg, repo, before=None)
+
+    # Under a standing stop the held token is not used, so init mints and clears the stop.
+    stopped = mint_stopped(cfg, repo)
+    held = None if stopped else keychain_get(repo, origin=cfg.api_url)
+    cfg.token = held or mint_repo_token(
+        cfg, repo, before=readable_token(cfg, repo) if stopped else None)
     branches = list_branches(cfg, repo)
     own_row = "resolved" in body
     print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
