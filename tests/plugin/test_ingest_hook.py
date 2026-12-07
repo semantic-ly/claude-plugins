@@ -47,6 +47,7 @@ from test_session_start import (
     REPO,
     REPO_ROOT,
     SESSION,
+    UNSCOPED_TOKEN,
     SessionStartTestCase,
     cli,
     context,
@@ -625,6 +626,12 @@ class CaptureMint(CaptureMintTestCase):
         self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"] * 2)
         self.assertEqual([r for r in self.mount.requests if r["path"].endswith(BRANCH_PATHS)],
                          [])
+        stop = self.home / "semanticly" / "mint-stop.json"
+        stopped = stop.read_text(encoding="utf-8") if stop.exists() else ""
+        for secret in (CAPTURE_TOKEN, UNSCOPED_TOKEN):
+            for where, shown in (("stdout", result.stdout), ("the hook log", result.stderr),
+                                 ("mint-stop.json", stopped)):
+                self.assertNotIn(secret, shown, f"a token was shown in {where}")
 
     def test_a_mint_past_its_deadline_ends_the_hook_at_exit_0_with_one_line(self):
         """H-128. Drives a stalled mint in a plugin copy whose `MINT_DEADLINE` is lowered."""

@@ -26,6 +26,7 @@ KEYCHAIN_TOOLS = ("security", "secret-tool")
 # One script serves both tools. It dispatches on the name it was run as,
 # records its argv and stdin, and keeps entries in a JSON file beside itself.
 _KEYCHAIN_SCRIPT = r'''
+import fcntl
 import json
 import os
 import shlex
@@ -34,6 +35,8 @@ import time
 from pathlib import Path
 
 STORE = Path(__file__).resolve().parent / "keychain.json"
+LOCK = Path(__file__).resolve().parent / "keychain.lock"
+READ_ANSWER = Path(__file__).resolve().parent / "read_answer.json"
 REFUSE_STORE = Path(__file__).resolve().parent / "refuse_store"
 SLOW_STORE = Path(__file__).resolve().parent / "slow_store"
 DELETE_ANSWER = Path(__file__).resolve().parent / "delete_answer.json"
@@ -48,7 +51,9 @@ def load():
 
 
 def save(state):
-    STORE.write_text(json.dumps(state), encoding="utf-8")
+    partial = STORE.with_name(f"keychain.{os.getpid()}.tmp")
+    partial.write_text(json.dumps(state), encoding="utf-8")
+    os.replace(partial, STORE)
 
 
 def flag(args, name):
@@ -80,6 +85,19 @@ def slow_read(account):
         time.sleep(answer["seconds"])
 
 
+def forced_read(account):
+    """The scripted exit code and stderr of a read of `account`, or None."""
+
+    try:
+        answer = json.loads(READ_ANSWER.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if answer["account"] != account:
+        return None
+    sys.stderr.write(answer["stderr"])
+    return answer["code"]
+
+
 def forced_delete(state, key):
     """The scripted exit code of a delete, or None to answer as the tool does."""
 
@@ -94,7 +112,6 @@ def forced_delete(state, key):
 
 def security(state, args, stdin):
     if args[:1] == ["-i"]:
-        slow()
         if REFUSE_STORE.exists():
             return 1
         for line in stdin.splitlines():
@@ -104,7 +121,9 @@ def security(state, args, stdin):
                 state["entries"][key] = flag(words, "-w")
         return 0
     if args[:1] == ["find-generic-password"]:
-        slow_read(flag(args, "-a"))
+        forced = forced_read(flag(args, "-a"))
+        if forced is not None:
+            return forced
         key = flag(args, "-s") + "\n" + flag(args, "-a")
         if key not in state["entries"]:
             return 44
@@ -125,13 +144,14 @@ def security(state, args, stdin):
 def secret_tool(state, args, stdin):
     key = (attribute(args, "service") or "") + "\n" + (attribute(args, "account") or "")
     if args[:1] == ["store"]:
-        slow()
         if REFUSE_STORE.exists():
             return 1
         state["entries"][key] = stdin
         return 0
     if args[:1] == ["lookup"]:
-        slow_read(attribute(args, "account"))
+        forced = forced_read(attribute(args, "account"))
+        if forced is not None:
+            return forced
         if key not in state["entries"]:
             return 1
         sys.stdout.write(state["entries"][key])
@@ -151,10 +171,22 @@ def main():
     tool = Path(sys.argv[0]).name
     args = sys.argv[1:]
     stdin = sys.stdin.read()
-    state = load()
-    state["calls"].append({"tool": tool, "argv": args, "stdin": stdin})
-    code = (security if tool == "security" else secret_tool)(state, args, stdin)
-    save(state)
+
+    # The waits come first and outside the lock, so a slow run holds up no other.
+    if args[:1] in (["-i"], ["store"]):
+        slow()
+    elif args[:1] == ["find-generic-password"]:
+        slow_read(flag(args, "-a"))
+    elif args[:1] == ["lookup"]:
+        slow_read(attribute(args, "account"))
+
+    # One run at a time reads and writes the store, as concurrent CLI runs need.
+    with open(LOCK, "a", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        state = load()
+        state["calls"].append({"tool": tool, "argv": args, "stdin": stdin})
+        code = (security if tool == "security" else secret_tool)(state, args, stdin)
+        save(state)
     sys.exit(code)
 
 
@@ -172,6 +204,7 @@ class KeychainShim:
         self.slowness = bin_dir / "slow_store"
         self.delete_script = bin_dir / "delete_answer.json"
         self.read_slowness = bin_dir / "slow_read.json"
+        self.read_script = bin_dir / "read_answer.json"
 
     def _state(self) -> dict:
         try:
@@ -232,6 +265,19 @@ class KeychainShim:
         else:
             self.read_slowness.write_text(json.dumps({"account": account, "seconds": seconds}),
                                           encoding="utf-8")
+
+    def answer_read(self, account: str | None, code: int = 0, stderr: str = "") -> None:
+        """Make every read of `account` exit `code` with `stderr` and print nothing, or stop with None.
+
+        A locked or denied keychain answers this way while the entry stays.
+        """
+
+        if account is None:
+            self.read_script.unlink(missing_ok=True)
+        else:
+            self.read_script.write_text(
+                json.dumps({"account": account, "code": code, "stderr": stderr}),
+                encoding="utf-8")
 
     def answer_delete(self, code: int | None, *, keep: bool = True) -> None:
         """Make every delete exit `code`, keeping the entry when `keep`, or answer as the tool does.
@@ -324,6 +370,12 @@ def stalled(entry: dict) -> dict:
     return {**entry, "stalled": True}
 
 
+def reset() -> dict:
+    """An entry that resets the connection once the request is read, with no answer."""
+
+    return {"reset": True}
+
+
 # `repos_answer(rows, resolved=ABSENT)` leaves the key out, as an old server does.
 ABSENT = object()
 
@@ -414,7 +466,8 @@ class FakeMount:
     entry answers every call after it. A script value may be a function of the
     call's arguments, which returns the entry. For a `tools/call` the argument
     is its `arguments` object, and for any other request it is the parsed
-    body. `stalled(entry)` holds an answer until the mount closes.
+    body. `stalled(entry)` holds an answer until the mount closes, and
+    `reset()` resets the connection without one.
 
     Every request is recorded with its `target` (the raw request target), its
     `raw` body bytes (a chunked body decoded), its headers with their names
@@ -436,6 +489,7 @@ class FakeMount:
         self._nth: dict = {}
         self._count = threading.Lock()
         self._closed = threading.Event()
+        self._resets: set[int] = set()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -481,6 +535,15 @@ class FakeMount:
                                        struct.pack("ii", 1, 0))
                     return False
                 return True
+
+            def shutdown_request(self, request):
+                """Close a `reset()` connection with no FIN first, so the client reads a reset."""
+
+                if request.fileno() in outer._resets:
+                    outer._resets.discard(request.fileno())
+                    self.close_request(request)
+                    return
+                super().shutdown_request(request)
 
         self.server = Server(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -599,8 +662,14 @@ class FakeMount:
         return entry
 
     def _hold(self, entry: dict, handler: BaseHTTPRequestHandler) -> bool:
-        """Wait out a stalled entry. True means the mount closed and nothing is sent."""
+        """Wait out a stalled entry, or reset for `reset()`. True means nothing is sent."""
 
+        if entry.get("reset"):
+            handler.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                                          struct.pack("ii", 1, 0))
+            self._resets.add(handler.connection.fileno())
+            handler.close_connection = True
+            return True
         if not entry.get("stalled"):
             return False
         self._closed.wait()

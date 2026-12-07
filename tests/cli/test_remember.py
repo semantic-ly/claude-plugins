@@ -13,9 +13,17 @@ import unittest.mock
 
 import contract
 import fakes
-from test_ingest import EXPIRED, EXPIRED_CODE, OLD_SECRET, CaptureMintTestCase, expiry_codes
+from test_ingest import (
+    EXPIRED,
+    EXPIRED_CODE,
+    MINT,
+    OLD_SECRET,
+    CaptureMintTestCase,
+    expiry_codes,
+    mint_deadline,
+)
 from test_mcp_client import McpTestCase
-from test_resolve import DefaultTestCase, using_note
+from test_resolve import DefaultTestCase, mint_answer, using_note
 from test_semanticly import cli
 
 REPO = "acme/support"
@@ -303,6 +311,33 @@ class RememberMintTests(CaptureMintTestCase):
         self.assertEqual(self.sequence(mount), ["list_repos", "mint"])
         self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
         self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
+
+    def test_a_remember_whose_mint_is_late_says_nothing_was_written_and_writes_no_stop(self):
+        """Drives `cmd_remember` → `capture_token` with `MINT_DEADLINE` lowered and a stalled mint."""
+
+        with mint_deadline(2.0):
+            mount = self.start({MINT: [fakes.stalled(mint_answer()), mint_answer()],
+                                "remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
+            started = time.monotonic()
+            code, out, err = self.remember()
+            self.assertLess(time.monotonic() - started, 5, "the deadline did not end the run")
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+        self.assertEqual(self.said(err), [
+            f"semanticly: {contract.MINT_LATE_REMEMBER.format(repo=REPO)}"])
+        self.assertFalse(self.stop_path().exists(), "a late mint wrote a stop")
+        self.assertIsNone(self.held(mount))
+        self.assertNotIn("remember", self.sequence(mount))
+
+    def test_an_empty_remember_sends_nothing(self):
+        """Drives `cmd_remember` with no statement, under the file with no token held (F4)."""
+
+        mount = self.start({"remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
+        code, out, err = self.run_cli(["remember", "--repo", REPO], stdin="  \n")
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(out, "")
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertEqual(mount.requests, [], "an empty remember sent a request")
+        self.assertIsNone(self.held(mount))
 
     def test_a_fact_refused_as_expired_deletes_the_token_mints_once_and_is_written_again(self):
         """C-191. Drives the expiry arm on `send_remember`, with `EXPIRED_TOKEN_CODES` patched."""

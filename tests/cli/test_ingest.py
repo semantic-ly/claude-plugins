@@ -14,6 +14,9 @@ import hashlib
 import io
 import json
 import os
+import signal
+import subprocess
+import sys
 import threading
 import time
 import unittest.mock
@@ -30,7 +33,7 @@ from test_resolve import (
     ResolveRepoTestCase,
     mint_answer,
 )
-from test_semanticly import REPO_ROOT, cli
+from test_semanticly import CLI_PATH, REPO_ROOT, cli
 
 REPO = "acme/support"
 SESSION = "s1"
@@ -1141,6 +1144,21 @@ class CaptureMintTestCase(DefaultTestCase):
 
         return [line for line in err.splitlines() if line.startswith("semanticly")]
 
+    def assert_no_token_shown(self, *streams: str) -> None:
+        """Neither token is in `streams` or in `mint-stop.json`."""
+
+        stop = self.stop_path().read_text(encoding="utf-8") if self.stop_path().exists() else ""
+        for secret in (REPO_SECRET, UNSCOPED_SECRET):
+            for where, shown in (*enumerate(streams), ("mint-stop.json", stop)):
+                self.assertNotIn(secret, shown, f"a token was shown in {where}")
+
+    def stops(self, mount: fakes.FakeMount) -> bool:
+        """Whether a mint stop stands for the repository's account."""
+
+        if not self.stop_path().exists():
+            return False
+        return self.account(mount) in self.stop_path().read_text(encoding="utf-8")
+
 
 class CaptureMintTests(CaptureMintTestCase):
     def test_a_transcript_upload_under_the_file_with_no_token_mints_one_and_uploads_under_it(self):
@@ -1161,6 +1179,7 @@ class CaptureMintTests(CaptureMintTestCase):
         self.assertEqual(self.held(mount), REPO_SECRET)
         self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"] * 2)
         self.assertEqual(out, "accepted through u3 (batch ib_1)\n")
+        self.assert_no_token_shown(out, err)
 
     def test_a_capture_mint_sends_no_provision_or_binding_request(self):
         """C-173. Drives a capture mint, then reads every path the mount was sent."""
@@ -1344,6 +1363,7 @@ class CaptureMintTests(CaptureMintTestCase):
         self.assertEqual(self.sequence(mount), ["list_repos", "mint"])
         self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
         self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
+        self.assert_no_token_shown(out, err)
 
         mount.requests.clear()
         self.shim.refuse_store(False)
@@ -1574,6 +1594,43 @@ class ExpiryTests(CaptureMintTestCase):
         self.assertEqual(self.sequence(mount), ["ingest"])
         self.assertEqual(self.held(mount), OLD_SECRET)
 
+
+    def test_a_remint_that_fails_after_the_delete_leaves_no_token_and_the_next_run_mints(self):
+        """Drives the arm's delete, then a re-mint that ends late or at the default check."""
+
+        expired = [cursor_answer(None), fakes.http_answer(401, EXPIRED), cursor_answer(None),
+                   fakes.tool_result("Accepted.", ACCEPTED)]
+        cases = {
+            "late": ({MINT: [fakes.stalled(mint_answer()), mint_answer()]}, mint_deadline(2.0)),
+            "a default": ({"list_repos": [fakes.repos_answer(ROWS, ORG_DEFAULT),
+                                          fakes.repos_answer(ROWS, None)]},
+                          contextlib.nullcontext()),
+        }
+        for name, (script, bound) in cases.items():
+            with self.subTest(remint=name), bound:
+                mount = self.start({"ingest": list(expired), **script})
+                self.hold(mount, OLD_SECRET)
+                self.record_level(mount)
+                deletes = len(self.shim.deletes())
+                with expiry_codes(EXPIRED_CODE):
+                    code, out, err = self.ingest_transcript()
+                self.assertNotEqual(code, 0, err)
+                self.assertEqual(out, "")
+                self.assertEqual(len(self.said(err)), 1, err)
+                if name == "late":
+                    self.assertIn(contract.MINT_LATE.format(repo=REPO), err)
+                self.assertEqual(len(self.shim.deletes()), deletes + 1,
+                                 "the expired token was not deleted")
+                self.assertIsNone(self.held(mount), "a token was left after the failed re-mint")
+                self.assertFalse(self.stops(mount), "the failed re-mint wrote a stop")
+
+                mount.requests.clear()
+                with expiry_codes(EXPIRED_CODE):
+                    code, _, err = self.ingest_transcript()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+                self.shim.forget("semanticly", self.account(mount))
 
 class ExpiryArmTests(CaptureMintTestCase):
     """Task 15.184 step 5 in the arms the transcript test does not reach."""
@@ -1810,6 +1867,39 @@ class CaptureTokenStepOneTests(CaptureMintTestCase):
         self.assertEqual(self.mints(mount), [], "a read that never answered was taken as no token")
         self.assertEqual(self.held(mount), OLD_SECRET)
         self.assertEqual(self.ingest_arguments(mount), [])
+        self.assertEqual(mount.requests, [])
+
+    def test_a_repository_token_read_the_keychain_refuses_mints_nothing_and_leaves_the_entry(self):
+        """Drives step 1 into a read of the repository's token that a locked keychain refuses.
+
+        Only `security` exit 44, or `secret-tool` exit 1 with empty stderr,
+        says no entry exists. Each refusal here says something else.
+        """
+
+        refusals = {
+            "security": (51, "security: SecKeychainSearchCopyNext: User interaction is not "
+                             "allowed.\n"),
+            "secret-tool": (1, "secret-tool: Cannot get secret of a locked object\n"),
+        }
+        for tool, (exit_code, stderr) in refusals.items():
+            with self.subTest(tool=tool):
+                if tool == "security" and sys.platform != "darwin":
+                    self.skipTest("`security` is the backend on macOS alone")
+                if tool == "secret-tool" and sys.platform == "darwin":
+                    (self.tools / "security").unlink(missing_ok=True)
+                self.assertEqual(Path(cli.keychain_backend()).name, tool)
+                mount = self.start()
+                self.record_level(mount)
+                self.hold(mount, OLD_SECRET)
+                self.shim.answer_read(self.account(mount), exit_code, stderr)
+                self.addCleanup(self.shim.answer_read, None)
+                code, out, err = self.ingest_transcript()
+                self.shim.answer_read(None)
+                self.assertNotEqual(code, 0, err)
+                self.assertEqual(out, "")
+                self.assertEqual(len(self.said(err)), 1, err)
+                self.assertEqual(mount.requests, [], "a refused read was taken as no token")
+                self.assertEqual(self.held(mount), OLD_SECRET)
 
 
 class CaptureDefaultCheckTests(CaptureMintTestCase):
@@ -1895,3 +1985,261 @@ class WindowsExpiryDeleteTests(CaptureMintTestCase):
         self.assertEqual(self.sequence(mount), ["ingest", "ingest"])
         self.assertEqual(store[target(REPO)], OLD_SECRET)
         self.assertFalse(self.stop_path().exists())
+
+
+def answering(arguments):
+    """A cursor read answers no cursor, and a post with a slice is accepted."""
+
+    if "slice" not in arguments:
+        return cursor_answer(None)
+    return fakes.tool_result("Accepted.", ACCEPTED)
+
+
+class ConcurrentMintTests(CaptureMintTestCase):
+    """Capture runs in their own processes, as PreCompact and SessionEnd start them together.
+
+    Each run is the real CLI file in a child process that shares
+    `SEMANTICLY_HOME`, the keychain stand-in and the mount. Where a run must
+    give up waiting, the child is a copy whose MINT_DEADLINE is lowered. A
+    run held inside its mint is frozen with SIGSTOP, so its process stays
+    alive and the outcome turns on the lock's age alone. Nothing here names
+    the lock file or reads it.
+    """
+
+    SLOW_MINT = 2.0
+    DEADLINE = 2.0
+
+    def setUp(self):
+        super().setUp()
+        self.document = self.home / "runbook.md"
+        self.document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+
+    def spawn(self, *argv: str, cli_path: Path = CLI_PATH) -> subprocess.Popen:
+        process = subprocess.Popen([sys.executable, str(cli_path), *argv], env=dict(os.environ),
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.end, process)
+        return process
+
+    @staticmethod
+    def end(process: subprocess.Popen) -> None:
+        if process.poll() is None:
+            process.kill()
+        process.communicate(timeout=30)
+
+    @staticmethod
+    def finish(process: subprocess.Popen) -> tuple[int, str, str]:
+        out, err = process.communicate(timeout=60)
+        return process.returncode, out, err
+
+    def lowered_cli(self) -> Path:
+        """A copy of the CLI whose MINT_DEADLINE is DEADLINE."""
+
+        probe = "MINT_DEADLINE = 10.0\n"
+        source = CLI_PATH.read_text(encoding="utf-8")
+        self.assertIn(probe, source, "the CLI holds no `MINT_DEADLINE = 10.0`")
+        copy = self.home / "lowered" / "semanticly"
+        copy.parent.mkdir(exist_ok=True)
+        copy.write_text(source.replace(probe, f"MINT_DEADLINE = {self.DEADLINE}\n"),
+                        encoding="utf-8")
+        return copy
+
+    def document_run(self, cli_path: Path) -> subprocess.Popen:
+        return self.spawn("ingest", "--repo", REPO, "--kind", "document", "--file",
+                          str(self.document), cli_path=cli_path)
+
+    def frozen_inside_its_mint(self, mount: fakes.FakeMount, cli_path: Path) -> float:
+        """Start a run, freeze it once its mint reaches the mount, and answer when that was."""
+
+        held = self.document_run(cli_path)
+        until = time.monotonic() + 20
+        while not self.mints(mount):
+            self.assertLess(time.monotonic(), until, "the first run sent no mint")
+            self.assertIsNone(held.poll(), "the first run ended before its mint")
+            time.sleep(0.02)
+        seen = time.monotonic()
+        os.kill(held.pid, signal.SIGSTOP)
+        return seen
+
+    def assert_late_and_nothing_sent(self, mount: fakes.FakeMount, cli_path: Path) -> None:
+        """A run that finds the mint held ends MINT_LATE, mints nothing and writes no stop."""
+
+        started = time.monotonic()
+        code, out, err = self.finish(self.document_run(cli_path))
+        self.assertEqual(self.said(err), [f"semanticly: {contract.MINT_LATE.format(repo=REPO)}"])
+        self.assertLess(time.monotonic() - started, self.DEADLINE + 4,
+                        "the wait outlasted the mint window")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(out, "")
+        self.assertEqual(len(self.mints(mount)), 1, "a run minted while another held the mint")
+        self.assertFalse(self.stops(mount), "a run that waited wrote a stop")
+        self.assertIsNone(self.held(mount))
+        self.assertEqual(self.ingest_arguments(mount), [])
+
+    def test_two_capture_runs_started_together_mint_once_and_both_upload_under_that_token(self):
+        """Drives `ingest --transcript` and `ingest --memory-dir` at once against a slow mint."""
+
+        tokens: list[str] = []
+        count = threading.Lock()
+
+        def slow_mint(body):
+            time.sleep(self.SLOW_MINT)
+            with count:
+                tokens.append(f"slt_repo_race{len(tokens)}_00112233445566778899aabb")
+                token = tokens[-1]
+            return fakes.http_answer(201, {**mint_answer()["body"], "token": token})
+
+        mount = self.start({MINT: slow_mint, "ingest": answering})
+        self.record_level(mount)
+        memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        memory.mkdir(parents=True)
+        (memory / "release.md").write_text(IngestMemoryTests.PROJECT_ENTRY, encoding="utf-8")
+        runs = [
+            self.spawn("ingest", "--repo", REPO, "--session-id", SESSION,
+                       "--transcript", str(self.transcript)),
+            self.spawn("ingest", "--repo", REPO, "--session-id", SESSION,
+                       "--memory-dir", str(memory)),
+        ]
+        results = [self.finish(run) for run in runs]
+        self.assertEqual(len(self.mints(mount)), 1, f"each run minted its own token: {results}")
+        for code, _, err in results:
+            self.assertEqual(code, 0, err)
+        self.assertEqual(self.held(mount), tokens[0])
+        self.assertFalse(self.stops(mount), "a run wrote a mint stop")
+        self.assertEqual(set(self.bearers(mount, "ingest")), {f"Bearer {tokens[0]}"})
+        posts = [a for a in self.ingest_arguments(mount) if "slice" in a]
+        self.assertEqual(sorted(a["source_surface"] for a in posts),
+                         ["claude-code", "claude-code-memory"])
+
+    def test_a_run_that_finds_the_mint_held_past_its_window_says_late_and_writes_no_stop(self):
+        """Drives a run while another, frozen inside its mint, holds the mint."""
+
+        lowered = self.lowered_cli()
+        mount = self.start({MINT: [fakes.stalled(mint_answer()), mint_answer()],
+                            "ingest": answering})
+        self.frozen_inside_its_mint(mount, lowered)
+        self.assert_late_and_nothing_sent(mount, lowered)
+
+    def test_a_mint_held_longer_than_twice_the_deadline_is_taken_over_and_the_run_uploads(self):
+        """Drives a run after the frozen holder's lock passes 2 x MINT_DEADLINE.
+
+        A run inside the window ends late first, which shows the lock was
+        held and makes the later mint a takeover.
+        """
+
+        lowered = self.lowered_cli()
+        mount = self.start({MINT: [fakes.stalled(mint_answer()), mint_answer()],
+                            "ingest": answering})
+        seen = self.frozen_inside_its_mint(mount, lowered)
+        self.assert_late_and_nothing_sent(mount, lowered)
+        stale = seen + 2 * self.DEADLINE + 1.0
+        while time.monotonic() < stale:
+            time.sleep(0.05)
+        code, out, err = self.finish(self.document_run(lowered))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.mints(mount)), 2, "the stale holder's mint was not taken over")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertFalse(self.stops(mount))
+        self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"])
+
+
+class MintRefusalStopTests(CaptureMintTestCase):
+    """What a mint the server answers with a failure leaves for the next run (fix round 1, F3)."""
+
+    def test_a_mint_refused_with_a_4xx_writes_the_stop_relays_the_refusal_and_the_next_run_sends_nothing(self):
+        """Drives `request_repo_token` into a 403 and a 404, then runs again."""
+
+        for status, code_name in ((403, "insufficient_level"), (404, "not_found")):
+            with self.subTest(status=status):
+                message = f"Refused with {status}."
+                mount = self.start({MINT: fakes.http_answer(
+                    status, {"error": {"code": code_name, "message": message}})})
+                self.record_level(mount)
+                code, out, err = self.ingest_transcript()
+                self.assertEqual((code, out), (cli.EXIT_API, ""))
+                [line] = self.said(err)
+                self.assertIn(code_name, line)
+                self.assertIn(message, line)
+                self.assertTrue(self.stops(mount), "a refused mint wrote no stop")
+
+                mount.requests.clear()
+                code, out, err = self.ingest_transcript()
+                self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
+                self.assertIn(NO_REPO_TOKEN, err)
+                self.assertEqual(mount.requests, [], "a run after a refused mint sent a request")
+
+    def test_a_mint_that_fails_with_a_5xx_or_a_reset_writes_no_stop_and_the_next_run_mints(self):
+        """Drives `request_repo_token` into a 503 and into a reset connection, then runs again."""
+
+        unavailable = fakes.http_answer(503, {"error": {"code": "unavailable",
+                                                        "message": "Try again."}})
+        for name, failure in (("503", unavailable), ("reset", fakes.reset())):
+            with self.subTest(failure=name):
+                mount = self.start({MINT: [failure, mint_answer()]})
+                self.record_level(mount)
+                code, out, _ = self.ingest_transcript()
+                self.assertNotEqual(code, 0)
+                self.assertEqual(out, "")
+                self.assertFalse(self.stops(mount), f"a {name} wrote a stop")
+                self.assertIsNone(self.held(mount))
+
+                mount.requests.clear()
+                code, _, err = self.ingest_transcript()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+
+
+class LocalChecksBeforeTheMintTests(CaptureMintTestCase):
+    """A run that fails a check on this machine sends nothing, the mint included (fix round 1, F4)."""
+
+    def assert_nothing_sent(self, mount: fakes.FakeMount, code: int, out: str, err: str) -> None:
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(out, "")
+        self.assertEqual(len(self.said(err)), 1, err)
+        self.assertEqual(mount.requests, [], "a run that failed a local check sent a request")
+        self.assertIsNone(self.held(mount))
+
+    def test_a_missing_transcript_sends_nothing(self):
+        """Drives `ingest_transcript` with the transcript gone, under the file with no token."""
+
+        mount = self.start()
+        self.record_level(mount)
+        self.transcript.unlink()
+        self.assert_nothing_sent(mount, *self.ingest_transcript())
+
+    def test_an_unreadable_prepared_slice_sends_nothing(self):
+        """Drives `ingest_file` with a `--file` that does not read."""
+
+        mount = self.start()
+        self.assert_nothing_sent(mount, *self.run_cli([
+            "ingest", "--repo", REPO, "--session-id", SESSION,
+            "--file", str(self.home / "missing.json")]))
+
+    def test_an_unreadable_document_sends_nothing(self):
+        """Drives `ingest_document` with a `--file` that does not read."""
+
+        mount = self.start()
+        self.assert_nothing_sent(mount, *self.run_cli([
+            "ingest", "--repo", REPO, "--kind", "document",
+            "--file", str(self.home / "missing.md")]))
+
+
+class TransportResetTests(CaptureMintTestCase):
+    """A connection reset mid-call ends the run in one line (fix round 1, F6)."""
+
+    def test_an_upload_whose_connection_resets_ends_in_one_could_not_reach_line_with_no_traceback(self):
+        """Drives the real CLI file into a post the mount resets, with the repository's token held."""
+
+        mount = self.start({"ingest": [cursor_answer(None), fakes.reset()]}, repo_token=True)
+        self.record_level(mount)
+        result = subprocess.run(
+            [sys.executable, str(CLI_PATH), "ingest", "--repo", REPO, "--session-id", SESSION,
+             "--transcript", str(self.transcript)],
+            env=dict(os.environ), capture_output=True, text=True, timeout=60)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        [line] = [line for line in result.stderr.splitlines() if line.strip()]
+        self.assertTrue(line.startswith(f"semanticly: Could not reach {cli.safe_url(mount.url)}: "),
+                        line)
+        self.assertEqual(len(self.ingest_arguments(mount)), 2, "the post was never sent")

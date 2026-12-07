@@ -734,18 +734,20 @@ README_MINT_ROW = (
     "plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or "
     "`/semanticly:remember` writes there | A request for a token for the repository the file "
     "names, when this computer holds none. Before it goes, the list request, to check that the "
-    "repository is not a default an admin set. It carries the repository's name. No branch "
-    "request goes with it. A token requested this way has no branch at first, so Semantic.ly "
-    "refuses its uploads and facts for want of a branch until you run `semanticly init` in that "
-    "project or bind a branch in the console. Nothing is requested in Cowork or under "
-    "`SEMANTICLY_TOKEN`. After your keychain would not store a token, nothing is requested "
-    "until you run `semanticly login --repo` in your own terminal. | A `.semanticly` file |")
+    "repository is not the default that applies to you. It carries the repository's name. No "
+    "branch request goes with it. A token requested this way may have no branch at first, and "
+    "Semantic.ly then refuses its uploads and facts for want of a branch until you run "
+    "`semanticly init` in that project or bind a branch in the console. Nothing is requested in "
+    "a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, "
+    "or your keychain would not store a token, nothing is requested until you run "
+    "`semanticly login --repo` or `semanticly init` in your own terminal. | A `.semanticly` "
+    "file |")
 README_MINT_ROW_OPENING = (
     "| Before an upload from a project whose `.semanticly` file names the repository,")
 README_NO_BRANCH_SENTENCE = (
-    "A token requested this way has no branch at first, so Semantic.ly refuses its uploads and "
-    "facts for want of a branch until you run `semanticly init` in that project or bind a "
-    "branch in the console.")
+    "A token requested this way may have no branch at first, and Semantic.ly then refuses its "
+    "uploads and facts for want of a branch until you run `semanticly init` in that project or "
+    "bind a branch in the console.")
 README_DEFAULT_ROW_OPENING = "| The same moments, under a default that `semanticly login` showed you |"
 
 

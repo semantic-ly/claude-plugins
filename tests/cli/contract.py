@@ -274,20 +274,26 @@ OLD_NO_SUCH_REPO = (
 
 # --- the capture mint, plan Task 15.187 (client-owned) --------------------------
 
-# These four are the plan's bytes, not the contract's, and the code's constants
+# These five are the plan's bytes, not the contract's, and the code's constants
 # must equal them. `CliError` strings carry no `semanticly: ` prefix, because
 # `main` adds it. `TOKEN_EXPIRED_LINE` is printed by the code itself, so it does.
 MINT_NOT_STORED = (
     "The keychain did not store the token for `{repo}`, so nothing was captured. No new "
-    "token is requested until you run `semanticly login --repo={repo}` in a terminal."
+    "token is requested until you run `semanticly login --repo={repo}` or `semanticly init` "
+    "in a terminal."
 )
 MINT_NOT_STORED_REMEMBER = (
     "The keychain did not store the token for `{repo}`, so nothing was written. No new "
-    "token is requested until you run `semanticly login --repo={repo}` in a terminal."
+    "token is requested until you run `semanticly login --repo={repo}` or `semanticly init` "
+    "in a terminal."
 )
 MINT_LATE = (
-    "The token for `{repo}` was not requested and stored in time, so nothing was sent. The "
-    "next upload or `remember` in this project tries again."
+    "The token for `{repo}` was not requested and stored in time, so nothing was uploaded. "
+    "The next upload or `remember` in this project tries again."
+)
+MINT_LATE_REMEMBER = (
+    "The token for `{repo}` was not requested and stored in time, so nothing was written. "
+    "The next upload or `remember` in this project tries again."
 )
 TOKEN_EXPIRED_LINE = (
     "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and "

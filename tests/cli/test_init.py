@@ -305,6 +305,32 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual([r["body"]["branch"] for r in self.puts(mount)],
                          ["agents/team/shared", "agents/team/shared"])
 
+    def test_init_in_a_terminal_clears_the_stop_a_refused_capture_mint_left(self):
+        """F3. A capture mint the server refused with a 403 writes a stop, and `init` clears it."""
+
+        mount = self.mount()
+        refused = fakes.http_answer(403, {"error": {"code": "insufficient_level",
+                                                    "message": "You hold read on acme/support."}})
+        mount.script["POST /mcp/cli-token"] = [refused, mount.script["POST /mcp/cli-token"]]
+        self.sign_in(repo_token=False)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        stop = self.home / "mint-stop.json"
+        account = f"{os.environ['SEMANTICLY_API_URL'].removeprefix('http://')}:acme/support"
+
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertTrue(stop.exists() and account in stop.read_text(encoding="utf-8"),
+                        "the refused capture mint left no stop")
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`init` in a terminal left the stop standing")
+
     def test_a_repo_flag_naming_no_write_row_is_refused(self):
         """Drives `init_interactive`'s preselect against the `write` and `admin` rows."""
 

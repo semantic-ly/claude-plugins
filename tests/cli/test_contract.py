@@ -82,9 +82,10 @@ class ContractLists(unittest.TestCase):
 
 
 class CaptureMintStrings(unittest.TestCase):
-    """C-195. The four strings of plan Task 15.187, in the code byte for byte."""
+    """C-195. The five strings of plan Task 15.187 and fix round 1, in the code byte for byte."""
 
-    NAMES = ("MINT_NOT_STORED", "MINT_NOT_STORED_REMEMBER", "MINT_LATE", "TOKEN_EXPIRED_LINE")
+    NAMES = ("MINT_NOT_STORED", "MINT_NOT_STORED_REMEMBER", "MINT_LATE", "MINT_LATE_REMEMBER",
+             "TOKEN_EXPIRED_LINE")
 
     def test_the_capture_mint_strings_are_the_plans(self):
         for name in self.NAMES:
