@@ -309,10 +309,12 @@ TOKEN_EXPIRED_LINE = (
 )
 
 # The mint's lock file in the config folder, polled every MINT_LOCK_POLL
-# seconds. One run mints at a time, and a lock older than twice MINT_DEADLINE
-# is taken over.
+# seconds. One run mints at a time. Its holder touches it every quarter of
+# MINT_DEADLINE, and a lock untouched for twice MINT_DEADLINE is taken over.
+# A refused delete is tried MINT_LOCK_UNLINK_TRIES times, MINT_LOCK_POLL apart.
 MINT_LOCK = "mint.lock"
 MINT_LOCK_POLL = 0.05
+MINT_LOCK_UNLINK_TRIES = 5
 
 # What `login` and `init` say when the lock is not had. `{seconds}` is the wait.
 MINT_LOCK_HELD = (
@@ -2380,7 +2382,7 @@ MINT_LOCK_DEPTH = [0]
 
 
 def lock_wait() -> float:
-    """The seconds after which any lock held now is stale."""
+    """The seconds after which a lock its holder stops touching now is stale."""
 
     return 2 * MINT_DEADLINE + 1.0
 
@@ -2398,10 +2400,10 @@ def mint_lock(deadline: float):
     """Hold the mint's lock file for the block, waiting for it until `deadline`.
 
     The file is made with O_CREAT|O_EXCL, so it works on Windows, and holds
-    this run's pid and time. A lock older than twice MINT_DEADLINE is taken
-    over, whether or not its process lives. A lock not had by `deadline`
-    raises MintLockLate. The file is deleted at the end only while it is
-    still this run's.
+    this run's pid and time. A thread touches it while the block runs. A
+    lock untouched for twice MINT_DEADLINE is taken over, whether or not its
+    process lives. A lock not had by `deadline` raises MintLockLate. The
+    file is deleted at the end only while it is still this run's.
     """
 
     if MINT_LOCK_DEPTH[0]:
@@ -2414,13 +2416,33 @@ def mint_lock(deadline: float):
     path = config_home() / MINT_LOCK
     stamp = take_mint_lock(path, deadline)
     MINT_LOCK_DEPTH[0] = 1
+    stop = threading.Event()
+    beat = threading.Thread(target=touch_mint_lock, args=(path, stop),
+                            name="semanticly-mint-lock", daemon=True)
+    beat.start()
     try:
         yield
     finally:
+        stop.set()
+        beat.join()
         MINT_LOCK_DEPTH[0] = 0
         try:
             if path.read_text(encoding="utf-8") == stamp:
-                path.unlink()
+                unlink_lock(path)
+        except OSError:
+            pass
+
+
+def touch_mint_lock(path: Path, stop: threading.Event) -> None:
+    """Set the mtime of the lock at `path` every quarter of MINT_DEADLINE until `stop` is set.
+
+    Each touch opens the file only for itself, so Windows can delete it
+    between touches.
+    """
+
+    while not stop.wait(MINT_DEADLINE / 4):
+        try:
+            os.utime(path)
         except OSError:
             pass
 
@@ -2428,7 +2450,8 @@ def mint_lock(deadline: float):
 def take_mint_lock(path: Path, deadline: float) -> str:
     """Make the lock file at `path` and answer what it holds, or raise MintLockLate.
 
-    A directory that cannot hold the file raises CliError.
+    A directory that cannot hold the file raises CliError. A create refused
+    until `deadline` raises MintLockLate.
     """
 
     try:
@@ -2440,10 +2463,9 @@ def take_mint_lock(path: Path, deadline: float) -> str:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
             take_over_stale(path)
-        except PermissionError as exc:
-            # Windows refuses a file whose delete is pending, and it still exists.
-            if not path.exists():
-                raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+        except PermissionError:
+            # Windows refuses a file whose delete is pending, so the create is tried again.
+            pass
         except OSError as exc:
             raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
         else:
@@ -2462,31 +2484,31 @@ def take_mint_lock(path: Path, deadline: float) -> str:
 
 
 def take_over_stale(path: Path) -> None:
-    """Delete the lock at `path` when it is older than twice MINT_DEADLINE.
+    """Delete the lock at `path` when it is untouched for twice MINT_DEADLINE.
 
-    Its age runs from the earlier of its recorded time and its mtime. It is
-    read again just before the delete, so a lock another run has just made
-    is kept.
+    Its age runs from its mtime, and its contents are never read, so no
+    handle on it stands in the way of its holder's delete on Windows.
     """
 
     try:
-        seen = path.read_text(encoding="utf-8")
-        written = path.stat().st_mtime
+        touched = path.stat().st_mtime
     except OSError:
         return
-    try:
-        taken = json.loads(seen).get("taken_at")
-    except (ValueError, AttributeError):
-        taken = None
-    if isinstance(taken, (int, float)) and not isinstance(taken, bool) and math.isfinite(taken):
-        written = min(written, taken)
-    if time.time() - written <= 2 * MINT_DEADLINE:
-        return
-    try:
-        if path.read_text(encoding="utf-8") == seen:
-            path.unlink()
-    except OSError:
-        pass
+    if time.time() - touched > 2 * MINT_DEADLINE:
+        unlink_lock(path)
+
+
+def unlink_lock(path: Path) -> None:
+    """Delete the lock at `path`, trying again while Windows refuses."""
+
+    for tried in range(1, MINT_LOCK_UNLINK_TRIES + 1):
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except OSError:
+            if tried == MINT_LOCK_UNLINK_TRIES:
+                return
+            time.sleep(MINT_LOCK_POLL)
 
 
 def recall_lines(body: dict) -> list[dict]:
