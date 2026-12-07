@@ -37,7 +37,7 @@ from test_resolve import (
     mint_answer,
     rows_at,
 )
-from test_semanticly import CLI_PATH, REPO_ROOT, cli
+from test_semanticly import CLI_PATH, REPO_ROOT, CliTestCase, cli
 
 REPO = "acme/support"
 SESSION = "s1"
@@ -2283,6 +2283,112 @@ class StartMintLockTests(ConcurrentRunsTestCase):
         """Drives `start_provision`'s MintLockLate arm for a reader."""
 
         self.assert_late_start("read", "reader")
+
+
+class MintLockWindowsRaceTests(CliTestCase):
+    """The mint's lock against the refusals Windows gives a file whose delete is pending.
+
+    The POSIX stand-ins cannot make Windows' sharing rules, so each test
+    drives `mint_lock` in process with `os.open`, `Path.exists` or
+    `Path.unlink` refusing on the lock file alone, in the order Windows
+    refuses. Every other file goes through untouched.
+    """
+
+    REAL_OPEN = staticmethod(os.open)
+    REAL_EXISTS = staticmethod(Path.exists)
+    REAL_UNLINK = staticmethod(Path.unlink)
+
+    def lock_path(self) -> Path:
+        return cli.config_home() / cli.MINT_LOCK
+
+    def refusing_create(self, times: int):
+        """`os.open` refusing the lock's exclusive create `times` times, as a pending delete does."""
+
+        refused = [0]
+
+        def fake(path, flags, *args, **kwargs):
+            if (Path(path).name == cli.MINT_LOCK and flags & os.O_EXCL
+                    and refused[0] < times):
+                refused[0] += 1
+                raise PermissionError(13, "Access is denied", str(path))
+            return self.REAL_OPEN(path, flags, *args, **kwargs)
+
+        return unittest.mock.patch.object(cli.os, "open", side_effect=fake)
+
+    def exists_answering(self, *answers):
+        """`Path.exists` on the lock answering `answers` in turn, an exception raised, then the truth."""
+
+        left = list(answers)
+
+        def fake(path, *args, **kwargs):
+            if path.name == cli.MINT_LOCK and left:
+                answer = left.pop(0)
+                if isinstance(answer, BaseException):
+                    raise answer
+                return answer
+            return self.REAL_EXISTS(path, *args, **kwargs)
+
+        return unittest.mock.patch.object(Path, "exists", autospec=True, side_effect=fake)
+
+    def refusing_delete(self, times: int):
+        """`Path.unlink` refusing the lock's delete `times` times, as an open handle does."""
+
+        refused = [0]
+
+        def fake(path, *args, **kwargs):
+            if path.name == cli.MINT_LOCK and refused[0] < times:
+                refused[0] += 1
+                raise PermissionError(13, "Access is denied", str(path))
+            return self.REAL_UNLINK(path, *args, **kwargs)
+
+        return unittest.mock.patch.object(Path, "unlink", autospec=True, side_effect=fake)
+
+    def assert_had(self, wait: float = 2.0) -> None:
+        """The lock is had within `wait` seconds."""
+
+        try:
+            with cli.mint_lock(time.monotonic() + wait):
+                pass
+        except (cli.CliError, OSError) as exc:
+            self.fail(f"the lock was not had: {exc!r}")
+
+    def test_a_lock_create_refused_while_no_file_is_there_is_retried_and_the_lock_is_had(self):
+        """Drives `take_mint_lock`'s PermissionError arm with `exists()` False, B24 §5."""
+
+        with self.refusing_create(1), self.exists_answering(False):
+            self.assert_had()
+
+    def test_a_lock_create_refused_while_the_check_for_the_file_fails_is_retried_and_the_lock_is_had(self):
+        """Drives `take_mint_lock`'s PermissionError arm with `exists()` raising, B24 §5."""
+
+        with self.refusing_create(1), \
+                self.exists_answering(PermissionError(13, "Access is denied")):
+            self.assert_had()
+
+    def test_a_release_whose_delete_is_refused_twice_still_frees_the_lock_for_the_next_run(self):
+        """Drives `mint_lock`'s release with the delete refused twice, B24 §6.2.
+
+        A lock left behind is fresh, so the next run would wait it out.
+        """
+
+        with self.refusing_delete(2):
+            self.assert_had()
+        self.assert_had(0.5)
+
+    def test_a_stale_lock_whose_delete_is_refused_twice_is_still_taken_over(self):
+        """Drives `take_over_stale` with the delete refused twice, B24 §6.2.
+
+        `mint_lock`'s own wait tries the takeover again on its next poll, so
+        the takeover's retry shows only here.
+        """
+
+        path = self.lock_path()
+        path.write_text("a lock left by a run that stopped", encoding="utf-8")
+        old = time.time() - 3 * cli.MINT_DEADLINE
+        os.utime(path, (old, old))
+        with self.refusing_delete(2):
+            cli.take_over_stale(path)
+        self.assertFalse(path.exists(), "the stale lock was kept")
 
 
 class MintRefusalStopTests(CaptureMintTestCase):

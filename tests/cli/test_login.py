@@ -59,6 +59,9 @@ JWT = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJlL
 CLI_TOKEN_PATH = "/mcp/cli-token"
 RESOURCE_DOC_PATH = "/.well-known/oauth-protected-resource/mcp"
 
+# Seconds a stalled keychain store sleeps, past every wait in the lock tests.
+STALLED_STORE = 30
+
 _browser_dir: TemporaryDirectory | None = None
 _previous_browser: str | None = None
 
@@ -1030,9 +1033,10 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
 class LoginMintLockTests(LoginTestCase):
     """`login --repo` mints under the lock that capture and start runs take (commit cb6e9a3).
 
-    The other run is a document upload, the real CLI in a child process under
-    the project's `.semanticly`. It shares the config folder, the keychain
-    stand-in and the mount, and nothing here names the lock file or reads it.
+    The other run is a document upload under the project's `.semanticly`, or
+    another `login` stalled in its keychain store, each the real CLI in a
+    child process. It shares the config folder, the keychain stand-in and the
+    mount, and nothing here names the lock file or reads it.
     """
 
     HOLDER_TOKEN = "slt_repo_holder_00112233445566778899aabb"
@@ -1095,20 +1099,21 @@ class LoginMintLockTests(LoginTestCase):
         copy.write_text(source.replace(probe, f"MINT_DEADLINE = {seconds}\n"), encoding="utf-8")
         return copy
 
-    def login_on_a_terminal(self, cli_path: Path, *argv: str, typed: str) -> tuple[int, str]:
-        """`cli_path` in its own process with a pseudo-terminal on stdin and stdout.
+    def start_on_a_terminal(self, cli_path: Path, *argv: str, typed: str) -> subprocess.Popen:
+        """`cli_path` started in its own process group with a pseudo-terminal on stdin and stdout.
 
-        `typed` waits in the terminal as the person's input. Answers the exit
-        code and stderr. The terminal's output is read and dropped, so the
-        run never blocks on it.
+        `typed` waits in the terminal as the person's input. The terminal's
+        output is read and dropped, so the run never blocks on it. Cleanup
+        kills the group, so a keychain tool the run left asleep goes too.
         """
 
         leader, follower = pty.openpty()
         process = subprocess.Popen([sys.executable, str(cli_path), *argv], env=dict(os.environ),
                                    stdin=follower, stdout=follower, stderr=subprocess.PIPE,
-                                   text=True)
+                                   text=True, start_new_session=True)
         os.close(follower)
-        self.addCleanup(self.end, process)
+        self.addCleanup(os.close, leader)
+        self.addCleanup(self.end_group, process)
         os.write(leader, typed.encode("utf-8"))
 
         def drain():
@@ -1116,12 +1121,40 @@ class LoginMintLockTests(LoginTestCase):
                 while os.read(leader, 4096):
                     pass
 
-        reader = threading.Thread(target=drain, daemon=True)
-        reader.start()
+        threading.Thread(target=drain, daemon=True).start()
+        return process
+
+    @staticmethod
+    def end_group(process: subprocess.Popen) -> None:
+        # macOS answers EPERM for a group whose leader has already exited.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.communicate(timeout=30)
+
+    def login_on_a_terminal(self, cli_path: Path, *argv: str, typed: str) -> tuple[int, str]:
+        """`start_on_a_terminal`, run to its end. Answers the exit code and stderr."""
+
+        process = self.start_on_a_terminal(cli_path, *argv, typed=typed)
         _, err = process.communicate(timeout=60)
-        reader.join(timeout=5)
-        os.close(leader)
         return process.returncode, err
+
+    def login_held_in_its_store(self, cli_path: Path) -> tuple[fakes.FakeMount, subprocess.Popen]:
+        """A `login --repo` whose keychain store of the repository's token stalls.
+
+        The run stays alive under the mint's lock, as one waiting on a macOS
+        keychain prompt does. Answers once its mint has reached the mount.
+        """
+
+        def mint(body):
+            return unscoped_answer() if body is None else repo_answer()
+
+        mount = self.lock_mount(mint, fakes.tool_result("", REPOS))
+        self.shim.slow_store(STALLED_STORE, account=f"{self.host()}:acme/support")
+        self.addCleanup(self.shim.slow_store, None)
+        holder = self.start_on_a_terminal(cli_path, "login", "--repo", "acme/support",
+                                          typed="\n")
+        self.await_repo_mint(mount, holder)
+        return mount, holder
 
     def test_login_with_a_repo_uses_a_token_another_run_stored_while_it_waited(self):
         """Drives `mint_repo_token`'s read once the lock is had, with `before` read as none.
@@ -1179,58 +1212,66 @@ class LoginMintLockTests(LoginTestCase):
         [listing] = self.requests_to(mount, "GET", BRANCHES_PATH)
         self.assertEqual(listing["headers"]["authorization"], f"Bearer {REPO_SECRET}")
 
-    @unittest.skipIf(os.name != "posix" or os.geteuid() == 0,
-                     "the lock is kept by a config folder its owner cannot write, "
-                     "which POSIX alone enforces and root ignores")
     def test_login_with_a_repo_that_cannot_take_the_lock_within_its_wait_says_held_and_mints_nothing(self):
-        """Drives `mint_repo_token`'s MintLockLate arm in a copy whose MINT_DEADLINE is 1 s.
+        """Drives `mint_repo_token`'s MintLockLate arm in copies whose MINT_DEADLINE is 1 s.
 
-        A frozen upload holds the lock. Once `login` has signed in, the mount
-        makes the config folder read-only, so `login` can neither make the
-        lock nor take over the frozen run's. A lock a run may take over once
-        it is stale is had within `login`'s wait, so this is how a wait ends
-        without it.
+        The holder is another `login` stalled in its keychain store, alive
+        under the lock for longer than this run's whole wait, which outlasts
+        2 x MINT_DEADLINE.
         """
 
         lowered = self.lowered_cli(1.0)
-        repo_mints: list[object] = []
-        lookups: list[object] = []
-
-        def mint(body):
-            if body is None:
-                return unscoped_answer()
-            repo_mints.append(body)
-            return fakes.stalled(repo_answer()) if len(repo_mints) == 1 else repo_answer()
-
-        def list_repos(arguments):
-            lookups.append(arguments)
-            if len(lookups) == 2:
-                self.home.chmod(0o500)
-            return fakes.tool_result("", REPOS)
-
-        self.addCleanup(self.home.chmod, 0o700)
-        mount = self.lock_mount(mint, list_repos)
-        other = self.holder()
-        self.await_repo_mint(mount, other)
-        os.kill(other.pid, signal.SIGSTOP)
+        mount, holder = self.login_held_in_its_store(lowered)
+        before = sequence(mount)
 
         started = time.monotonic()
         code, err = self.login_on_a_terminal(lowered, "login", "--repo", "acme/support",
                                              typed="\n")
 
+        self.assertEqual(sequence(mount), [*before, "mint unscoped", "tool list_repos"],
+                         "`login` took over a live holder's lock and minted")
         self.assertLess(time.monotonic() - started, 20)
         self.assertNotEqual(code, 0, err)
         said = [line for line in err.splitlines() if line.startswith("semanticly")]
         self.assertEqual(len(said), 1, err)
-        before, after = contract.MINT_LOCK_HELD.format(
+        before_path, after_path = contract.MINT_LOCK_HELD.format(
             path="\0", seconds="3", repo="acme/support").split("\0")
-        shape = re.fullmatch(re.escape(f"semanticly: {before}") + "(.+)" + re.escape(after),
-                             said[0])
+        shape = re.fullmatch(re.escape(f"semanticly: {before_path}") + "(.+)"
+                             + re.escape(after_path), said[0])
         self.assertIsNotNone(shape, said[0])
         self.assertTrue(shape.group(1).startswith(str(self.home)),
                         "the line names no path in the config folder")
-        self.assertEqual(sequence(mount), ["tool list_repos", "mint acme/support",
-                                           "mint unscoped", "tool list_repos"],
-                         "`login` sent a request after its wait")
+        self.assertIsNone(holder.poll(), "the holder ended inside its stalled store")
         self.assertIsNone(self.held())
+
+    def test_a_capture_run_does_not_take_over_the_lock_from_a_login_still_in_its_keychain_store(self):
+        """Drives `capture_mint`'s MintLockLate arm against a live holder older than 2 x MINT_DEADLINE.
+
+        Both runs are copies whose MINT_DEADLINE is 2 s. The upload starts
+        once the holder has held the lock past 2 x MINT_DEADLINE, so only the
+        holder's being alive keeps the lock its own.
+        """
+
+        lowered = self.lowered_cli(2.0)
+        mount, holder = self.login_held_in_its_store(lowered)
+        seen = time.monotonic()
+        while time.monotonic() < seen + 2 * 2.0 + 1.0:
+            time.sleep(0.05)
+
+        upload = subprocess.Popen(
+            [sys.executable, str(lowered), "ingest", "--repo", "acme/support", "--kind",
+             "document", "--file", str(self.document)],
+            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.end, upload)
+        out, err = upload.communicate(timeout=60)
+
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "the upload took over a live holder's lock and minted")
+        said = [line for line in err.splitlines() if line.startswith("semanticly")]
+        self.assertEqual(said, [f"semanticly: {contract.MINT_LATE.format(repo='acme/support')}"])
+        self.assertNotEqual(upload.returncode, 0)
+        self.assertEqual(out, "")
+        self.assertIsNone(holder.poll(), "the holder ended inside its stalled store")
+        self.assertIsNone(self.held())
+        self.assertNotIn("tool ingest", sequence(mount))
 

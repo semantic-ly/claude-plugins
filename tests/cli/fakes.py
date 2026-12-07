@@ -67,11 +67,34 @@ def attribute(args, name):
     return None
 
 
-def slow():
+def slow(account):
+    """Sleep before a store, of every account or of the one a test named."""
+
     try:
-        time.sleep(float(SLOW_STORE.read_text(encoding="utf-8")))
-    except (OSError, ValueError):
-        pass
+        text = SLOW_STORE.read_text(encoding="utf-8")
+    except OSError:
+        return
+    try:
+        seconds = float(text)
+    except ValueError:
+        try:
+            answer = json.loads(text)
+        except ValueError:
+            return
+        if answer["account"] != account:
+            return
+        seconds = answer["seconds"]
+    time.sleep(seconds)
+
+
+def stored_account(stdin):
+    """The account a `security -i` script adds, or None."""
+
+    for line in stdin.splitlines():
+        words = shlex.split(line)
+        if words[:1] == ["add-generic-password"]:
+            return flag(words, "-a")
+    return None
 
 
 def slow_read(account):
@@ -173,8 +196,10 @@ def main():
     stdin = sys.stdin.read()
 
     # The waits come first and outside the lock, so a slow run holds up no other.
-    if args[:1] in (["-i"], ["store"]):
-        slow()
+    if args[:1] == ["-i"]:
+        slow(stored_account(stdin))
+    elif args[:1] == ["store"]:
+        slow(attribute(args, "account"))
     elif args[:1] == ["find-generic-password"]:
         slow_read(flag(args, "-a"))
     elif args[:1] == ["lookup"]:
@@ -245,13 +270,20 @@ class KeychainShim:
         state["entries"].pop(f"{service}\n{account}", None)
         self.store.write_text(json.dumps(state), encoding="utf-8")
 
-    def slow_store(self, seconds: float | None) -> None:
-        """Make every store sleep `seconds` before it runs, or stop doing so with None."""
+    def slow_store(self, seconds: float | None, account: str | None = None) -> None:
+        """Make every store sleep `seconds` before it runs, or stop doing so with None.
+
+        With `account`, only a store of that account sleeps, as a macOS
+        keychain prompt holds one write while others go through.
+        """
 
         if seconds is None:
             self.slowness.unlink(missing_ok=True)
-        else:
+        elif account is None:
             self.slowness.write_text(str(seconds), encoding="utf-8")
+        else:
+            self.slowness.write_text(json.dumps({"account": account, "seconds": seconds}),
+                                     encoding="utf-8")
 
     def slow_read(self, account: str | None, seconds: float = 0) -> None:
         """Make every read of `account` sleep `seconds` before it answers, or stop with None.
