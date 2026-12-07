@@ -739,9 +739,9 @@ README_MINT_ROW = (
     "Semantic.ly then refuses its uploads and facts for want of a branch until you run "
     "`semanticly init` in that project or bind a branch in the console. Nothing is requested in "
     "a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, "
-    "or your keychain would not store a token, nothing is requested until you run "
-    "`semanticly login --repo` or `semanticly init` in your own terminal. | A `.semanticly` "
-    "file |")
+    "except when it asks you to sign in again or to wait, or after your keychain would not store "
+    "a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` "
+    "in your own terminal. | A `.semanticly` file |")
 README_MINT_ROW_OPENING = (
     "| Before an upload from a project whose `.semanticly` file names the repository,")
 README_NO_BRANCH_SENTENCE = (

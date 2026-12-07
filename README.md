@@ -168,8 +168,8 @@ repository and this computer holds no token for it, the first upload or
 without `semanticly init`. That first upload can be the background upload
 of earlier transcripts at a session start, so the token request can go out
 as the session opens, before you type anything. Once you can write to that
-repository, the project's sessions and earlier transcripts are uploaded
-there.
+repository, the project's sessions, its earlier transcripts and the project
+and feedback entries of Claude Code's memory for it are uploaded there.
 
 A `.semanticly` file sends a project's uploads to another repository, and it
 does not stop them. `"capture": false` stops them. To stop all sending, turn
@@ -211,7 +211,7 @@ name.
 | `semanticly login --repo`, `semanticly login` in a project with a `.semanticly` file, and `semanticly init`, each in your own terminal | A request for the list of repositories you can read, and a request for a token for the repository you name or pick. Then a request for its branches, and two requests that either bind the CLI and Claude Code to the branch you pick or create a branch of your own. They carry the repository's name, the branch's name and the id of Claude Code's connector. Run without a terminal, `login` sends nothing after your sign-in and binds nothing. | Your sign-in |
 | Each session start in a project with no `.semanticly` file, while you are signed in | A request for the list of repositories you can read, which also says whether a default applies. It has no arguments, so no session id is in it either. It is sent once at each session start, and a second time only when the first got no answer. The plugin sends it before anything else, so it knows the repository before a prompt or a transcript leaves the machine. | No `.semanticly` file |
 | The same moments, under a default that `semanticly login` showed you | A request for a token for the default repository, at any session start where this machine holds none, whether you read the repository or write to it. When you can write to it, a request to create your branch or to report it, at every session start. With each new token, a second branch request for Claude Code's connector. Under a default that `login` has not shown you, a session start sends the list request alone. When the server refuses the token, or your keychain would not store one, no new token is requested until you run `semanticly login`. | A default |
-| Before an upload from a project whose `.semanticly` file names the repository, by the plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or `/semanticly:remember` writes there | A request for a token for the repository the file names, when this computer holds none. Before it goes, the list request, to check that the repository is not the default that applies to you. It carries the repository's name. No branch request goes with it. A token requested this way may have no branch at first, and Semantic.ly then refuses its uploads and facts for want of a branch until you run `semanticly init` in that project or bind a branch in the console. Nothing is requested in a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, or your keychain would not store a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` in your own terminal. | A `.semanticly` file |
+| Before an upload from a project whose `.semanticly` file names the repository, by the plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or `/semanticly:remember` writes there | A request for a token for the repository the file names, when this computer holds none. Before it goes, the list request, to check that the repository is not the default that applies to you. It carries the repository's name. No branch request goes with it. A token requested this way may have no branch at first, and Semantic.ly then refuses its uploads and facts for want of a branch until you run `semanticly init` in that project or bind a branch in the console. Nothing is requested in a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, except when it asks you to sign in again or to wait, or after your keychain would not store a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` in your own terminal. | A `.semanticly` file |
 
 #### Commands
 
@@ -227,7 +227,7 @@ it then sends what the command sends when you run it.
 | `/semanticly:recall` | The text given to the command, by you or by Claude when it runs the command itself, as a search query. In a project with no `.semanticly` file, the list request goes first, once. | Either |
 | `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` file names a repository this computer holds no token for, the list request and a request for a token go first, once, as "Requests with no prompt and no transcript" says. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
 | `/semanticly:init` | A request for your sign-in's own details, and the list request. The command sends two list requests in a project with no `.semanticly` file and one in a project with one. When your keychain holds the repository's token, it also asks for the repository's branches, with one request under a default and two under a `.semanticly` file. None of these carries a prompt, a transcript or a project's name. | Your sign-in |
-| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` file names the repository and this computer holds no token for it, `remember` and `ingest` first send the list request and a request for a token. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` file names the repository and this computer holds no token for it, `remember` and `ingest` first send the list request and a request for a token, as "Requests with no prompt and no transcript" says. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
 | `semanticly resolve-repo` | Without `--session`, the list request, when neither `--repo` nor a `.semanticly` file names the repository. With `--session=ID`, the requests of a session start, as the last two rows of "Requests with no prompt and no transcript" list them. Under a default that `login` showed you, those include the token request and the branch requests. It also writes a record for that session under `~/.semanticly`. None of these carries a prompt, a transcript or a project's name. The plugin's session-start hook runs this command with `--session`. | Your sign-in |
 
 Under a default, a command in Claude Code or a hand-run CLI call sends its
@@ -277,9 +277,9 @@ If a secret appears in the text of the conversation, it is part of the upload.
 - Under a `.semanticly` file, a session start can send one request that asks
   how far one earlier session was uploaded. It names that session's id and
   carries no transcript text. When this computer holds no token for the
-  repository, the list request and a request for a token go first, once.
-  The server refuses the request about the earlier session, and nothing
-  follows.
+  repository, the list request and a request for a token go first, once, as
+  "Requests with no prompt and no transcript" says. The server refuses the
+  request about the earlier session, and nothing follows.
 
 ### In Claude.ai, Claude Desktop and Cowork
 
@@ -474,6 +474,13 @@ The plugin's privacy policy is at
    inside the project. You need write access to the repository. If you set
    `SEMANTICLY_TOKEN`, unset it for this run, because under it `init` only
    lists the repositories and binds nothing.
+
+   A project you clone can come with its own `.semanticly` file. Run this
+   step in that project too, so that its uploads and facts land. The token
+   that the plugin requests for the file's repository may have no branch,
+   and Semantic.ly then refuses its uploads and facts until you run `init`
+   in the project or bind a branch in the console. Pick the repository the
+   file names, or name it with `--repo`.
 
    ```bash
    semanticly init
