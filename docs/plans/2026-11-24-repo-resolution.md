@@ -30,6 +30,7 @@
 | PR #7, the owner's answer to question B20 and `claude-platform-expert`'s answer to question B21 | PR #7's merge as `0f259e3` on 2026-12-03, with Tasks 15.14 to 15.17. The owner's "no" to B20 on 2026-12-05. `claude-platform-expert`'s answer to B21 on 2026-12-05, from Claude Code 2.1.311's documents and a sandboxed local test, citing https://code.claude.com/docs/en/plugins/loading.md, https://code.claude.com/docs/en/plugins/install.md, https://code.claude.com/docs/en/plugins/host-marketplace.md, https://code.claude.com/docs/en/plugins-reference, https://claude.com/docs/plugins/overview and https://claude.com/docs/cowork/guide/plugins.md | Recorded in §1.2 and questions B20 and B21 (§12.2). B21's answer adds the version note of §10.2, §10.7 and Task 16 |
 | The owner's rulings and reports of 2026-12-05 | D85 "no". Task 16 "not yet". `init` writes `.semanticly` only once the branch is settled, and the README says so. Step 4's bare `init` and the Windows bullet's `python semanticly init`. The Cowork section's sign-in paragraphs. A throwaway probe plugin for the unified claude.ai experience, written and not run. A research write-up on silent capture, a Claude Doc, recorded as existing and nothing more. `ingest` mints its own repository token | Recorded in §12.0. The commits are `058cf86`, `cbdb4d7`, `dc7304c`, `d206942`, `8bff0aa` and `3b0dc34`. Task 15.18 builds the mint |
 | The owner's rulings of 2026-12-06 | Four recommendations on the capture mint, accepted. Then, relayed by the coordinator, a widened trust step and three rulings on it. Then the owner's last ruling of the day, which drops the trust step entirely and overrides the trust rulings recorded in `d82cbe1`. `claude-platform-expert`'s answers to questions B22 and B23 | Recorded in §12.0, §12.2 and Task 15.181. Questions S7 to S9 hold the server asks, and Task 15.18 builds the mint and the expiry arm |
+| The Task 15.18 fix brief, round 1, 2026-12-06 | hook-reviewer's and privacy-auditor's reads of `19398d5` as F1 to F6, with the README bytes and the plan items, and the controller's ruling on F3 at its end. A working note outside the repository. The commits `0276c61` to `cb6e9a3` | Recorded in §12.0 and Tasks 15.181 to 15.189. Its strings are Task 15.187's, and its README bytes are Task 15.188's |
 
 - Where the contract and the rulings disagree, the contract wins on bytes and the rulings win on intent.
 - Each such disagreement is a question in §12.
@@ -41,9 +42,9 @@
 | Repository | `semantic-ly/claude-plugins` |
 | Branch | `feat/add-connection-modifications`, at `3b0dc34` before the revision of 2026-12-06. `git log origin/main..HEAD` lists seven commits, `09bba72` and the six of 2026-12-05, `058cf86` to `3b0dc34`. It printed nothing at `0f259e3`, before the revision of 2026-12-05. PR #7 merged the branch's `7b19b4d` to `c76371c`, through the sync merges `46643e2` and `022ec04` |
 | `main` | `0f259e3` on `origin/main`, at `0.1.0`, since PR #7 merged on 2026-12-03 (the merge commit's date) with Task 15.8's passes and Tasks 15.14 to 15.17. Its parents are `cae1602` and `022ec04`. Outside `docs/plans/`, its tree equals `d1e1079` (`git diff --stat d1e1079 0f259e3`). PR #6 had merged as `cae1602` on 2026-12-02, and PR #5 as `71bd3ab` on 2026-12-01. Tag `v0.1.0` is on `18085bd`, so the merge published nothing |
-| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README. Revised on 2026-12-01 at `956f24c`, which `main` also holds, for gate G2's pass and rulings D75 to D77, which add Task 20. Task 20 awaits answers to questions D78 to D83 and B18, and each has a default it can build on. Revised again on 2026-12-01 at `840834d` for the owner's later rulings D80, D81 and D84 and for the reviews of `f46f567`. Task 20 now awaits answers to questions D78, D79, D82, D83, D85, D86 and B18, and each has a default it can build on. Revised again on 2026-12-01 after `d35c41e` for the reviews of `d35c41e` by release-engineer, privacy-auditor and scope-keeper, and for the owner's ruling D87. Revised again on 2026-12-01 after `5b096e4` for the re-checks of `5b096e4`. release-engineer gave a go, privacy-auditor raised F1 to F4, and scope-keeper raised one question and four stale passages. The owner reconfirmed D87 that day. Revised again after `f9faeae` for privacy-auditor's narrow check, and the controller took question D88's alternative under D87. Task 20 was then built and merged as PR #4. Revised again on 2026-12-01 at `460f02f` for Task 20's build reviews and fix round, the owner's Task 20.7 checks, a server error the owner met, and the owner's ruling D89, which adds Task 21. Task 21 is ready to build, and its step 1 is in `460f02f`. Questions D78, D79, D82, D83, D85, D86, D90, D91 and B18 stay open, and each has a default the build can take. Revised again on 2026-12-01 at `71bd3ab`, after PR #5 merged Task 21, for question D90's rerun, privacy L1 and finding 8, build-review F3, the owner's Claude Code facts, the Windows tester and server PR #88. Task 15 gains Tasks 15.3 to 15.12, and Task 22 is new. Questions D92 to D99, B19 and S4 are new, and each has a default. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, which Task 15.13 builds. D100 and S5 are new. The owner says server PRs #88 and #89 were deployed on 2026-12-02. Revised again after scope-keeper's review of this revision and the merge of server PR #88 on 2026-12-02. Revised again on 2026-12-02 for `claude-platform-expert`'s answers to question B19 (a), (b), (c) and (e) and its new point (f). They add Task 15.7 changes 7 and 8, test P-22, one change to the committed Windows checklist and question D101, and they give Task 22 the control's real label. Revised again after `8ed5943`. The owner ruled D100 and D101 at their defaults on 2026-12-02. Task 15.5's fixture is recorded and picks `15-readme-command-after-dropped`, so question D96's disclosure is not triggered. Task 15.12 step 1 gains `VARIANT_5`, and Task 15.13 gains the README's reminder row and test R-14. Synced on 2026-12-02 at `695098c`, after PR #6 merged as `cae1602`, by Task 15.8's first pass. It folds the Task 15 fix round's bytes into Task 15's blocks, adds §11.2's owed rows, and records questions S5 and S6 as open for the owner. Its second pass the same day brings §3, §4, §5.911, §6, §8.2, §8.6 and §8.7 to the shipped files, so Task 15.8's done-check holds. Revised again on 2026-12-02 after `9581f2b` for the plan items of scope-keeper's and privacy-auditor's re-audit of `cae1602..9581f2b` (Task 15.12 step 16). The server repository is named by PR number alone, and no server source path or `gh` command naming it remains. §1.1, §3.8, §6.251, §8.6 claims 126, 127, 129, 132 to 134 and 136, §10.1, §10.2, §11.1 to §11.3, §12.0, questions B19 (d), D92, S4 and S6, §13.1, §13.3, §14.4, §14.6 and Tasks 15.8, 15.9, 16, 22 and 23 change. Question S6 widens to one report, at its default. Revised again on 2026-12-02 at `8e4322f`, after the re-audit's fix round was built, red first in `55d1972`. Task 15.14 is new and holds the fix round's bytes and tests. §1.1, §1.4, §4, §6.24, §6.251, §6.82, §8.21, §8.22, §8.27, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2, question D88, and Tasks 15, 15.4, 15.7, 15.8, 15.10 to 15.12, 22.4 and 22.6 change. Task 15.8's byte checks hold at `8e4322f`. Revised again on 2026-12-02 at `03ea511`, after hook-reviewer's and privacy-auditor's reads of `8e4322f` (step 16e) and the second fix round they started, red first in `2a59519`. Task 15.15 is new and holds that round's bytes and tests. §1.1, §1.4, §3.7, §3.11, §6.251, §6.82 row 5a, §8.21, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2 rows `hk-5a`, `sk-37`, `sk-39` and `rd-138`, the new row `rd-140`, and Tasks 15, 15.8, 15.10 to 15.12, 15.14 and 22.4 change. Task 15.8's byte checks hold at `03ea511` (its fourth pass). Revised again on 2026-12-02 at `d967d68`, after privacy-auditor's read of `03ea511` (step 16i), the last re-audit round, and the third fix round it started, red first in `b0a0308`. Task 15.16 is new and holds that round's bytes and tests. §1.1, §1.4, §6.24, §6.82 row 1a, §8.21, §8.22, §8.6 claims 133 and 135, §8.7, §9.93, §11.2 rows `hk-1a`, `rd-63`, `rd-124` and `rd-138`, §11.3, and Tasks 15, 15.4, 15.8, 15.10 to 15.12, 15.14 and 15.15 change. Task 15.8's byte checks hold at `d967d68` (its fifth pass). Revised again on 2026-12-03 at `d1e1079` for the owner's ruling of that day, which removes `privacyPolicyUrl` from `plugin.json` and puts the link in the README. It was built red first in `fbb827c`. Task 15.17 is new and holds its bytes and tests, and questions B20 and B21 are new, each with a default. §1.1, §1.2, §1.4, §8.2, §8.6 claim 139, §8.7, §9.93, §10.8, §11.1 to §11.3 with the new row `rd-141`, §12, §12.0, §12.2, §13.1, §13.2, §14.4, §14.6 and Task 15 change. Task 15.8's byte checks hold at `d1e1079` (its sixth pass, Task 15.177). Revised again on 2026-12-05 at `0f259e3`, after PR #7 merged Tasks 15.14 to 15.17, for the owner's "no" to question B20 and `claude-platform-expert`'s answer to question B21. B20 is closed. B21 is answered for Claude Code and open in part for Claude Desktop and Cowork. §1.1, §1.2, §7.44, §8.6 claim 139, §10.2, §10.7, §10.9, §11.2 row `rd-141`, §11.3, §12, §12.0, §12.2, §13.1, §13.2, and Tasks 15, 15.12, 15.17 and 16 change. No fenced block changes, so Task 15.8's byte checks were not re-run, and the sixth pass holds. Revised again on 2026-12-06 at `3b0dc34` for the owner's rulings and reports of 2026-12-05 and the owner's rulings of 2026-12-06. D85 is answered "no", Task 16 waits for a fresh yes, and the six commits of 2026-12-05 are recorded. Task 15.18 is new. It holds the capture mint and the expiry arm. Questions B22, B23, D104, D105, D109 and S7 to S9 are new. §1.1, §1.2, §1.4, §8.7, §11.1 to §11.3, §12, §12.0, §12.2, §12.4, §12.5, §13.1, §13.3 and Tasks 15 and 16 change. No earlier fenced block changes. That revision was committed as `d82cbe1` with a per-folder trust step. Revised again the same day after the owner dropped the trust step entirely. Task 15.18 loses the trust store, the `trust` and `untrust` commands, the upload gate, every trust string and the README's trust changes, and keeps the mint for every `ingest` arm under a `.semanticly` file. Tasks 15.185 and 15.186 keep their numbers as withdrawal records. Questions D102, D103, D106 to D108 and D110 to D113 are withdrawn and not reused. B22 and B23 are answered. §6.13 and §14.2 return to their earlier text. `cbdb4d7` and `3b0dc34` changed `README.md` lines 461 to 486, 608 to 613 and 670 to 684, so §8.22's block and Task 20.5's Cowork block no longer equal the README. The merged README is the text of record, and Task 15.8's next pass re-copies them |
+| Status | Phase A answered; ready for Phase B after review. Revised on 2026-11-28 for gate G1's results and the owner's answer to A10. Tasks 0 and 2 are built, at `e88f520`. Revised on 2026-11-30 at `3391675` for gate G2's refused attempt and the owner's rulings of that day, which add Task 17. Revised again at `e1720b8` for scope-keeper's Task 17 review, which adds ruling TF-1 and Task 18 and brings §8.2 to the merged README. Revised on 2026-12-01 at `956f24c`, which `main` also holds, for gate G2's pass and rulings D75 to D77, which add Task 20. Task 20 awaits answers to questions D78 to D83 and B18, and each has a default it can build on. Revised again on 2026-12-01 at `840834d` for the owner's later rulings D80, D81 and D84 and for the reviews of `f46f567`. Task 20 now awaits answers to questions D78, D79, D82, D83, D85, D86 and B18, and each has a default it can build on. Revised again on 2026-12-01 after `d35c41e` for the reviews of `d35c41e` by release-engineer, privacy-auditor and scope-keeper, and for the owner's ruling D87. Revised again on 2026-12-01 after `5b096e4` for the re-checks of `5b096e4`. release-engineer gave a go, privacy-auditor raised F1 to F4, and scope-keeper raised one question and four stale passages. The owner reconfirmed D87 that day. Revised again after `f9faeae` for privacy-auditor's narrow check, and the controller took question D88's alternative under D87. Task 20 was then built and merged as PR #4. Revised again on 2026-12-01 at `460f02f` for Task 20's build reviews and fix round, the owner's Task 20.7 checks, a server error the owner met, and the owner's ruling D89, which adds Task 21. Task 21 is ready to build, and its step 1 is in `460f02f`. Questions D78, D79, D82, D83, D85, D86, D90, D91 and B18 stay open, and each has a default the build can take. Revised again on 2026-12-01 at `71bd3ab`, after PR #5 merged Task 21, for question D90's rerun, privacy L1 and finding 8, build-review F3, the owner's Claude Code facts, the Windows tester and server PR #88. Task 15 gains Tasks 15.3 to 15.12, and Task 22 is new. Questions D92 to D99, B19 and S4 are new, and each has a default. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, which Task 15.13 builds. D100 and S5 are new. The owner says server PRs #88 and #89 were deployed on 2026-12-02. Revised again after scope-keeper's review of this revision and the merge of server PR #88 on 2026-12-02. Revised again on 2026-12-02 for `claude-platform-expert`'s answers to question B19 (a), (b), (c) and (e) and its new point (f). They add Task 15.7 changes 7 and 8, test P-22, one change to the committed Windows checklist and question D101, and they give Task 22 the control's real label. Revised again after `8ed5943`. The owner ruled D100 and D101 at their defaults on 2026-12-02. Task 15.5's fixture is recorded and picks `15-readme-command-after-dropped`, so question D96's disclosure is not triggered. Task 15.12 step 1 gains `VARIANT_5`, and Task 15.13 gains the README's reminder row and test R-14. Synced on 2026-12-02 at `695098c`, after PR #6 merged as `cae1602`, by Task 15.8's first pass. It folds the Task 15 fix round's bytes into Task 15's blocks, adds §11.2's owed rows, and records questions S5 and S6 as open for the owner. Its second pass the same day brings §3, §4, §5.911, §6, §8.2, §8.6 and §8.7 to the shipped files, so Task 15.8's done-check holds. Revised again on 2026-12-02 after `9581f2b` for the plan items of scope-keeper's and privacy-auditor's re-audit of `cae1602..9581f2b` (Task 15.12 step 16). The server repository is named by PR number alone, and no server source path or `gh` command naming it remains. §1.1, §3.8, §6.251, §8.6 claims 126, 127, 129, 132 to 134 and 136, §10.1, §10.2, §11.1 to §11.3, §12.0, questions B19 (d), D92, S4 and S6, §13.1, §13.3, §14.4, §14.6 and Tasks 15.8, 15.9, 16, 22 and 23 change. Question S6 widens to one report, at its default. Revised again on 2026-12-02 at `8e4322f`, after the re-audit's fix round was built, red first in `55d1972`. Task 15.14 is new and holds the fix round's bytes and tests. §1.1, §1.4, §4, §6.24, §6.251, §6.82, §8.21, §8.22, §8.27, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2, question D88, and Tasks 15, 15.4, 15.7, 15.8, 15.10 to 15.12, 22.4 and 22.6 change. Task 15.8's byte checks hold at `8e4322f`. Revised again on 2026-12-02 at `03ea511`, after hook-reviewer's and privacy-auditor's reads of `8e4322f` (step 16e) and the second fix round they started, red first in `2a59519`. Task 15.15 is new and holds that round's bytes and tests. §1.1, §1.4, §3.7, §3.11, §6.251, §6.82 row 5a, §8.21, §8.6 claims 133, 135 and 137, §8.7, §9.93, §11.1, §11.2 rows `hk-5a`, `sk-37`, `sk-39` and `rd-138`, the new row `rd-140`, and Tasks 15, 15.8, 15.10 to 15.12, 15.14 and 22.4 change. Task 15.8's byte checks hold at `03ea511` (its fourth pass). Revised again on 2026-12-02 at `d967d68`, after privacy-auditor's read of `03ea511` (step 16i), the last re-audit round, and the third fix round it started, red first in `b0a0308`. Task 15.16 is new and holds that round's bytes and tests. §1.1, §1.4, §6.24, §6.82 row 1a, §8.21, §8.22, §8.6 claims 133 and 135, §8.7, §9.93, §11.2 rows `hk-1a`, `rd-63`, `rd-124` and `rd-138`, §11.3, and Tasks 15, 15.4, 15.8, 15.10 to 15.12, 15.14 and 15.15 change. Task 15.8's byte checks hold at `d967d68` (its fifth pass). Revised again on 2026-12-03 at `d1e1079` for the owner's ruling of that day, which removes `privacyPolicyUrl` from `plugin.json` and puts the link in the README. It was built red first in `fbb827c`. Task 15.17 is new and holds its bytes and tests, and questions B20 and B21 are new, each with a default. §1.1, §1.2, §1.4, §8.2, §8.6 claim 139, §8.7, §9.93, §10.8, §11.1 to §11.3 with the new row `rd-141`, §12, §12.0, §12.2, §13.1, §13.2, §14.4, §14.6 and Task 15 change. Task 15.8's byte checks hold at `d1e1079` (its sixth pass, Task 15.177). Revised again on 2026-12-05 at `0f259e3`, after PR #7 merged Tasks 15.14 to 15.17, for the owner's "no" to question B20 and `claude-platform-expert`'s answer to question B21. B20 is closed. B21 is answered for Claude Code and open in part for Claude Desktop and Cowork. §1.1, §1.2, §7.44, §8.6 claim 139, §10.2, §10.7, §10.9, §11.2 row `rd-141`, §11.3, §12, §12.0, §12.2, §13.1, §13.2, and Tasks 15, 15.12, 15.17 and 16 change. No fenced block changes, so Task 15.8's byte checks were not re-run, and the sixth pass holds. Revised again on 2026-12-06 at `3b0dc34` for the owner's rulings and reports of 2026-12-05 and the owner's rulings of 2026-12-06. D85 is answered "no", Task 16 waits for a fresh yes, and the six commits of 2026-12-05 are recorded. Task 15.18 is new. It holds the capture mint and the expiry arm. Questions B22, B23, D104, D105, D109 and S7 to S9 are new. §1.1, §1.2, §1.4, §8.7, §11.1 to §11.3, §12, §12.0, §12.2, §12.4, §12.5, §13.1, §13.3 and Tasks 15 and 16 change. No earlier fenced block changes. That revision was committed as `d82cbe1` with a per-folder trust step. Revised again the same day after the owner dropped the trust step entirely. Task 15.18 loses the trust store, the `trust` and `untrust` commands, the upload gate, every trust string and the README's trust changes, and keeps the mint for every `ingest` arm under a `.semanticly` file. Tasks 15.185 and 15.186 keep their numbers as withdrawal records. Questions D102, D103, D106 to D108 and D110 to D113 are withdrawn and not reused. B22 and B23 are answered. §6.13 and §14.2 return to their earlier text. `cbdb4d7` and `3b0dc34` changed `README.md` lines 461 to 486, 608 to 613 and 670 to 684, so §8.22's block and Task 20.5's Cowork block no longer equal the README. The merged README is the text of record, and Task 15.8's next pass re-copies them. Revised again on 2026-12-06 at `cb6e9a3` for Task 15.18's build, its fix round F1 to F6, the controller's ruling on F3, the lock over every mint, and the README bytes of `cb75d83`. Question B24 is new. §1.1, §1.2, §1.4, §5.52, §8.7, §9.93, §11.1 to §11.3, §12, §12.0, question D109, §13.1, Task 15's checklist, and Tasks 15.181, 15.183 to 15.185 and 15.187 to 15.189 change. Task 15.188's blocks are new, and §8.21's block no longer equals the README |
 | Line references | The files at commit `6b62e34`. The plugin, the tests, the workflows and the README are byte-identical to `046ddd5`, where this plan first read them. `git diff --stat 046ddd5 6b62e34` lists files under `.claude/agents/` alone |
-| Phase B | Under way. Tasks 0 to 14 and 17 to 21 are done. Tasks 22 and 23 are built, and Task 22.8 step 7, the owner's check, is open. `main` holds all of them since `cae1602` (from `git log`). Task 15 is built and merged, and Task 15.8 has synced this plan. Step 16's re-audit ran, and its fix round, Task 15.14, is built and folded here. Step 16e's reads ran, and their fix round, Task 15.15, is built and folded here. Step 16i's read ran, and its fix round, Task 15.16, the last, is built and folded here. The owner's ruling of 2026-12-03, Task 15.17, is built and folded here. Tasks 15.14 to 15.17 merged as PR #7 (`0f259e3`). Step 16's README handoff is under way. tester-docs is writing its note at `.superpowers/sdd/2026-11-24-repo-resolution/readme-handoff.md`, a git-ignored path, and the closing summary follows it. Task 15.1 is open. The owner's README and `init` rulings of 2026-12-05 are built on the branch, red first, in `058cf86` to `3b0dc34`, and are not merged. Task 15.18 is new on 2026-12-06 and not started. Task 16, the version bump, remains, and the owner said "not yet" on 2026-12-05 (§13.1) |
+| Phase B | Under way. Tasks 0 to 14 and 17 to 21 are done. Tasks 22 and 23 are built, and Task 22.8 step 7, the owner's check, is open. `main` holds all of them since `cae1602` (from `git log`). Task 15 is built and merged, and Task 15.8 has synced this plan. Step 16's re-audit ran, and its fix round, Task 15.14, is built and folded here. Step 16e's reads ran, and their fix round, Task 15.15, is built and folded here. Step 16i's read ran, and its fix round, Task 15.16, the last, is built and folded here. The owner's ruling of 2026-12-03, Task 15.17, is built and folded here. Tasks 15.14 to 15.17 merged as PR #7 (`0f259e3`). Step 16's README handoff is under way. tester-docs is writing its note at `.superpowers/sdd/2026-11-24-repo-resolution/readme-handoff.md`, a git-ignored path, and the closing summary follows it. Task 15.1 is open. The owner's README and `init` rulings of 2026-12-05 are built on the branch, red first, in `058cf86` to `3b0dc34`, and are not merged. Task 15.18 is new on 2026-12-06. It is built, with its fix round and the lock extension, in `0276c61` to `cb6e9a3`, and not merged. test-engineer's lock tests and the reviews of Task 15.189 steps 12 to 14 remain. Task 16, the version bump, remains, and the owner said "not yet" on 2026-12-05 (§13.1) |
 | Files changed by Phase A | This plan and no other file |
 
 ### 1.3 Reading conventions
@@ -80,7 +81,7 @@
 | Commands, skill | On the Cowork and chat road, `/semanticly:init` calls `choose_repository` when it exists, and `recall` and `remember` do when nothing resolves, with `list_repos` as the fallback (D92) | Task 22 |
 | Skill | The label table reads `[term:superseded_by f-N]` and `[term:use_instead f-N]`, and says an older server sends no id. No outbound path changes | Task 23 |
 | Manifest, README | `privacyPolicyUrl` leaves `plugin.json`, and the README gains a "Privacy" section that links the same URL (the owner's ruling of 2026-12-03). The version stays `0.1.0`. No outbound path changes | Task 15.17 |
-| CLI, README | Every `ingest` arm and `remember` may mint the repository token themselves, through `capture_token`, when a `.semanticly` file names the repository, under seven conditions. They never mint in Cowork or under a default, and never provision. An expiry the server names deletes the token and mints once more. The README's sends table gains the mint row | Task 15.18 |
+| CLI, README | Every `ingest` arm and `remember` may mint the repository token themselves, through `capture_token`, when a `.semanticly` file names the repository, under seven conditions. They never mint in Cowork or under a default, and never provision. An expiry the server names deletes the token and mints once more. A lock file lets one run mint at a time, session start's, `login`'s and `init`'s mints included, and a refused mint stops further capture mints. The README gains the mint row, a cloned-project paragraph and three sentences on when the mint goes, and its step 4 narrows to a project with no `.semanticly` file | Task 15.18 |
 
 This round widens what the plugin sends, by the owner's ruling. Four facts state the widening.
 
@@ -131,6 +132,11 @@ Task 15.18, from the owner's rulings of 2026-12-05 and 2026-12-06, widens what t
 - **The capture mint (§8.7 row 16).** Before an upload by any `ingest` arm, or a `remember`, to a repository a `.semanticly` file names, with no keychain token for it, the CLI sends one argument-less `list_repos` read and `POST /mcp/cli-token` with `{"repo": "<org/slug>"}`. Before, the CLI refused with no request. It never mints in Cowork, under `SEMANTICLY_TOKEN` or for a default.
 - **The uploads that follow (§8.7 rows 8, 10, 11, 13 and 14).** The sweep, the slice, the memory upload, the fact and a hand-run `ingest` now go where before they were refused for want of a token. Each keeps its other gates. Until question S7's ask holds, a minted token's first call meets `no_branch`, and nothing lands until the person binds a branch.
 - **The expiry re-mint (§8.7 row 17).** Once question S8 names an expiry code, a refused upload or `remember` deletes the token, sends row 16's requests once more, and sends the same call once more. Until then it never fires.
+
+Task 15.18's fix round and `cb6e9a3` narrow four of those paths and add no route (Task 15.183).
+
+- **The capture mint (§8.7 row 16).** A run whose local checks fail sends neither of its requests. A keychain read that fails or does not answer sends neither. One run mints at a time under a lock file, so two capture hooks started together send one mint, and a run that does not get the lock inside its 10-second window sends no mint. A mint refused with a 4xx other than `401`, `408` or `429` writes the mint stop, so later runs send no mint until `semanticly login --repo` or `semanticly init` in a terminal clears it.
+- **The mint of `login`, `init` and session start (§8.7 rows 2, 3 and 6).** Each takes the same lock. A `login` or `init` that does not get it in 21 seconds sends no mint. A start run that does not get it by its deadline sends no mint and reports `unanswered`.
 
 §8.7 lists every outbound path, and every README statement is checked against it.
 
@@ -1526,6 +1532,7 @@ The run is the start run, `resolve-repo --session=ID`. Under a default it takes 
   - A repository-token call that does not finish, a read or a write, reads `provision.status` `unanswered` at any time. The run sends no mint and writes no mint stop (tests C-156, C-157). Only a keychain tool that ran and failed writes a stop.
   - A read of the unscoped token that does not finish makes the lookup `unavailable`.
   - `unanswered` lets the prompt and capture hooks send under an announced default, because each reads the keychain in its own run. A keychain that hangs once does not silence the session, and the next session start tries again.
+  - Since `cb6e9a3` step 3's mint runs under the capture mint's lock (Task 15.183). Once it holds the lock, the run checks the stop and reads the keychain again, and uses a token another run stored meanwhile. A lock not had by the deadline reads `unanswered`, or `reader` at `read`, prints `15-mint-lock-timed-out`, sends no mint and writes no stop.
 - A step it did not finish reports its own failure. A lookup reports `reason` `unavailable`, a mint not made reports `no_token`, and a `{}` call not answered reports `unanswered`. The run then writes the record and prints its line.
 - The real worst case is therefore about 13 seconds for the run. The helper's kill at 15 seconds stays as the backstop for a run that hangs outside a request (derived, question D63).
 - The record is written last because it carries `provision`, and step 4 is where the run learns it.
@@ -4881,7 +4888,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 | 13 | `/semanticly:remember` and the CLI's `remember` | `list_repos` with `{}` in the same case, then `remember`, resent on `branch_pending` at the server's interval for 20 seconds in total | the unscoped token, then the repository token | the fact and the topic | signed in, with the repository token held, or minted by row 16. Under a default, `login` in a terminal showed the statements |
 | 14 | The CLI's `ingest --transcript`, `--memory-dir`, `--file`, `--kind document`, `--sweep`, `export` and `whoami`, run by hand | `list_repos` with `{}` when no flag and no file names a repository, for `ingest` and `whoami`. Then the call each command names. `export` makes no `list_repos` read and needs a flag or a file. `whoami` sends `GET /v1/whoami`, and `GET …/branches` when the repository token is held and the repository is no unannounced default | the repository token, or the unscoped one for the read and for `whoami` | what the person passes. `ingest --transcript` and `--sweep` leave out the rows and blocks of ruling TF-1 (§12.01). `ingest --file` posts the list as written. `export` and `whoami` send no content | the person runs it by hand. Under a default, `login` in a terminal showed the statements. `whoami` under an unannounced default still runs and sends no `GET …/branches` (§5.622). A `--sweep` under a default passes over a transcript that belongs to another repository (§5.24). `"capture": false` does not gate a hand-run `ingest`. Since Task 15.18, every `ingest` arm under a `.semanticly` file that names the repository may use a token minted by row 16 |
 | 15 | Claude's own calls, driven by the skill. Since Task 20 also a `/semanticly:` command run in Cowork or a Claude.ai chat, by the person or, since ruling D89, by Claude, which calls `recall`, `remember` or `list_repos`, after an argument-less `list_repos` read when nobody named a repository. Since Task 22, in Cowork or a chat in Claude.ai or Claude Desktop, also `choose_repository`, from `/semanticly:init` when the tool is available, from `/semanticly:recall` or `/semanticly:remember` when `list_repos` resolves nothing, and from the skill's `repo_unresolved` row. The skill says never in Claude Code | the connector's `recall`, `remember`, `resolve_terms`, `list_repos`, `ingest` and, since Task 22, `choose_repository`. Since Task 20 the plugin's connector goes to `https://api.semantic.ly/mcp` on every surface, whatever `api_url` holds. In Claude Code a connection attempt with no sign-in likely goes there at each session start, unverified (question B18 (h)). Which connector carries Claude's calls in Claude Code depends on the surface (Task 15.7). In the terminal it is the plugin's. With Semantic.ly also connected in Claude.ai, VS Code, `claude -p` and the Agent SDK keep `claude.ai semanticly` after a restart, and both load until then. In Cowork, a Claude.ai chat and Claude Desktop it is the plugin's connector | the connector's OAuth session. Through `claude.ai semanticly` that is the Claude.ai sign-in, and the connection's chosen repository is the one the person chose in Claude.ai, Claude Desktop or Cowork (Task 15.7, derived) | the query for `recall`, the facts for `remember`, the text or terms for `resolve_terms`, the slice the model chose for `ingest`, and nothing for `list_repos` and `choose_repository`. A person's pick in `choose_repository`'s view sets the connection's chosen repository through the app-only `choose_repo`, which Claude never calls (Task 22.7 row 2) | the connector connected. No CLI sign-in and no `prompt_recall` setting gates it. The skill's rules and the session-start context restrain it (§3.3, §6.26). After a CLI `No repo.` the commands bar this road (Task 15.3, K2) |
-| 16 | Any `ingest` arm, from the hooks of rows 8, 10 and 11 or by hand as row 14, and `remember` (row 13). Since Task 15.18 | `list_repos` with `{}`, then `POST /mcp/cli-token` with `{"repo"}`. No provision, binding or client-binding call follows | the unscoped token | the repository name | `SEMANTICLY_TOKEN` unset. Not Cowork. For the transcript and memory arms, `capture_allowed` passed. The nearest `.semanticly` names the repository. No mint stop. A keychain exists and holds no token for it. The `list_repos` read says the repository is no default. All within 10 seconds (Task 15.183) |
+| 16 | Any `ingest` arm, from the hooks of rows 8, 10 and 11 or by hand as row 14, and `remember` (row 13). Since Task 15.18 | `list_repos` with `{}`, then `POST /mcp/cli-token` with `{"repo"}`. No provision, binding or client-binding call follows | the unscoped token | the repository name | The run's local checks passed first, which are a non-blank `remember` statement, a readable `--file` slice or document, a transcript that exists, and `capture_allowed` for the transcript and memory arms. `SEMANTICLY_TOKEN` unset. Not Cowork. The nearest `.semanticly` names the repository. No mint stop. A keychain exists and says plainly that it holds no token for it. The run holds the mint lock, and still finds no stop and no token under it. The `list_repos` read says the repository is no default. All within 10 seconds (Task 15.183). A refusal with a 4xx other than `401`, `408` or `429` writes the stop |
 | 17 | An upload or `remember` refused with a code in `EXPIRED_TOKEN_CODES`. Since Task 15.18 | the keychain entry deleted, then row 16's two requests, then the refused call once more | the unscoped token, then the new repository token | as row 16, then as the row of the refused call | row 16's conditions, and question S8 answered. The list ships empty, so the row never fires until then. Once per run |
 
 - Every MCP session also sends `initialize` with the surface name and the CLI version.
@@ -4905,6 +4912,7 @@ This table is the reference for every statement of what is sent. Phase B checks 
 - Task 15.16 adds no row and changes no send. After a failed lookup, a compaction or a resume runs session start's rows 5 to 8 again in the same session, each under its usual condition, because each keeps the session id and its session start replaces the record (§6.93 result 3, H-82). When that lookup answers, rows 9 to 11 send under the new record as they would in a new session (derived). Row 11 already went to a mid-session file's repository with row 10, after a failed lookup or a failed branch that named that repository (H-122, H-124). The lookup sentence and the README now say so.
 - Task 15.17 adds no row and changes no send. `privacyPolicyUrl` was manifest metadata that no plugin code read, and a reader follows the README's privacy link in a browser. No non-Markdown file under `plugins/` names the manifest, the README or the word privacy at `d1e1079` (Task 15.174).
 - Task 15.18 adds rows 16 and 17, and widens rows 8, 10, 11, 13 and 14 with row 16's token under a `.semanticly` file. Cowork and a default never mint. Until question S7's ask holds, a minted token's first call meets `no_branch`, so nothing lands until the person binds a branch (Task 15.182). No hook sends anything new of its own (Task 15.188).
+- Task 15.18's fix round and `cb6e9a3` add no row and narrow rows 2, 3, 6 and 16. Row 16's local checks and its strict keychain read come before any request. Rows 2, 3, 6 and 16 mint under one lock file, so one run mints at a time. A `login` or `init` that waits 21 seconds without the lock sends no mint and prints `15-mint-lock-held`. A start run that reaches its deadline without it sends no mint, reads `unanswered` and prints `15-mint-lock-timed-out`. A capture mint refused with a 4xx other than `401`, `408` or `429` writes the stop, so row 16 then sends nothing until `login --repo` or `init` clears it (Task 15.183).
 
 ## 9 Tests (kickoff 2g)
 
@@ -6069,6 +6077,7 @@ The table holds these tests:
 - Task 15.15 adds H-122, H-123, R-18 and S-41, and changes H-121, R-15, S-38, L-08 and the block check. The totals above do not count them either.
 - Task 15.16 adds H-124, and changes H-122, R-11, R-15 and the lookup comparisons. The totals above do not count them either.
 - Task 15.17 adds L-13, L-14 and R-19. The totals above do not count them either.
+- Task 15.18 adds C-172 to C-224, H-125 to H-128, P-23 to P-25, R-27 and R-28, and reserves C-225 to C-230 for test-engineer's pending lock tests. It gives the ids H-129 and H-130 to two existing hook tests that `0709f2a` changed. Its fix round changed C-172, C-183, C-195, H-125, R-27 and R-28 in `2835664`. Task 15.189 lists each. The totals above do not count them either.
 - Ruling TF-1 of 2026-11-30 added P-18, the id for the test at `test_privacy.py:764`, and P-19, P-20, C-159 and C-160 for round 2. P-19 names seven tests in one row (§12.01).
 - Task 17 of 2026-11-30 added L-09, L-10, S-26 and H-118, and changed S-27 and S-28, two tests that existed before this round. It also rewrote L-07 and S-18, which stay counted as new. Its path-constant edits in twelve test files change no behaviour and are not counted.
 - The revision of 2026-11-28 removed C-131 and the one test that was conditional on gate G1, and added P-13 and P-14. No test is conditional any more. It rewrote C-28, C-29, C-30, C-36, H-14, H-15, H-17, H-20, H-29, H-50, H-53 and H-96 for question A10, and edited C-15, C-25, C-32, C-34, C-35, C-38, C-120, H-16, H-22, H-81, H-83, H-92 and H-94. Each rewritten row keeps its id.
@@ -6234,7 +6243,7 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 
 ### 11.1 The rule and the method
 
-- The table holds every string a model or a person reads that this round adds or changes, across the skill, the commands, the manifests, the CLI, the hooks and the README. It has 293 rows, 27 of them added on 2026-11-27, 22 by Task 15.8 on 2026-12-02, `rd-137` and `wc-1` by the re-audit's revision the same day, `rd-138` and `rd-139` by Task 15.14's fold, `rd-140` by Task 15.15's, and `rd-141` by Task 15.17's on 2026-12-03. Task 15.18 adds six rows on 2026-12-06, `cli-40` to `cli-43`, `rd-142` and `rd-143`, so it has 299. They audit proposed strings, which are not built yet.
+- The table holds every string a model or a person reads that this round adds or changes, across the skill, the commands, the manifests, the CLI, the hooks and the README. It has 293 rows, 27 of them added on 2026-11-27, 22 by Task 15.8 on 2026-12-02, `rd-137` and `wc-1` by the re-audit's revision the same day, `rd-138` and `rd-139` by Task 15.14's fold, `rd-140` by Task 15.15's, and `rd-141` by Task 15.17's on 2026-12-03. Task 15.18 adds six rows on 2026-12-06, `cli-40` to `cli-43`, `rd-142` and `rd-143`, so it had 299. Its build and fix round add nine more, `cli-44` to `cli-47` and `rd-144` to `rd-148`, so it has 308. All fifteen audit the strings as built at `cb6e9a3`.
 - A step addressed to the person is allowed.
 - A step that tells the model to try another repository, another branch or another credential is not allowed.
 - Each row was checked against that rule for this plan. No verdict was copied from the section that proposed the string.
@@ -6538,12 +6547,21 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 | rd-139 | `README.md:270-271` (Task 15.14 D8, `8e4322f`) | person | `15-reaudit-readme-calls-after`, "A `choose_repository` call carries nothing too." | no | none | allowed. Exact against Task 22.7 row 1 and the commands' "with no arguments" (K3). Rests on scope gap 7 |
 | rd-140 | `README.md:185` (Task 15.15 D10, `03ea511`) | person | `15-reaudit2-readme-sends-after`, "The session transcript since its last upload to the same repository" | no | none | allowed. It narrows a statement of what is sent to the cursor §8.7 row 10 already reads per repository (H-122), and names no step (hook-review F2) |
 | rd-141 | `README.md:330-333` (Task 15.17, `d1e1079`) | person | `15-privacy-readme-after`, "## Privacy" and "The plugin's privacy policy is at [resultstheory.com/privacy](https://resultstheory.com/privacy)." | no | none | allowed. No model reads the README, and the sentence changes no statement of what is sent. It claims the policy is at that URL. The backing is the owner's ruling of 2026-12-03 and the value the manifest held from `3391675` to `d1e1079`, which the ruling of 2026-11-30 gave (§8.6 claim 139). The README never says how Results Theory relates to Semantic.ly. The owner answered question B20 "no" on 2026-12-05, so the section stays as `d1e1079` shipped it |
-| cli-40 | `ingest` stderr, a capture mint the keychain did not store (Task 15.187) | person, in the hook log or a hand run | `15-mint-not-stored`, the owner's bytes | yes, run `semanticly login --repo={repo}` in a terminal | the person's | allowed. `login` without a terminal mints and binds nothing (§5.47) |
-| cli-41 | `remember` stderr, the same | person, model | `15-mint-not-stored-remember` | yes, the same | the person's | allowed, as `cli-40`. `remember.md` has the model relay it and not take the step |
-| cli-42 | stderr, a mint past its deadline | person, model | `15-mint-late` | no. It states that the next upload tries again | none | allowed |
-| cli-43 | stderr, the expiry arm | person, in the hook log or a hand run | `15-token-expired-line` | no | none | allowed. It states a delete and a request that happened |
-| rd-142 | `README.md`, after line 204 | person | `15-readme-mint-row`, and `15-readme-mint-row-expiry` once question S8 is answered | yes, `semanticly login --repo` in a terminal | the person's | allowed. Traced to §8.7 rows 16 and 17 |
-| rd-143 | `README.md`, the same row, until question S7's ask holds | person | the sentence of `15-readme-mint-row` that opens "A token requested this way has no branch at first" | yes, `semanticly init` in that project, or a branch in the console | the person's | allowed. Traced to Task 15.182's S-a row and contract §7.3. `init` without a terminal binds nothing (contract §10.5) |
+| cli-40 | `ingest` stderr, a capture mint the keychain did not store (Task 15.187, `66998cd`) | person, in the hook log or a hand run | `15-mint-not-stored`, the owner's bytes with F5's "or `semanticly init`" (question D109). C-183, C-195 | yes, run `semanticly login --repo={repo}` or `semanticly init` in a terminal | the person's | allowed. `login` without a terminal mints and binds nothing (§5.47), and `init` without one is read-only (§5.613) |
+| cli-41 | `remember` stderr, the same | person, model | `15-mint-not-stored-remember`. C-189, C-195 | yes, the same | the person's | allowed, as `cli-40`. `remember.md` has the model relay it and not take the step |
+| cli-42 | `ingest` stderr, a mint past its deadline or a lock not had in it | person, in the hook log or a hand run, and the model when it runs `ingest` itself | `15-mint-late`. C-184, C-195, C-210, C-213 | no. It states that the next upload tries again | none | allowed |
+| cli-43 | stderr, the expiry arm | person, in the hook log or a hand run, and model, because `remember` prints it too (privacy 2.12) | `15-token-expired-line`. C-190, C-195 | no | none | allowed. It states a delete and a request that happened. Task 15.184 notes the one case where another run made the request |
+| cli-44 | `remember` stderr, a mint past its deadline or a lock not had in it (`66998cd`) | person, model | `15-mint-late-remember`. C-195, C-221 | no. It states that the next upload or `remember` tries again | none | allowed, as `cli-42`. `remember.md` has the model relay it |
+| cli-45 | start run stderr, session start's mint without the lock by the run's deadline (`cb6e9a3`) | person, in the hook log or a hand run of `resolve-repo --session` | `15-mint-lock-timed-out`. C-226, pending | no | none | allowed. It reports what was not requested, as `KEYCHAIN_TIMED_OUT` does |
+| cli-46 | `login` and `init` stderr in a terminal, a mint without the lock in 21 seconds (`cb6e9a3`) | person | `15-mint-lock-held`. C-230, pending | yes, run the same command again | the person's | allowed. It names the person's own command and no other repository, branch or credential. It shows the lock file's local path, and no step tells anyone to delete it. No model reads it, because `login` and `init` reach the mint only in a terminal (§5.47, §5.613) |
+| cli-47 | stderr of every `ingest` arm and `remember`, a strict keychain read that failed (`66998cd`) | person, in the hook log or a hand run, and model through `remember` | `15-keychain-not-read` and `15-wincred-not-read`. C-208 counts the line, and no test reads its bytes | no | none | allowed. It names the tool and the repository already in use, and no step |
+| rd-142 | `README.md:214` (`cb75d83`) | person | `15-readme-mint-row`, and `15-readme-mint-row-expiry` once question S8 is answered. R-27 | yes, `semanticly login --repo` or `semanticly init` in your own terminal | the person's | allowed. Traced to §8.7 rows 16 and 17. "the default that applies to you" covers both default bases, as step 5's check does (privacy 2.10) |
+| rd-143 | `README.md:214`, the same row, until question S7's ask holds | person | the sentence of `15-readme-mint-row` that opens "A token requested this way may have no branch at first". R-28 | yes, `semanticly init` in that project, or a branch in the console | the person's | allowed. Traced to Task 15.182's S-a row and contract §7.3. `init` without a terminal binds nothing (contract §10.5) |
+| rd-144 | `README.md:165-172` (`cb75d83`) | person | `15-readme-clone-after`, "A `.semanticly` file can come with a project you clone. …" | no | none | allowed. It states the clone cost of Task 15.185 and §8.7 rows 8 and 16, including the mint at a session start, and names no step (privacy 2.2, 2.3) |
+| rd-145 | `README.md:228` (`cb75d83`) | person | `15-readme-remember-row-after`, "When the project's `.semanticly` file names a repository this computer holds no token for, the list request and a request for a token go first, once, …" | no | none | allowed. Traced to §8.7 rows 13 and 16 |
+| rd-146 | `README.md:230` (`cb75d83`) | person | `15-readme-hand-run-row-after`, "When the nearest `.semanticly` file names the repository and this computer holds no token for it, `remember` and `ingest` first send the list request and a request for a token." | no | none | allowed. Traced to §8.7 rows 14 and 16 |
+| rd-147 | `README.md:277-282` (`cb75d83`) | person | `15-readme-reader-after`, "When this computer holds no token for the repository, the list request and a request for a token go first, once." | no | none | allowed. Traced to §8.7 rows 8 and 16. The sweep runs no `capture_allowed`, so a reader's sweep mints (Task 15.183) |
+| rd-148 | `README.md:470-476` (`cb75d83`) | person | `15-readme-step4-after`, "With no default, a project with no `.semanticly` file needs this step before anything is recalled or uploaded." | yes, run `semanticly init` in your own terminal, unchanged | the person's | allowed. It narrows when the existing step is needed, because a project with a file mints its own token |
 | wc-1 | `docs/testing/windows-cowork-checklist.md` (Task 15.6, `93a9159`, `4c665d5`) | person, the Windows tester | `15-windows-checklist` whole. Among its steps, "Do not run `semanticly login`, and do not set `SEMANTICLY_TOKEN`.", "Do not create a `.semanticly` file anywhere on this computer.", the probe and `settings.json` steps, "Add the plugin and connect Semantic.ly, as steps 1 to 3 of "Cowork" in the plugin's README say.", part 4's list of what to send back, "Read the transcript before you send it, and remove your name, your email address and any line you would not share." and part 5's clean-up | yes, install Git for Windows, write the probe, edit `settings.json`, add and connect the plugin, run one task and one session, send files, clean up | the tester's | allowed. No model reads it. The sign-in and `.semanticly` bans keep the hooks sending nothing. What the tester sends goes to the owner and not to Semantic.ly, after the tester scrubs it (Task 15.10, fix round C2) |
 
 ### 11.3 Result
@@ -6597,9 +6615,11 @@ The `build` job in CI makes three files and uploads them as the `release-assets`
 - Rows `hk-5a`, `rd-138` and `rd-140` hold Task 15.15's V1, D9 and D10, and `sk-37` and `sk-39` hold its K4. Each states a path that already existed or a restraint the server's schema already enforces, and none names a step for the model.
 - Rows `hk-1a`, `rd-63` and `rd-124` hold Task 15.16's L1, and `rd-138` holds its D11. Each states a path that already existed (Task 15.164), and none names a step for the model.
 - Row `rd-141` holds Task 15.17's "Privacy" section. It names a page and no step, and no model reads it. It does not say how Results Theory relates to Semantic.ly, and the owner's "no" to question B20 on 2026-12-05 keeps it so.
-- Rows `cli-40` to `cli-43`, `rd-142` and `rd-143` hold Task 15.18's strings. `cli-40` is the owner's bytes, and the rest need the owner's wording (question D109).
-  - `cli-40`, `cli-41` and `rd-142` name `semanticly login --repo` in a terminal, which mints and binds nothing without one (§5.47). `remember.md:81-87` already has the model relay a `login` line and not take the step.
-  - `rd-143` names `semanticly init` in the project and the console, each as the person's step. No model reads the README.
+- Rows `cli-40` to `cli-47` and `rd-142` to `rd-148` hold Task 15.18's strings as built at `cb6e9a3`. `cli-40` is the owner's bytes with F5's addition, and every row needs the owner's wording (question D109).
+  - `cli-40`, `cli-41` and `rd-142` name `semanticly login --repo` or `semanticly init` in a terminal. Without one, `login` mints and binds nothing (§5.47), and `init` is read-only (§5.613). `remember.md:81-87` already has the model relay a `login` line and not take the step.
+  - `rd-143` and `rd-148` name `semanticly init` in the project and the console, each as the person's step. No model reads the README.
+  - `cli-46` names "Run the command again." It reaches a person in a terminal alone, and it repeats the person's own command on the same repository.
+  - `cli-42` to `cli-45` and `cli-47` name no step. `cli-43`'s reader column gains the model, because `remember` prints it too (privacy 2.12).
   - None names a repository the project did not already use, and none names another branch or credential.
   - The trust rows of `d82cbe1` are withdrawn with the trust step, so no row names `semanticly trust`.
 
@@ -6632,7 +6652,7 @@ The plugin adds none of these strings. Each newly reaches a model through the sk
 | Group | Questions | Count | State |
 |---|---|---|---|
 | A | A1 to A17 | 17 | all answered on 2026-11-27. A10 answered again on 2026-11-28 |
-| B | B1 to B23 | 23 | B22 and B23 came with Task 15.18 on 2026-12-06, and `claude-platform-expert` answered both that day. B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 answered by the owner on 2026-11-30. B18 is new with Task 20, for `claude-platform-expert`, who answered points (a) to (e) on 2026-12-01. The owner's Task 20.7 check answered point (f) for Cowork the same day, and ruling D89 makes the rest of (f) moot. Points (b), (g) to (j) and the new (k) are open. Question D90's rerun of 2026-12-01 answered (k)'s Cowork half. B19 is new with Tasks 15 and 22. Its point (d) is answered from the server's source. `claude-platform-expert` answered (a) to (c) and (e) on 2026-12-02 and added (f). (b) is answered. (a), (c), (e) and (f) are answered in part, and the Windows tester's report, the owner's Task 22.8 check and Task 15.5's fixture settle the rest. B20, for the owner, and B21, for `claude-platform-expert`, came with Task 15.17 on 2026-12-03. The owner answered B20 "no" on 2026-12-05. `claude-platform-expert` answered B21 the same day for Claude Code, and its Claude Desktop and Cowork half is open, with a default |
+| B | B1 to B24 | 24 | B22 and B23 came with Task 15.18 on 2026-12-06, and `claude-platform-expert` answered both that day. B24 came with Task 15.18's fix round the same day, for `claude-platform-expert`, and is open with a default. B1 to B14 answered. B15 is open, for `claude-platform-expert`, and gate G1 answered its fourth point. B16 is answered by `claude-platform-expert`'s probe of 2026-11-30, except whether Git Bash runs a Windows path. B17 answered by the owner on 2026-11-30. B18 is new with Task 20, for `claude-platform-expert`, who answered points (a) to (e) on 2026-12-01. The owner's Task 20.7 check answered point (f) for Cowork the same day, and ruling D89 makes the rest of (f) moot. Points (b), (g) to (j) and the new (k) are open. Question D90's rerun of 2026-12-01 answered (k)'s Cowork half. B19 is new with Tasks 15 and 22. Its point (d) is answered from the server's source. `claude-platform-expert` answered (a) to (c) and (e) on 2026-12-02 and added (f). (b) is answered. (a), (c), (e) and (f) are answered in part, and the Windows tester's report, the owner's Task 22.8 check and Task 15.5's fixture settle the rest. B20, for the owner, and B21, for `claude-platform-expert`, came with Task 15.17 on 2026-12-03. The owner answered B20 "no" on 2026-12-05. `claude-platform-expert` answered B21 the same day for Claude Code, and its Claude Desktop and Cowork half is open, with a default |
 | C | C1, C3, C4, C6, C7, C8, C9 | 7 | C1 to C8 answered. C9 is a new note for the server project |
 | D | D1 to D52, D55 to D101, D104, D105 and D109, less the unused D6, D8 and D24 | 99 | The owner answered D85 "no" on 2026-12-05. D104, D105 and D109 come with Task 15.18 on 2026-12-06 and carry defaults. D102, D103, D106 to D108 and D110 to D113 are withdrawn. D1 to D56 answered, and D68 and D69 answered by the owner on 2026-11-29. D57 to D67 are new and carry defaults. D70 to D74 come with Task 17. The owner answered D70 and D72 on 2026-11-30. The controller took the defaults of D71, D73 and D74 that day, and the owner may override them. D74 closed on 2026-12-01 with gate G2's pass. D75 to D77 are the owner's rulings of 2026-12-01. D78 to D83 come with Task 20 and carry defaults. Later that day the owner overrode D80, ruled D81, and ruled D84 with no earlier question. D85 and D86 are new and carry defaults. D87 is the owner's ruling of 2026-12-01 on the Windows Cowork hooks, which the owner reconfirmed that day. The controller took D88's alternative under D87. D89 is the owner's ruling of 2026-12-01 that removes `disable-model-invocation`. D90 and D91 come with Task 21 and carry defaults. The owner ran D90's checks on 2026-12-01. D92 asks the owner for Task 22's ruling. D93 to D96 and D99 come with Task 15's sub-tasks, and D97 and D98 with Task 22. The owner ruled D92 to D99 on 2026-12-02, each at its default except D93, "better message" (Task 15.13). D100 came with Task 15.13, and D101 with question B19 (b)'s answer. The owner ruled D100 and D101 on 2026-12-02, each at its default |
 | S | S1 to S9 | 9 | S7 to S9 are the owner's asks of 2026-12-06 for the server team, with the client's behaviour under each in Task 15.182. S1 to S3 open, for the server project. S4 is answered by server PR #88, merged and deployed on 2026-12-02. S5 came with ruling D93, and S6 with ruling D100 and the Task 15 fix round. The re-audit of `cae1602..9581f2b` widened S6 to one report on three divergences. Both are open for the owner and carry defaults |
@@ -6812,7 +6832,9 @@ On 2026-12-06 the owner accepted four recommendations on how `ingest` mints, mod
 | `capture_token` takes the place of `token_for(..., write=True)`, never provisions, and has a 10-second deadline. `MINT_NOT_STORED`'s bytes | Task 15.183, Task 15.187. The scope review found that the recommendation reached the transcript arm alone. On the owner's words "`ingest` mints", every `ingest` arm under a `.semanticly` file uses it, and so does `remember` | §8.7 row 16 is new, and rows 8, 10, 11, 13 and 14 widen |
 | An upload or `remember` refused as expired deletes the keychain token and mints once more in the same run, and never loops | Task 15.184 | §8.7 row 17, idle until question S8 |
 | Per-directory trust, then trust as the gate of every upload, recall ungated, Cowork exempt, and the migration accepted | **Withdrawn by the owner's last ruling of the day.** Task 15.185 records it | none |
-| **The trust step is dropped entirely.** Under a per-project default, trust limits context capture, and capture is the product. The scope review added two facts. Uploads already need write access to the repository. And the gate could not cover Claude's connector `remember`, or a deliberate workaround through Bash | Tasks 15.185 and 15.186, recorded as withdrawn. The trust store, `trust`, `untrust`, `init`'s trust record, every trust string and the README's trust changes leave the plan. Questions D102, D103, D106 to D108 and D110 to D113 are withdrawn | A `.semanticly` file committed to a project the person cloned may lead to a capture mint and uploads there with no step in that project, once the person is signed in and holds `write` (derived). Rulings §26.10, contract §10.3 and §11.4 stay true as written |
+| **The trust step is dropped entirely.** Under a per-project default, trust limits context capture, and capture is the product. The scope review added two facts. Uploads already need write access to the repository. And the gate could not cover Claude's connector `remember`, or a deliberate workaround through Bash | Tasks 15.185 and 15.186, recorded as withdrawn. The trust store, `trust`, `untrust`, `init`'s trust record, every trust string and the README's trust changes leave the plan. Questions D102, D103, D106 to D108 and D110 to D113 are withdrawn | A `.semanticly` file committed to a project the person cloned may lead to a capture mint with the sign-in alone, and uploads once the person holds `write` (derived, privacy 2.3). Task 15.185's last paragraph states it, and the README's clone paragraph says so (`rd-144`). Rulings §26.10, contract §10.3 and §11.4 stay true as written |
+| The controller's ruling on F3, after the fix round's red tests. A `401`, `408` or `429` on the capture mint writes no stop, because a `401` means the unscoped token went bad and `semanticly login` must be enough to recover. Every other 4xx writes the stop | Task 15.183 step 6, `MINT_RETRY_STATUSES`. C-215, C-216, C-223, C-224 | A person refused once with another 4xx, such as a `403` for a reader, sends no capture mint again until `login --repo` or `init` in a terminal. It sends less |
+| The build's departures and the fix round, accepted. The expiry line prints after the store, step 1 mints only on `NoWriteToken`, and the default check reads raw `resolved`. Then F1 to F6, the lock over every mint in `cb6e9a3`, and cli-developer's four further departures | Task 15.181's departures table, Tasks 15.183, 15.184, 15.187 and 15.188 | One run mints at a time, and a lock held past its waiter's bound sends no mint. A slow keychain prompt over 10 seconds ends an upload or `remember`. A failed stop write lets the next run mint |
 | `claude-platform-expert`'s answers to questions B22 and B23 | §12.2. B23's exit codes fill Task 15.184's table. B22's observations are recorded as platform facts and drive no design choice | none |
 
 These points are decided. Each line states its cost.
@@ -7445,6 +7467,14 @@ Semantic.ly sends nothing from this session, because it could not confirm a bran
 - Windows. `advapi32.CredDeleteW(target, 1, 0)` returns FALSE with error 1168 when the target is missing. `wincred_api()` declares its `argtypes`, and the function handed to `bound_wincred` calls `get_last_error()` itself.
 - The build confirms every delete by reading back with `keychain_get`. The arm is idle until question S8 anyway. C-196 tests each backend.
 
+**B24. For `claude-platform-expert`. Do the strict read's "no entry" answers and the lock file hold as Task 15.183 builds them?** Raised on 2026-12-06 with Task 15.18's fix round. The fix brief and a code comment state these facts, and no platform answer confirms them.
+
+- (a) Does `security find-generic-password -s semanticly -a <account> -w` exit 44, and only 44, when no entry exists?
+- (b) Does `secret-tool lookup service semanticly account <account>` exit 1 with empty stderr when no item matches, and with non-empty stderr when the collection is locked or the read is denied?
+- (c) Does `CredReadW` fail with error 1168 when the target is missing, and with another error otherwise?
+- (d) Does `os.open` with `O_CREAT | O_EXCL` fail with `FileExistsError` on Windows, Git Bash included, when the file exists, and with `PermissionError` while another process's delete of it is pending?
+- Default, yes to each, as built. A no to (a), (b) or (c) means some missing entries read as failures, so the run prints `15-keychain-not-read` and mints nothing where it should mint, or some failures read as no entry, so it mints beside a token it could not read. `nothing_found` or `wincred_read` changes, and C-208 gains a subtest. A no to (d) changes `take_mint_lock` on Windows.
+
 ### 12.3 Group C, contract against the rulings or the kickoff
 
 Questions A3, A4, A5, A6, A8, A9, A12 and A13 also rest on a disagreement, and each quotes both sides in §12.1.
@@ -7633,7 +7663,7 @@ Rows D1 to D56 are answered. The third column is the accepted answer, except whe
 | D101 | Question B19 (b) found no documented uninstall for `semanticly@synced`. The synced copy is removed through claude.ai. "Uninstalling" (`README.md:887-895`) removes `semanticly@semanticly` alone, so a person who follows it with the synced copy on keeps that copy's hooks running in Claude Code (derived). Task 15.7 changes 7 and 8 name `claude plugin disable semanticly@synced` where the README says how to stop all sending. Should "Uninstalling" say it too? No ruling asks for it | **Ruled by the owner on 2026-12-02, the default.** No. "Uninstalling" stays as it is. Changes 7 and 8 already tell a reader who wants to stop all sending how to turn the synced copy off, and the place in claude.ai where a person removes the copy is not documented | tester-docs adds one sentence after the code block, "A copy of the plugin you added in Claude.ai or Cowork stays in Claude Code as `semanticly@synced`. Turn it off with `claude plugin disable semanticly@synced`, and remove it in Claude.ai where you added it." R-10 gains its first sentence, Task 15.8 adds `rd-136`, and privacy-auditor reads it. It sends less |
 | D104 | Task 15.18. Condition 7 says "the repository is not the org default (ruling A10)". Does it cover a member default too, and how is it learned? | Both default bases, because ruling A10 covers both. One argument-less `list_repos` read under the unscoped token, ahead of the mint. A read that fails or is refused mints nothing | `org_default` alone, one comparison. Or no request, reading `announced.json`, which would let an unannounced default's token be minted under a `.semanticly` file naming it. C-181, C-182 and §8.7 row 16 change |
 | D105 | Task 15.18. Where may the expiry arm delete a token and mint? | Only where `capture_token` could mint, with "holds no token" taken as true. Under a default or `SEMANTICLY_TOKEN`, the refusal is relayed and the token kept. A plain `401` is never an expiry | Every expiry refusal deletes the token, so a default's next session start mints anew under §5.52. C-192 inverts |
-| D109 | Task 15.18. Are the strings of Task 15.187 and the README row of Task 15.188 the right wording? `MINT_NOT_STORED` also serves the sweep, the memory upload, `--file` and `--kind document`, where "nothing was captured" covers a person's own post too | Yes, as written. `15-mint-not-stored` keeps the owner's bytes | The changed bytes, in the code, `tests/cli/contract.py` and the README tests |
+| D109 | Task 15.18. Are the nine strings of Task 15.187 and the six README blocks of Task 15.188 the right wording, as built at `cb6e9a3`? `MINT_NOT_STORED` also serves the sweep, the memory upload, `--file` and `--kind document`, where "nothing was captured" covers a person's own post too. The fix brief's F5 added "or `semanticly init`" to the owner's bytes of `MINT_NOT_STORED`, because `init` clears the mint stop too. The owner's bytes rank above a brief, so the owner rules on that change. `15-mint-lock-held` shows the lock file's full local path to a person in a terminal | Yes, as built. `15-mint-not-stored` keeps F5's addition | The owner's first bytes for `15-mint-not-stored` drop "or `semanticly init`" from it and from `15-mint-not-stored-remember`, and the README row's "or `semanticly init`" goes too, though `init` still clears the stop. Any other changed bytes go into the code, `tests/cli/contract.py`, C-195, R-27, R-28 and the pending C-226 and C-230 |
 
 ### 12.5 Questions for the server project
 
@@ -7684,7 +7714,7 @@ The server is in a private repository, so the contract is the one source for wha
 - Tasks 15.14 to 15.17 and Task 15.8's passes merged as PR #7 (`0f259e3`) on 2026-12-03. At `0.1.0` the merge published nothing. Step 16's README handoff is under way, and the closing summary follows it (Task 15.12). Task 15.1 is open, and Task 16 waits on Task 15.
 - Question B21's answer of 2026-12-05 means a merge at `0.1.0` reaches no existing Claude Code install. Task 16's bump brings each of those installs to the released commit, with whichever of Tasks 15 and 17 to 23 it lacked (§10.2, Task 16).
 - On 2026-12-05 the owner answered "not yet" to Task 16, so the bump waits for a fresh yes. The owner's README and `init` rulings of that day are built on the branch, in `058cf86` to `3b0dc34`.
-- Task 15.18 was added on 2026-12-06 for the owner's rulings of 2026-12-05 and 2026-12-06. It waits on nothing that is open. The owner dropped its trust step later that day, and Task 15.185 records the withdrawal. Task 15.189 orders it. Task 16 waits on Task 15, so on Task 15.18 too.
+- Task 15.18 was added on 2026-12-06 for the owner's rulings of 2026-12-05 and 2026-12-06. The owner dropped its trust step later that day, and Task 15.185 records the withdrawal. Task 15.189 orders it. It is built through its fix round and lock extension, `0276c61` to `cb6e9a3`, and not merged. test-engineer's lock tests and the reviews after them, Task 15.189 steps 12 to 14, remain. Task 16 waits on Task 15, so on Task 15.18 too.
 
 | Task | Name | Waits on |
 |---|---|---|
@@ -8162,7 +8192,7 @@ Checklist for the builder.
 - [ ] The closing summary says that step 16i was the last re-audit round, so no reviewer read Task 15.16's strings, `hk-1a`, `rd-63`, `rd-124` and `rd-138` as built in `d967d68` (derived).
 - [ ] The closing summary lists the owner's ruling of 2026-12-03 as built in Task 15.17, questions B20 and B21 with their state, and the reviews Task 15.17 names for `rd-141` and §8.6 claim 139 with their result.
 - [ ] The closing summary tells the owner that a change reaches an existing Claude Code install only when the version moves, so the merges at `0.1.0` reach those installs at Task 16's bump, and that Claude Desktop and Cowork are unconfirmed (question B21, §10.2).
-- [ ] Task 15.18 lands as Task 15.189 orders it. The closing summary lists the owner's rulings of 2026-12-05 and 2026-12-06, the trust step as dropped with its reasons, and questions B22, B23, D104, D105, D109 and S7 to S9 with their state.
+- [ ] Task 15.18 lands as Task 15.189 orders it. The closing summary lists the owner's rulings of 2026-12-05 and 2026-12-06, the trust step as dropped with its reasons, the fix round with the controller's ruling on F3, and questions B22 to B24, D104, D105, D109 and S7 to S9 with their state.
 
 #### 15.1 The Cowork hooks step, ruling D81
 
@@ -9791,17 +9821,22 @@ On 2026-12-05 the owner ruled that `ingest` mints its own repository token. On 2
 - The fourth, per-directory trust, is withdrawn. Tasks 15.185 and 15.186 keep their numbers and record the withdrawal.
 - The design widens what the plugin sends on one path, the capture mint. §1.4 states it, and §8.7 rows 16 and 17 hold it.
 - The version stays `0.1.0`. Task 16 waits for the owner's fresh yes (§12.0).
-- Line numbers are at `3b0dc34`. `d82cbe1` changed this plan alone.
+- Line numbers in the Files row's first sentence are at `3b0dc34`, where the plan first read the code. `d82cbe1` changed this plan alone. Every other line number in Tasks 15.183 to 15.189 is at `cb6e9a3`.
+- The task is built, red first, in seven commits after `1e8745a`, none merged.
+  - test-engineer wrote the tests in `0276c61`, and cli-developer built Tasks 15.183 and 15.184 in `19398d5`.
+  - hook-reviewer and privacy-auditor read `19398d5`. Their fix round, F1 to F6, came red first in `0709f2a` and `2835664`, was built in `66998cd`, and reached the README in `cb75d83`.
+  - `cb6e9a3` put the session-start mint and the mint of `login` and `init` under the capture mint's lock.
+  - test-engineer's tests for `cb6e9a3` are pending under reserved ids (Task 15.189).
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/scripts/semanticly`, at the constants after line 268, the keychain functions at lines 892 to 1054 with `wincred_api:978-1013`, `cmd_remember:2762-2781`, `ingest_transcript:2916-2929`, `ingest_memory:2932-2950`, `ingest_sweep:2965-3016`, `ingest_file:3083-3091`, `ingest_document:3094-3102` and `capture_allowed:3105`. `README.md` in two places (Task 15.188). Tests in `tests/cli/test_ingest.py`, `test_remember.py`, `test_keychain.py`, `test_contract.py`, `tests/cli/contract.py`, `tests/plugin/test_ingest_hook.py`, `test_memory_hook.py`, `test_sweep_hook.py`, `test_privacy.py` and `test_readme.py` |
-| Implements | The owner's ruling of 2026-12-05 that `ingest` mints its own repository token, and the parts of the recommendations of 2026-12-06 that stand after the owner dropped the trust step |
-| Tests | C-172 to C-196, H-125 to H-128, P-23 to P-25, R-27 and R-28 (Task 15.189). Each is red first, except the guards Task 15.189 names |
+| Files | `plugins/semanticly/scripts/semanticly`, at the constants after line 268, the keychain functions at lines 892 to 1054 with `wincred_api:978-1013`, `cmd_remember:2762-2781`, `ingest_transcript:2916-2929`, `ingest_memory:2932-2950`, `ingest_sweep:2965-3016`, `ingest_file:3083-3091`, `ingest_document:3094-3102` and `capture_allowed:3105`. At `cb6e9a3` the build also touches `token_for:838-868`, `keychain_get:961-1004`, `nothing_found:1074`, `wincred_read:1142`, the mint stop and lock at lines 2328 to 2489, `start_provision:2839-2894`, `repository_token:2919-2947`, `start_mint:2950-2972`, `init_interactive:3971`, `mint_repo_token:4138-4160`, `readable_token:4163`, `login_default:4329`, `login_repo:4709` and `main:5106-5130`. `README.md` in six places (Task 15.188). Tests in `tests/cli/test_ingest.py`, `test_remember.py`, `test_keychain.py`, `test_contract.py`, `test_init.py`, `test_login.py`, `tests/cli/contract.py`, `tests/cli/fakes.py`, `tests/plugin/test_ingest_hook.py`, `test_memory_hook.py`, `test_sweep_hook.py`, `test_privacy.py` and `test_readme.py` |
+| Implements | The owner's ruling of 2026-12-05 that `ingest` mints its own repository token, the parts of the recommendations of 2026-12-06 that stand after the owner dropped the trust step, the fix round's F1 to F6 and the controller's ruling on F3 |
+| Tests | C-172 to C-224, H-125 to H-130, P-23 to P-25, R-27 and R-28 (Task 15.189). C-225 to C-230 are reserved for test-engineer's pending lock tests. Each is red first, except the guards Task 15.189 names |
 | Agent | test-engineer writes every test. cli-developer builds Tasks 15.183 and 15.184. tester-docs changes the README. No hook, skill or command file changes |
-| Waits on | Nothing that is open. The build takes the defaults of questions S7 to S9, D104, D105 and D109 |
+| Waits on | test-engineer's lock tests for `cb6e9a3` and the reviews after them, Task 15.189 steps 12 to 14. The build takes the defaults of questions B24, S7 to S9, D104, D105 and D109 |
 | Reviews after | hook-reviewer, privacy-auditor and scope-keeper, in the order of Task 15.189 |
-| Done-check | The three suites of §13.2 pass. In `scripts/semanticly`, every `ingest` arm and `cmd_remember` take their write token from `capture_token`, and no other caller of `token_for(cfg, repo, write=True)` changed. Every string of Task 15.187 equals its block byte for byte, in the code and in `tests/cli/contract.py`. No request in the CLI or the hook suites reaches `…/provision`, `…/binding` or `…/client-binding` after a capture mint (P-24). `plugin.json:3` reads `0.1.0` |
+| Done-check | The three suites of §13.2 pass. In `scripts/semanticly`, every `ingest` arm and `cmd_remember` take their write token from `capture_token`, and no other caller of `token_for(cfg, repo, write=True)` changed. Every mint, the capture mint, session start's, `login`'s and `init`'s, runs inside `mint_lock`. So does every write of the mint stop, and every clear that gets the lock within `lock_wait()`. Every string of Task 15.187 equals its block byte for byte, in the code, and the five that C-195 names in `tests/cli/contract.py` too. No request in the CLI or the hook suites reaches `…/provision`, `…/binding` or `…/client-binding` after a capture mint (P-24). `plugin.json:3` reads `0.1.0` |
 
 ##### 15.181 The rulings, and what they change
 
@@ -9832,6 +9867,18 @@ The rulings change these points this plan held.
 | §5.52, the controller's ruling of 2026-11-27 | A `401` on the repository token gets no new mint | Unchanged for session start. On the capture road an expiry the server names (question S8) deletes the token and mints once more. A plain `401` still gets no new mint (question D105) |
 | §2 rule 3, question A10 | Only `login` in a terminal announces a default, and nothing mints a default's token before it | Unchanged. `capture_token` never mints a default's token (condition 7) |
 
+The build departs from this plan's first text in seven places, and each was accepted. Tasks 15.183 and 15.184 now hold the built behaviour. No document states departures 4 to 7 as rulings, so the owner confirms them (derived).
+
+| # | Departure | Accepted | Where it lands |
+|---|---|---|---|
+| 1 | `TOKEN_EXPIRED_LINE` prints only after the delete is confirmed and the new token is stored, just before the resend. The plan had it print first | by the controller, at the first build. Privacy 2.11 | Task 15.184 step 4. C-201 to C-205 |
+| 2 | Step 1 mints only on `NoWriteToken`, the class `token_for` now raises for a write with no repository token. Any other refusal of step 1 is relayed and mints nothing | by the controller, at the first build | Task 15.183 step 2. C-206 |
+| 3 | The default check reads `resolved` raw through `repos_body`, not through `lookup_default`. A default whose row carries no level is still not minted | by the controller, at the first build. Privacy 2.11 | Task 15.183 step 5. C-209 |
+| 4 | A slow keychain prompt over 10 seconds now ends a hand run. Step 1's read runs inside the mint window, so a prompt left open past `MINT_DEADLINE` ends the run with the keychain's timeout line. Before, the read waited up to `KEYCHAIN_TIMEOUT`, 30 seconds, and then counted as no token | at the fix round | Task 15.183 step 1 |
+| 5 | The strict read prints its "did not read" line even where no mint can happen, under a default, in Cowork or where no `.semanticly` file names the repository. Before, a failed read counted as no token and printed `token_for`'s refusal | at the fix round | Task 15.183 step 1, Task 15.187 |
+| 6 | `remember` checks its statement before `resolve`, so an empty statement sends nothing, not even a `list_repos` read | at the fix round | Task 15.183 step 0. C-222 |
+| 7 | A keychain read that times out after the lock is held prints `MINT_LATE`, as the window's other cuts do | at the fix round | Task 15.183 step 9 |
+
 ##### 15.182 The server asks, and the client under each answer
 
 | Ask | Question | If the server agrees | Until then, or if it refuses |
@@ -9845,37 +9892,76 @@ The rulings change these points this plan held.
 
 ##### 15.183 `capture_token`
 
-`capture_token(cfg, repo, surface, *, remember=False)` is new in `scripts/semanticly`, after `capture_allowed` (line 3105). It replaces `token_for(cfg, repo, write=True)` at six call sites and nowhere else.
+`capture_token(cfg, repo, surface, *, remember=False)` is new in `scripts/semanticly`, at `capture_token:3441-3458`, after `capture_allowed`. It replaces `token_for(cfg, repo, write=True)` at six call sites and nowhere else. `mint_allowed:3461`, `mint_window:3483`, `capture_mint:3495`, `mint_and_store:3521` and `mint_or_stop:3556` carry its steps.
 
-| Caller | Line | `surface` passed |
-|---|---|---|
-| `ingest_transcript` | 2926, after `capture_allowed` | the arm's `--surface` |
-| `ingest_memory` | 2946, after `capture_allowed` and the entries check | the arm's `--surface`, which `checked_ingest_flags` holds at `claude-code` |
-| `ingest_sweep` | 2994, after the directory, `record_session` and foreign-transcript checks, before the first cursor read | the arm's `--surface` |
-| `ingest_file` | 3087 | the arm's `--surface` |
-| `ingest_document` | 3098 | the arm's `--surface` |
-| `cmd_remember` | 2776, after `require_writer` and `require_announced` | `args.surface`, with `remember=True` |
+| Caller | Line | Local checks that run before it (F4) | `surface` passed |
+|---|---|---|---|
+| `ingest_transcript` | 3236 | `capture_allowed`, then `transcript.is_file()`, which raises `TranscriptError` | the arm's `--surface` |
+| `ingest_memory` | 3257 | `capture_allowed` and the entries check | `DEFAULT_SURFACE`, `claude-code`. `checked_ingest_flags` holds the arm's `--surface` there too |
+| `ingest_sweep` | 3307 | the directory, `record_session` and foreign-transcript checks, before the first cursor read | the arm's `--surface` |
+| `ingest_file` | 3403 | `read_prepared_slice` | the arm's `--surface` |
+| `ingest_document` | 3416 | `read_document` | the arm's `--surface` |
+| `cmd_remember` | 3084 | `statement_from`, before `load_config` and `resolve`. Then `require_writer`, `require_announced` and `remember_arguments` | `args.surface`, with `remember=True` |
 
 The function runs these steps in order. Every check that reads nothing over the network comes before the one request ahead of the mint, so a run that fails one sends nothing.
 
-1. `token_for(cfg, repo, write=True)`. A token it returns is used, and no mint follows. That covers `SEMANTICLY_TOKEN` and a keychain token with no mint stop standing.
-2. When it raises `CliError`, these checks run in order. The first that fails re-raises `token_for`'s own refusal, unchanged.
+0. The caller's local checks run first, as the table gives them (F4, privacy 2.8). A run that fails one sends nothing, the mint's `list_repos` read included. `remember`'s statement check moved ahead of `resolve` (Task 15.181 departure 6).
+1. The mint window opens. `cfg.deadline` becomes `time.monotonic() + MINT_DEADLINE`, unless an earlier deadline is already set. The old value comes back when the run leaves `capture_token`, however it leaves. Inside the window, `token_for(cfg, repo, write=True, strict=True)` reads the keychain (F2, hook-review 1.2). A token it returns is used, and no mint follows. That covers `SEMANTICLY_TOKEN` and a keychain token with no mint stop standing.
+   - With `strict`, `keychain_get` answers "no token" only when the keychain says plainly that no entry exists. Those answers are `security` exit 44, `secret-tool lookup` exit 1 with empty stderr, and the Credential Manager's `ERROR_NOT_FOUND`, 1168. `nothing_found:1074` reads the first two, and `wincred_read:1142` the third. The codes are the fix brief's F2, and they match question B23's answers for the delete calls (Task 15.184). No platform answer confirms them for the reads, so question B24 asks.
+   - A read that ends any other way raises `15-keychain-not-read`, or `15-wincred-not-read` on Windows, where a blob that is not UTF-8 raises it too (Task 15.187). The entry stays, and nothing is sent.
+   - A read that does not answer by the window's deadline raises `KeychainTimeout`. `main` prints its existing line, "semanticly: The OS keychain did not answer in time.", exit 2. The entry stays, and nothing is sent (C-207). This bounds a hand run's keychain prompt at 10 seconds (Task 15.181 departure 4).
+   - An entry that is not a token raises its existing refusal, "The keychain entry for `{repo}` is not a token. Run `semanticly login`.", and nothing is sent (C-206).
+   - The strict read runs wherever `capture_token` runs, so these lines print under a default and in Cowork too, where no mint could follow (Task 15.181 departure 5).
+2. Only `NoWriteToken` goes on, the class `token_for` raises for a write with no repository token (Task 15.181 departure 2). Any other refusal is relayed as it came. `mint_allowed` then runs these checks in order. The first that fails re-raises the `NoWriteToken` refusal, unchanged.
    a. `SEMANTICLY_TOKEN` is unset (condition 1).
    b. `surface` is not `cowork` (condition 3).
    c. No mint stop stands for the repository's keychain account (condition 5).
    d. `keychain_backend()` is not None (condition 6).
    e. The nearest `.semanticly` at or above `project_root()` reads as `repo` (condition 4). A file that does not read counts as failed, and its own refusal is not printed.
-3. `cfg.deadline` becomes `time.monotonic() + MINT_DEADLINE`, unless an earlier deadline is already set. The old value comes back when the mint ends, however it ends.
+3. The lock (F1, hook-review 1.1 and 1.3). `capture_mint` takes `mint_lock(cfg.deadline)`, waiting for it inside the window. Once the lock is held, the run checks again.
+   - A mint stop that now stands re-raises the refusal.
+   - A strict read that now finds a token uses it, and nothing is minted, because another run stored it while this one waited.
+   - A strict read that fails raises its line. One that times out goes to step 9 (Task 15.181 departure 7).
 4. The unscoped token, `token_for(cfg, None)`. With none, `NOT_SIGNED_IN` as today.
-5. The default check (condition 7). One `list_repos` with `{}` under the unscoped token, through `lookup_default`. When `resolved` names `repo` with basis `member_default` or `org_default`, the run re-raises `token_for`'s refusal. An answer with no `resolved` key is an old server, and the run goes on. A read that fails or is refused raises that failure, and nothing is minted.
-6. The mint. `request_repo_token(cfg, repo)` sends `POST {api_url}/mcp/cli-token` with `{"repo": "<org/slug>"}`. A refusal is relayed through `ApiError`, as every refusal is, and writes no mint stop.
+5. The default check (condition 7). One `list_repos` with `{}` under the unscoped token, through `repos_body`. The run reads `resolved` raw and does not call `lookup_default` (Task 15.181 departure 3). When `resolved` names `repo` with a `repo_basis` of `member_default` or `org_default`, the run re-raises the refusal, even when the list's row for `repo` carries no level (C-209). An answer with no `resolved` key is an old server, and the run goes on. A read that fails or is refused raises that failure, and nothing is minted.
+6. The mint. `mint_or_stop` sends `POST {api_url}/mcp/cli-token` with `{"repo": "<org/slug>"}` through `request_repo_token`. A refusal is relayed through `ApiError`, as every refusal is. A 4xx refusal also writes the mint stop for the account, except a `401`, a `408` or a `429` (`MINT_RETRY_STATUSES`, F3 and the controller's ruling on it). A 5xx, a transport failure and a timeout write no stop. `semanticly login --repo` and `semanticly init` in a terminal clear the stop.
 7. The store. `keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)`. On success the run returns the token.
-8. A store that the keychain tool ran and refused writes the mint stop for the account, as `repository_token:2663-2666` does, and raises `MINT_NOT_STORED`, or `MINT_NOT_STORED_REMEMBER` from `remember`. `semanticly login --repo` in a terminal clears the stop through `mint_repo_token:3665`.
-9. A deadline that passes in steps 4 to 7, as a `TransportError` or a `KeychainTimeout`, raises `MINT_LATE` and writes no stop. The next upload or `remember` tries again. A server that minted before the cut leaves its token live (question S9).
+8. A store that the keychain tool ran and refused writes the mint stop for the account and raises `MINT_NOT_STORED`, or `MINT_NOT_STORED_REMEMBER` from `remember`. `semanticly login --repo` or `semanticly init` in a terminal clears the stop through `mint_repo_token:4138`.
+9. A deadline that passes from step 3 to step 7 raises `MINT_LATE`, or `MINT_LATE_REMEMBER` from `remember`, and writes no stop. The cuts are a lock not had (`MintLockLate`), a keychain call cut off (`KeychainTimeout`), and a `TransportError` with under `MIN_CAP` left. A transport failure with more time left is relayed as it came. The next upload or `remember` tries again. A server that minted before the cut leaves its token live (question S9).
+10. The lock is released on every path, in `finally`. `mint_lock` deletes the file only while it still holds this run's stamp.
 
+The lock, as built in `66998cd` (`mint_lock:2397`, `take_mint_lock:2428`, `take_over_stale:2464`).
+
+| Point | As built |
+|---|---|
+| File | `mint.lock` in `config_home()`, which honours `SEMANTICLY_HOME` |
+| Taken | `os.open` with `O_CREAT`, `O_EXCL` and `O_WRONLY`, mode `0600`, so it works on Windows. The fix brief's F1 states the Windows fact, and question B24 (d) asks to confirm it. The file holds a JSON stamp of the pid, `taken_at` and a random nonce |
+| Wait | a poll every `MINT_LOCK_POLL`, 0.05 seconds, until the caller's bound |
+| Stale | a lock older than 2 × `MINT_DEADLINE`, 20 seconds, is taken over, whether or not its process lives. Its age runs by the wall clock from the earlier of its `taken_at` and its mtime. The file is read again just before the delete, so a lock another run has just made is kept |
+| Scope | one lock for every repository and every origin |
+| Re-entry | a run that holds the lock takes it again at once (`MINT_LOCK_DEPTH`), so a stop written inside a mint does not wait on itself |
+| Stop writes and clears | `set_mint_stop:2328` writes under the lock, waiting to the caller's deadline, or `lock_wait()` with none. A lock not had and a failed write are ignored. `clear_mint_stop:2345` clears under it, waiting `lock_wait()`, and clears without it when the wait ends, because a stop left beside a stored token refuses every write |
+| Windows | a `PermissionError` on a file whose delete is pending counts as held. The source is cli-developer's comment at `take_mint_lock:2444`, and question B24 (d) asks to confirm it. A folder that cannot hold the file raises the existing "Could not write {path}: {reason}" |
+| Release | in `finally`, on every path |
+
+`cb6e9a3` put every other mint under the same lock.
+
+| Mint | Waits for the lock | When the lock is not had |
+|---|---|---|
+| The capture mint, step 3 | to `cfg.deadline`, inside the 10-second window | `MINT_LATE` or `MINT_LATE_REMEMBER`, exit 2. No mint and no stop |
+| Session start's mint, `repository_token:2919` and then `start_mint:2950` | to the start run's deadline (§5.52), or `lock_wait()` with none | `15-mint-lock-timed-out` on stderr. `provision.status` is `unanswered`, or `reader` at `read`. No mint and no stop |
+| `login --repo`, `login` under a `.semanticly` file or a default, and `init` in a terminal, through `mint_repo_token:4138` | `lock_wait()`, 2 × `MINT_DEADLINE` + 1, 21 seconds | `15-mint-lock-held`, exit 2. Nothing is requested |
+
+- Under the lock, `start_mint` checks the stop and reads the keychain again, and uses a token another run stored while it waited.
+- `login` reads the keychain before its wait, through `readable_token:4163`, and passes that token as `before`. Under the lock it uses a token that differs from `before`, because another run stored it meanwhile. Otherwise it mints a fresh one, so a `login` meant to replace a held token still does.
+- `init` calls `mint_repo_token` only when its first read found nothing, and passes `before=None`. Under the lock it uses any token it now finds.
+- `mint_repo_token` clears the stop under the lock, after its store.
+- `login`'s and `init`'s `keychain_set` still has no deadline. Task 15.189 lists what that costs, with the other known items.
+- `main:5106-5130` turns a raw `OSError` that escapes a command, such as a connection reset mid-answer, into the existing line "Could not reach {safe_url(api_url)}: {reason}", exit 2, as `say_failure` words it, and never a traceback (F6, hook-review 1.6). The URL is the config file's, or the environment's or the public one when the file does not read (`main_api_url:5124`). C-220.
+- A stop write that fails, in step 6 or step 8, is ignored, so the next run may mint again. The privacy review accepted that edge (derived from `set_mint_stop`'s `except`).
 - `capture_token` sends no provision call and writes no session record, no `announced.json` entry, no `config.json` and no `.semanticly`.
 - Under a default no file names the repository, so step 2e fails. `remember` and the arms keep today's `login` refusal (§5.91 row 4), and a default's token comes only from `login` and session start, as question A10 has it.
-- `remember`, the sweep, `--file` and `--kind document` run no `capture_allowed`. A person who reads the repository can therefore mint a read token there. The server then refuses the write with `missing_scope` or `insufficient_level` (contract §7.3), or the sweep's cursor read with `insufficient_level`, which ends the sweep (`SWEEP_STOP_CODES`). The token stays, so no second mint follows (derived).
+- `remember`, the sweep, `--file` and `--kind document` run no `capture_allowed`. A person who reads the repository can therefore mint a read token there. The server then refuses the write with `missing_scope` or `insufficient_level` (contract §7.3), or the sweep's cursor read with `insufficient_level`, which ends the sweep (`SWEEP_STOP_CODES`). The token stays, so no second mint follows (derived). A server that refuses the mint itself with a 4xx, as C-215's `403` does, leaves a mint stop instead (step 6).
 - On Windows a Cowork task's hooks pass `--surface claude-code`, because the Cowork test is a macOS path (ruling D87). There condition 3 does not hold, so those hooks may mint for a `.semanticly` file they find, as in Claude Code (derived).
 - The capture hooks are `async`. A `claude -p` run kills an `async` hook still running at teardown (§6.93), so a mint cut short there writes no stop, and a server that already minted leaves its token live (question S9).
 - New constant, `MINT_DEADLINE = 10.0`. Tests lower it in process, so no environment variable joins the allow-list of §6.81.
@@ -9885,16 +9971,18 @@ The function runs these steps in order. Every check that reads nothing over the 
 - New constant `EXPIRED_TOKEN_CODES`, an empty tuple until question S8 names the code. While it is empty the arm never fires.
 - Every caller of `capture_token` catches an `ApiError` whose `code` is in `EXPIRED_TOKEN_CODES`, on any call made under a token the keychain held or `capture_token` minted. A token from `SEMANTICLY_TOKEN` never takes the arm.
 - The arm runs only when Task 15.183's steps 2a to 2e hold for the repository, with "holds no token" read as true. Otherwise the refusal is relayed and nothing is deleted (question D105).
-- When it runs, it does this once per run.
-  1. Sets the deadline as step 3 does.
-  2. Says `TOKEN_EXPIRED_LINE` on stderr.
-  3. Deletes the keychain entry with the new `keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)`.
-  4. Runs steps 4 to 9.
-  5. Sends the refused call once more under the new token. For the transcript arm that is `transcript_tail` from a fresh cursor read, and for a sweep the session whose call was refused, then the rest. For the memory, `--file` and document arms it is the same post. For `remember` it is the same `send_remember`, with its own `branch_pending` resends.
+- When it runs, `resent_on_expiry:3572-3598` does this once per run.
+  1. Sets `cfg.reminted`, so the arm never runs twice in a run, and opens the mint window as Task 15.183 step 1 does.
+  2. Deletes the keychain entry with the new `keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)`. The delete runs before the lock is taken.
+  3. Runs Task 15.183 steps 3 to 9 through `capture_mint`. The expiry refusal is the refusal that a mint stop or a default re-raises there. Under the lock, a token another run stored meanwhile is used with no mint.
+  4. Says `TOKEN_EXPIRED_LINE` on stderr, once the delete is confirmed and the new token is stored (Task 15.181 departure 1). A failure in step 2 or 3 says its own one line and never this one (C-201 to C-204).
+  5. Sends the refused call once more under the new token. For the transcript arm that is `transcript_tail` from a fresh cursor read, and for a sweep the session whose call was refused, then the rest. For the memory, `--file` and document arms it is the same post. For `remember` it is the same `send_remember`, with its own `branch_pending` resends. The resend's own refusal, if any, follows the line (C-205).
 - A second expiry refusal in the same run is relayed as it came. The run never mints a third time and never loops.
 - A delete that fails, or that reads back a token, ends the arm. The refusal is relayed, and nothing is minted. The arm does not rely on a store replacing an entry.
+- A re-mint that fails after the delete, late or stopped by the default check, leaves no token and writes no stop. The next run mints (C-197). Nothing then says that the token was deleted (hook-review 1.5, Task 15.189).
+- `TOKEN_EXPIRED_LINE` says "one new token was requested" even when step 3 found a token another run had stored, which this run did not request. The arm is idle until question S8 names a code, so no run prints it yet (derived).
 
-`keychain_delete(scope, *, origin=None, deadline=None)` is new beside `keychain_set` (line 925). It never puts a secret on argv. Whatever the call reports, it confirms the delete by reading back with `keychain_get`, and only a read-back that finds no token counts as deleted. `claude-platform-expert` answered question B23 on 2026-12-06 with the exit codes below.
+`keychain_delete(scope, *, origin=None, deadline=None)` is new beside `keychain_set`, at `keychain_delete:1044-1071`. It never puts a secret on argv. Whatever the call reports, it confirms the delete by reading back with `keychain_get`, and only a read-back that finds no token counts as deleted. The read-back is not strict, so a read that fails, or an entry that reads as empty, counts as no token (Task 15.189, known and low). `claude-platform-expert` answered question B23 on 2026-12-06 with the exit codes below.
 
 | Backend | Call | What it reports |
 |---|---|---|
@@ -9923,6 +10011,8 @@ These leave the build with the trust step.
 
 Recall was never gated, and nothing about it changes. Cowork stays out of the mint (Task 15.183 step 2b), and its uploads keep today's rules.
 
+Without the trust step, a `.semanticly` file committed to a project the person cloned may lead to a capture mint with the sign-in alone, and to uploads once the person holds `write` (derived, privacy 2.3). The sweep runs no `capture_allowed`, so the first mint can go at a session start, before the person types anything. The README says so at `README.md:165-172` (Task 15.188). §12.0 cites this paragraph for the cost.
+
 ##### 15.186 The hooks' line, withdrawn
 
 No hook changes, so the trust line has nowhere to print. The platform facts gathered for it are recorded here and in question B22 (§12.2). They drive no design choice in this task.
@@ -9934,67 +10024,192 @@ No hook changes, so the trust line has nowhere to print. The platform facts gath
 
 ##### 15.187 Strings
 
-Four CLI strings are new. `MINT_NOT_STORED` is the owner's bytes, and the other three are proposed and need the owner's wording (question D109). `{repo}` is the placeholder. `CliError` strings carry no `semanticly: ` prefix, because `main` adds it (line 4608). Lines printed to stderr by the code itself carry it.
+Nine CLI strings are new, each at `cb6e9a3`. `{repo}` is the placeholder. `CliError` strings carry no `semanticly: ` prefix, because `main` adds it (`main:5112`). Lines printed to stderr by the code itself carry it.
+
+- The first four blocks are the fix brief's F5 bytes (privacy 2.4 and 2.9), which `66998cd` built and C-195 pins in `tests/cli/contract.py`.
+- `15-mint-not-stored` was the owner's bytes. F5 added "or `semanticly init`" to it, because `init` clears the stop too.
+- `15-token-expired-line` keeps the bytes of the plan's first text, and C-195 pins it.
+- The last four blocks are cli-developer's, from `66998cd` and `cb6e9a3`. No test pins their bytes yet (Task 15.189).
+- The owner confirms F5's change to the owner's bytes, and the wording of the other eight (question D109).
 
 ~~~~text 15-mint-not-stored
-The keychain did not store the token for `{repo}`, so nothing was captured. No new token is requested until you run `semanticly login --repo={repo}` in a terminal.
+The keychain did not store the token for `{repo}`, so nothing was captured. No new token is requested until you run `semanticly login --repo={repo}` or `semanticly init` in a terminal.
 ~~~~
 
 ~~~~text 15-mint-not-stored-remember
-The keychain did not store the token for `{repo}`, so nothing was written. No new token is requested until you run `semanticly login --repo={repo}` in a terminal.
+The keychain did not store the token for `{repo}`, so nothing was written. No new token is requested until you run `semanticly login --repo={repo}` or `semanticly init` in a terminal.
 ~~~~
 
 `MINT_NOT_STORED` serves every `ingest` arm, the sweep, the memory upload, `--file` and `--kind document` among them, so "captured" there covers a person's own post too (derived).
 
 ~~~~text 15-mint-late
-The token for `{repo}` was not requested and stored in time, so nothing was sent. The next upload or `remember` in this project tries again.
+The token for `{repo}` was not requested and stored in time, so nothing was uploaded. The next upload or `remember` in this project tries again.
+~~~~
+
+~~~~text 15-mint-late-remember
+The token for `{repo}` was not requested and stored in time, so nothing was written. The next upload or `remember` in this project tries again.
 ~~~~
 
 ~~~~text 15-token-expired-line
 semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and one new token was requested.
 ~~~~
 
+The start run says this on stderr when session start's mint does not get the lock by the run's deadline (Task 15.183). It is `MINT_LOCK_TIMED_OUT`, beside `KEYCHAIN_TIMED_OUT`.
+
+~~~~text 15-mint-lock-timed-out
+semanticly: another Semantic.ly run held the lock on token requests past this run's deadline, so no token was requested for `{repo}`.
+~~~~
+
+`login` and `init` in a terminal raise this when their mint does not get the lock in `lock_wait()`. It is `MINT_LOCK_HELD`. `{path}` is `config_home() / "mint.lock"`, a local path such as `~/.semanticly/mint.lock` written out in full, and `{seconds}` is `lock_wait()` formatted with `g`, so `21` as shipped.
+
+~~~~text 15-mint-lock-held
+Another Semantic.ly run held the lock on token requests ({path}) for the {seconds} seconds this run waited, so no token was requested for `{repo}`. Run the command again.
+~~~~
+
+A strict keychain read that fails for a reason other than "no entry" raises one of these (Task 15.183 step 1). `{tool}` is the backend's file name, `security` or `secret-tool`. Neither has a named constant. Each is an f-string in `keychain_get:985-986` and `keychain_get:996-997`.
+
+~~~~text 15-keychain-not-read
+The OS keychain (`{tool}`) did not read the token for `{repo}`.
+~~~~
+
+~~~~text 15-wincred-not-read
+The Windows Credential Manager did not read the token for `{repo}`.
+~~~~
+
+These existing lines gain new callers, and their bytes do not change.
+
+- "The OS keychain did not answer in time." (`KEYCHAIN_SLOW`), from a strict step-1 read that times out. C-207 asserts one line, and test-engineer was told that this is the line F2 prints.
+- "Could not reach {safe_url(api_url)}: {reason}", from `main` on a raw `OSError` (C-220).
+- "Could not write {path}: {reason}", from a lock file the config folder cannot hold.
+- `MintLockLate`'s own message, "The mint's lock was not had in time.", never prints. Each caller turns it into `15-mint-late`, `15-mint-late-remember`, `15-mint-lock-timed-out` or `15-mint-lock-held`, or ignores it in a stop write or a stop clear (derived from the callers at `cb6e9a3`).
+
 - No hook sentence, skill paragraph, command line or `login` statement changes.
-- `remember.md:81-87` already has the model relay a line that names `semanticly login` as the person's step, so `15-mint-not-stored-remember` needs no command change.
+- `remember.md:81-87` already has the model relay a line that names `semanticly login` as the person's step, so `15-mint-not-stored-remember` needs no command change. The line now names `semanticly init` too, which is also the person's step in a terminal.
 - `remember`'s "Run `semanticly init`" line, §5.91 row 2, keeps its bytes. It still prints when no mint is allowed, which is when `--repo` names a repository no file names, a mint stop stands, or no keychain exists.
 
-§11.2 rows `cli-40` to `cli-43`, `rd-142` and `rd-143` audit these strings and the README's.
+§11.2 rows `cli-40` to `cli-47` and `rd-142` to `rd-148` audit these strings and the README's.
 
 ##### 15.188 The README, and outbound paths
 
-tester-docs lands one row, after privacy-auditor has read it here (Task 15.189). The README is the word-for-word source of the tester docs. Line numbers are at `3b0dc34`.
+tester-docs landed the mint row and the fix round's four README changes in `cb75d83`, after privacy-auditor read them in the fix brief (Task 15.189). The README is the word-for-word source of the tester docs. Each block below is the shipped text at `cb6e9a3`, and each before block the text at `1e8745a`. README prose wraps at 76 columns. Line numbers are at `cb6e9a3`.
 
-The row goes in "Requests with no prompt and no transcript", after the row at `README.md:204`. It is the row for the mint request.
+The mint row sits in "Requests with no prompt and no transcript", at `README.md:214`, right after the default's row. R-27 pins it byte for byte.
 
 ~~~~markdown 15-readme-mint-row
-| Before an upload from a project whose `.semanticly` file names the repository, by the plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or `/semanticly:remember` writes there | A request for a token for the repository the file names, when this computer holds none. Before it goes, the list request, to check that the repository is not a default an admin set. It carries the repository's name. No branch request goes with it. A token requested this way has no branch at first, so Semantic.ly refuses its uploads and facts for want of a branch until you run `semanticly init` in that project or bind a branch in the console. Nothing is requested in Cowork or under `SEMANTICLY_TOKEN`. After your keychain would not store a token, nothing is requested until you run `semanticly login --repo` in your own terminal. | A `.semanticly` file |
+| Before an upload from a project whose `.semanticly` file names the repository, by the plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or `/semanticly:remember` writes there | A request for a token for the repository the file names, when this computer holds none. Before it goes, the list request, to check that the repository is not the default that applies to you. It carries the repository's name. No branch request goes with it. A token requested this way may have no branch at first, and Semantic.ly then refuses its uploads and facts for want of a branch until you run `semanticly init` in that project or bind a branch in the console. Nothing is requested in a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, or your keychain would not store a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` in your own terminal. | A `.semanticly` file |
 ~~~~
 
-- The sentence that opens "A token requested this way has no branch at first" holds until question S7's ask holds. tester-docs takes it out then, and R-28 changes with it.
+- The row's bytes are the fix brief's. They differ from this plan's first text in five places.
+  - "the default that applies to you" replaces "a default an admin set", because the check refuses a member default too (privacy 2.10).
+  - "may have no branch at first, and Semantic.ly then refuses" replaces "has no branch at first, so Semantic.ly refuses".
+  - "in a Cowork task on a Mac" replaces "in Cowork", because a Windows Cowork task's hooks pass `--surface claude-code` (Task 15.183, ruling D87).
+  - "After Semantic.ly refuses the request, or" is new, for step 6's stop (F3).
+  - "or `semanticly init`" is new, because `init` clears the stop too.
+- The sentence that opens "A token requested this way may have no branch at first" holds until question S7's ask holds. tester-docs takes it out then, and R-28 changes with it.
 - When question S8 names an expiry code, and not before, the row's second cell gains one sentence after "No branch request goes with it."
 
 ~~~~markdown 15-readme-mint-row-expiry
 When Semantic.ly says the token has expired, the plugin deletes it and requests one new token in the same run.
 ~~~~
 
-- The row is derived from the rulings. The owner confirms its wording (question D109).
-- The rest of the README keeps its bytes. `login`'s statements and the README's statement that every session in every project is uploaded under a default stay true, because no trust step gates them.
+The cloned-project paragraph is new at `README.md:165-172`, between the paragraph that opens "The reverse holds too." and the one that opens "A `.semanticly` file sends a project's uploads to another repository" (privacy 2.2). Its fourth sentence is the session-start sentence.
 
-Task 15.18 adds two outbound paths and widens five. §8.7 holds them.
+~~~~markdown 15-readme-clone-after
+A `.semanticly` file can come with a project you clone. When it names a
+repository and this computer holds no token for it, the first upload or
+`remember` in that project requests a token with your sign-in alone,
+without `semanticly init`. That first upload can be the background upload
+of earlier transcripts at a session start, so the token request can go out
+as the session opens, before you type anything. Once you can write to that
+repository, the project's sessions and earlier transcripts are uploaded
+there.
+~~~~
+
+The `/semanticly:remember` row of "Commands", at `README.md:228`, gains one sentence (privacy 2.2).
+
+~~~~markdown 15-readme-remember-row-before
+| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
+~~~~
+
+~~~~markdown 15-readme-remember-row-after
+| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` file names a repository this computer holds no token for, the list request and a request for a token go first, once, as "Requests with no prompt and no transcript" says. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
+~~~~
+
+The hand-run row of "Commands", at `README.md:230`, gains one sentence (privacy 2.2).
+
+~~~~markdown 15-readme-hand-run-row-before
+| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+~~~~
+
+~~~~markdown 15-readme-hand-run-row-after
+| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` file names the repository and this computer holds no token for it, `remember` and `ingest` first send the list request and a request for a token. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+~~~~
+
+The reader bullet of "When you can read the repository and cannot write to it", at `README.md:277-282`, gains one sentence (privacy 2.2). A reader's sweep mints too, because the sweep runs no `capture_allowed` (Task 15.183).
+
+~~~~markdown 15-readme-reader-before
+- Under a `.semanticly` file, a session start can send one request that asks
+  how far one earlier session was uploaded. It names that session's id and
+  carries no transcript text. The server refuses it, and nothing follows.
+~~~~
+
+~~~~markdown 15-readme-reader-after
+- Under a `.semanticly` file, a session start can send one request that asks
+  how far one earlier session was uploaded. It names that session's id and
+  carries no transcript text. When this computer holds no token for the
+  repository, the list request and a request for a token go first, once.
+  The server refuses the request about the earlier session, and nothing
+  follows.
+~~~~
+
+Step 4 of "Claude Code", at `README.md:470-476`, now says which project needs `init`, because a project with a `.semanticly` file mints its own token.
+
+~~~~markdown 15-readme-step4-before
+4. Bind a project to a repository of its own. With a default, skip this step
+   unless the project belongs in another repository. With no default, a
+   project needs this step before anything is recalled or uploaded. Run it in
+   your own terminal, outside Claude Code, inside the project. You need write
+   access to the repository. If you set `SEMANTICLY_TOKEN`, unset it for this
+   run, because under it `init` only lists the repositories and binds nothing.
+~~~~
+
+~~~~markdown 15-readme-step4-after
+4. Bind a project to a repository of its own. With a default, skip this step
+   unless the project belongs in another repository. With no default, a
+   project with no `.semanticly` file needs this step before anything is
+   recalled or uploaded. Run it in your own terminal, outside Claude Code,
+   inside the project. You need write access to the repository. If you set
+   `SEMANTICLY_TOKEN`, unset it for this run, because under it `init` only
+   lists the repositories and binds nothing.
+~~~~
+
+- The README's wording is derived from the rulings and the fix brief. The owner confirms it (question D109).
+- The rest of the README keeps its bytes. `login`'s statements and the README's statement that every session in every project is uploaded under a default stay true, because no trust step gates them.
+- §8.21's block no longer equals "## What the plugin sends to Semantic.ly", and §8.22's block, already apart since `cbdb4d7`, now differs in step 4 too. The merged README is the text of record, and Task 15.8's next pass re-copies both.
+- No README sentence names the mint lock, `15-mint-lock-held` or the strict read. Each changes no path a person can see in the sends tables (derived).
+
+Task 15.18 adds two outbound paths and widens five. The fix round and `cb6e9a3` narrow four. §8.7 holds them.
 
 | Item | Path | Before | After |
 |---|---|---|---|
-| §8.7 row 16 | the capture mint, `list_repos` with `{}` and then `POST /mcp/cli-token` with `{"repo"}` | none. The CLI refused with no request | before an upload by any `ingest` arm, or a `remember`, to a repository a `.semanticly` file names, under the seven conditions of Task 15.181. It carries the repository name, and no session id, path, prompt or transcript |
-| §8.7 row 17 | the expiry re-mint | none | once per run, after a refusal with a code in `EXPIRED_TOKEN_CODES`. Idle until question S8 names a code |
+| §8.7 row 16 | the capture mint, `list_repos` with `{}` and then `POST /mcp/cli-token` with `{"repo"}` | none. The CLI refused with no request | before an upload by any `ingest` arm, or a `remember`, to a repository a `.semanticly` file names, under the seven conditions of Task 15.181. It carries the repository name, and no session id, path, prompt or transcript. Narrowed by the fix round. A run that fails a local check sends neither request. One run mints at a time, and a run that finds the mint held past its window sends neither. A strict keychain read that fails sends neither. A mint refused with a 4xx other than `401`, `408` or `429` writes the stop, and later runs send neither until `login --repo` or `init` |
+| §8.7 row 17 | the expiry re-mint | none | once per run, after a refusal with a code in `EXPIRED_TOKEN_CODES`. Idle until question S8 names a code. Its mint takes row 16's lock |
 | §8.7 rows 8, 10, 11, 13 and 14 | the sweep, the slice, the memory upload, the fact and a hand-run `ingest` | sent only with a repository token held | under a `.semanticly` file, sent with one held or minted by row 16. Until question S7's ask holds, a minted token's first call meets `no_branch`, and nothing lands. Wider |
+| §8.7 rows 2, 3 and 6 | the mint of `login`, `init` and session start | sent whenever their own conditions held | the same, under row 16's lock since `cb6e9a3`. A `login` or `init` that waits 21 seconds without the lock sends no mint. A start run that reaches its deadline without it sends no mint and reports `unanswered`. Narrower |
+| None, `main` | a raw `OSError` that escapes a command | a traceback | one "Could not reach" line. No send changes |
 
 ##### 15.189 Tests, builders and reviewers
 
 Each test is red before its code exists, except the guards. A guard proves that today's behaviour holds, so it passes from the start, and test-engineer shows it bite by a deliberate break, as C-162 was shown. The guards are C-174 to C-180, C-192, C-193, H-127, P-24 and P-25.
 
+- `0276c61` wrote C-172 to C-196, H-125 to H-128, P-23 to P-25, R-27 and R-28, red first.
+- `0709f2a` wrote C-198 to C-207 and C-209 to C-211 after `19398d5`, against the built behaviour, and changed H-129 and H-130. The fix brief names C-207 as red there. The others' state at `19398d5` is test-engineer's record, which this plan did not read.
+- `2835664` wrote C-197, C-208 and C-212 to C-224 red first, as its message says. It changed C-172, C-183, H-125 and C-195 for the fix brief, and R-27 and R-28 for the README's bytes. C-216 proves that a `503` or a reset writes no stop, which `19398d5` already held, so it works as a guard (derived).
+- Ids C-197 to C-224, H-129 and H-130 are this plan's. The tests carry no id in their docstrings, except where a row says so.
+
 | # | Suite | Behaviour it proves |
 |---|---|---|
-| C-172 | cli, `test_ingest.py` | Under a `.semanticly` file that names the repository, with no keychain token, the transcript arm sends one `list_repos`, then `POST /mcp/cli-token` with exactly `{"repo"}` under the unscoped bearer, stores the token and uploads under it |
+| C-172 | cli, `test_ingest.py` | Under a `.semanticly` file that names the repository, with no keychain token, the transcript arm sends one `list_repos`, then `POST /mcp/cli-token` with exactly `{"repo"}` under the unscoped bearer, stores the token and uploads under it. Since `2835664` neither token shows in stdout, stderr or `mint-stop.json` (privacy 2.7) |
 | C-173 | cli, `test_ingest.py` | After a capture mint no request reaches `…/provision`, `…/binding` or `…/client-binding` |
 | C-174 | cli, `test_ingest.py` | With `SEMANTICLY_TOKEN` set, nothing is minted and the upload goes under it. Guard |
 | C-175 | cli, `test_ingest.py` | With `--surface cowork` and no keychain token, nothing is minted and the row 2 refusal prints. With a keychain token held, the Cowork upload goes under it. Guard |
@@ -10005,7 +10220,7 @@ Each test is red before its code exists, except the guards. A guard proves that 
 | C-180 | cli, `test_ingest.py` | With a keychain token held, it is used, and neither `list_repos` nor the mint is sent. Guard |
 | C-181 | cli, `test_ingest.py` | When `list_repos` resolves the repository as `member_default` or as `org_default`, nothing is minted and the row 2 refusal prints |
 | C-182 | cli, `test_ingest.py` | An answer with no `resolved` key goes on to the mint. A refused or unanswered `list_repos` mints nothing |
-| C-183 | cli, `test_ingest.py` | A keychain store that ran and failed writes the mint stop and prints `15-mint-not-stored`. The next run sends nothing, and `login --repo` in a terminal clears the stop |
+| C-183 | cli, `test_ingest.py`, `test_login.py:457` | A keychain store that ran and failed writes the mint stop and prints `15-mint-not-stored`. The next run sends nothing, and `login --repo` in a terminal clears the stop. Since `2835664` neither token shows in stdout, stderr or `mint-stop.json` (privacy 2.7) |
 | C-184 | cli, `test_ingest.py` | A mint or a keychain call past `MINT_DEADLINE` prints `15-mint-late`, writes no stop, and the next run mints again |
 | C-185 | cli, `test_ingest.py` | Under a `.semanticly` file with no token, `--memory-dir` mints once after `capture_allowed` and posts |
 | C-186 | cli, `test_ingest.py` | Under a `.semanticly` file with no token, `--sweep` mints once before its first cursor read and sweeps every transcript under that token. A cursor read refused `insufficient_level` ends the sweep, the token stays, and the next sweep mints nothing |
@@ -10017,17 +10232,75 @@ Each test is red before its code exists, except the guards. A guard proves that 
 | C-192 | cli, `test_ingest.py` | An expiry refusal under a default or `SEMANTICLY_TOKEN` deletes nothing and mints nothing. Guard |
 | C-193 | cli, `test_ingest.py` | With `EXPIRED_TOKEN_CODES` empty, as shipped, a `401` `invalid_token` deletes nothing and mints nothing. Guard |
 | C-194 | cli, `test_ingest.py` | A `no_branch` on the first cursor read after a mint is relayed as today, the cursor does not move, and no provision call goes |
-| C-195 | cli, `test_contract.py` | `tests/cli/contract.py` holds the four strings of Task 15.187 byte for byte, and the code's constants equal them |
+| C-195 | cli, `test_contract.py:84` | `tests/cli/contract.py` holds five strings of Task 15.187 byte for byte, `15-mint-not-stored`, `15-mint-not-stored-remember`, `15-mint-late`, `15-mint-late-remember` and `15-token-expired-line`, and the code's constants equal them. Changed in `2835664` for F5 |
 | C-196 | cli, `test_keychain.py` | `keychain_delete` runs the call Task 15.184 gives for each backend and never puts a token on argv. macOS exits 0 and 44 each go on to the read-back. Linux exit 1 with empty stderr goes on to the read-back. Windows declares `CredDeleteW`'s `argtypes`, and error 1168 goes on to the read-back. A read-back that still finds a token reports failure |
-| H-125 | plugin, `test_ingest_hook.py` | Under a `.semanticly` file with no token, `ingest.sh` mints and uploads, exits 0 and logs one line |
+| C-197 | cli, `test_ingest.py:1598` | After the expiry arm deletes the token, a re-mint that ends late or at the default check prints one line, leaves no token and no stop, and the next run mints and uploads (privacy 2.7, test-engineer 6) |
+| C-198 | cli, `test_ingest.py:1645` | A sweep refused as expired re-mints once, sends the refused session again and then the rest, all under the new token |
+| C-199 | cli, `test_ingest.py:1679` | A memory upload refused as expired re-mints once and posts the same slice again |
+| C-200 | cli, `test_ingest.py:1698` | A `--file` slice and a `--kind document` post refused as expired each delete the token, re-mint once and post the same arguments again |
+| C-201 | cli, `test_ingest.py:1756` | An expiry arm whose delete exits non-zero, or reads the token back, prints the refusal alone, mints nothing and keeps the token |
+| C-202 | cli, `test_ingest.py:1771` | An expiry arm whose re-mint meets a default of either basis prints the refusal alone and mints nothing |
+| C-203 | cli, `test_ingest.py:1784` | An expiry arm whose `list_repos` is refused prints that refusal alone and mints nothing |
+| C-204 | cli, `test_ingest.py:1795` | An expiry arm whose new token the keychain refuses, or stores late, prints `15-mint-not-stored` or `15-mint-late` alone |
+| C-205 | cli, `test_ingest.py:1817` | `15-token-expired-line` prints before the resent call's own refusal, two lines in all |
+| C-206 | cli, `test_ingest.py:1835` | A keychain entry that is not a token prints its own refusal, sends nothing and stays as it was |
+| C-207 | cli, `test_ingest.py:1849` | A repository-token read that does not answer in time prints one line, mints nothing, sends nothing and leaves the entry. Red in `0709f2a`, green in `66998cd`, where the line is `KEYCHAIN_SLOW` (F2) |
+| C-208 | cli, `test_ingest.py:1872` | A read the keychain refuses for a reason other than no entry, `security` exit 51 or a locked `secret-tool`, prints one line, sends nothing and leaves the entry (F2) |
+| C-209 | cli, `test_ingest.py:1906` | A `resolved` default whose list row carries no level is still not minted (Task 15.181 departure 3) |
+| C-210 | cli, `test_ingest.py:1924` | A `list_repos` that stalls past the lowered `MINT_DEADLINE` prints `15-mint-late`, writes no stop, and the next run mints |
+| C-211 | cli, `test_ingest.py:1955` | A Credential Manager delete that hangs ends the arm at the mint deadline with the refusal alone, the token kept and no stop. Patched calls let it run on every OS |
+| C-212 | cli, `test_ingest.py:2078` | A transcript run and a memory run started together against a slow mint send one mint, store one token, write no stop, and both upload under it (F1) |
+| C-213 | cli, `test_ingest.py:2113` | A run that finds another run frozen inside its mint ends with `15-mint-late` inside its window, sends no mint and writes no stop (F1) |
+| C-214 | cli, `test_ingest.py:2122` | A lock held past 2 × `MINT_DEADLINE` is taken over, and the run mints and uploads (F1) |
+| C-215 | cli, `test_ingest.py:2148` | A mint refused `403` or `404` relays the refusal at exit 1, writes the stop, and the next run sends nothing (F3) |
+| C-216 | cli, `test_ingest.py:2170` | A mint that fails with a `503` or a reset writes no stop, and the next run mints (F3). Works as a guard |
+| C-217 | cli, `test_ingest.py:2202` | A missing transcript sends nothing, the mint included (F4) |
+| C-218 | cli, `test_ingest.py:2210` | An unreadable `--file` slice sends nothing (F4) |
+| C-219 | cli, `test_ingest.py:2218` | An unreadable `--kind document` file sends nothing (F4) |
+| C-220 | cli, `test_ingest.py:2230` | A connection reset on the upload ends the real CLI in one "Could not reach" line, with no traceback (F6) |
+| C-221 | cli, `test_remember.py:315` | A `remember` whose mint is late prints `15-mint-late-remember`, writes no stop and sends no `remember` (F5) |
+| C-222 | cli, `test_remember.py:331` | An empty `remember` statement sends nothing under a `.semanticly` file with no token (F4) |
+| C-223 | cli, `test_init.py:308` | `init` in a terminal clears the stop that a capture mint refused `403` left (F3) |
+| C-224 | cli, `test_login.py:484` | `login --repo` in a terminal clears the stop that a capture mint refused `403` left (F3) |
+| C-225 | cli | Pending, reserved for test-engineer. A session-start mint and a capture mint started together send one mint, and both use its token |
+| C-226 | cli | Pending, reserved. A start run that does not get the lock by its deadline prints `15-mint-lock-timed-out`, reports `unanswered`, or `reader` at `read`, mints nothing and writes no stop |
+| C-227 | cli | Pending, reserved. A start run that waits for the lock and then finds a token another run stored uses it with no mint |
+| C-228 | cli | Pending, reserved. `login`, with `--repo` or under a default, uses a token stored during its wait when it differs from the one read before the wait, and otherwise mints a fresh one |
+| C-229 | cli | Pending, reserved. `init` in a terminal uses a token another run stored during its wait, with no mint |
+| C-230 | cli | Pending, reserved. A `login` or `init` that does not get the lock in 21 seconds prints `15-mint-lock-held`, exits 2 and requests nothing |
+| H-125 | plugin, `test_ingest_hook.py` | Under a `.semanticly` file with no token, `ingest.sh` mints and uploads, exits 0 and logs one line. Since `2835664` neither token shows in stdout, the hook log or `mint-stop.json` (privacy 2.7) |
 | H-126 | plugin, `test_memory_hook.py`, `test_sweep_hook.py` | Under a `.semanticly` file with no token, `memory.sh` and `sweep.sh` each mint and upload, exit 0 and log one line. Whichever runs second finds the token and mints nothing |
 | H-127 | plugin, `test_ingest_hook.py` | In a Cowork task `ingest.sh` passes `--surface cowork` and the CLI mints nothing. With a held token the upload goes. Guard |
 | H-128 | plugin, `test_ingest_hook.py` | A mint that runs past `MINT_DEADLINE` ends the hook at exit 0 with one log line |
+| H-129 | plugin, `test_ingest_hook.py:507` | With no token and no sign-in under a `.semanticly` file, `ingest.sh` exits 0 with the not-signed-in line alone and sends nothing. `0709f2a` changed it from `test_no_stored_token_exits_0_with_one_line`, because the CLI may now mint there |
+| H-130 | plugin, `test_sweep_hook.py:166` | The same for `sweep.sh`, changed in the same commit from the test of the same old name |
 | P-23 | plugin, `test_privacy.py` | The mint request's body is `{"repo": …}` alone, and no planted mark from the prompt, the transcript, the session id or the project's path is in it |
 | P-24 | plugin, `test_privacy.py` | No hook or CLI path provisions or binds after a capture mint. Guard |
 | P-25 | plugin, `test_privacy.py` | Across a whole Cowork task, no request reaches `/mcp/cli-token`. Guard |
-| R-27 | plugin, `test_readme.py` | "Requests with no prompt and no transcript" holds `15-readme-mint-row` |
-| R-28 | plugin, `test_readme.py` | The mint row holds the sentence that opens "A token requested this way has no branch at first". It is deleted, and the test inverted, once question S7's ask holds |
+| R-27 | plugin, `test_readme.py:764` | "Requests with no prompt and no transcript" holds `15-readme-mint-row` byte for byte, right after the default's row. Changed in `2835664` for the fix brief's bytes |
+| R-28 | plugin, `test_readme.py:773` | The mint row holds the sentence that opens "A token requested this way may have no branch at first". It is deleted, and the test inverted, once question S7's ask holds. Changed in `2835664` for the same bytes |
+
+These behaviours have no test. Each is a gap.
+
+- A keychain read that times out after the lock is held prints `15-mint-late` (Task 15.181 departure 7).
+- The strict read's lines under a default and in Cowork (departure 5), and the bytes of `15-keychain-not-read` and `15-wincred-not-read`. C-208 counts one line and reads none of its bytes.
+- The bytes of `15-mint-lock-timed-out` and `15-mint-lock-held`, until C-226 and C-230 land. Neither is in `tests/cli/contract.py`.
+- A stop written or cleared under the lock, and `clear_mint_stop` clearing without it after its wait.
+- A `401`, `408` or `429` on the mint writing no stop. C-216 covers a `503` and a reset.
+- The 10-second bound on a hand run's keychain read. C-207 lowers `KEYCHAIN_TIMEOUT` to 1 second instead.
+- `main`'s fallback URL when the config file does not read.
+- The README's clone paragraph, its `/semanticly:remember` and hand-run rows, its reader bullet and its step 4. No R-test pins them.
+
+These are known and low, and the fix round leaves them unfixed.
+
+- hook-review 1.4. On Linux a locked collection can keep the item through `secret-tool clear` (Task 15.184's table). The read-back is not strict, so a read the locked collection refuses counts as no token, and the arm goes on to mint.
+- hook-review 1.5. When a re-mint fails after the delete, nothing says the token was deleted. The run prints the failure's own line (C-197).
+- Two runs that find one stale lock at once can both take it over. Each reads the stale stamp before the other deletes it, and the second delete can remove the first run's new lock. Both may then mint (derived from `take_over_stale`).
+- An empty read-back counts as no token, because `keychain_get` answers None for an empty entry.
+- The expiry arm's delete runs before the lock is taken (Task 15.184 step 2).
+- `login`'s and `init`'s `keychain_set` has no deadline. A keychain prompt held open past 2 × `MINT_DEADLINE` makes their lock stale, so a capture run can take it over, and both may mint.
+
+The privacy review accepted one edge. A stop write that fails is ignored, so the next run may mint again (Task 15.183).
 
 The builders and the reviewers go in this order.
 
@@ -10040,10 +10313,18 @@ The builders and the reviewers go in this order.
 | 5 | privacy-auditor | Trace §8.7 rows 8, 10, 11, 13, 14, 16 and 17 in the built code, read the four strings of Task 15.187 against §11.1, and read Task 15.188's row against §8.7 | none | P-23 to P-25 | step 4 |
 | 6 | test-engineer | Write the README tests, red first | `tests/plugin/test_readme.py` | R-27, R-28 | step 5 |
 | 7 | tester-docs | Land Task 15.188's row as privacy-auditor left it, and hand the README over with the rest (Task 15) | `README.md` | R-27, R-28 green | step 6 |
+| 8 | hook-reviewer, privacy-auditor | Read `19398d5`. Their findings became the fix brief, F1 to F6, with the controller's ruling on F3 at its end | none | the three suites | step 2 |
+| 9 | test-engineer | Write the fix round's tests, red first, and change the tests its bytes reach | `tests/cli/test_ingest.py`, `test_remember.py`, `test_init.py`, `test_login.py`, `test_contract.py`, `contract.py`, `fakes.py`, `tests/plugin/test_ingest_hook.py`, `test_sweep_hook.py`, `test_readme.py` | C-197 to C-224, H-129, H-130. Changes C-172, C-183, C-195, H-125, R-27, R-28 | step 8 |
+| 10 | cli-developer | Build F1 to F6, then put session start's, `login`'s and `init`'s mint under the lock | `plugins/semanticly/scripts/semanticly` | C-172 to C-224 green | step 9 |
+| 11 | tester-docs | Land the README bytes of the fix brief (Task 15.188) | `README.md` | R-27, R-28 green | step 9 |
+| 12 | test-engineer | Write the lock tests for `cb6e9a3`, and pin the bytes of `15-mint-lock-timed-out` and `15-mint-lock-held` | `tests/cli/` | C-225 to C-230 | step 10 |
+| 13 | hook-reviewer, then privacy-auditor | Read `66998cd` and `cb6e9a3`. hook-reviewer reads the lock from the hooks' side, two capture hooks and the start run together. privacy-auditor traces §8.7 rows 2, 3, 6, 16 and 17, reads the nine strings of Task 15.187 against §11.1, and reads Task 15.188's six README blocks against §8.7 | none | the three suites | step 12 |
+| 14 | scope-keeper | Read the task for coverage of the rulings, the fix brief and the controller's ruling on F3 | none | none | step 13 |
 
+- Steps 1, 3 and 6 ran together in `0276c61`, and step 2 in `19398d5`. Step 7 ran with step 11 in `cb75d83`, so the README took the fix brief's bytes and never the first text's. Steps 4 and 5 ran as step 8. Steps 9, 10 and 11 ran in `0709f2a`, `2835664`, `66998cd`, `cb75d83` and `cb6e9a3`.
+- Steps 12 to 14 remain. test-engineer runs step 12 in parallel with this revision.
 - No hook-developer or skill-author step is needed, because no hook, skill or command file changes.
-- scope-keeper reads the merged task for coverage of the rulings after step 7.
-- spec-writer then folds the built bytes into this section and §8.2, as Task 15.8 did.
+- spec-writer folded the built bytes into this section in the revision at `cb6e9a3`. §8.2 waits for Task 15.8's next pass (Task 15.188).
 - No step moves the version.
 
 ### Task 16: The version bump
