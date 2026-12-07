@@ -283,20 +283,37 @@ EXPIRED_TOKEN_CODES = ()
 # What the capture mint and the expiry arm say. `{repo}` is `org/slug`.
 MINT_NOT_STORED = (
     "The keychain did not store the token for `{repo}`, so nothing was captured. No new "
-    "token is requested until you run `semanticly login --repo={repo}` in a terminal."
+    "token is requested until you run `semanticly login --repo={repo}` or `semanticly init` "
+    "in a terminal."
 )
 MINT_NOT_STORED_REMEMBER = (
     "The keychain did not store the token for `{repo}`, so nothing was written. No new "
-    "token is requested until you run `semanticly login --repo={repo}` in a terminal."
+    "token is requested until you run `semanticly login --repo={repo}` or `semanticly init` "
+    "in a terminal."
 )
 MINT_LATE = (
-    "The token for `{repo}` was not requested and stored in time, so nothing was sent. The "
-    "next upload or `remember` in this project tries again."
+    "The token for `{repo}` was not requested and stored in time, so nothing was uploaded. "
+    "The next upload or `remember` in this project tries again."
+)
+MINT_LATE_REMEMBER = (
+    "The token for `{repo}` was not requested and stored in time, so nothing was written. "
+    "The next upload or `remember` in this project tries again."
 )
 TOKEN_EXPIRED_LINE = (
     "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and "
     "one new token was requested."
 )
+
+# The mint's lock file in the config folder, polled every MINT_LOCK_POLL
+# seconds. One run mints at a time, and a lock older than twice MINT_DEADLINE
+# is taken over.
+MINT_LOCK = "mint.lock"
+MINT_LOCK_POLL = 0.05
+
+# The 4xx answers to a mint that write no stop. A `401` means the unscoped
+# token went bad, and `semanticly login` repairs that. A `408` or a `429`
+# passes on its own.
+MINT_RETRY_STATUSES = (401, 408, 429)
 
 # What `resolve-repo --help` says.
 RESOLVE_HELP = "Print the repository a call would use, its basis and your level, as one JSON line."
@@ -494,6 +511,14 @@ class TransportError(CliError):
 
 class KeychainTimeout(CliError):
     """The keychain tool did not answer before the run's deadline. Exits 2."""
+
+
+class MintLockLate(CliError):
+    """The mint's lock was not had before the deadline. Exits 2."""
+
+
+class KeychainUnread(CliError):
+    """A keychain read that failed for a reason other than no entry. Exits 2."""
 
 
 class NotSignedIn(CliError):
@@ -800,7 +825,8 @@ def is_loopback_host(host: str) -> bool:
 # --- the token ----------------------------------------------------------------
 
 
-def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
+def token_for(cfg: Config, repo: str | None, *, write: bool = False,
+              strict: bool = False) -> str:
     """The bearer for one call.
 
     `SEMANTICLY_TOKEN` wins when set. Otherwise the keychain's token for the
@@ -808,6 +834,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
     so a write never falls back to it and is refused before any request. Under
     a default the refusal names `login`, which mints the repository's token.
     The keychain's token is skipped while a mint stop stands for its account.
+    With `strict`, a failed read of it raises rather than counting as none.
 
     A value outside TOKEN_RULE is refused without echoing it, because a
     malformed header would raise with the value in its message.
@@ -819,7 +846,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False) -> str:
             raise CliError("SEMANTICLY_TOKEN is not a token.")
         return from_env
     if repo and not mint_stopped(cfg, repo):
-        scoped = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline)
+        scoped = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=strict)
         if scoped:
             return scoped
     if write:
@@ -922,11 +949,15 @@ def bound_wincred(deadline: float | None, call, *args):
 
 
 def keychain_get(scope: str, *, origin: str | None = None,
-                 deadline: float | None = None) -> str | None:
+                 deadline: float | None = None, strict: bool = False) -> str | None:
     """The stored token for `scope`, or None when there is none to read.
 
     `deadline` bounds the tool's run, as `run_keychain_tool` reads it, and a
     Credential Manager call, as `bound_wincred` reads it.
+
+    With `strict`, None means the keychain said no entry exists, as
+    `nothing_found` reads a tool's run and `wincred_read` reads the
+    Credential Manager. Any other failed read raises CliError.
 
     A stored value outside TOKEN_RULE is refused rather than sent, because a
     malformed header would raise with the value in its message.
@@ -937,7 +968,13 @@ def keychain_get(scope: str, *, origin: str | None = None,
         return None
     account = keychain_account(scope, origin)
     if tool == WINDOWS_CREDENTIALS:
-        secret = bound_wincred(deadline, wincred_read, wincred_target(account)) or ""
+        try:
+            secret = bound_wincred(deadline, wincred_read, wincred_target(account)) or ""
+        except KeychainUnread as exc:
+            if strict:
+                raise CliError(f"The Windows Credential Manager did not read the token "
+                               f"for `{scope}`.") from exc
+            secret = ""
     else:
         if Path(tool).name == "security":
             argv = [tool, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"]
@@ -945,6 +982,9 @@ def keychain_get(scope: str, *, origin: str | None = None,
             argv = [tool, "lookup", "service", KEYCHAIN_SERVICE, "account", account]
         done = run_keychain_tool(argv, "", deadline)
         if done is None or done.returncode != 0:
+            if strict and (done is None or not nothing_found(tool, done)):
+                raise CliError(f"The OS keychain (`{Path(tool).name}`) did not read the token "
+                               f"for `{scope}`.")
             return None
         secret = done.stdout.strip()
     if not secret:
@@ -995,10 +1035,10 @@ def keychain_delete(scope: str, *, origin: str | None = None,
                     deadline: float | None = None) -> bool:
     """Delete the stored token for `scope`. True only when a read-back finds none.
 
-    No secret goes on argv. `security` exits 44 and `secret-tool` exits 1
-    with empty stderr when nothing matched, and the Credential Manager
-    answers ERROR_NOT_FOUND. Each goes on to the read-back, which decides,
-    because a locked collection can keep an item whatever the tool says.
+    No secret goes on argv. A tool's run that `nothing_found` reads as no
+    match, and the Credential Manager's ERROR_NOT_FOUND, go on to the
+    read-back, which decides, because a locked collection can keep an item
+    whatever the tool says.
     """
 
     tool = keychain_backend()
@@ -1016,11 +1056,20 @@ def keychain_delete(scope: str, *, origin: str | None = None,
         done = run_keychain_tool(argv, "", deadline)
         if done is None:
             return False
-        nothing_found = (done.returncode == 44 if Path(tool).name == "security"
-                         else done.returncode == 1 and not done.stderr.strip())
-        if done.returncode != 0 and not nothing_found:
+        if done.returncode != 0 and not nothing_found(tool, done):
             return False
     return keychain_get(scope, origin=origin, deadline=deadline) is None
+
+
+def nothing_found(tool: str, done: subprocess.CompletedProcess) -> bool:
+    """Whether a keychain tool's run says plainly that no entry matched.
+
+    `security` exits 44, and `secret-tool` exits 1 with empty stderr.
+    """
+
+    if Path(tool).name == "security":
+        return done.returncode == 44
+    return done.returncode == 1 and not done.stderr.strip()
 
 
 # --- the Windows Credential Manager ------------------------------------------
@@ -1081,7 +1130,12 @@ def wincred_api():
 
 
 def wincred_read(target: str) -> str | None:
-    """The stored blob for `target` as text, or None when there is none to read."""
+    """The stored blob for `target` as text, or None for ERROR_NOT_FOUND or no advapi32.
+
+    A failed read for any other reason, or a blob that is not UTF-8, raises
+    KeychainUnread. The last error is read here, in the thread `bound_wincred`
+    runs the call in.
+    """
 
     api = wincred_api()
     if api is None:
@@ -1089,6 +1143,8 @@ def wincred_read(target: str) -> str | None:
     ctypes, advapi32, Credential = api
     found = ctypes.POINTER(Credential)()
     if not advapi32.CredReadW(target, WINCRED_TYPE_GENERIC, 0, ctypes.byref(found)):
+        if ctypes.get_last_error() != WINCRED_ERROR_NOT_FOUND:
+            raise KeychainUnread()
         return None
     try:
         blob = ctypes.string_at(found.contents.CredentialBlob,
@@ -1097,8 +1153,8 @@ def wincred_read(target: str) -> str | None:
         advapi32.CredFree(found)
     try:
         return blob.decode("utf-8").strip()
-    except UnicodeDecodeError:
-        return None
+    except UnicodeDecodeError as exc:
+        raise KeychainUnread() from exc
 
 
 def wincred_write(target: str, account: str, secret: str) -> bool:
@@ -2259,19 +2315,41 @@ def mint_stopped(cfg: Config, repo: str) -> bool:
         return False
 
 
-def set_mint_stop(account: str) -> None:
-    """Record that `account`'s token is not to be minted again. A failed write is ignored."""
+def set_mint_stop(account: str, *, deadline: float | None = None) -> None:
+    """Record that `account`'s token is not to be minted again, under the mint's lock.
 
-    stops = mint_stops()
-    stops[account] = {"written_at": time.time()}
+    The lock is waited for until `deadline`, or `lock_wait_bound` with none.
+    A lock not had, and a failed write, are ignored.
+    """
+
     try:
-        write_atomic(mint_stop_path(), json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
-    except OSError:
+        with mint_lock(lock_wait_bound(deadline)):
+            stops = mint_stops()
+            stops[account] = {"written_at": time.time()}
+            write_atomic(mint_stop_path(),
+                         json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
         pass
 
 
 def clear_mint_stop(account: str) -> None:
-    """Drop `account`'s stop, and the file once it holds none. A failure is ignored."""
+    """Drop `account`'s stop, and the file once it holds none, under the mint's lock.
+
+    A lock not had by `lock_wait_bound` clears without it, because a stop
+    left beside a stored token refuses every write. A failure is ignored.
+    """
+
+    try:
+        with mint_lock(lock_wait_bound(None)):
+            drop_mint_stop(account)
+    except MintLockLate:
+        drop_mint_stop(account)
+    except (CliError, OSError):
+        pass
+
+
+def drop_mint_stop(account: str) -> None:
+    """`clear_mint_stop`'s write, with no lock. A failure is ignored."""
 
     stops = mint_stops()
     if account not in stops:
@@ -2283,6 +2361,114 @@ def clear_mint_stop(account: str) -> None:
                          json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
         else:
             mint_stop_path().unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+# This run's hold on the mint's lock, as a depth, so a holder takes it again at once.
+MINT_LOCK_DEPTH = [0]
+
+
+def lock_wait_bound(deadline: float | None) -> float:
+    """`deadline`, or with none a bound past which any lock held now is stale."""
+
+    if deadline is not None:
+        return deadline
+    return time.monotonic() + 2 * MINT_DEADLINE + 1.0
+
+
+@contextlib.contextmanager
+def mint_lock(deadline: float):
+    """Hold the mint's lock file for the block, waiting for it until `deadline`.
+
+    The file is made with O_CREAT|O_EXCL, so it works on Windows, and holds
+    this run's pid and time. A lock older than twice MINT_DEADLINE is taken
+    over, whether or not its process lives. A lock not had by `deadline`
+    raises MintLockLate. The file is deleted at the end only while it is
+    still this run's.
+    """
+
+    if MINT_LOCK_DEPTH[0]:
+        MINT_LOCK_DEPTH[0] += 1
+        try:
+            yield
+        finally:
+            MINT_LOCK_DEPTH[0] -= 1
+        return
+    path = config_home() / MINT_LOCK
+    stamp = take_mint_lock(path, deadline)
+    MINT_LOCK_DEPTH[0] = 1
+    try:
+        yield
+    finally:
+        MINT_LOCK_DEPTH[0] = 0
+        try:
+            if path.read_text(encoding="utf-8") == stamp:
+                path.unlink()
+        except OSError:
+            pass
+
+
+def take_mint_lock(path: Path, deadline: float) -> str:
+    """Make the lock file at `path` and answer what it holds, or raise MintLockLate.
+
+    A directory that cannot hold the file raises CliError.
+    """
+
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            take_over_stale(path)
+        except PermissionError as exc:
+            # Windows refuses a file whose delete is pending, and it still exists.
+            if not path.exists():
+                raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+        except OSError as exc:
+            raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+        else:
+            stamp = json.dumps({"pid": os.getpid(), "taken_at": time.time(),
+                                "nonce": secrets.token_hex(8)})
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(stamp)
+            except OSError as exc:
+                path.unlink(missing_ok=True)
+                raise CliError(f"Could not write {path}: {exc.strerror or exc}") from exc
+            return stamp
+        if time.monotonic() + MINT_LOCK_POLL >= deadline:
+            raise MintLockLate("The mint's lock was not had in time.")
+        time.sleep(MINT_LOCK_POLL)
+
+
+def take_over_stale(path: Path) -> None:
+    """Delete the lock at `path` when it is older than twice MINT_DEADLINE.
+
+    Its age runs from the earlier of its recorded time and its mtime. It is
+    read again just before the delete, so a lock another run has just made
+    is kept.
+    """
+
+    try:
+        seen = path.read_text(encoding="utf-8")
+        written = path.stat().st_mtime
+    except OSError:
+        return
+    try:
+        taken = json.loads(seen).get("taken_at")
+    except (ValueError, AttributeError):
+        taken = None
+    if isinstance(taken, (int, float)) and not isinstance(taken, bool) and math.isfinite(taken):
+        written = min(written, taken)
+    if time.time() - written <= 2 * MINT_DEADLINE:
+        return
+    try:
+        if path.read_text(encoding="utf-8") == seen:
+            path.unlink()
     except OSError:
         pass
 
@@ -2703,7 +2889,7 @@ def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
         return provision_status("unsupported")
     say_failure(cfg, exc)
     if exc.status == 401:
-        set_mint_stop(keychain_account(repo, cfg.api_url))
+        set_mint_stop(keychain_account(repo, cfg.api_url), deadline=cfg.deadline)
         return provision_status("no_token")
     if exc.status is not None and exc.status >= 500:
         return provision_status("unanswered")
@@ -2744,7 +2930,7 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
         raise
     except CliError:
         say(KEYCHAIN_NOT_STORED.format(repo=repo))
-        set_mint_stop(keychain_account(repo, cfg.api_url))
+        set_mint_stop(keychain_account(repo, cfg.api_url), deadline=cfg.deadline)
         return None, True
     return token, True
 
@@ -2846,9 +3032,10 @@ def cmd_remember(args: argparse.Namespace) -> int:
 
     A write never falls back to the unscoped token. A repository with no
     token of its own refuses here and sends nothing, unless `capture_token`
-    may mint one.
+    may mint one. A blank statement is refused first and sends nothing.
     """
 
+    statement = statement_from(args)
     cfg = load_config()
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
@@ -2856,9 +3043,8 @@ def cmd_remember(args: argparse.Namespace) -> int:
     require_writer(repo, resolution)
     # A fact is uploaded, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
-    cfg.token = capture_token(cfg, repo, args.surface, remember=True)
-    statement = statement_from(args)
     arguments = remember_arguments(args, repo, statement)
+    cfg.token = capture_token(cfg, repo, args.surface, remember=True)
     text, body = resent_on_expiry(
         cfg, repo, args.surface, lambda: send_remember(cfg, repo, arguments, args.surface),
         remember=True)
@@ -3003,11 +3189,13 @@ def ingest_transcript(cfg: Config, repo: str, session_id: str, transcript: Path,
     """Post what `transcript` holds past the server's cursor.
 
     The recorded level gates first, so a session below `write` touches no
-    transcript and sends nothing.
+    transcript and sends nothing. A missing transcript sends nothing either.
     """
 
     if not capture_allowed(session_id, repo, "its transcript"):
         return 0
+    if not transcript.is_file():
+        raise TranscriptError(f"Could not read {transcript}: no such file.")
     cfg.token = capture_token(cfg, repo, surface)
     body = resent_on_expiry(cfg, repo, surface,
                             lambda: transcript_tail(cfg, repo, session_id, transcript, surface))
@@ -3173,9 +3361,9 @@ def ingest_file(cfg: Config, repo: str, session_id: str, path: Path, surface: st
                 *, as_json: bool = False) -> int:
     """Post a prepared wire slice. A person's explicit post is not gated."""
 
-    cfg.token = capture_token(cfg, repo, surface)
     messages = read_prepared_slice(path)
     arguments = ingest_arguments(repo, session_id, messages, surface)
+    cfg.token = capture_token(cfg, repo, surface)
     body = resent_on_expiry(cfg, repo, surface,
                             lambda: post_slice(cfg, repo, arguments, surface))
     print_ingest_answer(body, as_json=as_json)
@@ -3186,9 +3374,9 @@ def ingest_document(cfg: Config, repo: str, path: Path, surface: str, *,
                     as_json: bool = False) -> int:
     """Post a whole file as one document. A person's explicit post is not gated."""
 
-    cfg.token = capture_token(cfg, repo, surface)
     arguments = {"repo": repo, "kind": "document", "slice": read_document(path),
                  "source_surface": surface}
+    cfg.token = capture_token(cfg, repo, surface)
     body = resent_on_expiry(cfg, repo, surface,
                             lambda: post_slice(cfg, repo, arguments, surface))
     print_ingest_answer(body, as_json=as_json)
@@ -3216,18 +3404,20 @@ def capture_allowed(session_id: str, repo: str, captured: str) -> bool:
 def capture_token(cfg: Config, repo: str, surface: str, *, remember: bool = False) -> str:
     """The write token for an upload or a fact, minted here when none is held.
 
-    `token_for` answers first. When it refuses for want of a repository
-    token, a mint runs only where `mint_allowed` holds, and every other
-    case keeps the refusal. The mint sends no provision call and writes no
-    record, no `config.json` and no `.semanticly`.
+    `token_for` answers first, strictly and inside the mint window, so a
+    keychain read that fails or does not answer in time raises and mints
+    nothing. When it refuses for want of a repository token, a mint runs
+    only where `mint_allowed` holds, and every other case keeps the
+    refusal. The mint sends no provision call and writes no record, no
+    `config.json` and no `.semanticly`.
     """
 
-    try:
-        return token_for(cfg, repo, write=True)
-    except NoWriteToken as refusal:
-        if not mint_allowed(cfg, repo, surface):
-            raise
-        with mint_window(cfg):
+    with mint_window(cfg):
+        try:
+            return token_for(cfg, repo, write=True, strict=True)
+        except NoWriteToken as refusal:
+            if not mint_allowed(cfg, repo, surface):
+                raise
             return capture_mint(cfg, repo, refusal, remember=remember)
 
 
@@ -3266,19 +3456,28 @@ def mint_window(cfg: Config):
 
 
 def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False) -> str:
-    """`repo`'s new token, checked, minted and stored before `cfg.deadline`.
+    """`repo`'s token, checked, minted and stored under the mint's lock before `cfg.deadline`.
 
-    A deadline that passes, as a transport failure or a keychain call cut
-    off, raises MINT_LATE and writes no stop. Any other failure raises as it
-    came.
+    Once the lock is held, a stop that now stands raises `refusal`, and a
+    token now held is used with no mint. A deadline that passes, as a lock
+    not had, a transport failure or a keychain call cut off, raises
+    MINT_LATE, or MINT_LATE_REMEMBER for a fact, and writes no stop. Any
+    other failure raises as it came.
     """
 
+    late = MINT_LATE_REMEMBER if remember else MINT_LATE
     try:
-        return mint_and_store(cfg, repo, refusal, remember=remember)
-    except (TransportError, KeychainTimeout) as exc:
+        with mint_lock(cfg.deadline):
+            if mint_stopped(cfg, repo):
+                raise refusal
+            held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+            if held:
+                return held
+            return mint_and_store(cfg, repo, refusal, remember=remember)
+    except (TransportError, KeychainTimeout, MintLockLate) as exc:
         # A transport failure with under MIN_CAP left is the deadline's cut.
-        if isinstance(exc, KeychainTimeout) or cfg.deadline - time.monotonic() < MIN_CAP:
-            raise CliError(MINT_LATE.format(repo=repo)) from exc
+        if not isinstance(exc, TransportError) or cfg.deadline - time.monotonic() < MIN_CAP:
+            raise CliError(late.format(repo=repo)) from exc
         raise
 
 
@@ -3287,8 +3486,9 @@ def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool)
 
     A `list_repos` that names `repo` as a default raises `refusal`, because
     only `login` and session start mint a default's token. An answer with no
-    `resolved` is an old server and goes on. A store the keychain refused
-    writes the mint stop.
+    `resolved` is an old server and goes on. A mint the server refuses with
+    a 4xx outside MINT_RETRY_STATUSES, and a store the keychain refused,
+    write the mint stop. The caller holds the mint's lock.
     """
 
     unscoped = token_for(cfg, None)
@@ -3299,7 +3499,7 @@ def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool)
             if (isinstance(resolved, dict) and resolved.get("repo") == repo
                     and resolved.get("repo_basis") in DEFAULT_BASES):
                 raise refusal
-            token = request_repo_token(cfg, repo)
+            token = mint_or_stop(cfg, repo)
         except OSError as exc:
             raise TransportError(
                 f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}") from exc
@@ -3314,6 +3514,22 @@ def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool)
         said = MINT_NOT_STORED_REMEMBER if remember else MINT_NOT_STORED
         raise CliError(said.format(repo=repo)) from exc
     return token
+
+
+def mint_or_stop(cfg: Config, repo: str) -> str:
+    """`request_repo_token`, writing the mint stop when the server refuses it.
+
+    A 4xx outside MINT_RETRY_STATUSES writes the stop. Every refusal is
+    relayed as it came.
+    """
+
+    try:
+        return request_repo_token(cfg, repo)
+    except ApiError as exc:
+        if (exc.status is not None and 400 <= exc.status < 500
+                and exc.status not in MINT_RETRY_STATUSES):
+            set_mint_stop(keychain_account(repo, cfg.api_url))
+        raise
 
 
 def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bool = False):
@@ -4835,6 +5051,21 @@ def main(argv: list[str] | None = None) -> int:
         return exc.exit_code
     except BrokenPipeError:
         return 0
+    except OSError as exc:
+        # A raw `OSError`, such as a reset mid-answer, ends as a transport error.
+        failure = TransportError(f"Could not reach {safe_url(main_api_url())}: "
+                                 f"{exc.strerror or exc}")
+        print(f"semanticly: {failure}", file=sys.stderr)
+        return failure.exit_code
+
+
+def main_api_url() -> str:
+    """The configured API, or with an unusable config file the environment's or the public one."""
+
+    try:
+        return resolve_host(read_config_file())
+    except CliError:
+        return resolve_host({})
 
 
 if __name__ == "__main__":
