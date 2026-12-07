@@ -266,6 +266,10 @@ KEYCHAIN_NOT_STORED = (
     "semanticly: the keychain did not store the token for `{repo}`, so no new one is "
     "minted at session start until `semanticly login` stores one."
 )
+MINT_LOCK_TIMED_OUT = (
+    "semanticly: another Semantic.ly run held the lock on token requests past this run's "
+    "deadline, so no token was requested for `{repo}`."
+)
 SESSION_WITH_REPO = (
     "`--repo` and `--session` cannot be used together, because a session's start run "
     "takes its repository from `.semanticly` or the default."
@@ -309,6 +313,12 @@ TOKEN_EXPIRED_LINE = (
 # is taken over.
 MINT_LOCK = "mint.lock"
 MINT_LOCK_POLL = 0.05
+
+# What `login` and `init` say when the lock is not had. `{seconds}` is the wait.
+MINT_LOCK_HELD = (
+    "Another Semantic.ly run held the lock on token requests ({path}) for the {seconds} "
+    "seconds this run waited, so no token was requested for `{repo}`. Run the command again."
+)
 
 # The 4xx answers to a mint that write no stop. A `401` means the unscoped
 # token went bad, and `semanticly login` repairs that. A `408` or a `429`
@@ -2369,12 +2379,18 @@ def drop_mint_stop(account: str) -> None:
 MINT_LOCK_DEPTH = [0]
 
 
+def lock_wait() -> float:
+    """The seconds after which any lock held now is stale."""
+
+    return 2 * MINT_DEADLINE + 1.0
+
+
 def lock_wait_bound(deadline: float | None) -> float:
-    """`deadline`, or with none a bound past which any lock held now is stale."""
+    """`deadline`, or with none `lock_wait` from now."""
 
     if deadline is not None:
         return deadline
-    return time.monotonic() + 2 * MINT_DEADLINE + 1.0
+    return time.monotonic() + lock_wait()
 
 
 @contextlib.contextmanager
@@ -2829,8 +2845,8 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     repository's token when the keychain holds none and no mint stop
     stands, and at `write` or above sends the `{}` call once and, in the run
     that minted, the connector's call once. Nothing polls and no failure
-    fails the run. A keychain call that did not finish is `unanswered`, whatever
-    the reason, and sends no mint.
+    fails the run. A keychain call that did not finish, and a mint lock not
+    had by the deadline, are `unanswered`, whatever the reason, and send no mint.
     """
 
     repo, reader = found["repo"], found["level"] == "read"
@@ -2845,6 +2861,9 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         token, minted = repository_token(cfg, repo)
     except KeychainTimeout:
         say(KEYCHAIN_TIMED_OUT.format(repo=repo))
+        return provision_status("reader" if reader else "unanswered")
+    except MintLockLate:
+        say(MINT_LOCK_TIMED_OUT.format(repo=repo))
         return provision_status("reader" if reader else "unanswered")
     if reader:
         return provision_status("reader")
@@ -2906,7 +2925,9 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
     so on stderr. A token that a keychain tool ran and failed to store is not
     used, writes a mint stop and says so on stderr. A keychain call that did
     not finish before the deadline raises KeychainTimeout, writes no stop and
-    mints nothing it has not already minted.
+    mints nothing it has not already minted. The mint runs under the mint's
+    lock, and a lock not had by the deadline raises MintLockLate and writes
+    no stop.
     """
 
     if mint_stopped(cfg, repo):
@@ -2917,13 +2938,29 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
             return held, False
         if keychain_backend() is None:
             return None, False
-        cfg.token = token_for(cfg, None)
-        token = request_repo_token(cfg, repo)
-    except KeychainTimeout:
+        with mint_lock(lock_wait_bound(cfg.deadline)):
+            return start_mint(cfg, repo)
+    except (KeychainTimeout, MintLockLate):
         raise
     except (CliError, OSError) as exc:
         say_failure(cfg, exc)
         return None, False
+
+
+def start_mint(cfg: Config, repo: str) -> tuple[str | None, bool]:
+    """`repository_token`'s mint and store, run while the mint's lock is held.
+
+    A stop that now stands gives none, and a token now held is used with no
+    mint, because another run may have minted while this one waited.
+    """
+
+    if mint_stopped(cfg, repo):
+        return None, False
+    held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline)
+    if held:
+        return held, False
+    cfg.token = token_for(cfg, None)
+    token = request_repo_token(cfg, repo)
     try:
         keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)
     except KeychainTimeout:
@@ -3931,7 +3968,7 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     body = repos_body(cfg)
     repo = choose_repo(writable_repos(body), (args.repo or "").strip())
     check_semanticly(repo)
-    cfg.token = keychain_get(repo, origin=cfg.api_url) or mint_repo_token(cfg, repo)
+    cfg.token = keychain_get(repo, origin=cfg.api_url) or mint_repo_token(cfg, repo, before=None)
     branches = list_branches(cfg, repo)
     own_row = "resolved" in body
     print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
@@ -4098,13 +4135,38 @@ def request_repo_token(cfg: Config, repo: str) -> str:
     return token
 
 
-def mint_repo_token(cfg: Config, repo: str) -> str:
-    """Mint `repo`'s token, store it, and clear the mint stop for its account."""
+def mint_repo_token(cfg: Config, repo: str, *, before: str | None) -> str:
+    """Mint `repo`'s token, store it, and clear the mint stop for its account.
 
-    token = request_repo_token(cfg, repo)
-    keychain_set(repo, token, origin=cfg.api_url)
-    clear_mint_stop(keychain_account(repo, cfg.api_url))
+    It all runs under the mint's lock, waited for up to `lock_wait` seconds.
+    `before` is the token held before the wait. A token held once the lock
+    is had that is not `before` was stored by another run meanwhile, so it
+    is used with no mint. A lock not had raises MINT_LOCK_HELD and requests
+    nothing.
+    """
+
+    try:
+        with mint_lock(lock_wait_bound(None)):
+            held = readable_token(cfg, repo)
+            if held and held != before:
+                token = held
+            else:
+                token = request_repo_token(cfg, repo)
+                keychain_set(repo, token, origin=cfg.api_url)
+            clear_mint_stop(keychain_account(repo, cfg.api_url))
+    except MintLockLate as exc:
+        raise CliError(MINT_LOCK_HELD.format(path=config_home() / MINT_LOCK,
+                                             seconds=f"{lock_wait():g}", repo=repo)) from exc
     return token
+
+
+def readable_token(cfg: Config, repo: str) -> str | None:
+    """The keychain's token for `repo`, or None when there is none or it does not read."""
+
+    try:
+        return keychain_get(repo, origin=cfg.api_url)
+    except CliError:
+        return None
 
 
 def list_branches(cfg: Config, repo: str) -> list[dict]:
@@ -4264,7 +4326,7 @@ def login_default(cfg: Config, found: dict) -> int:
         token_set = os.environ.get("SEMANTICLY_TOKEN", "").strip()
         print(TOKEN_SET_LINE if token_set else NO_TERMINAL_DEFAULT, file=sys.stderr)
         return 0
-    cfg.token = mint_repo_token(cfg, repo)
+    cfg.token = mint_repo_token(cfg, repo, before=readable_token(cfg, repo))
     print_statements(cfg, repo, found["basis"], level)
     record_announced(cfg, repo, level)
     if level == "read":
@@ -4644,7 +4706,7 @@ def login_repo(cfg: Config, repo: str, body: dict) -> int:
     bound.
     """
 
-    cfg.token = mint_repo_token(cfg, repo)
+    cfg.token = mint_repo_token(cfg, repo, before=readable_token(cfg, repo))
     return login_choose(cfg, repo, own_row="resolved" in body)
 
 
