@@ -299,3 +299,17 @@ TOKEN_EXPIRED_LINE = (
     "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and "
     "one new token was requested."
 )
+
+# --- the mint lock, commit cb6e9a3 (client-owned) -------------------------------
+
+# These two are the CLI's bytes as commit cb6e9a3 wrote them. The start run
+# prints MINT_LOCK_TIMED_OUT itself, so it carries the prefix. MINT_LOCK_HELD
+# is a `CliError` string, and `main` adds `semanticly: `.
+MINT_LOCK_TIMED_OUT = (
+    "semanticly: another Semantic.ly run held the lock on token requests past this run's "
+    "deadline, so no token was requested for `{repo}`."
+)
+MINT_LOCK_HELD = (
+    "Another Semantic.ly run held the lock on token requests ({path}) for the {seconds} "
+    "seconds this run waited, so no token was requested for `{repo}`. Run the command again."
+)

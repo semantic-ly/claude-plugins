@@ -26,12 +26,16 @@ import contract
 import fakes
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET, McpTestCase
 from test_resolve import (
+    KEYCHAIN_REFUSED,
     MEMBER_DEFAULT,
     ORG_DEFAULT,
+    PROVISION_PATH,
     ROWS,
     DefaultTestCase,
     ResolveRepoTestCase,
+    bound_answer,
     mint_answer,
+    rows_at,
 )
 from test_semanticly import CLI_PATH, REPO_ROOT, cli
 
@@ -1995,8 +1999,8 @@ def answering(arguments):
     return fakes.tool_result("Accepted.", ACCEPTED)
 
 
-class ConcurrentMintTests(CaptureMintTestCase):
-    """Capture runs in their own processes, as PreCompact and SessionEnd start them together.
+class ConcurrentRunsTestCase(CaptureMintTestCase):
+    """Runs in their own processes, as hooks start them together.
 
     Each run is the real CLI file in a child process that shares
     `SEMANTICLY_HOME`, the keychain stand-in and the mount. Where a run must
@@ -2014,8 +2018,10 @@ class ConcurrentMintTests(CaptureMintTestCase):
         self.document = self.home / "runbook.md"
         self.document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
 
-    def spawn(self, *argv: str, cli_path: Path = CLI_PATH) -> subprocess.Popen:
-        process = subprocess.Popen([sys.executable, str(cli_path), *argv], env=dict(os.environ),
+    def spawn(self, *argv: str, cli_path: Path = CLI_PATH, cwd: Path | None = None,
+              **env: str) -> subprocess.Popen:
+        process = subprocess.Popen([sys.executable, str(cli_path), *argv],
+                                   env={**os.environ, **env}, cwd=cwd,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.end, process)
         return process
@@ -2050,15 +2056,28 @@ class ConcurrentMintTests(CaptureMintTestCase):
     def frozen_inside_its_mint(self, mount: fakes.FakeMount, cli_path: Path) -> float:
         """Start a run, freeze it once its mint reaches the mount, and answer when that was."""
 
-        held = self.document_run(cli_path)
-        until = time.monotonic() + 20
-        while not self.mints(mount):
-            self.assertLess(time.monotonic(), until, "the first run sent no mint")
-            self.assertIsNone(held.poll(), "the first run ended before its mint")
-            time.sleep(0.02)
+        return self.freeze_inside_its_mint(mount, self.document_run(cli_path))
+
+    def freeze_inside_its_mint(self, mount: fakes.FakeMount, held: subprocess.Popen) -> float:
+        """Freeze `held` once its mint reaches the mount, and answer when that was."""
+
+        self.await_mint(mount, held)
         seen = time.monotonic()
         os.kill(held.pid, signal.SIGSTOP)
         return seen
+
+    def await_mint(self, mount: fakes.FakeMount, run: subprocess.Popen) -> None:
+        """Return once a mint reaches the mount while `run` is still going."""
+
+        until = time.monotonic() + 20
+        while not self.mints(mount):
+            self.assertLess(time.monotonic(), until, "the first run sent no mint")
+            self.assertIsNone(run.poll(), "the first run ended before its mint")
+            time.sleep(0.02)
+
+
+class ConcurrentMintTests(ConcurrentRunsTestCase):
+    """Capture runs in their own processes, as PreCompact and SessionEnd start them together."""
 
     def assert_late_and_nothing_sent(self, mount: fakes.FakeMount, cli_path: Path) -> None:
         """A run that finds the mint held ends MINT_LATE, mints nothing and writes no stop."""
@@ -2140,6 +2159,130 @@ class ConcurrentMintTests(CaptureMintTestCase):
         self.assertEqual(self.held(mount), REPO_SECRET)
         self.assertFalse(self.stops(mount))
         self.assertEqual(self.bearers(mount, "ingest"), [f"Bearer {REPO_SECRET}"])
+
+
+class StartMintLockTests(ConcurrentRunsTestCase):
+    """Session-start runs mint under the lock that capture runs take (commit cb6e9a3).
+
+    A start run mints only under an announced default and sends nothing under
+    a `.semanticly`, so it runs in `elsewhere`, a project with no file. A
+    capture run mints only under the file, so it runs in `project`. Both share
+    the config folder, the keychain stand-in and the mount, as two sessions
+    on one machine do.
+    """
+
+    START_TOKEN = "slt_repo_start0_00112233445566778899aabb"
+
+    def setUp(self):
+        super().setUp()
+        self.elsewhere = self.home / "elsewhere"
+        self.elsewhere.mkdir()
+
+    def default_mount(self, mint, *, level: str = "write") -> fakes.FakeMount:
+        """A mount whose `list_repos` names REPO as the organization default at `level`."""
+
+        mount = self.start({MINT: mint, f"POST {PROVISION_PATH}": bound_answer(),
+                            "ingest": answering,
+                            "list_repos": fakes.repos_answer(rows_at(level), ORG_DEFAULT)})
+        self.announce(mount, variant="read" if level == "read" else "write")
+        return mount
+
+    def start_run(self, session: str, **env: str) -> subprocess.Popen:
+        return self.spawn("resolve-repo", f"--session={session}", cwd=self.elsewhere,
+                          CLAUDE_PROJECT_DIR=str(self.elsewhere), **env)
+
+    def slow_mint(self, tokens: list[str]):
+        """A mint that answers after SLOW_MINT with a new token each time, kept in `tokens`."""
+
+        count = threading.Lock()
+
+        def mint(body):
+            time.sleep(self.SLOW_MINT)
+            with count:
+                tokens.append(f"slt_repo_start{len(tokens)}_00112233445566778899aabb")
+                token = tokens[-1]
+            return fakes.http_answer(201, {**mint_answer()["body"], "token": token})
+
+        return mint
+
+    @staticmethod
+    def provision_bearers(mount: fakes.FakeMount) -> set[str]:
+        return {r["headers"]["authorization"] for r in mount.requests
+                if r["path"].endswith("/provision")}
+
+    def assert_no_false_refusal(self, *streams: str) -> None:
+        for err in streams:
+            self.assertNotIn(KEYCHAIN_REFUSED.strip(), err, "a stored token was called unstored")
+            self.assertNotIn("did not store", err)
+
+    def test_a_start_run_and_a_capture_run_started_together_mint_once_and_share_its_token(self):
+        """Drives `repository_token` → `start_mint` beside `capture_mint`, one lock between them.
+
+        The capture run starts once the start run's mint is on the wire, so it
+        finds the lock held and waits. A default that names the repository
+        keeps a capture run from minting it, so without the lock it would end
+        with no token.
+        """
+
+        tokens: list[str] = []
+        mount = self.default_mount(self.slow_mint(tokens))
+        self.record_level(mount)
+        start = self.start_run("s-start")
+        self.await_mint(mount, start)
+        capture = self.spawn("ingest", "--repo", REPO, "--session-id", SESSION,
+                             "--transcript", str(self.transcript))
+        start_code, start_out, start_err = self.finish(start)
+        code, out, err = self.finish(capture)
+        self.assertEqual(start_code, 0, start_err)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.mints(mount)), 1, f"the runs minted {tokens}")
+        self.assertEqual(self.held(mount), tokens[0])
+        self.assertFalse(self.stops(mount), "a run wrote a mint stop")
+        self.assert_no_false_refusal(start_err, err)
+        self.assertEqual(json.loads(start_out)["provision"]["status"], "bound")
+        self.assertEqual(set(self.bearers(mount, "ingest")), {f"Bearer {tokens[0]}"})
+
+    def test_two_start_runs_started_together_mint_once_and_both_provision_under_its_token(self):
+        """Drives `repository_token` → `start_mint` in two sessions that start at once."""
+
+        tokens: list[str] = []
+        mount = self.default_mount(self.slow_mint(tokens))
+        runs = [self.start_run("s-one"), self.start_run("s-two")]
+        results = [self.finish(run) for run in runs]
+        self.assertEqual(len(self.mints(mount)), 1, f"each run minted its own token: {results}")
+        self.assertEqual(self.held(mount), tokens[0])
+        self.assertFalse(self.stops(mount), "a run wrote a mint stop")
+        for code, out, err in results:
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out)["provision"]["status"], "bound")
+        self.assert_no_false_refusal(*(err for _, _, err in results))
+        self.assertEqual(self.provision_bearers(mount), {f"Bearer {tokens[0]}"})
+
+    def assert_late_start(self, level: str, status: str) -> None:
+        """A start run that finds the mint held past its deadline says so and sends no mint."""
+
+        mount = self.default_mount([fakes.stalled(mint_answer()), mint_answer()], level=level)
+        self.freeze_inside_its_mint(mount, self.start_run("s-holder"))
+        started = time.monotonic()
+        code, out, err = self.finish(self.start_run("s-late", SEMANTICLY_START_CAP="4"))
+        self.assertLess(time.monotonic() - started, 4, "the run outlasted its cap")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.MINT_LOCK_TIMED_OUT.format(repo=REPO)])
+        self.assertEqual(json.loads(out)["provision"]["status"], status)
+        self.assertEqual(len(self.mints(mount)), 1, "the late run sent a mint")
+        self.assertFalse(self.stops(mount), "the late run wrote a mint stop")
+        self.assertIsNone(self.held(mount))
+        self.assertEqual(self.provision_bearers(mount), set())
+
+    def test_a_start_run_that_cannot_take_the_lock_by_its_deadline_is_unanswered(self):
+        """Drives `start_provision`'s MintLockLate arm for a writer."""
+
+        self.assert_late_start("write", "unanswered")
+
+    def test_a_reader_whose_start_run_cannot_take_the_lock_by_its_deadline_is_a_reader(self):
+        """Drives `start_provision`'s MintLockLate arm for a reader."""
+
+        self.assert_late_start("read", "reader")
 
 
 class MintRefusalStopTests(CaptureMintTestCase):
