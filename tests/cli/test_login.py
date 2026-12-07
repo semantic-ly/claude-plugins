@@ -1031,12 +1031,13 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
 
 
 class LoginMintLockTests(LoginTestCase):
-    """`login --repo` mints under the lock that capture and start runs take (commit cb6e9a3).
+    """`login` and `init` mint under the lock that capture and start runs take (commit cb6e9a3).
 
-    The other run is a document upload under the project's `.semanticly`, or
-    another `login` stalled in its keychain store, each the real CLI in a
-    child process. It shares the config folder, the keychain stand-in and the
-    mount, and nothing here names the lock file or reads it.
+    The other run is a document upload under the project's `.semanticly`, a
+    start run under an announced default, or another `login` stalled in its
+    keychain store, each the real CLI in a child process. It shares the
+    config folder, the keychain stand-in and the mount. Only the read-only
+    folder's test names the lock file, and none reads it.
     """
 
     HOLDER_TOKEN = "slt_repo_holder_00112233445566778899aabb"
@@ -1198,6 +1199,100 @@ class LoginMintLockTests(LoginTestCase):
         [listing] = self.requests_to(mount, "GET", BRANCHES_PATH)
         self.assertEqual(listing["headers"]["authorization"], f"Bearer {self.HOLDER_TOKEN}")
 
+    def held_mint(self, released: threading.Event):
+        """A mint that holds the other run's repository mint until `released`, then answers HOLDER_TOKEN."""
+
+        def mint(body):
+            if body is None:
+                return unscoped_answer()
+            if not released.is_set():
+                released.wait(30)
+                return fakes.http_answer(201, {**repo_answer()["body"], "token": self.HOLDER_TOKEN})
+            return repo_answer()
+
+        return mint
+
+    @staticmethod
+    def release_after_second_lookup(released: threading.Event, answer: dict):
+        """A `list_repos` that answers `answer` and sets `released` a second after its second call.
+
+        The other run sends the first. The command under test sends the
+        second and then reads the keychain before the other run's token is
+        stored, so it waits on the lock while it is.
+        """
+
+        lookups: list[object] = []
+
+        def list_repos(arguments):
+            lookups.append(arguments)
+            if len(lookups) == 2:
+                timer = threading.Timer(1.0, released.set)
+                timer.daemon = True
+                timer.start()
+            return answer
+
+        return list_repos
+
+    def test_init_in_a_terminal_uses_a_token_another_run_stored_while_it_waited(self):
+        """C-229. Drives `init_interactive` → `mint_repo_token`'s read once the lock is had."""
+
+        released = threading.Event()
+        mount = self.lock_mount(self.held_mint(released), self.release_after_second_lookup(
+            released, fakes.tool_result("", REPOS)))
+        other = self.holder()
+        self.await_repo_mint(mount, other)
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        _, other_err = other.communicate(timeout=30)
+        self.assertEqual(other.returncode, 0, other_err)
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "`init` minted beside the token the other run stored")
+        self.assertEqual(self.held(), self.HOLDER_TOKEN)
+        [listing] = self.requests_to(mount, "GET", BRANCHES_PATH)
+        self.assertEqual(listing["headers"]["authorization"], f"Bearer {self.HOLDER_TOKEN}")
+        self.assertEqual({r["headers"]["authorization"] for r in self.puts(mount)},
+                         {f"Bearer {self.HOLDER_TOKEN}"})
+
+    def test_login_under_a_default_uses_a_token_another_run_stored_while_it_waited(self):
+        """Drives `login_default` → `mint_repo_token` while a session's start run holds the lock.
+
+        The other run is `resolve-repo --session` under the announced
+        default, in its own process, as a session that starts during `login`.
+        """
+
+        released = threading.Event()
+        mount = self.login_mount(
+            self.authkit(), mints=self.held_mint(released),
+            list_repos=self.release_after_second_lookup(
+                released, fakes.repos_answer(default_rows(), ORG_DEFAULT)),
+            **{f"POST {PROVISION_PATH}": provision_route([provision_bound("agents/tester")])})
+        self.sign_in(repo_token=False)
+        (self.home / "announced.json").write_text(json.dumps({"announced": {
+            f"tester@{self.host()}:acme/support": {
+                "at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}}}),
+            encoding="utf-8")
+        other = subprocess.Popen(
+            [sys.executable, str(CLI_PATH), "resolve-repo", "--session=s-holder"],
+            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.end, other)
+        self.await_repo_mint(mount, other)
+
+        code, _, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        other_out, other_err = other.communicate(timeout=30)
+        self.assertEqual(other.returncode, 0, other_err)
+        self.assertEqual(json.loads(other_out)["provision"]["status"], "bound")
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "`login` minted beside the token the start run stored")
+        self.assertEqual(self.held(), self.HOLDER_TOKEN)
+        provisions = [r for r in mount.requests if r["path"].endswith("/provision")]
+        self.assertEqual({r["headers"]["authorization"] for r in provisions},
+                         {f"Bearer {self.HOLDER_TOKEN}"})
+        self.assertEqual(len(provisions), 4, "each run sent its `{}` and its connector call")
+
     def test_login_with_a_repo_mints_a_fresh_token_when_the_held_one_did_not_change(self):
         """Drives `mint_repo_token` with the token read before the lock still held after it."""
 
@@ -1242,6 +1337,37 @@ class LoginMintLockTests(LoginTestCase):
         self.assertTrue(shape.group(1).startswith(str(self.home)),
                         "the line names no path in the config folder")
         self.assertIsNone(holder.poll(), "the holder ended inside its stalled store")
+        self.assertIsNone(self.held())
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes a read-only folder")
+    def test_login_with_a_repo_whose_lock_create_is_refused_says_could_not_write_at_once(self):
+        """H3. Drives `mint_repo_token` → `take_mint_lock` into a create a read-only folder refuses.
+
+        The folder turns read-only at `login`'s `list_repos` read, after the
+        sign-in has written `config.json` and before the mint. MINT_DEADLINE
+        is 1 s, so a run that waits for the lock waits 3 s.
+        """
+
+        def list_repos(arguments):
+            self.home.chmod(0o555)
+            return fakes.tool_result("", REPOS)
+
+        mount = self.login_mount(self.authkit(), list_repos=list_repos)
+        self.addCleanup(self.home.chmod, 0o700)
+
+        started = time.monotonic()
+        with mock.patch.object(cli, "MINT_DEADLINE", 1.0):
+            code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="1\n")
+        elapsed = time.monotonic() - started
+
+        said = [line for line in err.splitlines() if line.startswith("semanticly")]
+        self.assertEqual(len(said), 1, err)
+        self.assertTrue(said[0].startswith(
+            f"semanticly: Could not write {self.home / cli.MINT_LOCK}: "), said[0])
+        self.assertNotIn("lock on token requests", err)
+        self.assertLess(elapsed, 1.5, "`login` waited for the lock")
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(self.repo_mints(mount), [])
         self.assertIsNone(self.held())
 
     def test_a_capture_run_does_not_take_over_the_lock_from_a_login_still_in_its_keychain_store(self):

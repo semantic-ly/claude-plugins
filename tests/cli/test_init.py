@@ -25,6 +25,8 @@ from test_semanticly import REPO_ROOT, CliTestCase, cli
 UNSCOPED_SECRET = "slt_unscoped_00112233445566778899aabbccdd"
 REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 CI_SECRET = "slt_ci_0123456789"
+# A repository token the server no longer takes, held beside a mint stop.
+STALE_SECRET = "slt_repo_stale_00112233445566778899aabbcc"
 
 GUIDANCE = ("a team of agents on one project should share one branch; give an untrusted "
             "or external writer its own.")
@@ -330,6 +332,48 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual(code, 0, err)
         self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
                         "`init` in a terminal left the stop standing")
+
+    def test_init_in_a_terminal_over_a_stop_beside_a_stored_token_mints_clears_the_stop_and_capture_uploads(self):
+        """H2. Drives `init_interactive`'s token lookup with a mint stop standing beside a held token.
+
+        A `401` on session start's provision call leaves such a stop, so the
+        held token is one the server no longer takes.
+        """
+
+        accepted = {"id": "ib_1", "repo": "acme/support", "branch": "agents/team/shared",
+                    "accepted_through": "doc", "status": "queued", "note": "queued"}
+        mount = self.mount(ingest=fakes.tool_result("Accepted.", accepted))
+        self.sign_in(repo_token=False)
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        account = f"{host}:acme/support"
+        self.shim.put("semanticly", account, STALE_SECRET)
+        stop = self.home / "mint-stop.json"
+        stop.write_text(json.dumps({"stops": {account: {"written_at": 1.0}}}), encoding="utf-8")
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        mints = self.requests_to(mount, "POST", "/mcp/cli-token")
+        self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}],
+                         "`init` used the token the stop stood beside")
+        self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`init` in a terminal left the stop standing")
+        for request in self.puts(mount):
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        mount.requests.clear()
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, 0, err)
+        uploads = [r for r in mount.requests
+                   if (r["body"] or {}).get("method") == "tools/call"
+                   and r["body"]["params"]["name"] == "ingest"]
+        self.assertEqual([r["headers"]["authorization"] for r in uploads],
+                         [f"Bearer {REPO_SECRET}"])
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
 
     def test_a_repo_flag_naming_no_write_row_is_refused(self):
         """Drives `init_interactive`'s preselect against the `write` and `admin` rows."""

@@ -313,3 +313,14 @@ MINT_LOCK_HELD = (
     "Another Semantic.ly run held the lock on token requests ({path}) for the {seconds} "
     "seconds this run waited, so no token was requested for `{repo}`. Run the command again."
 )
+
+# --- the strict keychain read, fix round 3 (client-owned) -----------------------
+
+# These two are the CLI's bytes at `14c107e`, which a strict read raises when
+# the keychain fails for a reason other than "no entry". Each is a `CliError`
+# string, and `main` adds `semanticly: `. `{tool}` is `security` or
+# `secret-tool`.
+KEYCHAIN_NOT_READ = "The OS keychain (`{tool}`) did not read the token for `{repo}`."
+CREDENTIAL_MANAGER_NOT_READ = (
+    "The Windows Credential Manager did not read the token for `{repo}`."
+)

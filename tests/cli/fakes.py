@@ -109,13 +109,20 @@ def slow_read(account):
 
 
 def forced_read(account):
-    """The scripted exit code and stderr of a read of `account`, or None."""
+    """The scripted exit code and stderr of a read of `account`, or None.
+
+    The first `after` reads of `account` answer as the tool does.
+    """
 
     try:
         answer = json.loads(READ_ANSWER.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if answer["account"] != account:
+        return None
+    if answer.get("after", 0) > 0:
+        answer["after"] -= 1
+        READ_ANSWER.write_text(json.dumps(answer), encoding="utf-8")
         return None
     sys.stderr.write(answer["stderr"])
     return answer["code"]
@@ -298,17 +305,20 @@ class KeychainShim:
             self.read_slowness.write_text(json.dumps({"account": account, "seconds": seconds}),
                                           encoding="utf-8")
 
-    def answer_read(self, account: str | None, code: int = 0, stderr: str = "") -> None:
+    def answer_read(self, account: str | None, code: int = 0, stderr: str = "", *,
+                    after: int = 0) -> None:
         """Make every read of `account` exit `code` with `stderr` and print nothing, or stop with None.
 
         A locked or denied keychain answers this way while the entry stays.
+        With `after`, the first `after` reads of `account` answer as the tool does.
         """
 
         if account is None:
             self.read_script.unlink(missing_ok=True)
         else:
             self.read_script.write_text(
-                json.dumps({"account": account, "code": code, "stderr": stderr}),
+                json.dumps({"account": account, "code": code, "stderr": stderr,
+                            "after": after}),
                 encoding="utf-8")
 
     def answer_delete(self, code: int | None, *, keep: bool = True) -> None:

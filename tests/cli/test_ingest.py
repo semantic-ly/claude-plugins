@@ -1905,6 +1905,56 @@ class CaptureTokenStepOneTests(CaptureMintTestCase):
                 self.assertEqual(mount.requests, [], "a refused read was taken as no token")
                 self.assertEqual(self.held(mount), OLD_SECRET)
 
+    def test_a_refused_repository_read_says_the_keychain_did_not_read_the_token_byte_for_byte(self):
+        """Drives step 1's strict read into each tool's refusal, then reads its one line."""
+
+        refusals = {
+            "security": (51, "security: User interaction is not allowed.\n"),
+            "secret-tool": (1, "secret-tool: Cannot get secret of a locked object\n"),
+        }
+        for tool, (exit_code, stderr) in refusals.items():
+            with self.subTest(tool=tool):
+                if tool == "security" and sys.platform != "darwin":
+                    self.skipTest("`security` is the backend on macOS alone")
+                if tool == "secret-tool" and sys.platform == "darwin":
+                    (self.tools / "security").unlink(missing_ok=True)
+                mount = self.start()
+                self.record_level(mount)
+                self.hold(mount, OLD_SECRET)
+                self.shim.answer_read(self.account(mount), exit_code, stderr)
+                self.addCleanup(self.shim.answer_read, None)
+                code, _, err = self.ingest_transcript()
+                self.shim.answer_read(None)
+                self.assertNotEqual(code, 0, err)
+                self.assertEqual(self.said(err), [
+                    f"semanticly: {contract.KEYCHAIN_NOT_READ.format(tool=tool, repo=REPO)}"])
+
+    def test_a_failed_credential_manager_read_says_it_did_not_read_the_token_byte_for_byte(self):
+        """Drives step 1's strict read into `wincred_read` raising KeychainUnread.
+
+        As in `WindowsExpiryDeleteTests`, the backend and the Credential
+        Manager calls are patched over a dict, so it runs on every OS.
+        """
+
+        mount = self.start()
+        target = lambda scope: cli.wincred_target(cli.keychain_account(scope, mount.url))
+        store = {target(cli.UNSCOPED): UNSCOPED_SECRET, target(REPO): OLD_SECRET}
+
+        def read(name: str):
+            if name == target(REPO):
+                raise cli.KeychainUnread()
+            return store.get(name)
+
+        for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
+                            ("wincred_read", read)):
+            self.enterContext(unittest.mock.patch.object(cli, name, value))
+        self.record_level(mount)
+        code, _, err = self.ingest_transcript()
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(self.said(err), [
+            f"semanticly: {contract.CREDENTIAL_MANAGER_NOT_READ.format(repo=REPO)}"])
+        self.assertEqual(mount.requests, [])
+
 
 class CaptureDefaultCheckTests(CaptureMintTestCase):
     def test_a_default_whose_row_has_no_level_is_still_not_minted(self):
@@ -2285,13 +2335,55 @@ class StartMintLockTests(ConcurrentRunsTestCase):
         self.assert_late_start("read", "reader")
 
 
+class MintLockContentsTests(ConcurrentRunsTestCase):
+    """What the mint's lock file holds while its run has a token in hand."""
+
+    STORE_WAIT = 3.0
+
+    def test_the_lock_file_holds_no_token_while_its_run_mints_and_stores(self):
+        """Reads the lock of a document upload in its own process at its mint and in its store.
+
+        At the mint the run holds the unscoped token, and in the stalled
+        store it holds the minted one.
+        """
+
+        lock = self.home / cli.MINT_LOCK
+        seen: dict[str, bytes | None] = {}
+
+        def mint(body):
+            seen["at the mint"] = lock.read_bytes() if lock.exists() else None
+            return mint_answer()
+
+        mount = self.start({MINT: mint, "ingest": answering})
+        self.shim.slow_store(self.STORE_WAIT, account=self.account(mount))
+        self.addCleanup(self.shim.slow_store, None)
+        run = self.document_run(CLI_PATH)
+        self.await_mint(mount, run)
+        time.sleep(self.STORE_WAIT / 3)
+        self.assertIsNone(run.poll(), "the run ended before its store")
+        seen["in the store"] = lock.read_bytes() if lock.exists() else None
+        code, _, err = self.finish(run)
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        for moment, content in seen.items():
+            with self.subTest(moment=moment):
+                self.assertIsNotNone(content, f"no lock file {moment}")
+                for secret in (UNSCOPED_SECRET, REPO_SECRET):
+                    self.assertNotIn(secret.encode(), content)
+                self.assertNotIn(b"slt_", content)
+        self.assertFalse(lock.exists(), "the run left its lock")
+
+
 class MintLockWindowsRaceTests(CliTestCase):
     """The mint's lock against the refusals Windows gives a file whose delete is pending.
 
     The POSIX stand-ins cannot make Windows' sharing rules, so each test
     drives `mint_lock` in process with `os.open`, `Path.exists` or
     `Path.unlink` refusing on the lock file alone, in the order Windows
-    refuses. Every other file goes through untouched.
+    refuses. Every other file goes through untouched. The create tests read
+    `sys.platform` as Windows', because the CLI retries a refused create there
+    alone.
     """
 
     REAL_OPEN = staticmethod(os.open)
@@ -2343,6 +2435,12 @@ class MintLockWindowsRaceTests(CliTestCase):
 
         return unittest.mock.patch.object(Path, "unlink", autospec=True, side_effect=fake)
 
+    @staticmethod
+    def on_windows():
+        """`sys.platform` read as Windows', where a refused create means a pending delete."""
+
+        return unittest.mock.patch.object(cli.sys, "platform", "win32")
+
     def assert_had(self, wait: float = 2.0) -> None:
         """The lock is had within `wait` seconds."""
 
@@ -2355,13 +2453,13 @@ class MintLockWindowsRaceTests(CliTestCase):
     def test_a_lock_create_refused_while_no_file_is_there_is_retried_and_the_lock_is_had(self):
         """Drives `take_mint_lock`'s PermissionError arm with `exists()` False, B24 §5."""
 
-        with self.refusing_create(1), self.exists_answering(False):
+        with self.on_windows(), self.refusing_create(1), self.exists_answering(False):
             self.assert_had()
 
     def test_a_lock_create_refused_while_the_check_for_the_file_fails_is_retried_and_the_lock_is_had(self):
         """Drives `take_mint_lock`'s PermissionError arm with `exists()` raising, B24 §5."""
 
-        with self.refusing_create(1), \
+        with self.on_windows(), self.refusing_create(1), \
                 self.exists_answering(PermissionError(13, "Access is denied")):
             self.assert_had()
 
@@ -2391,6 +2489,67 @@ class MintLockWindowsRaceTests(CliTestCase):
         self.assertFalse(path.exists(), "the stale lock was kept")
 
 
+@unittest.skipIf(sys.platform == "win32", "a read-only folder is a POSIX permission")
+@unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes a read-only folder")
+class LockCreateRefusedTests(CaptureMintTestCase):
+    """A config folder that refuses the lock's create on POSIX (fix round 3, H3).
+
+    The folder is made read-only before the run, so the refusal is the
+    filesystem's own. A run says "Could not write" at once and waits for no
+    lock, because only Windows refuses a create for a pending delete.
+    """
+
+    def read_only_home(self) -> None:
+        self.home.chmod(0o555)
+        self.addCleanup(self.home.chmod, 0o700)
+
+    def assert_could_not_write(self, err: str) -> None:
+        [line] = self.said(err)
+        lock = self.home / cli.MINT_LOCK
+        self.assertTrue(line.startswith(f"semanticly: Could not write {lock}: "), line)
+        self.assertNotIn("lock on token requests", err)
+        self.assertNotIn(contract.MINT_LATE.format(repo=REPO), err)
+
+    def test_a_capture_run_whose_lock_create_is_refused_says_could_not_write_at_once(self):
+        """Drives `capture_mint` → `take_mint_lock` into a create the read-only folder refuses."""
+
+        mount = self.start({"ingest": fakes.tool_result("Accepted.", ACCEPTED)})
+        document = self.project / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        self.read_only_home()
+        started = time.monotonic()
+        with mint_deadline(2.0):
+            code, out, err = self.run_cli(["ingest", "--repo", REPO, "--kind", "document",
+                                           "--file", str(document)])
+        elapsed = time.monotonic() - started
+        self.assert_could_not_write(err)
+        self.assertLess(elapsed, 1.5, "the run waited for the lock")
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(out, "")
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual(self.ingest_arguments(mount), [])
+
+    def test_a_start_run_whose_lock_create_is_refused_says_could_not_write_and_mints_nothing(self):
+        """Drives `repository_token` → `mint_lock` into a create the read-only folder refuses."""
+
+        mount = self.start({f"POST {PROVISION_PATH}": bound_answer()}, resolved=ORG_DEFAULT,
+                           bind=None)
+        self.announce(mount)
+        (self.home / "checkpoints").mkdir()
+        os.environ["SEMANTICLY_START_CAP"] = "3"
+        self.addCleanup(os.environ.pop, "SEMANTICLY_START_CAP", None)
+        self.read_only_home()
+        started = time.monotonic()
+        code, out, err = self.run_cli(["resolve-repo", "--session=h3-start"])
+        elapsed = time.monotonic() - started
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.count("\n"), 1, out)
+        self.assert_could_not_write(err)
+        self.assertLess(elapsed, 1.5, "the run waited for the lock")
+        self.assertNotIn(contract.MINT_LOCK_TIMED_OUT.format(repo=REPO), err)
+        self.assertEqual(self.mints(mount), [])
+
+
 class MintRefusalStopTests(CaptureMintTestCase):
     """What a mint the server answers with a failure leaves for the next run (fix round 1, F3)."""
 
@@ -2415,6 +2574,32 @@ class MintRefusalStopTests(CaptureMintTestCase):
                 self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
                 self.assertIn(NO_REPO_TOKEN, err)
                 self.assertEqual(mount.requests, [], "a run after a refused mint sent a request")
+
+    def test_a_mint_refused_with_a_401_408_or_429_relays_it_writes_no_stop_and_the_next_run_mints(self):
+        """Drives `mint_or_stop` over each status of MINT_RETRY_STATUSES, then runs again."""
+
+        for status, code_name in ((401, "invalid_token"), (408, "request_timeout"),
+                                  (429, "rate_limited")):
+            with self.subTest(status=status):
+                refused = fakes.http_answer(status, {"error": {
+                    "code": code_name, "message": f"Refused with {status}."}})
+                mount = self.start({MINT: [refused, mint_answer()]})
+                self.record_level(mount)
+                code, out, err = self.ingest_transcript()
+                self.assertNotEqual(code, 0, err)
+                self.assertEqual(out, "")
+                [line] = self.said(err)
+                self.assertIn(code_name, line)
+                self.assertFalse(self.stops(mount), f"a {status} wrote a stop")
+                self.assertIsNone(self.held(mount))
+                self.assertEqual(self.ingest_arguments(mount), [])
+
+                mount.requests.clear()
+                code, _, err = self.ingest_transcript()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+                self.shim.forget("semanticly", self.account(mount))
 
     def test_a_mint_that_fails_with_a_5xx_or_a_reset_writes_no_stop_and_the_next_run_mints(self):
         """Drives `request_repo_token` into a 503 and into a reset connection, then runs again."""

@@ -1645,6 +1645,115 @@ class WindowsKeychainBoundTests(ResolveRepoTestCase):
                          "a store that never finished is no failed store")
 
 
+class StartRunRefusedReadTests(ResolveRepoTestCase):
+    """A start run whose read of the repository's token fails for a reason other than not-found.
+
+    Only `security` exit 44, `secret-tool` exit 1 with empty stderr, and the
+    Credential Manager's ERROR_NOT_FOUND say no entry exists. Each refusal
+    here says something else, as a locked or denied keychain does.
+    """
+
+    REFUSALS = {
+        "security": (51, "security: SecKeychainSearchCopyNext: User interaction is not "
+                         "allowed.\n"),
+        "secret-tool": (1, "secret-tool: Cannot get secret of a locked object\n"),
+    }
+
+    def account(self, mount: fakes.FakeMount) -> str:
+        return cli.keychain_account(REPO, mount.url)
+
+    def refuse(self, tool: str, mount: fakes.FakeMount, *, after: int = 0) -> None:
+        """Make `tool` the backend and refuse the repository's read `after` reads in."""
+
+        if sys.platform == "win32":
+            self.skipTest(POSIX_STAND_INS)
+        if tool == "security" and sys.platform != "darwin":
+            self.skipTest("`security` is the backend on macOS alone")
+        if tool == "secret-tool" and sys.platform == "darwin":
+            (self.tools / "security").unlink(missing_ok=True)
+        self.assertEqual(os.path.basename(cli.keychain_backend()), tool)
+        exit_code, stderr = self.REFUSALS[tool]
+        self.shim.answer_read(self.account(mount), exit_code, stderr, after=after)
+        self.addCleanup(self.shim.answer_read, None)
+
+    def assert_refused_start(self, mount: fakes.FakeMount, session: str, status: str) -> None:
+        """The start run mints nothing, writes no stop, reports `status` and says one line at most."""
+
+        code, out, err = self.run_resolve(f"--session={session}")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.mints(mount), [], "a refused read was taken as no token")
+        self.assertEqual(self.provisions(mount), [])
+        stop = self.home / "mint-stop.json"
+        self.assertFalse(stop.exists() and self.account(mount) in stop.read_text(encoding="utf-8"),
+                         "a refused read wrote a mint stop")
+        self.assertEqual(json.loads(out)["provision"]["status"], status)
+        self.assertLessEqual(len(self.said(err)), 1, err)
+
+    def test_a_start_run_whose_repository_read_is_refused_mints_nothing_writes_no_stop_and_is_unanswered(self):
+        """Drives `repository_token`'s read before the lock into each keychain's refusal."""
+
+        for tool in self.REFUSALS:
+            with self.subTest(tool=tool):
+                mount = self.start_mount()
+                self.announce(mount)
+                self.refuse(tool, mount)
+                self.assert_refused_start(mount, f"h1-writer-{tool}", "unanswered")
+                self.assertEqual(self.shim.entries()[("semanticly", self.account(mount))],
+                                 REPO_SECRET)
+
+    def test_a_readers_start_run_whose_repository_read_is_refused_mints_nothing_and_is_a_reader(self):
+        """Drives `repository_token`'s read for a reader, whose run mints a read token."""
+
+        for tool in self.REFUSALS:
+            with self.subTest(tool=tool):
+                mount = self.start_mount({"list_repos": fakes.repos_answer(rows_at("read"),
+                                                                           ORG_DEFAULT)})
+                self.announce(mount, variant="read")
+                self.refuse(tool, mount)
+                self.assert_refused_start(mount, f"h1-reader-{tool}", "reader")
+
+    def test_a_start_run_whose_repository_read_under_the_lock_is_refused_mints_nothing_and_is_unanswered(self):
+        """Drives `start_mint`'s read, the second of the run, after a first that found no entry."""
+
+        for tool in self.REFUSALS:
+            with self.subTest(tool=tool):
+                mount = self.start_mount(repo_token=False)
+                self.announce(mount)
+                self.refuse(tool, mount, after=1)
+                self.assert_refused_start(mount, f"h1-locked-{tool}", "unanswered")
+                self.assertNotIn(("semanticly", self.account(mount)), self.shim.entries())
+
+    def test_a_start_run_whose_credential_manager_read_fails_mints_nothing_and_is_unanswered(self):
+        """Drives `repository_token`'s read into `wincred_read` raising KeychainUnread.
+
+        The backend and the Credential Manager calls are patched over a dict,
+        as in `WindowsKeychainBoundTests`, so it runs on every OS.
+        """
+
+        mount = self.start_mount(repo_token=False)
+        self.announce(mount)
+
+        def target(scope: str) -> str:
+            return cli.wincred_target(cli.keychain_account(scope, origin=mount.url))
+
+        store = {target(cli.UNSCOPED): UNSCOPED_SECRET, target(REPO): REPO_SECRET}
+
+        def read(name: str):
+            if name == target(REPO):
+                raise cli.KeychainUnread()
+            return store.get(name)
+
+        def write(name: str, account: str, secret: str) -> bool:
+            store[name] = secret
+            return True
+
+        for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
+                            ("wincred_read", read), ("wincred_write", write)):
+            self.enterContext(mock.patch.object(cli, name, value))
+        self.assert_refused_start(mount, "h1-wincred", "unanswered")
+        self.assertEqual(store[target(REPO)], REPO_SECRET)
+
+
 class StartRunKillTests(ResolveRepoTestCase):
     def test_the_start_run_deletes_the_earlier_record_before_it_looks_anything_up(self):
         """Drives the start run with its lookup stalled, then killed, then timed out."""
