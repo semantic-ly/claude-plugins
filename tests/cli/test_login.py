@@ -1053,7 +1053,8 @@ class LoginMintLockTests(LoginTestCase):
     def lock_mount(self, mint, list_repos) -> fakes.FakeMount:
         """A mount for `login` and a document upload, with the repository's mint and `list_repos` scripted."""
 
-        mount = self.login_mount(self.authkit(), mints=mint, list_repos=list_repos,
+        self.lock_authkit = self.authkit()
+        mount = self.login_mount(self.lock_authkit, mints=mint, list_repos=list_repos,
                                  ingest=fakes.tool_result("Accepted.", self.ACCEPTED))
         self.sign_in(repo_token=False)
         self.marker().write_text("acme/support\n", encoding="utf-8")
@@ -1083,8 +1084,12 @@ class LoginMintLockTests(LoginTestCase):
                 if not ended:
                     run.kill()
                 _, err = run.communicate(timeout=30)
+                browser = (self.browser_log.read_text(encoding="utf-8")
+                           if self.browser_log.exists() else None)
                 self.fail(f"the other run {'ended' if ended else 'sent no mint'} before its mint; "
-                          f"requests {sequence(mount)}; held {sorted(self.shim.entries())}; "
+                          f"mount {[(r['method'], r['path']) for r in mount.requests]}; "
+                          f"authkit {[(r['method'], r['path']) for r in self.lock_authkit.requests]}; "
+                          f"browser {browser!r}; held {sorted(self.shim.entries())}; "
                           f"stderr {err!r}")
             time.sleep(0.02)
 
