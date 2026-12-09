@@ -1078,8 +1078,14 @@ class LoginMintLockTests(LoginTestCase):
     def await_repo_mint(self, mount: fakes.FakeMount, run: subprocess.Popen) -> None:
         until = time.monotonic() + 20
         while not self.repo_mints(mount):
-            self.assertLess(time.monotonic(), until, "the other run sent no mint")
-            self.assertIsNone(run.poll(), "the other run ended before its mint")
+            if time.monotonic() >= until or run.poll() is not None:
+                ended = run.poll() is not None
+                if not ended:
+                    run.kill()
+                _, err = run.communicate(timeout=30)
+                self.fail(f"the other run {'ended' if ended else 'sent no mint'} before its mint; "
+                          f"requests {sequence(mount)}; held {sorted(self.shim.entries())}; "
+                          f"stderr {err!r}")
             time.sleep(0.02)
 
     def repo_mints(self, mount: fakes.FakeMount) -> list[dict]:
