@@ -16,7 +16,14 @@ import hashlib
 import io
 import json
 import os
+import pty
+import re
+import signal
+import subprocess
+import sys
+import threading
 import time
+import unittest
 import urllib.parse
 import webbrowser
 from datetime import UTC, datetime, timedelta
@@ -37,6 +44,7 @@ from test_init import (
     GUIDANCE,
     PROVISION_PATH,
     REPO_SECRET,
+    REPOS,
     UNSCOPED_SECRET,
     InitTestCase,
     branch_rows,
@@ -45,11 +53,14 @@ from test_init import (
     provision_route,
 )
 from test_resolve import MEMBER_DEFAULT, NOT_ANNOUNCED, ORG_DEFAULT
-from test_semanticly import cli
+from test_semanticly import CLI_PATH, cli
 
 JWT = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJlLWJ5dGVz"
 CLI_TOKEN_PATH = "/mcp/cli-token"
 RESOURCE_DOC_PATH = "/.well-known/oauth-protected-resource/mcp"
+
+# Seconds a stalled keychain store sleeps, past every wait in the lock tests.
+STALLED_STORE = 30
 
 _browser_dir: TemporaryDirectory | None = None
 _previous_browser: str | None = None
@@ -322,6 +333,20 @@ class LoginTests(LoginTestCase):
         [redirect_uri] = registration["json"]["redirect_uris"]
         self.assertEqual(urllib.parse.urlsplit(redirect_uri).hostname, "127.0.0.1")
 
+    def test_the_loopback_binds_with_no_reverse_lookup(self):
+        """Drives `LoopbackReceiver` with `socket.getfqdn` refused.
+
+        A reverse lookup of 127.0.0.1 can stall for many seconds, as it does
+        on some macOS hosts, before the browser opens.
+        """
+
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("getfqdn was called")):
+            receiver = cli.LoopbackReceiver()
+        try:
+            self.assertEqual(receiver.server.server_address[0], "127.0.0.1")
+        finally:
+            receiver.close()
+
     def test_the_fake_browser_is_the_one_webbrowser_opens(self):
         """Pins the module setup, so a stdlib change cannot reach a real browser."""
 
@@ -454,6 +479,58 @@ class LoginWithRepoTests(LoginTestCase):
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn(sentence, err)
 
+    def test_login_with_a_repo_in_a_terminal_clears_the_stop_a_capture_mint_left(self):
+        """C-183. A capture mint the keychain refused writes a stop, and `mint_repo_token` clears it."""
+
+        authkit = self.authkit()
+        self.login_mount(authkit, mints=[repo_answer(), unscoped_answer(), repo_answer()])
+        self.sign_in(repo_token=False)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        stop = self.home / "mint-stop.json"
+        account = f"{self.host()}:acme/support"
+
+        self.shim.refuse_store()
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, cli.EXIT_USAGE, err)
+        self.assertTrue(stop.exists() and account in stop.read_text(encoding="utf-8"),
+                        "the refused capture mint left no stop")
+        self.shim.refuse_store(False)
+
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`login --repo` in a terminal left the stop standing")
+
+
+    def test_login_with_a_repo_in_a_terminal_clears_the_stop_a_refused_capture_mint_left(self):
+        """F3. A capture mint the server refused with a 403 writes a stop, and `login --repo` clears it."""
+
+        refused = fakes.http_answer(403, {"error": {"code": "insufficient_level",
+                                                    "message": "You hold read on acme/support."}})
+        authkit = self.authkit()
+        self.login_mount(authkit, mints=[refused, unscoped_answer(), repo_answer()])
+        self.sign_in(repo_token=False)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        stop = self.home / "mint-stop.json"
+        account = f"{self.host()}:acme/support"
+
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertTrue(stop.exists() and account in stop.read_text(encoding="utf-8"),
+                        "the refused capture mint left no stop")
+
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`login --repo` in a terminal left the stop standing")
 
 # --- `login` under an organization default -----------------------------
 
@@ -962,3 +1039,390 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         self.assertIn(sentence, err)
         self.assertEqual(out, self.shown() + branch_line("bound", branch="agents/tester") + "\n")
         self.assertIn(f'provision {{"client_id": "{CLAUDE_CODE_CLIENT_ID}"}}', sequence(mount))
+
+
+# --- `login --repo` beside another run that mints ---------------------------
+
+
+class LoginMintLockTests(LoginTestCase):
+    """`login` and `init` mint under the lock that capture and start runs take (commit cb6e9a3).
+
+    The other run is a document upload under the project's `.semanticly`, a
+    start run under an announced default, or another `login` stalled in its
+    keychain store, each the real CLI in a child process. It shares the
+    config folder, the keychain stand-in and the mount. Only the read-only
+    folder's test names the lock file, and none reads it.
+    """
+
+    HOLDER_TOKEN = "slt_repo_holder_00112233445566778899aabb"
+    OLD_TOKEN = "slt_repo_old_00112233445566778899aabbccdd"
+    ACCEPTED = {"id": "ib_1", "repo": "acme/support", "branch": "agents/tester",
+                "accepted_through": "doc", "status": "queued", "note": "queued"}
+
+    def setUp(self):
+        super().setUp()
+        self.document = self.home / "runbook.md"
+        self.document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+
+    def lock_mount(self, mint, list_repos) -> fakes.FakeMount:
+        """A mount for `login` and a document upload, with the repository's mint and `list_repos` scripted."""
+
+        self.lock_authkit = self.authkit()
+        mount = self.login_mount(self.lock_authkit, mints=mint, list_repos=list_repos,
+                                 ingest=fakes.tool_result("Accepted.", self.ACCEPTED))
+        self.sign_in(repo_token=False)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        return mount
+
+    def holder(self) -> subprocess.Popen:
+        """A document upload in its own process, which mints because no token is held."""
+
+        process = subprocess.Popen(
+            [sys.executable, str(CLI_PATH), "ingest", "--repo", "acme/support", "--kind",
+             "document", "--file", str(self.document)],
+            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.end, process)
+        return process
+
+    @staticmethod
+    def end(process: subprocess.Popen) -> None:
+        if process.poll() is None:
+            process.kill()
+        process.communicate(timeout=30)
+
+    def await_repo_mint(self, mount: fakes.FakeMount, run: subprocess.Popen) -> None:
+        until = time.monotonic() + 20
+        while not self.repo_mints(mount):
+            if time.monotonic() >= until or run.poll() is not None:
+                ended = run.poll() is not None
+                if not ended:
+                    run.kill()
+                _, err = run.communicate(timeout=30)
+                browser = (self.browser_log.read_text(encoding="utf-8")
+                           if self.browser_log.exists() else None)
+                self.fail(f"the other run {'ended' if ended else 'sent no mint'} before its mint; "
+                          f"mount {[(r['method'], r['path']) for r in mount.requests]}; "
+                          f"authkit {[(r['method'], r['path']) for r in self.lock_authkit.requests]}; "
+                          f"browser {browser!r}; held {sorted(self.shim.entries())}; "
+                          f"stderr {err!r}")
+            time.sleep(0.02)
+
+    def repo_mints(self, mount: fakes.FakeMount) -> list[dict]:
+        return [r["body"] for r in self.requests_to(mount, "POST", CLI_TOKEN_PATH) if r["body"]]
+
+    def held(self) -> str | None:
+        return self.shim.entries().get(("semanticly", f"{self.host()}:acme/support"))
+
+    def lowered_cli(self, seconds: float) -> Path:
+        """A copy of the CLI whose MINT_DEADLINE is `seconds`, outside the config folder."""
+
+        probe = "MINT_DEADLINE = 10.0\n"
+        source = CLI_PATH.read_text(encoding="utf-8")
+        self.assertIn(probe, source, "the CLI holds no `MINT_DEADLINE = 10.0`")
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        copy = Path(folder.name) / "semanticly"
+        copy.write_text(source.replace(probe, f"MINT_DEADLINE = {seconds}\n"), encoding="utf-8")
+        return copy
+
+    def start_on_a_terminal(self, cli_path: Path, *argv: str, typed: str) -> subprocess.Popen:
+        """`cli_path` started in its own process group with a pseudo-terminal on stdin and stdout.
+
+        `typed` waits in the terminal as the person's input. The terminal's
+        output is read and dropped, so the run never blocks on it. Cleanup
+        kills the group, so a keychain tool the run left asleep goes too.
+        """
+
+        leader, follower = pty.openpty()
+        process = subprocess.Popen([sys.executable, str(cli_path), *argv], env=dict(os.environ),
+                                   stdin=follower, stdout=follower, stderr=subprocess.PIPE,
+                                   text=True, start_new_session=True)
+        os.close(follower)
+        self.addCleanup(os.close, leader)
+        self.addCleanup(self.end_group, process)
+        os.write(leader, typed.encode("utf-8"))
+
+        def drain():
+            with contextlib.suppress(OSError):
+                while os.read(leader, 4096):
+                    pass
+
+        threading.Thread(target=drain, daemon=True).start()
+        return process
+
+    @staticmethod
+    def end_group(process: subprocess.Popen) -> None:
+        # macOS answers EPERM for a group whose leader has already exited.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.communicate(timeout=30)
+
+    def login_on_a_terminal(self, cli_path: Path, *argv: str, typed: str) -> tuple[int, str]:
+        """`start_on_a_terminal`, run to its end. Answers the exit code and stderr."""
+
+        process = self.start_on_a_terminal(cli_path, *argv, typed=typed)
+        _, err = process.communicate(timeout=60)
+        return process.returncode, err
+
+    def login_held_in_its_store(self, cli_path: Path) -> tuple[fakes.FakeMount, subprocess.Popen]:
+        """A `login --repo` whose keychain store of the repository's token stalls.
+
+        The run stays alive under the mint's lock, as one waiting on a macOS
+        keychain prompt does. Answers once its mint has reached the mount.
+        """
+
+        def mint(body):
+            return unscoped_answer() if body is None else repo_answer()
+
+        mount = self.lock_mount(mint, fakes.tool_result("", REPOS))
+        self.shim.slow_store(STALLED_STORE, account=f"{self.host()}:acme/support")
+        self.addCleanup(self.shim.slow_store, None)
+        holder = self.start_on_a_terminal(cli_path, "login", "--repo", "acme/support",
+                                          typed="\n")
+        self.await_repo_mint(mount, holder)
+        return mount, holder
+
+    def test_login_with_a_repo_uses_a_token_another_run_stored_while_it_waited(self):
+        """Drives `mint_repo_token`'s read once the lock is had, with `before` read as none.
+
+        The other run's mint is answered a second after `login`'s lookup, so
+        `login` reads the keychain before that token is stored and waits on the
+        lock while it is.
+        """
+
+        released = threading.Event()
+        lookups: list[object] = []
+
+        def mint(body):
+            if body is None:
+                return unscoped_answer()
+            if not released.is_set():
+                released.wait(30)
+                return fakes.http_answer(201, {**repo_answer()["body"], "token": self.HOLDER_TOKEN})
+            return repo_answer()
+
+        def list_repos(arguments):
+            lookups.append(arguments)
+            if len(lookups) == 2:
+                timer = threading.Timer(1.0, released.set)
+                timer.daemon = True
+                timer.start()
+            return fakes.tool_result("", REPOS)
+
+        mount = self.lock_mount(mint, list_repos)
+        other = self.holder()
+        self.await_repo_mint(mount, other)
+
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        _, other_err = other.communicate(timeout=30)
+        self.assertEqual(other.returncode, 0, other_err)
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "`login` minted beside the token the other run stored")
+        self.assertEqual(self.held(), self.HOLDER_TOKEN)
+        [listing] = self.requests_to(mount, "GET", BRANCHES_PATH)
+        self.assertEqual(listing["headers"]["authorization"], f"Bearer {self.HOLDER_TOKEN}")
+
+    def held_mint(self, released: threading.Event):
+        """A mint that holds the other run's repository mint until `released`, then answers HOLDER_TOKEN."""
+
+        def mint(body):
+            if body is None:
+                return unscoped_answer()
+            if not released.is_set():
+                released.wait(30)
+                return fakes.http_answer(201, {**repo_answer()["body"], "token": self.HOLDER_TOKEN})
+            return repo_answer()
+
+        return mint
+
+    @staticmethod
+    def release_after_second_lookup(released: threading.Event, answer: dict):
+        """A `list_repos` that answers `answer` and sets `released` a second after its second call.
+
+        The other run sends the first. The command under test sends the
+        second and then reads the keychain before the other run's token is
+        stored, so it waits on the lock while it is.
+        """
+
+        lookups: list[object] = []
+
+        def list_repos(arguments):
+            lookups.append(arguments)
+            if len(lookups) == 2:
+                timer = threading.Timer(1.0, released.set)
+                timer.daemon = True
+                timer.start()
+            return answer
+
+        return list_repos
+
+    def test_init_in_a_terminal_uses_a_token_another_run_stored_while_it_waited(self):
+        """C-229. Drives `init_interactive` → `mint_repo_token`'s read once the lock is had."""
+
+        released = threading.Event()
+        mount = self.lock_mount(self.held_mint(released), self.release_after_second_lookup(
+            released, fakes.tool_result("", REPOS)))
+        other = self.holder()
+        self.await_repo_mint(mount, other)
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        _, other_err = other.communicate(timeout=30)
+        self.assertEqual(other.returncode, 0, other_err)
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "`init` minted beside the token the other run stored")
+        self.assertEqual(self.held(), self.HOLDER_TOKEN)
+        [listing] = self.requests_to(mount, "GET", BRANCHES_PATH)
+        self.assertEqual(listing["headers"]["authorization"], f"Bearer {self.HOLDER_TOKEN}")
+        self.assertEqual({r["headers"]["authorization"] for r in self.puts(mount)},
+                         {f"Bearer {self.HOLDER_TOKEN}"})
+
+    def test_login_under_a_default_uses_a_token_another_run_stored_while_it_waited(self):
+        """Drives `login_default` → `mint_repo_token` while a session's start run holds the lock.
+
+        The other run is `resolve-repo --session` under the announced
+        default, in its own process, as a session that starts during `login`.
+        """
+
+        released = threading.Event()
+        mount = self.login_mount(
+            self.authkit(), mints=self.held_mint(released),
+            list_repos=self.release_after_second_lookup(
+                released, fakes.repos_answer(default_rows(), ORG_DEFAULT)),
+            **{f"POST {PROVISION_PATH}": provision_route([provision_bound("agents/tester")])})
+        self.sign_in(repo_token=False)
+        (self.home / "announced.json").write_text(json.dumps({"announced": {
+            f"tester@{self.host()}:acme/support": {
+                "at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}}}),
+            encoding="utf-8")
+        other = subprocess.Popen(
+            [sys.executable, str(CLI_PATH), "resolve-repo", "--session=s-holder"],
+            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.end, other)
+        self.await_repo_mint(mount, other)
+
+        code, _, err = self.run_tty(["login"])
+
+        self.assertEqual(code, 0, err)
+        other_out, other_err = other.communicate(timeout=30)
+        self.assertEqual(other.returncode, 0, other_err)
+        self.assertEqual(json.loads(other_out)["provision"]["status"], "bound")
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "`login` minted beside the token the start run stored")
+        self.assertEqual(self.held(), self.HOLDER_TOKEN)
+        provisions = [r for r in mount.requests if r["path"].endswith("/provision")]
+        self.assertEqual({r["headers"]["authorization"] for r in provisions},
+                         {f"Bearer {self.HOLDER_TOKEN}"})
+        self.assertEqual(len(provisions), 4, "each run sent its `{}` and its connector call")
+
+    def test_login_with_a_repo_mints_a_fresh_token_when_the_held_one_did_not_change(self):
+        """Drives `mint_repo_token` with the token read before the lock still held after it."""
+
+        mount = self.login_mount(self.authkit())
+        self.shim.put("semanticly", f"{self.host()}:acme/support", self.OLD_TOKEN)
+
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}])
+        self.assertEqual(self.held(), REPO_SECRET)
+        [listing] = self.requests_to(mount, "GET", BRANCHES_PATH)
+        self.assertEqual(listing["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+
+    def test_login_with_a_repo_that_cannot_take_the_lock_within_its_wait_says_held_and_mints_nothing(self):
+        """Drives `mint_repo_token`'s MintLockLate arm in copies whose MINT_DEADLINE is 1 s.
+
+        The holder is another `login` stalled in its keychain store, alive
+        under the lock for longer than this run's whole wait, which outlasts
+        2 x MINT_DEADLINE.
+        """
+
+        lowered = self.lowered_cli(1.0)
+        mount, holder = self.login_held_in_its_store(lowered)
+        before = sequence(mount)
+
+        started = time.monotonic()
+        code, err = self.login_on_a_terminal(lowered, "login", "--repo", "acme/support",
+                                             typed="\n")
+
+        self.assertEqual(sequence(mount), [*before, "mint unscoped", "tool list_repos"],
+                         "`login` took over a live holder's lock and minted")
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertNotEqual(code, 0, err)
+        said = [line for line in err.splitlines() if line.startswith("semanticly")]
+        self.assertEqual(len(said), 1, err)
+        before_path, after_path = contract.MINT_LOCK_HELD.format(
+            path="\0", seconds="3", repo="acme/support").split("\0")
+        shape = re.fullmatch(re.escape(f"semanticly: {before_path}") + "(.+)"
+                             + re.escape(after_path), said[0])
+        self.assertIsNotNone(shape, said[0])
+        self.assertTrue(shape.group(1).startswith(str(self.home)),
+                        "the line names no path in the config folder")
+        self.assertIsNone(holder.poll(), "the holder ended inside its stalled store")
+        self.assertIsNone(self.held())
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes a read-only folder")
+    def test_login_with_a_repo_whose_lock_create_is_refused_says_could_not_write_at_once(self):
+        """H3. Drives `mint_repo_token` → `take_mint_lock` into a create a read-only folder refuses.
+
+        The folder turns read-only at `login`'s `list_repos` read, after the
+        sign-in has written `config.json` and before the mint. MINT_DEADLINE
+        is 1 s, so a run that waits for the lock waits 3 s.
+        """
+
+        def list_repos(arguments):
+            self.home.chmod(0o555)
+            return fakes.tool_result("", REPOS)
+
+        mount = self.login_mount(self.authkit(), list_repos=list_repos)
+        self.addCleanup(self.home.chmod, 0o700)
+
+        started = time.monotonic()
+        with mock.patch.object(cli, "MINT_DEADLINE", 1.0):
+            code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="1\n")
+        elapsed = time.monotonic() - started
+
+        said = [line for line in err.splitlines() if line.startswith("semanticly")]
+        self.assertEqual(len(said), 1, err)
+        self.assertTrue(said[0].startswith(
+            f"semanticly: Could not write {self.home / cli.MINT_LOCK}: "), said[0])
+        self.assertNotIn("lock on token requests", err)
+        self.assertLess(elapsed, 1.5, "`login` waited for the lock")
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(self.repo_mints(mount), [])
+        self.assertIsNone(self.held())
+
+    def test_a_capture_run_does_not_take_over_the_lock_from_a_login_still_in_its_keychain_store(self):
+        """Drives `capture_mint`'s MintLockLate arm against a live holder older than 2 x MINT_DEADLINE.
+
+        Both runs are copies whose MINT_DEADLINE is 2 s. The upload starts
+        once the holder has held the lock past 2 x MINT_DEADLINE, so only the
+        holder's being alive keeps the lock its own.
+        """
+
+        lowered = self.lowered_cli(2.0)
+        mount, holder = self.login_held_in_its_store(lowered)
+        seen = time.monotonic()
+        while time.monotonic() < seen + 2 * 2.0 + 1.0:
+            time.sleep(0.05)
+
+        upload = subprocess.Popen(
+            [sys.executable, str(lowered), "ingest", "--repo", "acme/support", "--kind",
+             "document", "--file", str(self.document)],
+            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(self.end, upload)
+        out, err = upload.communicate(timeout=60)
+
+        self.assertEqual(self.repo_mints(mount), [{"repo": "acme/support"}],
+                         "the upload took over a live holder's lock and minted")
+        said = [line for line in err.splitlines() if line.startswith("semanticly")]
+        self.assertEqual(said, [f"semanticly: {contract.MINT_LATE.format(repo='acme/support')}"])
+        self.assertNotEqual(upload.returncode, 0)
+        self.assertEqual(out, "")
+        self.assertIsNone(holder.poll(), "the holder ended inside its stalled store")
+        self.assertIsNone(self.held())
+        self.assertNotIn("tool ingest", sequence(mount))
+

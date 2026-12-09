@@ -661,5 +661,225 @@ class ReadmePrivacyLinkTest(unittest.TestCase):
         self.assertIn(PRIVACY_URL, targets)
 
 
+
+class ReadmeSignInRulingsTest(unittest.TestCase):
+    """The owner's rulings of 2026-12-05. Bare `init` picks a repository, and Cowork hooks need a sign-in."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_claude_code_init_step_shows_a_bare_init(self):
+        """R-20. Ruling A. `cmd_init` in a terminal lists the writable repositories to pick from."""
+
+        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
+                 if number == "4"]
+        self.assertTrue(steps, "the Claude Code section has no step 4")
+        lines = [line for block in fenced_blocks(steps[0]) for line in block]
+        self.assertIn("semanticly init", lines)
+
+    def test_the_cowork_section_names_the_sign_in_and_the_claude_code_steps(self):
+        """R-21. Ruling B. The computer signs in with `semanticly login` or `SEMANTICLY_TOKEN`."""
+
+        said = flat(section(self.text, "## Cowork"))
+        for phrase in ("semanticly login", "SEMANTICLY_TOKEN", '"Claude Code"'):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, said)
+
+    def test_the_cowork_section_says_the_hooks_upload_nothing_before_the_sign_in(self):
+        """R-22. Ruling B. A Cowork task's hooks need this computer's sign-in to upload."""
+
+        self.assertIn("upload nothing", flat(section(self.text, "## Cowork")))
+
+
+class ReadmeInitWritesOnceSettledTest(unittest.TestCase):
+    """The owner's rulings of 2026-12-05. `init` writes `.semanticly` only once the branch is settled (d206942)."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
+                 if number == "4"]
+        self.assertTrue(steps, "the Claude Code section has no step 4")
+        self.step = flat(steps[0])
+
+    def test_the_init_step_no_longer_says_init_writes_the_file_before_the_branch(self):
+        """`init_interactive` asks for the branch before it writes `.semanticly`."""
+
+        self.assertNotIn("Either way, `init` writes a `.semanticly` file naming the repository "
+                         "and asks you to pick a branch.", self.step)
+
+    def test_the_init_step_says_no_file_is_written_when_no_valid_choice_is_typed(self):
+        """`init_interactive` returns before writing when the branch choice is invalid."""
+
+        self.assertIn("When you type no valid choice, it writes no file", self.step)
+
+    def test_the_init_step_says_an_existing_file_is_left_as_it_was(self):
+        """`init_interactive` leaves a `.semanticly` already in the project untouched."""
+
+        self.assertIn("leaves an existing one as it was", self.step)
+
+    def test_the_windows_steps_show_a_bare_init(self):
+        """Ruling A on Windows. A bare `init` picks a repository there too."""
+
+        windows = section(section(self.text, "## Claude Code"), "### Windows")
+        lines = [line.strip() for line in windows.splitlines()]
+        spans = re.findall(r"`([^`]+)`", flat(windows))
+        self.assertIn("python semanticly init", lines + spans)
+
+
+
+# Task 15.188's 15-readme-mint-row. Question S8's expiry sentence is not in it
+# until S8 names a code, and the S7 sentence comes out once S7's ask holds.
+README_MINT_ROW = (
+    "| Before an upload from a project whose `.semanticly` file names the repository, by the "
+    "plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or "
+    "`/semanticly:remember` writes there | A request for a token for the repository the file "
+    "names, when this computer holds none. Before it goes, the list request, to check that the "
+    "repository is not the default that applies to you. It carries the repository's name. No "
+    "branch request goes with it. A token requested this way may have no branch at first, and "
+    "Semantic.ly then refuses its uploads and facts for want of a branch until you run "
+    "`semanticly init` in that project or bind a branch in the console. Nothing is requested in "
+    "a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, "
+    "except when it asks you to sign in again or to wait, or after your keychain would not store "
+    "a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` "
+    "in your own terminal. | A `.semanticly` file |")
+README_MINT_ROW_OPENING = (
+    "| Before an upload from a project whose `.semanticly` file names the repository,")
+README_NO_BRANCH_SENTENCE = (
+    "A token requested this way may have no branch at first, and Semantic.ly then refuses its "
+    "uploads and facts for want of a branch until you run `semanticly init` in that project or "
+    "bind a branch in the console.")
+README_DEFAULT_ROW_OPENING = "| The same moments, under a default that `semanticly login` showed you |"
+
+
+class ReadmeCaptureMintTest(unittest.TestCase):
+    """Task 15.188. The README names the capture mint among the requests that carry no content."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.lines = section(self.text, "#### Requests with no prompt and no transcript").splitlines()
+
+    def mint_rows(self) -> list[str]:
+        return [line for line in self.lines if line.startswith(README_MINT_ROW_OPENING)]
+
+    def test_the_no_content_requests_hold_the_mint_row_after_the_default_row(self):
+        """R-27. The row is `15-readme-mint-row` byte for byte, right after the default's row."""
+
+        self.assertEqual(self.mint_rows(), [README_MINT_ROW])
+        defaults = [n for n, line in enumerate(self.lines)
+                    if line.startswith(README_DEFAULT_ROW_OPENING)]
+        self.assertEqual(len(defaults), 1)
+        self.assertEqual(self.lines[defaults[0] + 1], README_MINT_ROW)
+
+    def test_the_mint_row_says_a_minted_token_has_no_branch_at_first(self):
+        """R-28. Holds until question S7's ask holds. Then the sentence goes and this test inverts."""
+
+        rows = self.mint_rows()
+        self.assertEqual(len(rows), 1, "the README has no mint row")
+        self.assertIn(README_NO_BRANCH_SENTENCE, rows[0])
+
+
+# The cloned-project passages as README.md reads them at 1fecce3, wrapping and indent included.
+README_CLONE_SENDS_PARAGRAPH = (
+    "A `.semanticly` file can come with a project you clone. When it names a\n"
+    "repository and this computer holds no token for it, the first upload or\n"
+    "`remember` in that project requests a token with your sign-in alone,\n"
+    "without `semanticly init`. That first upload can be the background upload\n"
+    "of earlier transcripts at a session start, so the token request can go out\n"
+    "as the session opens, before you type anything. Once you can write to that\n"
+    "repository, the project's sessions, its earlier transcripts and the project\n"
+    "and feedback entries of Claude Code's memory for it are uploaded there.")
+README_REMEMBER_ROW = (
+    "| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with "
+    "no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` "
+    "file names a repository this computer holds no token for, the list request and a request "
+    "for a token go first, once, as \"Requests with no prompt and no transcript\" says. While "
+    "your branch is still being created, the same write is sent again for up to about 20 "
+    "seconds. | Either, and write access |")
+README_HAND_RUN_ROW = (
+    "| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you "
+    "pass on the command line. That is the query for `recall`, the fact and topic for "
+    "`remember`, and the file, transcript or folder you name for `ingest`. `export` and "
+    "`whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list "
+    "request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` "
+    "file names the repository and this computer holds no token for it, `remember` and "
+    "`ingest` first send the list request and a request for a token, as \"Requests with no "
+    "prompt and no transcript\" says. `whoami` first asks for your sign-in's own details, and "
+    "then sends the list request when no `.semanticly` file applies. | A repository from "
+    "`--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` "
+    "file alone. `whoami` needs your sign-in alone |")
+README_READER_BULLET = (
+    "- Under a `.semanticly` file, a session start can send one request that asks\n"
+    "  how far one earlier session was uploaded. It names that session's id and\n"
+    "  carries no transcript text. When this computer holds no token for the\n"
+    "  repository, the list request and a request for a token go first, once, as\n"
+    "  \"Requests with no prompt and no transcript\" says. The server refuses the\n"
+    "  request about the earlier session, and nothing follows.")
+README_NO_DEFAULT_SENTENCE = (
+    "With no default, a\n"
+    "   project with no `.semanticly` file needs this step before anything is\n"
+    "   recalled or uploaded.")
+README_CLONE_STEP_PARAGRAPH = (
+    "   A project you clone can come with its own `.semanticly` file. Run this\n"
+    "   step in that project too, so that its uploads and facts land. The token\n"
+    "   that the plugin requests for the file's repository may have no branch,\n"
+    "   and Semantic.ly then refuses its uploads and facts until you run `init`\n"
+    "   in the project or bind a branch in the console. Pick the repository the\n"
+    "   file names, or name it with `--repo`.")
+
+
+def paragraphs(text: str) -> list[str]:
+    """The blank-line-separated paragraphs of `text`, raw, with no line stripped."""
+
+    return [part.strip("\n") for part in re.split(r"\n[ \t]*\n", text) if part.strip()]
+
+
+class ReadmeClonedProjectTest(unittest.TestCase):
+    """A cloned project's `.semanticly` file. Each passage is pinned byte for byte, wrapping included."""
+
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.sends = section(self.text, "## What the plugin sends to Semantic.ly")
+        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
+                 if number == "4"]
+        self.assertTrue(steps, "the Claude Code section has no step 4")
+        self.step = steps[0]
+
+    def command_rows(self, opening: str) -> list[str]:
+        commands = section(self.text, "#### Commands")
+        return [line for line in commands.splitlines() if line.startswith(opening)]
+
+    def test_the_sends_section_says_a_cloned_file_requests_a_token_at_session_start(self):
+        """R-29. The paragraph names the session-start request and the memory upload."""
+
+        self.assertEqual(paragraphs(self.sends).count(README_CLONE_SENDS_PARAGRAPH), 1)
+
+    def test_the_remember_row_says_a_token_request_goes_first_under_a_cloned_file(self):
+        """R-30. The `/semanticly:remember` row of the commands table, byte for byte."""
+
+        self.assertEqual(self.command_rows("| `/semanticly:remember` |"), [README_REMEMBER_ROW])
+
+    def test_the_hand_run_row_says_remember_and_ingest_request_a_token_first(self):
+        """R-31. The row for commands run by hand, byte for byte."""
+
+        self.assertEqual(self.command_rows("| `semanticly recall`, `remember`,"),
+                         [README_HAND_RUN_ROW])
+
+    def test_the_reader_section_says_a_token_request_goes_before_the_refused_one(self):
+        """R-32. The `.semanticly` bullet for a reader, byte for byte."""
+
+        reader = section(self.text, "### When you can read the repository and cannot write to it")
+        self.assertEqual(bullet(reader, "- Under a `.semanticly` file,"), README_READER_BULLET)
+
+    def test_the_init_step_says_a_project_with_no_file_needs_it_under_no_default(self):
+        """R-33. Step 4's sentence for a project with no `.semanticly` file, byte for byte."""
+
+        self.assertEqual(self.step.count(README_NO_DEFAULT_SENTENCE), 1)
+
+    def test_the_init_step_tells_a_cloned_project_to_run_init(self):
+        """R-34. Step 4's cloned-project paragraph, byte for byte."""
+
+        self.assertEqual(paragraphs(self.step).count(README_CLONE_STEP_PARAGRAPH), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

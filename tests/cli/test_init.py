@@ -15,6 +15,7 @@ import json
 import os
 import sys
 from datetime import UTC, datetime, timedelta
+from unittest import mock
 
 import contract
 import fakes
@@ -24,6 +25,8 @@ from test_semanticly import REPO_ROOT, CliTestCase, cli
 UNSCOPED_SECRET = "slt_unscoped_00112233445566778899aabbccdd"
 REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 CI_SECRET = "slt_ci_0123456789"
+# A repository token the server no longer takes, held beside a mint stop.
+STALE_SECRET = "slt_repo_stale_00112233445566778899aabbcc"
 
 GUIDANCE = ("a team of agents on one project should share one branch; give an untrusted "
             "or external writer its own.")
@@ -132,6 +135,13 @@ class Terminal(io.StringIO):
         return True
 
 
+class InterruptedTerminal(Terminal):
+    """A terminal whose every read raises KeyboardInterrupt, as Ctrl-C at a prompt does."""
+
+    def readline(self, *args) -> str:
+        raise KeyboardInterrupt
+
+
 class InitTestCase(CliTestCase):
     def setUp(self):
         super().setUp()
@@ -171,13 +181,14 @@ class InitTestCase(CliTestCase):
         return [c for c in self.shim.calls()
                 if c["argv"][:1] in (["-i"], ["store"])]
 
-    def run_tty(self, argv, typed: str = "") -> tuple[int, str, str]:
+    def run_tty(self, argv, typed: str = "", *, stdin: io.StringIO | None = None
+                ) -> tuple[int, str, str]:
         """`main` with a terminal on stdin and stdout, `typed` as the person's input."""
 
         out, err = Terminal(), io.StringIO()
         self.tty_out = out
         real = sys.stdin, sys.stdout
-        sys.stdin, sys.stdout = Terminal(typed), out
+        sys.stdin, sys.stdout = stdin or Terminal(typed), out
         try:
             with contextlib.redirect_stderr(err):
                 code = cli.main(argv)
@@ -296,6 +307,74 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual([r["body"]["branch"] for r in self.puts(mount)],
                          ["agents/team/shared", "agents/team/shared"])
 
+    def test_init_in_a_terminal_clears_the_stop_a_refused_capture_mint_left(self):
+        """F3. A capture mint the server refused with a 403 writes a stop, and `init` clears it."""
+
+        mount = self.mount()
+        refused = fakes.http_answer(403, {"error": {"code": "insufficient_level",
+                                                    "message": "You hold read on acme/support."}})
+        mount.script["POST /mcp/cli-token"] = [refused, mount.script["POST /mcp/cli-token"]]
+        self.sign_in(repo_token=False)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        stop = self.home / "mint-stop.json"
+        account = f"{os.environ['SEMANTICLY_API_URL'].removeprefix('http://')}:acme/support"
+
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertTrue(stop.exists() and account in stop.read_text(encoding="utf-8"),
+                        "the refused capture mint left no stop")
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`init` in a terminal left the stop standing")
+
+    def test_init_in_a_terminal_over_a_stop_beside_a_stored_token_mints_clears_the_stop_and_capture_uploads(self):
+        """H2. Drives `init_interactive`'s token lookup with a mint stop standing beside a held token.
+
+        A `401` on session start's provision call leaves such a stop, so the
+        held token is one the server no longer takes.
+        """
+
+        accepted = {"id": "ib_1", "repo": "acme/support", "branch": "agents/team/shared",
+                    "accepted_through": "doc", "status": "queued", "note": "queued"}
+        mount = self.mount(ingest=fakes.tool_result("Accepted.", accepted))
+        self.sign_in(repo_token=False)
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        account = f"{host}:acme/support"
+        self.shim.put("semanticly", account, STALE_SECRET)
+        stop = self.home / "mint-stop.json"
+        stop.write_text(json.dumps({"stops": {account: {"written_at": 1.0}}}), encoding="utf-8")
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        mints = self.requests_to(mount, "POST", "/mcp/cli-token")
+        self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}],
+                         "`init` used the token the stop stood beside")
+        self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
+        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+                        "`init` in a terminal left the stop standing")
+        for request in self.puts(mount):
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+
+        document = self.home / "runbook.md"
+        document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+        mount.requests.clear()
+        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
+                                     "--file", str(document)])
+        self.assertEqual(code, 0, err)
+        uploads = [r for r in mount.requests
+                   if (r["body"] or {}).get("method") == "tools/call"
+                   and r["body"]["params"]["name"] == "ingest"]
+        self.assertEqual([r["headers"]["authorization"] for r in uploads],
+                         [f"Bearer {REPO_SECRET}"])
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+
     def test_a_repo_flag_naming_no_write_row_is_refused(self):
         """Drives `init_interactive`'s preselect against the `write` and `admin` rows."""
 
@@ -323,6 +402,7 @@ class InteractiveInitTests(InitTestCase):
         self.assertIn("422 branch_reserved", err)
         self.assertIn(sentence, err)
         self.assertEqual(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH), [])
+        self.assertFalse(self.marker().exists(), "a refused binding writes no .semanticly")
 
     def test_a_refusal_from_the_branches_route_binds_nothing(self):
         """Drives the branch list's refusal through `init_interactive`."""
@@ -337,6 +417,7 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn(sentence, err)
         self.assertEqual(self.puts(mount), [])
+        self.assertFalse(self.marker().exists(), "a refused branch list writes no .semanticly")
 
     def test_a_non_ascii_digit_is_refused_and_binds_nothing(self):
         """Drives `read_choice` → `choice_index` over a superscript two."""
@@ -347,8 +428,120 @@ class InteractiveInitTests(InitTestCase):
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="\u00b2\n")
 
         self.assertEqual(code, cli.EXIT_USAGE, err)
-        self.assertIn("is not a number from 1 to 4", err)
+        self.assertIn("is not a number from 1 to 4, so nothing was bound.", err)
         self.assertEqual(self.puts(mount), [])
+        self.assertFalse(self.marker().exists(), "a refused answer writes no .semanticly")
+
+    def test_end_of_input_at_the_branch_prompt_binds_nothing_and_writes_no_semanticly(self):
+        """Drives `prompt_choice`'s EOFError arm at the branch prompt."""
+
+        mount = self.mount()
+        self.sign_in(repo_token=True)
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="")
+
+        self.assertEqual(code, cli.EXIT_USAGE, err)
+        self.assertIn("No choice was read, so nothing was bound.", err)
+        self.assertEqual(self.puts(mount), [])
+        self.assertFalse(self.marker().exists())
+
+    def test_an_interrupt_at_the_branch_prompt_writes_no_semanticly(self):
+        """Drives `input` raising KeyboardInterrupt at the branch prompt out of `main`."""
+
+        mount = self.mount()
+        self.sign_in(repo_token=True)
+
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_tty(["init", "--repo", "acme/support"], stdin=InterruptedTerminal())
+
+        self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1,
+                         "the interrupt comes at the branch prompt, after the list")
+        self.assertEqual(self.puts(mount), [])
+        self.assertFalse(self.marker().exists())
+
+    def test_a_bad_branch_answer_leaves_an_existing_semanticly_byte_for_byte(self):
+        """Drives a refused answer over a `.semanticly` that names another repository."""
+
+        before = b"beta/ops\r\n"
+        self.marker().write_bytes(before)
+        mount = self.mount()
+        self.sign_in(repo_token=True)
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="x\n")
+
+        self.assertEqual(code, cli.EXIT_USAGE, err)
+        self.assertIn("is not a number from 1 to 4, so nothing was bound.", err)
+        self.assertEqual(self.puts(mount), [])
+        self.assertEqual(self.marker().read_bytes(), before)
+
+    def test_a_refused_mint_writes_no_semanticly(self):
+        """Drives `mint_repo_token` into a refusal of `POST /mcp/cli-token`."""
+
+        sentence = "This needs write on acme/support."
+        mount = self.mount(**{"POST /mcp/cli-token": fakes.http_answer(
+            403, {"error": {"code": "insufficient_level", "message": sentence}})})
+        self.sign_in(repo_token=False)
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertIn(sentence, err)
+        self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+        self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [])
+        self.assertFalse(self.marker().exists())
+
+    def test_an_old_server_with_no_branches_prints_the_create_hint_and_writes_no_semanticly(self):
+        """Drives `init_interactive`'s return when there is no row to pick."""
+
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": fakes.http_answer(200, {"branches": []})})
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"])
+
+        self.assertEqual(code, 0, err)
+        self.assertIn("No branch fits? Create `agents/tester/claude-code` at "
+                      f"{CONSOLE}/acme/support/branches, then run `semanticly init` again.", out)
+        self.assertNotIn("Branch [", out)
+        self.assertEqual(self.puts(mount), [])
+        self.assertFalse(self.marker().exists(), "nothing was bound, so no .semanticly")
+
+    def test_a_successful_bind_writes_semanticly_only_after_both_puts(self):
+        """Drives `bind_both` with each PUT noting whether `.semanticly` exists yet."""
+
+        seen = {}
+
+        def noting(key):
+            def answer(body):
+                seen[key] = self.marker().exists()
+                return bound_answer(body["branch"])
+            return answer
+
+        self.mount(**{f"PUT {BINDING_PATH}": noting("binding"),
+                      f"PUT {CLIENT_BINDING_PATH}": noting("client-binding")})
+        self.sign_in(repo_token=True)
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(seen, {"binding": False, "client-binding": False},
+                         "no .semanticly exists while either PUT is in flight")
+        self.assertEqual(self.marker().read_bytes(), b"acme/support\n")
+
+    def test_a_repository_name_outside_the_file_rule_is_refused_before_any_mint(self):
+        """Drives `init_interactive`'s name check ahead of `POST /mcp/cli-token`."""
+
+        rows = [{"repo": "Acme/Support", "org": "Acme", "slug": "Support", "level": "write",
+                 "description": ""}]
+        mount = self.mount(list_repos=fakes.tool_result("", {"repos": rows}))
+        self.sign_in(repo_token=False)
+
+        code, _, err = self.run_tty(["init", "--repo", "Acme/Support"], typed="1\n")
+
+        self.assertEqual(code, cli.EXIT_USAGE, err)
+        self.assertIn("`Acme/Support` is not org/slug", err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+        self.assertEqual([r for r in mount.requests if r["path"].startswith("/v1/")], [])
+        self.assertFalse(self.marker().exists())
 
     def test_init_never_names_main_or_agents_system(self):
         """Drives the choice over the route's rows, and nothing past them binds."""
@@ -541,6 +734,60 @@ class NewServerInitTests(InitTestCase):
         self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
                          [{"branch": "agents/team/shared"}])
         self.assertEqual(len(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)), 1)
+
+    def test_provisioning_unavailable_with_no_branches_binds_nothing_and_writes_no_semanticly(self):
+        """Drives `init_interactive`'s `print_nothing_bound` arm after a bare `404`."""
+
+        mount = self.new_server(
+            provision=provision_route([fakes.http_answer(404, text="404 page not found")]),
+            **{f"GET {BRANCHES_PATH}": fakes.http_answer(200, {"branches": []})})
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(out.splitlines()[-1].split("Branch [1-1]: ")[-1],
+                         f"Nothing was bound. Create or choose a branch at "
+                         f"{CONSOLE}/acme/support/branches.")
+        self.assertEqual(self.puts(mount), [])
+        self.assertFalse(self.marker().exists())
+
+    def test_each_settled_provision_outcome_writes_semanticly_after_its_line(self):
+        """Drives `provision_both` to Bound, Pending and Failed, each ending in `.semanticly`."""
+
+        url = "https://app.semantic.ly/acme/support/connections"
+        sentence = contract.REFUSALS["no_branch"]["texts"]["cli"].format(
+            org="acme", slug="support", url=url)
+        cases = (
+            ("bound", [provision_bound("agents/tester")],
+             cli.BRANCH_BOUND.format(repo="acme/support", branch="agents/tester")),
+            ("pending", [provision_pending(0.05)],
+             cli.BRANCH_PENDING.format(repo="acme/support")),
+            ("failed", [fakes.http_answer(422, {"error": {
+                "code": "no_branch", "message": sentence, "console_url": url}})],
+             cli.BRANCH_FAILED.format(repo="acme/support", url=url)),
+        )
+        for name, plain, line in cases:
+            with self.subTest(outcome=name):
+                self.marker().unlink(missing_ok=True)
+                route, seen = provision_route(plain), []
+
+                def noting(body, route=route, seen=seen):
+                    seen.append(self.marker().exists())
+                    return route(body)
+
+                self.new_server(provision=noting)
+                self.sign_in(repo_token=True)
+
+                with mock.patch.object(cli, "PROVISION_WAIT", 0.3):
+                    code, out, err = self.run_tty(["init", "--repo", "acme/support"],
+                                                  typed="1\n")
+
+                self.assertEqual(code, 0, err)
+                self.assertTrue(out.splitlines()[-1].endswith(line), out.splitlines()[-1])
+                self.assertTrue(seen)
+                self.assertNotIn(True, seen, "no .semanticly exists while a provision call is out")
+                self.assertEqual(self.marker().read_bytes(), b"acme/support\n")
 
     def test_an_old_server_is_never_sent_a_provision_request(self):
         """Drives `init_interactive` against a `list_repos` body with no `resolved` key."""

@@ -271,3 +271,56 @@ OLD_NO_SUCH_REPO = (
     "No repository named `` is readable by this connection. Ask the person which "
     "repository they mean."
 )
+
+# --- the capture mint, plan Task 15.187 (client-owned) --------------------------
+
+# These five are the plan's bytes, not the contract's, and the code's constants
+# must equal them. `CliError` strings carry no `semanticly: ` prefix, because
+# `main` adds it. `TOKEN_EXPIRED_LINE` is printed by the code itself, so it does.
+MINT_NOT_STORED = (
+    "The keychain did not store the token for `{repo}`, so nothing was captured. No new "
+    "token is requested until you run `semanticly login --repo={repo}` or `semanticly init` "
+    "in a terminal."
+)
+MINT_NOT_STORED_REMEMBER = (
+    "The keychain did not store the token for `{repo}`, so nothing was written. No new "
+    "token is requested until you run `semanticly login --repo={repo}` or `semanticly init` "
+    "in a terminal."
+)
+MINT_LATE = (
+    "The token for `{repo}` was not requested and stored in time, so nothing was uploaded. "
+    "The next upload or `remember` in this project tries again."
+)
+MINT_LATE_REMEMBER = (
+    "The token for `{repo}` was not requested and stored in time, so nothing was written. "
+    "The next upload or `remember` in this project tries again."
+)
+TOKEN_EXPIRED_LINE = (
+    "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and "
+    "one new token was requested."
+)
+
+# --- the mint lock, commit cb6e9a3 (client-owned) -------------------------------
+
+# These two are the CLI's bytes as commit cb6e9a3 wrote them. The start run
+# prints MINT_LOCK_TIMED_OUT itself, so it carries the prefix. MINT_LOCK_HELD
+# is a `CliError` string, and `main` adds `semanticly: `.
+MINT_LOCK_TIMED_OUT = (
+    "semanticly: another Semantic.ly run held the lock on token requests past this run's "
+    "deadline, so no token was requested for `{repo}`."
+)
+MINT_LOCK_HELD = (
+    "Another Semantic.ly run held the lock on token requests ({path}) for the {seconds} "
+    "seconds this run waited, so no token was requested for `{repo}`. Run the command again."
+)
+
+# --- the strict keychain read, fix round 3 (client-owned) -----------------------
+
+# These two are the CLI's bytes at `14c107e`, which a strict read raises when
+# the keychain fails for a reason other than "no entry". Each is a `CliError`
+# string, and `main` adds `semanticly: `. `{tool}` is `security` or
+# `secret-tool`.
+KEYCHAIN_NOT_READ = "The OS keychain (`{tool}`) did not read the token for `{repo}`."
+CREDENTIAL_MANAGER_NOT_READ = (
+    "The Windows Credential Manager did not read the token for `{repo}`."
+)

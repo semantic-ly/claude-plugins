@@ -16,6 +16,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from proof import CAPTURE_TOKEN, MINT, ROWS, bearers, capture_minted, mints
 from test_session_start import (
     CLI_NO_BRANCH,
     CLI_PATH,
@@ -24,6 +25,7 @@ from test_session_start import (
     REPO,
     SESSION,
     SessionStartTestCase,
+    cli,
     context,
     fakes,
 )
@@ -261,3 +263,42 @@ class BranchPending(MemoryHookTestCase):
         posted = self.ingest_calls()[0]["slice"]
         self.assertEqual([m["uuid"] for m in posted], [m["uuid"] for m in refused])
         self.assertEqual(posted, refused)
+
+
+SWEEP = PLUGIN / "hooks" / "sweep.sh"
+
+
+class CaptureMint(MemoryHookTestCase):
+    """H-126. A project whose `.semanticly` names the repository, with the unscoped token alone held."""
+
+    def test_the_memory_hook_mints_and_uploads_and_the_sweep_after_it_mints_nothing(self):
+        """Drives `memory.sh` → `ingest --memory-dir` → `capture_token`, then `sweep.sh`."""
+
+        self.bind()
+        self.sign_in()
+        self.mount.script["list_repos"] = fakes.repos_answer(ROWS, None)
+        self.mount.script[MINT] = capture_minted()
+        self.record_level("write")
+        self.write_memory("release.md", entry("project", "The release is Friday."))
+
+        result = self.run_memory()
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertTrue(result.stderr.startswith("semanticly[memory]: accepted through"),
+                        result.stderr)
+        self.assertEqual(len(mints(self.mount)), 1, "the memory hook minted no token")
+        self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"])
+        self.assertEqual(self.keychain.entries().get(
+            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))), CAPTURE_TOKEN)
+
+        self.mount.requests.clear()
+        (self.project_store / "older.jsonl").write_text(json.dumps({
+            "uuid": "o1", "type": "user", "sessionId": "x", "cwd": "/Users/someone",
+            "message": {"role": "user", "content": "one"}}) + "\n", encoding="utf-8")
+        self.mount.script["ingest"] = lambda arguments: (
+            fakes.tool_result("cursor", {"cursor": None}) if "slice" not in arguments
+            else fakes.tool_result("Accepted.", ACCEPTED))
+        self.run_hook(SWEEP)
+        self.assertEqual(mints(self.mount), [], "the sweep minted a second token")
+        self.assertNotIn("list_repos", [c["name"] for c in self.tool_calls()])
+        self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"] * 2)
