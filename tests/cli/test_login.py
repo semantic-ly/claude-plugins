@@ -333,6 +333,20 @@ class LoginTests(LoginTestCase):
         [redirect_uri] = registration["json"]["redirect_uris"]
         self.assertEqual(urllib.parse.urlsplit(redirect_uri).hostname, "127.0.0.1")
 
+    def test_the_loopback_binds_with_no_reverse_lookup(self):
+        """Drives `LoopbackReceiver` with `socket.getfqdn` refused.
+
+        A reverse lookup of 127.0.0.1 can stall for many seconds, as it does
+        on some macOS hosts, before the browser opens.
+        """
+
+        with mock.patch("socket.getfqdn", side_effect=AssertionError("getfqdn was called")):
+            receiver = cli.LoopbackReceiver()
+        try:
+            self.assertEqual(receiver.server.server_address[0], "127.0.0.1")
+        finally:
+            receiver.close()
+
     def test_the_fake_browser_is_the_one_webbrowser_opens(self):
         """Pins the module setup, so a stdlib change cannot reach a real browser."""
 

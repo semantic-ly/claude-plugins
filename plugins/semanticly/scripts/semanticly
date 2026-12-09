@@ -58,6 +58,7 @@ import re
 import secrets
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -4640,6 +4641,14 @@ def redeem_code(cfg: Config, meta: dict, form: dict) -> str:
     return token
 
 
+class LoopbackServer(http.server.HTTPServer):
+    """An HTTPServer that names itself by its address and makes no reverse DNS lookup."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class LoopbackReceiver:
     """One `GET /callback` on 127.0.0.1, read for its code and checked for `state`.
 
@@ -4673,7 +4682,7 @@ class LoopbackReceiver:
                 self.end_headers()
                 self.wfile.write(body)
 
-        self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        self.server = LoopbackServer(("127.0.0.1", 0), Handler)
 
     @property
     def redirect_uri(self) -> str:
