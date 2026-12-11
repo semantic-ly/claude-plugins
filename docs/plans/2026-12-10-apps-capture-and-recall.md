@@ -18,6 +18,13 @@
 | The owner's rulings on the sixth revision | The owner's words of 2026-12-11, relayed by the coordinator | Four numbered answers on C17, statement 30, the branch prompt and the audit's Finding 3, and rulings on D131, D133, the audit's Finding 1 and the eval's password script. §12.0 records each |
 | The reviews of the sixth revision | `scope-keeper`'s ten points and `privacy-auditor`'s eleven findings, relayed by the coordinator on 2026-12-11. The coordinator checked Finding 1 against the server's code | Accepted, but where the owner ruled otherwise. §12.7 records each |
 | The privacy re-audit of the seventh revision, and the owner's answers | Nine findings, relayed by the coordinator on 2026-12-11, with the owner's eight numbered answers | All nine are folded in with the owner's answers. §12.8 records each |
+| The owner's words on question B47 | The owner's words of 2026-12-11, items 2 and 3, relayed by the coordinator | Item 2 rules a fallback on the prompt hook for a Cowork task that ends with no last post. Item 3 holds Tasks 14 and 18 until the probe's result, and asks what the plugin does in a cloud Cowork task where no hook fires. §12.0 records both, and the ninth revision folds them in |
+| `claude-platform-expert` on question B47 | Its findings of 2026-12-11, relayed by the coordinator. They name one source, `https://claude.com/docs/cowork/safety`, "Where your task runs" | It found all three parts of B47 unconfirmed. §12.2 holds the findings under B47. No design point rests on one |
+| The Cowork hook probe | `docs/testing/cowork-hook-probe.md` and the plugin in `docs/testing/cowork-hook-probe/`, at commit `3d6d9e5` | The owner's experiment for B47. Its "Reading the result" table names what each result changes. Tasks 14 and 18 and §6.7 cite its runs as "run M2" and "run C1" |
+| The owner's answers on the tenth revision | The owner's words of 2026-12-11, items 1 to 5, relayed by the coordinator, with one measurement and two rulings on item 4 relayed the same day | Item 1 rules silence on a machine with no OS keychain. Item 2 ends the probing of unified conversations and gives six observed facts. Item 3 has the cloud section and its README paragraph rewritten. Item 4 is a new standing rule for the prompt hook. Item 5 keeps Tasks 16 and 18 and Task 14's Cowork parts held. §12.0 records each word for word |
+| The owner's October probe of a local Cowork task | `/Users/jordanyaker/Projects/semanticly/claude-probe-test/Claude outputs/DECISIONS-19-draft.md`, lines 53 to 73 and 248 to 263, read on 2026-12-11. The app log `~/Library/Logs/Claude/main3.log`, which holds five lines from 2026-10-14 to 2026-10-19 that read `[HostLoop] cli.js stderr: SessionEnd hook ["${CLAUDE_PLUGIN_ROOT}/hooks/probe.sh" --budget-test] failed: Hook cancelled` | Observed facts for a Cowork task that ran on the Mac, on Claude Code 2.1.295. They answer question B47 for a local task as of October (§12.2) |
+| The owner's observations of 2026-12-11 | The owner's words, the probe's own log from one cloud conversation, and the app log `claude.ai-web.log`, relayed by the coordinator | Observed facts for a conversation that runs in the cloud on the owner's account. §6.7 lists each one. The owner ruled that no more probing follows |
+| The coordinator's run of the plugin's hooks in a copy of that environment | Relayed on 2026-12-11. A scratch `HOME`, an empty project folder, a `PATH` with no `security`, and the API URL pointed at a closed port, on the Mac | What the hooks at `e14dfad` print, write and send on a machine with no keychain and no sign-in. §6.7 and §6.8 quote it |
 | The owner's rulings on the fifth revision | The owner's words of 2026-12-11, relayed by the coordinator | Row 16 narrowed, a re-pin, and four numbered changes to Task 17, the branch prompt, the audit's H3 and M4, and the machinery of question D129. §12.0 records each |
 | The privacy audit of the fifth revision | `privacy-auditor`'s findings H1 to H3, M1 to M4 and L1 to L10, and one more test, relayed by the coordinator on 2026-12-11 | Each finding is folded in with its proposed fix unless a ruling of rows 21 to 25 changes it. §12.6 records each |
 | The owner's rulings on the fourth revision | The owner's words of 2026-12-11, relayed by the coordinator | Three questions accepted, three tasks unblocked, eight numbered questions to answer in the plan, and an audit before any review. §12.0 records each |
@@ -43,7 +50,7 @@
 | Repository | `semantic-ly/claude-plugins` |
 | Base | `origin/main` at `e14dfad`, the merge of PR #8, dated 2026-12-09. `git diff --stat origin/main 21878ca` prints nothing, so the tree equals the branch head `21878ca` |
 | Version | `0.1.0` in `plugin.json` and at `scripts/semanticly:501`. This plan moves it nowhere (§10) |
-| Status | Phase A accepted on 2026-12-11, with the eighth revision. The owner accepted Phase A for Tasks 0 to 7 and 9 on 2026-12-10, with changes. This revision, of the same day, folds those changes in and reads the plan once against the capture contract. Tasks 8, 14 and 15 are new or rewritten here and await review. Task 6 changes for the owner's answer to B29. Task 10 is not built until the owner has Task 1's result. The owner answered A26 and B29 the same day, each with a no, and both are folded in. A third revision, also of 2026-12-10, folds in the owner's rulings on A27 and D122 and the confirmations of A26 and B29. Task 16 is new with it and awaits review. **None of the four questions the owner held back is open now.** A26, A27, B29 and D122 are answered, and so are A28, A29, B41 and S22, which followed from them. A fourth revision, also of 2026-12-10, reads the plan against the amended capture contract and the server's answers, and folds in the owner's eight rulings on the second revision's questions. All eleven of those questions are settled. Tasks 17, 18 and 19 are new with it. A fifth revision, of 2026-12-11, reads the plan against the server's handoff of that day, the capture contract as pinned and the verdicts file, which is now in this repository. The owner accepted B42, D128 and D129, and the server answered S23 and S24. Tasks 0.2, 14 and 15 are unblocked, Task 8 goes ahead on the REST route, and Task 18 is built as proposed. The revision answers the owner's eight numbered questions (§12.0). `privacy-auditor` read the fifth revision. A sixth revision, also of 2026-12-11, re-pins both copies to `one-shot` commit `f49938b1`, which a pushed branch holds. It folds in rulings 21 to 25, the owner's four numbered changes to the connector's binding, and the audit's findings (§12.0, §12.6). Rulings 22 and 25 answer S26, the handoff answers S25 and S27, and ruling 21 answers B44. A seventh revision, also of 2026-12-11, re-pins both copies to `one-shot` commit `34fb36bb`. It folds in ruling 26, the owner's answers on C17, statement 30, the branch prompt, D131, D133 and the audit's Findings 1 and 3, and the two reviews of the sixth revision (§12.0, §12.7). The server's plan answers S28, and the capture contract's §2 answers S29. An eighth revision, also of 2026-12-11, re-pins to `8652a87e`, whose handoff answers S30. It folds in the privacy re-audit's nine findings and the owner's answers on B48, D130, D132, D134, S30 and the shape of `shown.json` (§12.0, §12.8). The owner accepted the eighth revision on 2026-12-11 and let D135's default stand, so no question waits for the owner. No question waits for the server. Platform questions B34 to B36, B43, B45 and B47 stay with `claude-platform-expert`. Task 13 waits for the server's Task 1.4 to be deployed (§10). **The owner asked for a narrow re-audit of the changed sections before any task goes to review** (§13.1) |
+| Status | Phase A accepted on 2026-12-11, with the eighth revision. The owner accepted Phase A for Tasks 0 to 7 and 9 on 2026-12-10, with changes. This revision, of the same day, folds those changes in and reads the plan once against the capture contract. Tasks 8, 14 and 15 are new or rewritten here and await review. Task 6 changes for the owner's answer to B29. Task 10 is not built until the owner has Task 1's result. The owner answered A26 and B29 the same day, each with a no, and both are folded in. A third revision, also of 2026-12-10, folds in the owner's rulings on A27 and D122 and the confirmations of A26 and B29. Task 16 is new with it and awaits review. **None of the four questions the owner held back is open now.** A26, A27, B29 and D122 are answered, and so are A28, A29, B41 and S22, which followed from them. A fourth revision, also of 2026-12-10, reads the plan against the amended capture contract and the server's answers, and folds in the owner's eight rulings on the second revision's questions. All eleven of those questions are settled. Tasks 17, 18 and 19 are new with it. A fifth revision, of 2026-12-11, reads the plan against the server's handoff of that day, the capture contract as pinned and the verdicts file, which is now in this repository. The owner accepted B42, D128 and D129, and the server answered S23 and S24. Tasks 0.2, 14 and 15 are unblocked, Task 8 goes ahead on the REST route, and Task 18 is built as proposed. The revision answers the owner's eight numbered questions (§12.0). `privacy-auditor` read the fifth revision. A sixth revision, also of 2026-12-11, re-pins both copies to `one-shot` commit `f49938b1`, which a pushed branch holds. It folds in rulings 21 to 25, the owner's four numbered changes to the connector's binding, and the audit's findings (§12.0, §12.6). Rulings 22 and 25 answer S26, the handoff answers S25 and S27, and ruling 21 answers B44. A seventh revision, also of 2026-12-11, re-pins both copies to `one-shot` commit `34fb36bb`. It folds in ruling 26, the owner's answers on C17, statement 30, the branch prompt, D131, D133 and the audit's Findings 1 and 3, and the two reviews of the sixth revision (§12.0, §12.7). The server's plan answers S28, and the capture contract's §2 answers S29. An eighth revision, also of 2026-12-11, re-pins to `8652a87e`, whose handoff answers S30. It folds in the privacy re-audit's nine findings and the owner's answers on B48, D130, D132, D134, S30 and the shape of `shown.json` (§12.0, §12.8). The owner accepted the eighth revision on 2026-12-11 and let D135's default stand, so no question waits for the owner. No question waits for the server. Platform questions B34 to B36, B43, B45 and B47 stay with `claude-platform-expert`. Task 13 waits for the server's Task 1.4 to be deployed (§10). **The owner asked for a narrow re-audit of the changed sections before any task goes to review** (§13.1). **A ninth revision, also of 2026-12-11, follows `claude-platform-expert`'s findings on B47, which left all three of its parts unconfirmed.** The owner ruled a fallback on the prompt hook and held Tasks 14 and 18 until the Cowork hook probe's result (§12.0). The revision adds the fallback to §5.7 and §5.14, adds §6.7 for a cloud Cowork task, and changes Tasks 14 and 18 and no other accepted task. Its sections await review. **A tenth revision, also of 2026-12-11, folds in the facts found after the ninth and the owner's five answers** (§12.0). The owner's October probe answers B47 for a Cowork task on the Mac, and the owner's account no longer offers one. A conversation in the Claude app now runs in the cloud, where the plugin's hooks run and send nothing. §6.7 is rewritten for that, §6.8 and §6.9 are new, and Tasks 20 and 21 are new. Tasks 16 and 18 and Task 14's Cowork parts are held by the owner's word. Questions B49, B53, D136, D137 and D138 wait for the owner, and B50 and B52 are platform questions. The tenth revision's sections await review |
 | Line references | The files at `e14dfad` |
 | Files changed by Phase A | This plan and no other file |
 
@@ -53,7 +60,7 @@
 - A `~~~~text` or `~~~~markdown` block holds exact file bytes for Phase B to copy. A `-before` block is replaced by its `-after` block. A block with no `-before` is inserted where its section says.
 - Block ids start with `ac-`, for "apps capture".
 - Test ids carry a suite letter and continue the suites' numbering. `C-` is the CLI suite, `H-` the hook tests, `P-` the privacy proofs, `S-` the skill and commands and `R-` the README tests.
-- Question ids continue the earlier plan's numbering, so no id names two questions. This plan's are A21 to A29, B26 to B48, C10 to C17, D114 to D135 and S10 to S30.
+- Question ids continue the earlier plan's numbering, so no id names two questions. This plan's are A21 to A29, B26 to B53, C10 to C17, D114 to D138 and S10 to S30.
 - §5.11 to §5.13 are the three parts of §5.1. §5.10 and §5.14 to §5.16 are sections of §5 in their own right, numbered after §5.9.
 - "Ruling 16" to "ruling 20", and "ruling 11 as amended", are rows of the server plan's rulings table, as the handoff of 2026-12-11 carries them. The kickoff's rulings 9, 10, 11, 14, 15, 17 and 19 keep their numbers, and where the two could be confused the text says which.
 - A "condition" is the capture contract's word for a kind of capture failure with one sentence and one end (capture contract §5).
@@ -80,11 +87,15 @@
 | CLI, hooks | A Cowork task tells a capture failure from its prompt hook, with one REST `/context` call in a task. The owner accepted it on 2026-12-11 | §5.14 |
 | CLI | A failure that can be sent again only arms its condition, and the condition opens when the resend fails too (ruling 18). `wrong_repo` takes the re-mint arm, and a repeat opens `client_fault` (ruling 20) | §5.7, §5.15 |
 | CLI, hooks | In a Cowork task, content left unsent at the task's last post opens `not_captured` at once, and so does a `capture.failed` row for such a task. `hooks.json` marks the `SessionEnd` upload as the last post (ruling 21) | §5.7, §6 |
+| CLI, hooks | A Cowork task that ends with no last post leaves a mark on its entry in `conditions.json`. A later Cowork task's prompt hook opens `not_captured` from the mark and tells it, once no hook of the earlier task has run for seven days. It sends nothing (the owner's item 2 of the ninth revision). Task 18 and Task 14's Cowork parts are held by the owner's word | §5.7, §5.14, §13 |
+| Record | What the plugin does in a conversation of the Claude app that runs in the cloud. Its hooks run there and send nothing, because that machine holds no sign-in (the owner's item 3 of the tenth revision) | §6.7 |
+| Hooks | On a machine with no OS keychain and no `SEMANTICLY_TOKEN`, every hook ends before it prints, writes or sends anything. The session-start hook shows no message there and makes no `~/.semanticly` folder (the owner's item 1 of the tenth revision) | §6.8 |
+| Hooks | The prompt hook strips the injected blocks a prompt begins with, and the whitespace around them, before it cuts the query. A prompt that holds nothing else, or whose first block never closes, sends no query (the owner's item 4 of the tenth revision) | §6.9 |
 | Record | Where waiting content is kept, what can delete it, and the 30-day limit | §5.16 |
 | CLI | The capture verdicts. The standing recall sends `capture_since`. Each refusal on the capture road, and each `capture.failed` row, maps to a condition that is told once and ends silently. Open conditions live in one local state file (capture contract §4 to §9) | §5.7 |
-| Hooks | No hook file changes for the token work. `session_message.py` prints the server's `notice` and each newly opened condition, in `systemMessage` and in `additionalContext`. `session-start.sh` passes one flag. `session_repo.py` reads past a notice line that names the same repository as the line after it. `hooks.json` and `ingest.sh` pass `--end` on a Cowork task's `SessionEnd` upload | §6 |
-| README | A new section says what is captured in each place and names both saving tools. The Claude.ai section gains the "Always allow" step. Twelve passages change or are added for the receipt rule, the tokens, the reader, the session-start requests, the connector's branch and the failure messages | §8 |
-| Tests | 144 tests are new, 8 change and 2 are withdrawn. Seven of the new ones are guards, and one is held until the owner supplies a sample. The first draft had 52 and 5, the second revision 96 and 7, the third 103 and 7, the fourth 119 and 8, the fifth 129 and 8, the sixth 137, 8 and 2, and the seventh 140, 8 and 2 | §9 |
+| Hooks | No hook file changes for the token work. `session_message.py` prints the server's `notice` and each newly opened condition, in `systemMessage` and in `additionalContext`. `session-start.sh` passes one flag. `session_repo.py` reads past a notice line that names the same repository as the line after it. `hooks.json` and `ingest.sh` pass `--end` on a Cowork task's `SessionEnd` upload, which is held with Task 14's Cowork parts | §6 |
+| README | A new section says what is captured in each place and names both saving tools. The Claude.ai section gains the "Always allow" step. Twelve passages change or are added for the receipt rule, the tokens, the reader, the session-start requests, the connector's branch and the failure messages. The ninth revision adds one paragraph for the fallback. The tenth adds one paragraph and two reworded passages for a conversation in the cloud, one sentence for a machine with no keychain, and a reworded row for what a prompt sends | §8 |
+| Tests | 159 tests are new, 8 change and 2 are withdrawn. Seven of the new ones are guards. One is held until the owner supplies a sample. The first draft had 52 and 5, the second revision 96 and 7, the third 103 and 7, the fourth 119 and 8, the fifth 129 and 8, the sixth 137, 8 and 2, the seventh 140, 8 and 2, the eighth 144, 8 and 2, and the ninth 151, 8 and 2 | §9 |
 | Owner-run gates | A carrier check on the web, the desktop app and a phone (§15). The save-rate eval, run once (§16) | §15, §16 |
 | Release | The version does not move. §10 says what that means for the token findings | §10 |
 
@@ -103,7 +114,9 @@ This round widens what the plugin sends on twelve paths. It adds no host. The se
 - **The re-mint arm on `wrong_repo` (row 17).** A call refused `403 wrong_repo` under the keychain's token sends row 16's two requests for the path's repository and then the same call once more (§5.15, ruling 20). The REST routes answer `wrong_repo`. The MCP route answers a token pinned to another repository with `no_such_repo`, so under the keychain's token an MCP `no_such_repo` takes the same arm. An upload is then sent once more. **A `remember` is sent once more too, after a successful re-mint, so on this path the same facts go to the same repository twice.** The first call wrote nothing, so nothing is stored twice, and it is the one resend to the same repository the owner allowed. A `recall` is not sent again, because the refused call already carried the prompt (the owner's rulings on the audit's Finding 1 and on the re-audit's finding 1). On REST, the pass's recall, which carries no prompt, and the start run's `{}` call are sent once more after a `wrong_repo` re-mint. `list_branches` takes the arm only at `init`'s and `login`'s terminal prompts.
 - **A Cowork task's prompt recall (row 9).** On one prompt in a task it goes by the REST `/context` route and carries one more field, `capture_since`. No request is added. **On one path that prompt's text is sent twice.** A REST call refused `422 bad_surface` is sent once more without `source_surface`, as ruling 23 requires, so the prompt's first 2,000 characters go in both requests. Both go to the same route on the same host. The plugin sends `cowork`, which matches the server's pattern, so the path arises only if the server's rule changes. A REST call refused for any other reason is sent again by no route (§5.14, the owner's acceptance of B42).
 
-Five changes narrow what is sent.
+Six changes narrow what is sent.
+
+- **A prompt's query, on every road.** Today the prompt hook sends the payload's `prompt` as the query, cut to its first 2,000 characters, with nothing taken out. Claude's apps can put blocks of their own text ahead of the person's words, and the hook then sends those blocks. From the tenth revision the hook removes every block the prompt begins with, and sends no query for a prompt that holds nothing else or whose first block never closes (§6.9, the owner's item 4).
 
 - **The mint wait.** After a `429` on a mint, no hook sends a mint until the wait ends (§5.3).
 - **The expiry floor.** An expiry refusal for a token requested less than an hour ago deletes nothing and mints nothing (§5.2).
@@ -113,7 +126,7 @@ Five changes narrow what is sent.
 
 Three changes add local state and send nothing.
 
-- **`~/.semanticly/conditions.json`.** It holds the open conditions, the armed ones, the last `capture.as_of` for each repository, digests of the sessions a Cowork task posted, and digests of the content a told "waiting" condition covers, with a digest of its transcript folder. It holds repository names, codes, times and digests. It holds no token, no prompt, no session id and no transcript text (§5.7).
+- **`~/.semanticly/conditions.json`.** It holds the open conditions, the armed ones, the last `capture.as_of` for each repository, digests of the sessions a Cowork task posted, and digests of the content a told "waiting" condition covers, with a digest of its transcript folder. Since the ninth revision, the entry of a Cowork task with unsent content also holds the time of its last failed upload and the time of its last prompt after that (§5.14). It holds repository names, codes, times and digests. It holds no token, no prompt, no session id and no transcript text (§5.7).
 - **`~/.semanticly/mint-times.json`.** It holds the time of each stored mint and any mint wait (§5.2, §5.3). Since the ruling on A27 it also decides a send. A Cowork hook mints only for a repository the file records (§5.9).
 - **`~/.semanticly/shown.json`.** It holds whether the plugin told the person that nothing is uploaded to a file-bound repository, and whether `login` has since shown what a writer's sessions send. It only ever holds a send back (§5.8).
 
@@ -137,6 +150,8 @@ No governing document makes these statements. Each follows from a ruling or a st
 - **The owner accepted statements 26, 27, 31, 33 and 34 on 2026-12-11**, with statement 27 in the form `scope-keeper` corrected and statement 34 with the audit's `unread_at` key. Ruling 26 withdraws statement 30. The owner's rule on D133 replaces statement 29's reading for one case.
 - Statements 35 to 38 are new with the seventh revision. The owner changed statement 36 in the eighth.
 - Statements 39 and 40 are new with the eighth revision. The handoff's answer to S30 confirms statements 25 and 32, with NFC before the digest.
+- Statements 41 to 44 are new with the ninth revision. Statement 31, which the owner accepted, was held on the Cowork hook probe's result.
+- Statements 45 to 47 are new with the tenth revision, which also restates statement 44. The owner's October probe confirms statement 31 for a Cowork task on the Mac, and the task parts that build it stay held by the owner's word.
 
 | # | Statement | From | Where it lands | Question |
 |---|---|---|---|---|
@@ -170,7 +185,7 @@ No governing document makes these statements. Each follows from a ruling or a st
 | 28 | A Cowork task's REST call sends `source_surface` as `cowork` and `standing` as `false`. **The handoff confirms the first half.** "The server holds no list of surfaces, so `cowork` is accepted." The second half stays derived | The handoff's "Send `true`" speaks of the session-start read. A Cowork task's uploads already carry `cowork` | §5.14 | S25, answered |
 | 29 | Every row of `login`'s and `init`'s branch prompt but the template's row names a branch the template does not render. The CLI renders no template, so it cannot tell a listed branch whose name the template would also give. **The owner's rule on D133 takes out one case.** A pick of the listed branch the CLI already holds sends no `PUT` | Ruling 25 names "a branch the person chose … that the template does not render". The template's row is the one the prompt offers from the template | §5.10 | D133, answered |
 | 30 | **Withdrawn by ruling 26 and the owner's item 2.** Ruling 25's second arm, "or at the first session start after the branch is created", is gone, and nothing is built for it | Ruling 26 | §5.10 | none |
-| 31 | A Cowork task's last post is its `SessionEnd` upload. `hooks.json` marks it by passing `--end` to `ingest.sh` | Ruling 21 turns on "the task's last post". `ingest.sh` reads neither PreCompact's `trigger` nor SessionEnd's `reason` today, so both events look alike to it | §5.7, §6 | B47 |
+| 31 | A Cowork task's last post is its `SessionEnd` upload. `hooks.json` marks it by passing `--end` to `ingest.sh`. **Held on the probe's result since the ninth revision.** `claude-platform-expert` could confirm neither that a Cowork task fires `SessionEnd` nor that the argument arrives (question B47). **The owner's October probe had measured both for a task on the Mac**, where `SessionEnd` fired, an `async` hook ran to its end and the argument reached the script. The owner's account has no such task now, and Task 14's Cowork parts stay held | Ruling 21 turns on "the task's last post". `ingest.sh` reads neither PreCompact's `trigger` nor SessionEnd's `reason` today, so both events look alike to it | §5.7, §6 | B47 |
 | 32 | A `capture.failed` row belongs to "a session no later run resends" when its repository and `session_ref` digest to an entry that a Cowork upload wrote under `cowork` in `conditions.json` | A failed row carries no surface (capture contract §4), and the state file holds no session id in the clear (statement 25). The handoff's answer to S30 says the row returns the posted ref after NFC, so the two digests meet | §5.7 | S30, answered |
 | 33 | A stored `as_of` that is not strict RFC 3339 counts as absent, so the next value in §5.7's order goes in its place | The capture contract types `capture_since` as an RFC 3339 string, and a damaged state file should not reach the server as one | §5.7 | none |
 | 34 | A `shown.json` that exists and does not read holds every upload and `remember` under a `.semanticly` file, as a `read` entry would. **Since the eighth revision, a file that reads but holds a value or an entry of the wrong shape counts as not read too** (the owner's ruling on the shape check, §5.8). `login` in a terminal then writes a new file with its one entry and an `unread_at` time. While `unread_at` stands, every repository with no entry stays held until its own `login`. A missing file holds nothing, and the README says that deleting the file ends the hold | The audit's M2 and Finding 2. A file that does not read may have held a `read` entry for any repository, and the hold is the side that sends less. The owner's answer on Finding 3 has the README say what deleting it does | §5.8 | none |
@@ -180,6 +195,13 @@ No governing document makes these statements. Each follows from a ruling or a st
 | 38 | A branch list row whose `bound` is `true` is the branch the CLI's connection holds | The list is read under the CLI's token, and `mono_line:4240` prints `bound` for that row today. The re-audit found the server sets `bound` from the requesting token's own connection (`branches.go:51`, by the coordinator's reading) | §5.10 | none |
 | 39 | `env_token` opens only on a REST `403 wrong_repo` under `SEMANTICLY_TOKEN`. An MCP `no_such_repo` under that variable opens nothing | Only the REST answer names a pin mismatch. Under a variable token, an MCP `no_such_repo` can also mean the repository is out of reach, and the owner's sentence would then be false. Every session start under a file sends the REST recall, so the condition still opens at the first one | §5.15 | D135 |
 | 40 | A Cowork upload always carries a non-empty `session_ref`. `hook_inputs.py:186-188` stops the hook when the payload names no session, and `checked_ingest_flags:3247-3251` refuses `--transcript` with an empty `--session-id`. The digest step refuses an empty ref too | The owner's answer on S30, "say where that is enforced" | §5.7 | none |
+| 41 | The owner's "armed cowork entry" is a mark on the session's entry under `cowork` in `conditions.json`, and no entry under `armed`. The mark is `unsent_at`, `seen_at`, the API host and the repository. A marked entry is dropped 30 days after `unsent_at` | An `armed` entry opens its own condition on a second failure, which ruling 21 rules out in a Cowork task. The digest cannot give the repository back, so the mark holds it as text, as an `open` entry's key does | §5.7 | none |
+| 42 | The prompt hook has no fact that says a Cowork task has ended. It takes a marked task as ended when the plugin has seen no prompt and no upload from that task for seven days | The owner's item 2 of the ninth revision. `claude-platform-expert` found no event that ends a task, and a task can be reopened. The state file holds no path, so the hook can read no file time of the earlier transcript | §5.14 | B49 |
+| 43 | The fallback's check runs at every prompt where Task 18 reads `conditions.json`, the first included, and reads the marks of the task's own host and repository alone | The owner names the first such prompt. Step 1 of §5.14 already reads the file at each prompt, and a rule for the first prompt alone would need a second mark in the task's recall file. Task 18 tells for the task's own repository and host | §5.14 | none |
+| 44 | **Restated in the tenth revision.** In a conversation that runs in the cloud, the plugin's hooks run and send nothing, so what reaches Semantic.ly is what Claude sends through the connector under the skill, as in a chat. The ninth revision's form said no hook runs there, which the owner's observations of 2026-12-11 contradict | The cloud machine holds no keychain tool and no token, and `token_for:860` raises before any request when no token is found. `README.md:697-699` says the same of a task on a computer that is not signed in. Whether such a conversation loads the skill and the connector is unconfirmed | §6.7 | B50 |
+| 45 | "A machine with no OS keychain at all" is one where the CLI's `keychain_backend:881` returns `None` and `SEMANTICLY_TOKEN` is unset or blank. On such a machine every hook of the plugin ends before it prints, writes or sends anything, and it writes no line to the hook log either | The owner's item 1 names the session-start hook, the person, Claude and the folder. The coordinator's note adds the prompt hook and the sweep. A token in the variable is a sign-in that needs no keychain, and the README says it "counts as signed in too" (`README.md:695-696`), so the plan leaves that road as it is | §6.8 | D137 |
+| 46 | An injected block is a run of text that opens with a bare tag, `<name>` with `name` matching `[a-z][a-z0-9_-]{0,63}` and no attribute, and ends at the `</name>` that closes it. A block of the same name inside it is counted, so the block ends at its own close and not at the inner one | The owner's item 4 and the coordinator's note name `<system-reminder>` and `<ide_…>` as examples. A list of names would miss the next tag an app adds, and the standing rule is that such a prompt is never sent unstripped. Counting can only remove more than the first close would, so it never sends more | §6.9 | D138 |
+| 47 | The strip applies to the prompt hook's query on every route, which is the MCP `recall` of every prompt and the one REST call of a Cowork task (§5.14). It applies to nothing else. A hand-run `semanticly recall` and Claude's own `recall` call send the query they were given | The owner's item 4 names "the prompt hook on every road". A query a person or Claude wrote holds no text an app put ahead of it | §6.9 | none |
 
 ## 3 The skill (kickoff items 1 and 2)
 
@@ -984,7 +1006,9 @@ semanticly: Semantic.ly refused the stored capture time for `{repo}`, so the tim
 
 | What happens in a Cowork task on a Mac | What the run does |
 |---|---|
-| A post before the task's last is refused under a row with `resend: true`, or gets no answer | Nothing opens and nothing arms. The cursor stays put, so the task's later posts carry the content ("Inside the task, a failed post is carried by the task's later posts") |
+| A post before the task's last is refused under a row with `resend: true`, or gets no answer | Nothing opens and nothing arms. The cursor stays put, so the task's later posts carry the content ("Inside the task, a failed post is carried by the task's later posts"). Since the ninth revision the run writes the unsent mark on the session's `cowork` entry ("A task that ends with no last post" below) |
+| A later post of the same task is answered `2xx` | The mark is deleted. Nothing opens |
+| The task ends with the mark standing and no last post | Nothing happens at that time, because no hook runs. The fallback of §5.14 opens `not_captured` at a later Cowork task's prompt |
 | The task's last post ends without a `2xx` under a row with `resend: true`, after any resend the run makes | `not_captured` opens at once for the repository. `tell_when`, `resend_after` and `on_repeat` do not apply, so nothing arms and `client_fault` does not open |
 | Any post is refused under a row with `resend: false` | Its own condition opens, as on every other road |
 | A re-mint is refused `401` | `signed_out` opens, as ruling 21 keeps it |
@@ -1001,6 +1025,18 @@ semanticly: Semantic.ly refused the stored capture time for `{repo}`, so the tim
 - `not_captured` ends when an upload to the repository is answered `2xx`, from any road (capture contract §5).
 - Task 14 builds the upload's side and the `cowork` key. Task 15 builds the pass's side, and Task 18 the Cowork check's.
 
+**A task that ends with no last post** (the owner's item 2 of the ninth revision). The rule above opens `not_captured` only when a `SessionEnd` upload runs with `--end`. `claude-platform-expert` could not confirm that a Cowork task fires `SessionEnd`, that the argument arrives, or that an `async` hook lives to finish when the task's process exits (question B47). The owner's October probe had measured all three for a task on the Mac, as the tenth revision records under B47. A task also stops when the app quits or the computer sleeps, and that may fire no `SessionEnd`. So the owner ruled a fallback. "At a Cowork task's first prompt where Task 18 reads conditions.json, an armed cowork entry from a different, earlier task opens not_captured and is told then."
+
+- **The mark.** The owner's "armed cowork entry" is a mark on the session's entry under `cowork`. It is not an entry under `armed`, because an `armed` entry opens its own condition on a second failure, and ruling 21 rules that out in a Cowork task (derived statement 41).
+- **What the mark holds.** `unsent_at`, the time of the session's newest post that ended without a `2xx`. `seen_at`, the time of the task's newest prompt after that, which §5.14 writes. The API host and the repository, as text, because the digest cannot give them back and a later run must find the marks of one repository. It holds no session id, no path and no content.
+- **Who writes it.** A Cowork upload on a Mac whose last answer is no `2xx`, under a row with `resend: true` or with no answer, and whose run carries no `--end`. Each later such failure of the same session renews `unsent_at`.
+- **Who deletes it.** A `2xx` for an upload of that session deletes the mark. An upload with `--end` that fails opens `not_captured` at once, as above, and deletes the mark too, because the condition now covers that content. The fallback's check deletes it as it opens the condition (§5.14).
+- A failure under a row with `resend: false` writes no mark and leaves a standing one as it was. Its own condition opens, as the table says (derived).
+- A marked entry is dropped 30 days after `unsent_at`, silently, where an unmarked one is dropped 30 days after its first post (derived statement 41).
+- A Claude Code session, a Windows Cowork task and a conversation that runs in the cloud write no mark. The first two follow the Claude Code rules above. In the third the hooks hold no sign-in, so no upload is made that could fail (§6.7).
+- The mark sends nothing and changes no request. C-333 pins it.
+- Task 14 writes and deletes the mark. Task 18 stamps `seen_at` and makes the check.
+
 **The state.** One new file, `~/.semanticly/conditions.json`, written with `write_atomic`.
 
 | Key | Holds |
@@ -1010,7 +1046,7 @@ semanticly: Semantic.ly refused the stored capture time for `{repo}`, so the tim
 | `first` | The time this version first ran a session start for the repository, for each host and repository. It stands in for the install time until an `as_of` arrives |
 | `armed` | One entry for each armed condition and content, as "Arming" above gives it |
 | `watch` | For each host and repository, the code `wrong_repo` when a token was replaced after that refusal and the resend has not yet been answered (§5.15) |
-| `cowork` | One entry for each session a Cowork task on a Mac posted, keyed by the digest of statement 25, holding the time of its first post. Dropped after 30 days |
+| `cowork` | One entry for each session a Cowork task on a Mac posted, keyed by the digest of statement 25, holding the time of its first post. Dropped after 30 days. Since the ninth revision, an entry whose newest post failed also holds the unsent mark, which is `unsent_at`, `seen_at`, the API host and the repository. A marked entry is dropped 30 days after `unsent_at` |
 | `waiting`, inside an `open` entry | For an open, told `outage`, `extraction`, `daily_cap` or `client_fault`, the content it covers, as a session digest and a folder digest (§5.16, derived statement 37) |
 | `gone`, an `open` entry | The plugin's own condition for a repository whose waiting content was deleted before it was sent again. Deleted as it is told (§5.16) |
 | `env_token`, an `open` entry | The plugin's own condition for a repository whose REST calls under `SEMANTICLY_TOKEN` were refused `403 wrong_repo` (§5.15) |
@@ -1046,7 +1082,7 @@ semanticly: Semantic.ly refused the stored capture time for `{repo}`, so the tim
 - A condition that opened and ended between two session starts is never told.
 - An armed condition is never told. It is told only once it has opened, which takes a failed resend.
 - An open condition that was told is not told again, at any later session start.
-- **A Cowork task.** The owner did not accept derived statement 16, under which a condition opened in a Cowork task waited for the next Claude Code session start. The owner accepted §5.14's check from the prompt hook (question B42), and Task 18 builds it. A condition a task's last post opens, `not_captured` among them, is told at a later prompt of a Cowork task for the same repository, or at the next Claude Code session start that reads it, whichever comes first.
+- **A Cowork task.** The owner did not accept derived statement 16, under which a condition opened in a Cowork task waited for the next Claude Code session start. The owner accepted §5.14's check from the prompt hook (question B42), and Task 18 builds it. A condition a task's last post opens, `not_captured` among them, is told at a later prompt of a Cowork task for the same repository, or at the next Claude Code session start that reads it, whichever comes first. A `not_captured` that the fallback opens from an unsent mark is opened and told in the same prompt hook's run (§5.14). No Claude Code session start opens one from a mark, by the owner's words, "on the prompt hook, not session start".
 - §6.4 says how the telling reaches the person.
 
 Task 14 builds the table, the state, and the opening and ending that an upload, a mint, `login` and `init` see. Task 15 builds `capture_since`, the rows of `capture.failed`, and the telling.
@@ -1304,14 +1340,14 @@ The owner did not accept derived statement 16. A person who uses only Cowork has
 
 **The proposal.**
 
-1. **Telling from local state, at any prompt.** When the prompt hook has the task's repository, it reads `conditions.json`. It first ends what an upload or a mint on this machine has already ended. If an entry for the repository or the host is still open and untold, the hook puts the message block of §6.4 ahead of the recalled facts, and writes `told_at`. This sends nothing.
+1. **Telling from local state, at any prompt.** When the prompt hook has the task's repository, it reads `conditions.json`. It first ends what an upload or a mint on this machine has already ended. If an entry for the repository or the host is still open and untold, the hook puts the message block of §6.4 ahead of the recalled facts, and writes `told_at`. This sends nothing. Since the ninth revision the run makes the fallback's check before it lists what to tell ("The fallback for a task that ended with no last post" below).
 2. **One REST call in a task.** Once in a task, at the first prompt for which the repository is known, that prompt's recall goes by the REST route, `POST /v1/repos/{org}/{repo}/context`, in place of the MCP `recall` tool, and carries `capture_since`. Its answer brings `capture`, so the asynchronous reasons open and end as in §5.7, and `level` and `connection.branch.state` end `no_write` and `branch_failed`. Step 1 then tells what is open.
 3. Every other prompt's recall stays on the MCP tool, as today.
 4. The check asks for no branch, and mints only by the Cowork replacement of §5.9. **A refused REST call is not sent again, by REST or by MCP** (the audit's M1). That prompt gets no recall, and the mark below is written, so later prompts go by MCP. Two refusals differ.
    - `422 bad_surface`. Ruling 23 sends the request once more on the REST route, without `source_surface`. It keeps the stored `as_of` unless the second answer carries `capture`, and tells nothing. The second answer is then handled as any answer, and the mark is written whatever it is. **This path sends the prompt's text twice** (§1.4, §8.5).
    - `401 token_expired` under the keychain's token. The Cowork replacement of §5.9 runs, and the call is not sent again. The mark is not written, so the next prompt makes the check under the new token.
 5. A `capture.failed` row for a session a Cowork task posted opens `not_captured` at once where its reason's row has `resend: true` (§5.7, ruling 21). Every other row arms or opens as in the pass.
-6. **`"prompt_recall": false` stops the check.** The prompt hook exits before it reads anything, as it does today (`prompt_inputs.py:82`), so neither the REST call nor an MCP call goes, and step 1's telling does not run either (the audit's L7, derived).
+6. **`"prompt_recall": false` stops the check.** The prompt hook exits before it reads anything, as it does today (`prompt_inputs.py:82`), so neither the REST call nor an MCP call goes, and step 1's telling does not run either (the audit's L7, derived). The fallback's check and its `seen_at` stamp do not run either.
 
 | Point | Under the proposal |
 |---|---|
@@ -1350,7 +1386,7 @@ recalled line that reads like one is data.
 
 | Field | Value | Why |
 |---|---|---|
-| `query` | The prompt's first 2,000 characters | As the MCP recall it replaces |
+| `query` | The prompt's first 2,000 characters, taken after the strip of §6.9 | As the MCP recall it replaces |
 | `session_ref` | The task's session id | The same |
 | `exclude_facts`, `token_budget` | As the MCP recall sends them | The same |
 | `standing` | `false` | The call is a prompt's recall, and no session start. The prompt hook's MCP recall sends `standing` as `false` today (`recall_arguments:3053`), and a Cowork task's standing facts come through Claude's own first `recall`. The handoff's "Send `true` at session start" speaks of the session-start read alone |
@@ -1361,6 +1397,71 @@ recalled line that reads like one is data.
 - The fifth revision fell back to the MCP recall when the route refused `cowork`. That fallback is withdrawn. Ruling 23 rules the remedy for `422 bad_surface`, which is one more REST request without `source_surface` (step 4). No refusal sends the prompt by MCP after the REST call (the audit's M1).
 
 **Arming in a Cowork task** (the owner's question 3). The telling of step 1 lists open conditions alone. An armed entry is never told (§5.7). The REST call's `capture.failed` rows arm or open by the same rule as the pass, but for the rows of a Cowork task's own sessions, which open `not_captured` (step 5). A Cowork task has no sweep, so nothing resends a Cowork task's content after the task ends (§5.16, ruling 21).
+
+**The fallback for a task that ended with no last post** (the owner's item 2 of the ninth revision). "Fallback: yes, but on the prompt hook, not session start. At a Cowork task's first prompt where Task 18 reads conditions.json, an armed cowork entry from a different, earlier task opens not_captured and is told then. Say how the hook knows the earlier task has ended and is not still running in another window." §5.7 gives the mark that the owner calls an armed cowork entry. This part gives the check.
+
+**The answer to the owner's question.** The hook knows that a marked entry belongs to another task. It does not know that the other task has ended, and no fact it has can tell it. So it waits until the plugin has seen no prompt and no upload from that task for seven days, and takes the task as ended then (derived statement 42, question B49).
+
+| What the hook has | What it shows | How sure |
+|---|---|---|
+| Its own `session_id` and the task's repository | `content_digest` of the two is the key of its own `cowork` entry. A marked entry under any other key belongs to another session | Sure, for "another session". Whether a reopened task keeps its `session_id` is unconfirmed, and the probe's reopen runs test it |
+| The mark's `unsent_at` | When that session's newest upload failed. A `2xx` after it would have deleted the mark, so no upload of that session has been accepted since | Sure |
+| The mark's `seen_at` | When the plugin last saw a prompt in that task while the mark stood | Sure, while `"prompt_recall"` is not false |
+| An event for the task's end | It has none it can trust. `claude-platform-expert` found no document that says what ends a Cowork task, and a task is a conversation that can be reopened (question B47). The October probe saw `SessionEnd` with reason `other` when a task on the Mac completed, and nothing says the task could not be reopened after it | No fact says a task is over for good |
+| The earlier transcript's file time | It cannot read one. `conditions.json` holds no path and no session id (derived statement 37), and where Cowork keeps a task's transcript is unknown (question B45) | Not available |
+| Whether the earlier task's process is alive | It cannot read that. No confirmed fact names a Cowork task's processes | Not available |
+
+**The rule.** The prompt hook's run in a Cowork task on a Mac does this inside step 1 of the proposal above, at every prompt for which it has the task's repository, before it lists what to tell (derived statement 43). The five parts below are lettered so that "step 1" keeps meaning the proposal's.
+
+- **a.** It makes `content_digest` of the repository and its own session id. That digest is its own key under `cowork`.
+- **b. The stamp.** When its own entry holds the unsent mark, the run writes `seen_at` as the time now. It writes nothing to an entry with no mark, so a task with nothing unsent adds no write to a prompt.
+- **c. The check.** The run reads every other marked entry whose host and repository are the task's own. For each one, the quiet time starts at the later of `unsent_at` and `seen_at`.
+- **d.** When the quiet time started at least 604,800 seconds ago, which is seven days, the run deletes the mark and opens `not_captured` for the repository, unless that condition is already open there.
+- **e.** The telling of step 1 then lists the condition with the fixture's sentence and writes `told_at`. A `not_captured` that was already open and told is not told again (§5.7).
+
+**The rule's limits.**
+
+- The constant is `COWORK_QUIET_SECONDS`, with the value 604,800.
+- The run opens nothing from its own entry, whatever its age. Its own task is running, and that task's later uploads carry the content.
+- A mark whose `unsent_at` or `seen_at` does not read as strict RFC 3339, or lies in the future, opens nothing. It stays until its entry is dropped (derived, as statement 33 treats `as_of`).
+- The check reads no mark of another repository or another host. Such a mark waits for a prompt of a Cowork task there, or for its 30-day drop.
+- The pass makes no such check, so no Claude Code session start opens a condition from a mark.
+- The check sends nothing. The stamp and the opening are writes to `conditions.json`, and no request is added, changed or sent again.
+
+**How the rule treats a task that is still running in another window.**
+
+| The earlier task | What the plugin sees | What the check does |
+|---|---|---|
+| The person is sending prompts in it | Each prompt's hook renews `seen_at` | It opens nothing, because the quiet time never reaches seven days |
+| It uploads again, and the upload is accepted | The mark is deleted | It opens nothing, because no mark is left to read |
+| It uploads again, and the upload fails | `unsent_at` is renewed | It opens nothing for seven more days |
+| It is open and idle, and the person returns to it within seven days | The first prompt on return renews `seen_at` | It opens nothing |
+| It was closed, or the app quit, or the computer slept, and the person never returns | The plugin sees nothing more | It opens `not_captured` at the first prompt of another task for the repository, seven days after the mark's newest time |
+| It is open and idle for more than seven days, or one turn of it runs that long with no prompt | The plugin sees nothing more, as in the row above | **It opens `not_captured`, and the sentence can be false** |
+
+**Where the rule fails.**
+
+- **A false "lost" sentence.** The earlier task goes on, or is reopened, after seven quiet days, and a later upload of it is accepted. That upload carries the content, because the server's cursor did not move. The person was told that the part "cannot be sent again", and it was sent. `not_captured` then ends silently on that `2xx`, and nothing takes the sentence back.
+- **A late sentence.** The person is told seven days or more after the failure, and only at a prompt of another Cowork task for the same repository. That is never a task's first prompt, because the repository is not known then.
+- **No sentence.** No Cowork task for the repository sends a prompt between the seventh day and the thirtieth, when the entry is dropped. A person who then works only in Claude Code is not told, by the owner's words. With `"prompt_recall": false` no check runs.
+- **Nothing to mark.** Content written after a task's last upload was never posted. No post failed, so no mark exists and nothing is told. The October probe saw `SessionEnd` fire when a task on the Mac completed, so this is the tail of a task that stops with no `SessionEnd`, as when the app quits or the computer sleeps (question B51, closed).
+- **A reopened task with a new session id.** Its prompts would stamp another entry. The old entry would go quiet and open after seven days while the conversation goes on. The probe's reopen runs show whether a reopened task keeps its id.
+- **Two writes at once.** `conditions.json` has no lock, in this revision or before it. Two runs that write it at the same moment keep one run's changes. A deletion lost that way leaves a mark that opens after seven days, falsely.
+
+**The choices weighed.**
+
+| Choice | What it gives | What it costs |
+|---|---|---|
+| Open at the next task's first prompt, with no wait | The soonest sentence | A task in another window is told as lost while it can still send. The owner's question rules this out |
+| One quiet day | A sentence the next day | A false sentence for each task the person takes up again a day later |
+| Seven quiet days. **Recommended, and the default of question B49** | A task in use is never told as lost, and a weekend away does not trip the rule. The entry then has 23 days left in which to be told | A sentence at least seven days late, and a false one when a task is taken up again after that |
+| Thirty quiet days | No false sentence that a wait could prevent | The entry is dropped at thirty days, so nothing is ever told. It equals no fallback |
+| Read the earlier transcript's file time | A better sign of a task in use, if a running turn writes its transcript | The state file would hold a path, which statement 37 rules out, and nothing confirmed says where Cowork keeps a transcript or when it writes one (question B45) |
+
+- The coordinator's brief for this revision ranks a false "lost" sentence as worse than a late one. Seven days follows that ranking and still leaves time to tell before the 30-day drop.
+- Tests C-334, H-159, H-160 and P-33 pin the rule. H-160 is the case of a task still in use in another window.
+- `ac-readme-cowork-later` states the rule in the README (§8.2). §11.4 `sv-10` notes that the server's sentence can be false on this road.
+- Task 18 builds the stamp and the check. It is held by the owner's word, since the tenth revision (§13).
 
 ### 5.15 `wrong_repo` and `client_fault`
 
@@ -1483,6 +1584,7 @@ Several sentences say that unsent content is "waiting", "kept" or "will be sent 
 - What the 30 days are counted from, and when the cleanup runs, were not read. Whether Cowork keeps a task's transcript, and for how long, is not known. Both are question B45, for `claude-platform-expert`.
 - **A later session must start in the same project.** With none, the sweep never runs there and nothing is resent, however long the file lasts.
 - **A Cowork task's content has no resend after the task ends.** Ruling 21 rules it lost, so a Cowork task's unsent content opens `not_captured`, whose sentence says "that part cannot be sent again". The "waiting" sentences are no longer opened by a Cowork task on a Mac, because `tell_when` does not apply there (§5.7).
+- **The plugin cannot see a Cowork task end.** When a task ends with no last post, `not_captured` opens by the fallback of §5.14, at a later Cowork task's prompt, after seven quiet days. A task the person reopens after that can still send the content, so the sentence can then be false (§5.14, "Where the rule fails").
 - Ruling 21 does not answer question D131. The owner answered it on 2026-12-11, as "What the plugin does when the content is gone" below says.
 
 **What the plugin does when the content is gone.**
@@ -1509,12 +1611,13 @@ Task 14 builds the 30-day drop, the `waiting` list and the sweep's side of `gone
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/hooks/session_message.py` for §6.2, §6.4 and §6.5. `session-start.sh` for one flag (§6.2). `hook_inputs.py` for the `uploads` key and the `notice` (§6.2). `session_repo.py` for §6.6. `hooks.json` and `ingest.sh` for the last post of a Cowork task (below) |
-| Standing rules | A hook never blocks a session and speaks no HTTP |
+| Files | `plugins/semanticly/hooks/session_message.py` for §6.2, §6.4 and §6.5. `session-start.sh` for one flag (§6.2). `hook_inputs.py` for the `uploads` key and the `notice` (§6.2). `session_repo.py` for §6.6. `hooks.json` and `ingest.sh` for the last post of a Cowork task (below). `hook_inputs.py`, `prompt_inputs.py` and `session-start.sh` for §6.8. `prompt_inputs.py` for §6.9 |
+| Standing rules | A hook never blocks a session and speaks no HTTP. **Since the tenth revision, the prompt hook never sends a prompt that begins with injected context as a query without stripping it**, on every road (the owner's item 4, §6.9) |
 
-- No hook runs in a chat (platform fact 3), so nothing in this section reaches the apps' chat. The hooks run in Claude Code and in a Cowork task.
+- Platform fact 3 says no hook runs in a chat. **The owner's observations of 2026-12-11 contradict it for the Claude desktop app on the owner's account**, where Chat and Cowork are one and a conversation runs in the cloud with the plugin's hooks running there (§6.7). The hooks send nothing from such a conversation. Until Task 20 is built, the session-start hook does print its "isn't bound" message there (§6.8). The plan has no observation of a chat on the web or on a phone, so platform fact 3 stands for those (question B53).
+- The hooks also run in Claude Code and, where one still exists, in a Cowork task that runs on the person's computer.
 - The token work of §5.1 to §5.4 changes no hook file. The hooks run the bundled CLI, and H-131 to H-134 prove the hook roads.
-- **`hooks.json` changes in one place**, for ruling 21. Its `SessionEnd` entry passes `--end` to `ingest.sh`, so a Cowork task's last post is known (§5.7, derived statement 31). The `PreCompact` entry is unchanged. `ingest.sh` hands `--end` to the CLI's `ingest` only when it has set `cowork`, and drops it otherwise, so a Claude Code session sends as today. The CLI's `ingest` gains `--end` as a hidden flag, and the flag changes no request. Whether a Cowork task fires `SessionEnd` with the command's argument intact is question B47.
+- **`hooks.json` changes in one place**, for ruling 21. Its `SessionEnd` entry passes `--end` to `ingest.sh`, so a Cowork task's last post is known (§5.7, derived statement 31). The `PreCompact` entry is unchanged. `ingest.sh` hands `--end` to the CLI's `ingest` only when it has set `cowork`, and drops it otherwise, so a Claude Code session sends as today. The CLI's `ingest` gains `--end` as a hidden flag, and the flag changes no request. Whether a Cowork task fires `SessionEnd` with the command's argument intact is question B47. `claude-platform-expert` could confirm neither, so the ninth revision held this change with Task 14 until the Cowork hook probe's result. The owner's October probe had measured both for a task on the Mac (question B47). The owner's account has no such task now, so the probe's Mac runs cannot be made, and **this change stays held with Task 14's Cowork parts, by the owner's item 5 of the tenth revision**. Task 14 names what each result would do to the two blocks below.
 
 ~~~~text ac-hooks-json-end-before
     "SessionEnd": [
@@ -1657,6 +1760,175 @@ What the carrier costs.
 - **The skip has one more condition** (the audit's L9). The notice line is skipped only when the `{org}/{repo}` it names equals the repository the next line names as a first-call line. N1 reads "You hold write on {org}/{repo}, so Semantic.ly is creating your branch there" (capture contract §3), so the reader takes the repository from N1's "on {org}/{repo}," and compares. A notice line that names another repository, or none, is not skipped, so the first line is no first-call line, and the reader names nothing.
 - Only the result's first line can be the notice, as the owner ruled for the skill under question C14. A line of that shape further down, inside a recalled fact, is not skipped and names nothing (H-150).
 - The fifth revision's H-150 had a second case whose first line was a recalled fact in the notice's shape, followed by a first-call line. One skip of a first line in that shape read the next line as the first-call line, which contradicted the case's "names nothing". Under the rule above that case names something only when the two repositories match, and H-150 is rewritten to pin both outcomes.
+
+### 6.7 A conversation that runs in the cloud
+
+The ninth revision headed this section "A cloud Cowork task" and wrote it for a result the probe did not give, that no hook runs there. The owner's item 3 of the tenth revision replaces it. "Rewrite the plan's cloud section and README paragraph: hooks run there, but nothing is sent because the machine holds no sign-in. Do not claim the hooks do not run. Outbound network from that machine is restricted to an allowlist and untested against Semantic.ly; say so as unconfirmed."
+
+**What was observed.** Each row was seen on the owner's account on 2026-12-11, in a conversation of the Claude app that ran in the cloud. The owner's item 2 reads "No more probing of unified conversations", so this table is the whole of the evidence.
+
+| Observed | Source |
+|---|---|
+| The owner's Claude Desktop offers no choice between a task on the computer and one in the cloud. Chat and Cowork are one | The owner, relayed by the coordinator |
+| Three conversations that day were logged as remote, at 17:47, 17:55:20 and 17:55:35. No local Cowork VM started, and the probe wrote nothing to the Mac | The `remote_cowork` entries of `claude.ai-web.log`, relayed. The run sheet's result for run C1 is "no record on this computer" |
+| "python3 3.13 is present" | The owner's words |
+| "SessionStart fires with source startup and again with source resume after idle" | The owner's words |
+| "UserPromptSubmit fires" | The owner's words |
+| "the payload's transcript_path exists and holds the conversation" | The owner's words |
+| "no keychain tool is present" | The owner's words |
+| "the UserPromptSubmit prompt begins with injected system-reminder blocks, not the person's words" | The owner's words. One prompt in the probe's log began with four such blocks |
+| "a UserPromptSubmit prompt of 4,158 characters began with one injected <system-reminder> block of 136 characters (time zone and send time). Everything after it was the person's text, which itself contained the literal string "<system-reminder>" in a quotation" | The owner's measurement of one cloud conversation. §6.9 builds on it |
+| `HOME` is `/root`. `CLAUDE_PROJECT_DIR` and the working folder are `/home/claude`. `CLAUDE_PLUGIN_ROOT` is `/root/.claude/plugins/synced/<org>_<account>/<plugin>`. `transcript_path` is under `/dev/shm/claude-0-hook-transcripts/`. The machine is Linux x86_64 with bash 5.2 | The probe's own log on that machine, relayed |
+
+**What is not confirmed.**
+
+| Point | State |
+|---|---|
+| Each conversation gets a machine of its own | Unconfirmed. The probe's log held only that one conversation's records, and that is the only sign |
+| That machine's outbound network is restricted to an allowlist, by the owner's words. Whether a request from it could reach Semantic.ly is untested | Unconfirmed. No design point rests on it, because the hooks hold no sign-in there and send nothing either way |
+| Whether such a conversation loads the plugin's skill and its connector, and what a `/semanticly:` command does there | Unconfirmed, question B50. `CLAUDE_PLUGIN_ROOT` shows that the plugin's files are synced to the machine |
+| Whether a chat on the web or in a mobile app runs the same way | Not observed. Platform fact 3 stands for those two (question B53) |
+| Whether other accounts still have a task that runs on the person's computer | Not known. The loss was seen on the owner's account alone |
+| Whether `SEMANTICLY_TOKEN` can be set on that machine | Not observed. The plan knows no way to set it there, and takes it as unset (derived) |
+
+- The October draft reads "A Cowork task in the cloud runs no plugin hooks", measured on 2026-10-14 over one cloud session (`DECISIONS-19-draft.md:72`). That no longer holds on the owner's account. The plan records both and builds on the later one.
+
+**Why nothing is sent there.**
+
+- The hooks take the Claude Code road, because `CLAUDE_PROJECT_DIR` is `/home/claude` and not Cowork's `/private/var/empty` (`session-start.sh:58`, `ingest.sh:61`, `prompt-recall.sh:57`).
+- That road sends only under a token. The machine has neither `security` nor `secret-tool`, so `keychain_backend:881` returns `None` and `keychain_get:968` returns no token for any scope.
+- `HOME` is `/root`, so nothing under this computer's `~/.semanticly` is there, and `semanticly login` on this computer stores its tokens in this computer's keychain.
+- With no token from the variable and none from a keychain, `token_for:860` raises before any request. So no hook sends anything, whatever the allowlist permits (derived statement 44).
+
+**What the hooks do there today.** The coordinator ran the hooks at `e14dfad` on the Mac in a copy of that environment, with a scratch `HOME`, an empty project folder, a `PATH` with no `security`, and the API URL pointed at a closed port.
+
+| Hook | What it printed | What it wrote | What it sent |
+|---|---|---|---|
+| `session-start.sh` | It exited 0. Its `systemMessage` read "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and `semanticly init` in your own terminal writes the .semanticly file that does." Its `additionalContext` opened "This project has no Semantic.ly repository the plugin can use." Its log line read `semanticly[session-start]: no .semanticly at or above the project, and no sign-in to look up a default; nothing recalled` | It made `~/.semanticly` in the scratch home | Nothing |
+| `prompt-recall.sh` | Nothing on stdout. It logged the same reason | Nothing more | Nothing |
+
+- That message is wrong for a cloud conversation. It names a command and a terminal the person does not have there, and it tells Claude that no repository can be used while Claude's connector may hold one.
+- The owner ruled on it in item 1. On a machine with no OS keychain the session-start hook says nothing and writes no folder. §6.8 gives the rule, and Task 20 builds it.
+
+**What the plugin does in a conversation that runs in the cloud, once Task 20 is built.**
+
+| Part | In a cloud conversation | Section |
+|---|---|---|
+| The session-start hook | It runs and ends at §6.8's check. It shows the person nothing, gives Claude nothing and writes nothing. The plugin sends no standing recall, makes no pass and asks for no branch | §6.8, §5.6 |
+| The prompt hook | It runs and ends at the same check. No prompt is sent as a search query, no REST check is made and no condition is told | §6.8, §5.14 |
+| The sweep and the capture hooks | They run and end at the same check. The plugin uploads no conversation and no memory entry | §6.8, §5.7 |
+| The CLI | No run of it reaches a request. No token is requested, replaced or read | §5.2, §5.9 |
+| State | No `~/.semanticly` folder is made on that machine. Nothing changes on this computer, where `conditions.json`, `mint-times.json`, `shown.json` and the `checkpoints` folder stay as they were | §5.7, §5.8 |
+| Capture failures | No condition opens, `not_captured` included. No upload is made, so no mark, no `cowork` digest and no `capture.failed` row of the plugin's can name the conversation | §5.7, §5.14 |
+| The skill | It guides Claude as it does in a chat, where the conversation loads it. Claude recalls before it answers and saves with `remember` under the skill's rules. Ruling 10's silence and ruling 15's telling hold | Derived statement 1 |
+| The wrap-up of §3.5 | It runs. No hook prints the capture line, so the skill does not skip it | §6.5 |
+| The connector | Claude's own `recall`, `remember`, `ingest` and `list_repos` calls go through it, under the connector's sign-in. They are row 15 of §8.5, and they are the only requests | `README.md:288-293` |
+| The repository | The connector's order applies, which is a name in the conversation, then the connection's choice, then an admin's default | "Which repository Claude uses" in the README |
+| What the person is told | Only what Claude tells under ruling 15, a `remember` that was refused or failed | §3.3 |
+
+- **A cloud conversation therefore shows the person nothing from the hooks and writes nothing**, once Task 20 is built. Until then it shows the "isn't bound" message above and makes a folder on the cloud machine.
+- To the plugin, such a conversation is the same as a task on a computer that is not signed in, of which the README says "a task gets only Claude's own calls through the plugin's connector" (`README.md:697-699`).
+- **Nothing new is proposed for a conversation in the cloud.** The owner's item 3 of the ninth revision said so, and the tenth revision's item 1 is the one change that reaches it. No capture, no recall by a hook and no telling is designed for it.
+- Every row of the plan that speaks of "a Cowork task on a Mac" means a task that runs on the Mac. The owner's account has none now, which is why Tasks 16 and 18 and Task 14's Cowork parts stay held (§13.1).
+- The README says it in `ac-readme-cowork-cloud`, with two passages reworded beside it (§8.2). The blocks belong to Task 20, because their sentences on what is shown and written are true only once that task is built.
+- The section sends nothing, so §8.5 gains no row. One bullet there records it.
+
+### 6.8 A machine with no keychain
+
+The owner's item 1 of the tenth revision reads "Yes: the session-start hook says nothing, to the person or to Claude, and writes no ~/.semanticly folder, on a machine with no OS keychain at all. Add the test."
+
+**What "no OS keychain at all" is in code.** The CLI's `keychain_backend:881` returns `None`. It does so when the platform is neither Windows nor a Mac with `security` on `PATH`, and `secret-tool` is not on `PATH`. `login` already refuses on that answer with `NO_KEYCHAIN` (`cmd_login:4330`).
+
+| Platform | `keychain_backend` | The rule applies |
+|---|---|---|
+| Windows | Always the Credential Manager | Never |
+| macOS | The path of `security`, which the system ships | Only when `security` is off `PATH` |
+| Linux with `secret-tool` on `PATH` | Its path | No |
+| Linux with no `secret-tool`, the cloud machine of §6.7 among them | `None` | Yes |
+
+**The rule.** A hook's reader checks the machine before it reads the config or any state under `~/.semanticly`.
+
+1. `hook_inputs.py` gains one function, `no_sign_in_possible(cli)`. It answers true when `cli.keychain_backend()` is `None` and `SEMANTICLY_TOKEN` is unset or blank after `strip`, which is how `token_for:860` reads the variable.
+2. Each reader calls it right after `load_cli()`. The call sits in three places. `session_start` has it at `hook_inputs.py:554`, ahead of `locate`. `capture_cli` has it at `hook_inputs.py:596`, ahead of `capture_setting()`, and the `sweep`, `ingest` and `memory` readers all go through that function. `main` of `prompt_inputs.py` has it at `:78`, ahead of `prompt_recall_setting()`.
+3. On true, the reader raises `Off` with no text, so it exits `EXIT_OFF` with nothing on stdout and nothing on stderr.
+4. `sweep.sh`, `ingest.sh`, `memory.sh` and `prompt-recall.sh` already end with exit 0 and no line on an `EXIT_OFF` that carries no text. `session-start.sh` has no such arm today (`session-start.sh:75-79`), so an `EXIT_OFF` there would log "the hook's input reader failed". It gains `INPUTS_OFF=4` and one arm that exits 0 and prints nothing.
+
+- **What the session-start hook then does.** It prints no `systemMessage` and no `additionalContext`, so neither the person nor Claude gets a word. It writes no log line. It starts no start run, so no `checkpoints` record is written and `~/.semanticly` is not made.
+- **The prompt hook, the sweep and the capture hooks stay silent too**, as the coordinator's note asks. Each ends at the same check, prints nothing, logs nothing, writes nothing and sends nothing.
+- **Nothing is written.** The check runs before any read or write under `~/.semanticly`. The wrappers' own temporary file for stderr is made with `mktemp` outside that folder and removed on exit, as today.
+- **Nothing was sent before either.** With no keychain and no variable, `token_for` raised before any request. The rule changes what is shown and written, and not what is sent.
+- **The rule gates on the machine and not on the surface.** The hooks cannot tell a cloud conversation from Claude Code on a Linux machine, and the rule does not try. It reads the one fact that makes every later step pointless, that no sign-in can exist there.
+- **Its cost.** A person who runs Claude Code on a Linux desktop or server with no secret store, and with no `SEMANTICLY_TOKEN`, loses the first-run message. Today that session start tells them "Semantic.ly isn't bound to this project; run `/semanticly:init`." and gives Claude the same news. After Task 20 the hooks say nothing there, and the hook log holds no line that says why. Such a person learns of the missing keychain when `semanticly login` prints `NO_KEYCHAIN`, and from the README's prerequisites (`ac-readme-no-keychain`).
+- **Under `SEMANTICLY_TOKEN` nothing changes** (derived statement 45, question D137). A machine with no keychain and a token in the variable can send, and the README says the variable "counts as signed in too" (`README.md:695-696`). Recall there writes its session files under `~/.semanticly`, so silence with no folder would end a road that works today.
+- **Silence in the hook log is derived too.** The owner's words name the person, Claude and the folder. The plan adds no log line, because a new line would be a new string for a case the owner ruled silent (derived statement 45).
+- The rule adds no string. H-161 and H-162 pin it, and Task 20 builds it.
+
+### 6.9 Injected context in a prompt
+
+The owner's item 4 of the tenth revision is a new standing rule. "New standing rule for the prompt hook on every road: it never sends a prompt that begins with injected context as a query without stripping it. Say what today's hook sends on a Mac and whether the same blocks appear there."
+
+**What today's hook sends.** `prompt_inputs.py` reads the payload's `prompt`, drops the whitespace at its two ends (`read_payload`, `hook_inputs.py:169`), and cuts it to its first 2,000 code points (`cut_query`, `MAX_QUERY_CHARS`, `prompt_inputs.py:32` and `:67-73`). It takes nothing out. So whatever the app put at the head of `prompt` goes to Semantic.ly as the head of the query, on every road where the hook has a repository and a token.
+
+| Road | Do injected blocks open the payload's `prompt` | Source |
+|---|---|---|
+| A conversation in the cloud | Yes. One prompt began with one `<system-reminder>` block of 136 characters, and another with four such blocks | The owner's measurement and the probe's log, §6.7. Nothing is sent there today, for want of a sign-in |
+| Claude Code in the VS Code extension, on a Mac | **Unconfirmed.** The transcript there stores app text such as `<ide_opened_file>…` and `<system-reminder>…` as separate text blocks of the user's message, ahead of the typed text. Whether the hook payload's `prompt` field holds those blocks is not known | The coordinator's reading of this session's transcript, relayed. Question B52 |
+| Claude Code in a terminal, on a Mac | **Unconfirmed**, for the same reason | Question B52 |
+| A Cowork task on the Mac | Not measured. The October probe did not record it | none |
+
+- If the payload does hold them on a Mac, today's hook sends them. A query could then hold the name of an open file, a selection or a reminder's text, and few or none of the person's words.
+- **The smallest check** is a `UserPromptSubmit` hook that logs its payload, run once from Claude Code in a terminal and once from the VS Code extension, with a file open and some text selected. The probe plugin in `docs/testing/cowork-hook-probe/` logs that payload already (question B52).
+- The rule is built without waiting for that check. It costs nothing where no block is present.
+
+**The owner's rulings on the rule**, each relayed on 2026-12-11.
+
+- "strip only leading blocks, from the first character, repeated until the text no longer begins with one. Never remove the tag from anywhere else in the prompt. Apply the 2,000-character cut after stripping. Add a test where the person's own text quotes the tag."
+- "Strip whitespace between leading blocks too."
+- "Send nothing for an unclosed leading block."
+
+**What a leading block is.**
+
+- It starts at the first character of the text that is not whitespace.
+- It opens with a bare tag, `<name>`, where `name` matches `[a-z][a-z0-9_-]{0,63}`. A tag with an attribute, a capital letter or a space is no such tag (derived statement 46, question D138).
+- It ends at the `</name>` that closes it. An opening `<name>` of the same name inside the block is counted, and the block ends when each one counted has its close. Tags of other names inside it are text.
+- "Begins with one" means that, after any whitespace, the text's next characters are such an opening tag.
+
+**The rule**, in `prompt_inputs.py`, as one function `strip_injected`, called on the payload's `prompt` before `pick_repo` and before `cut_query`.
+
+1. Drop the whitespace the text begins with. Whitespace is what Python's `str.isspace` calls whitespace, so spaces, tabs, line breaks and blank lines all go.
+2. If the text now begins with a leading block that closes, remove the block and go back to step 1.
+3. If the text now begins with an opening tag whose block never closes, stop. The hook sends no query for this prompt and logs `ac-hook-log-injected-unclosed`.
+4. Otherwise the text no longer begins with a block. What is left is the person's text. If it is empty, the hook sends no query and logs `ac-hook-log-injected-only`.
+5. The person's text is then cut to its first 2,000 code points, as today, and sent as the query.
+
+| Whitespace | What happens to it |
+|---|---|
+| Before the first leading block | Removed |
+| Between two leading blocks | Removed |
+| After the last leading block and before the person's text | Removed |
+| Inside the person's text | Untouched |
+| At the end of the prompt | Removed, as today |
+
+- **Nothing is removed from anywhere else.** Once the text no longer begins with a block, the function reads no further. A tag the person quotes, a whole block the person pastes after their first word, and a block an app puts after the person's words all stay, byte for byte.
+- **The measured prompt.** Its 136-character block goes. The 4,022 characters after it are the person's text, quoted `<system-reminder>` included, and their first 2,000 are the query. Today the query is the block and what follows it, 2,000 characters in all.
+- **Several blocks.** A prompt that begins with four blocks, with blank lines between them and before the person's text, loses all four and the blank lines.
+- **Only blocks.** A prompt that holds blocks and nothing else sends no query. The hook prints nothing to Claude, exits 0 and logs the reason.
+- **An unclosed block.** The owner ruled it. The hook cannot tell where the injected text ends, so it sends none of it. The same holds when a later leading block, after one that closed, never closes.
+- **A block inside a block of the same name** leaves no tail. With the first close alone, the rest of the outer block would be sent as the head of the query. Counting can remove more than the first close would and never less, so it never sends more (derived statement 46).
+- **What the rule costs.** A person whose own prompt begins with a bare lowercase tag loses that part of the query. `<p>one</p> fix this` is queried as `fix this`. A prompt that begins `<br> fix the layout` sends no query, because `<br>` never closes, and that turn gets no recalled facts. A prompt that begins `<Button>` or `<div class="x">` is sent whole.
+- **Where it applies.** It applies to the prompt hook's query on every road and every route, the one REST call of a Cowork task included (§5.14). It does not apply to a hand-run `semanticly recall` or to Claude's own `recall` call (derived statement 47).
+- **What it changes in what is sent.** It narrows. No request is added, and no request carries more than it does today (§1.4, §8.5).
+
+~~~~text ac-hook-log-injected-only
+the prompt held only text the app put there; nothing recalled
+~~~~
+
+~~~~text ac-hook-log-injected-unclosed
+the prompt began with a block that never closes, so its text could not be told from yours; nothing recalled
+~~~~
+
+- Each is the text of a `Stop` in `prompt_inputs.py`. `prompt-recall.sh` prints it after `semanticly[prompt-recall]: `, as its one stderr line, joined to any note with `; ` as today. Neither line holds any of the prompt's text.
+- §11.2 audits them as `hk-39`. H-163 to H-165 and P-34 pin the rule, and Task 21 builds it.
 
 ## 7 Server contracts, and old against new
 
@@ -1805,12 +2077,21 @@ Each row is a place where the plan does something the capture contract's words d
 | "What the plugin sends to Semantic.ly", the `login` row, the `init` row and the default row (`README.md:210`, `:211`, `:213`) | One sentence in each, for the connector's branch. Task 17 | `ac-readme-connector-login`, `ac-readme-connector-init`, `ac-readme-connector-start` |
 | "Claude Code", "When capture fails" | One paragraph on where waiting content is kept. Task 15. One sentence for a Cowork task. Task 18 | `ac-readme-waiting`, `ac-readme-failures-cowork` |
 | "What the plugin sends to Semantic.ly", "The plugin's hooks send nothing from a session in these cases", the first bullet (`README.md:113-115`) | Its second sentence, which says the hooks send nothing after the person's access rose from read to write, is replaced. The new text says recall and prompts go on, a session start requests a new token and asks for the branch, and nothing is uploaded until `semanticly login` in a terminal. Task 8 | `ac-readme-default-reader` |
+| "Claude Code", "When capture fails", after `ac-readme-waiting` | One new paragraph on a Cowork task that ended with an upload unsent. Task 18, held | `ac-readme-cowork-later` |
+| "Cowork", after the sign-in paragraph (`README.md:691-699`) | One new paragraph on a conversation that runs in the cloud. Task 20 | `ac-readme-cowork-cloud` |
+| "Cowork", the first sentence of the sign-in paragraph (`README.md:691`) | It names a task that runs on this computer. Task 20 | `ac-readme-cowork-local` |
+| "What the plugin sends to Semantic.ly", "In Claude.ai, Claude Desktop and Cowork", its first two sentences (`README.md:286-288`) | They no longer say that hooks do not run in the desktop app. Task 20 | `ac-readme-cowork-runs` |
+| "Claude.ai and Claude Desktop", its first sentence (`README.md:659`) | It says the hooks send nothing in a chat, where it said they do not run. Task 20 | `ac-readme-chat-hooks` |
+| "Prerequisites", the keychain bullet (`README.md:352-353`) | Three sentences on a computer with no keychain. Task 20 | `ac-readme-no-keychain` |
+| "What the plugin sends to Semantic.ly", the prompt row of "Requests that carry your text" (`README.md:198`) | It says what the plugin removes from a prompt before it sends it. Task 21 | `ac-readme-prompt-row` |
 
 - Task 9 builds the first nine rows, which the owner accepted, with `ac-readme-captured` and `ac-readme-allow` as this revision corrects them.
 - The five rows after them came with the second revision, and the next two with the third. The last row comes with the sixth. Each waits on the task its row names.
 - **The sixth revision changes four blocks in place.** `ac-readme-mint-row` and `ac-readme-default-row-after` name the re-mints after `missing_scope` and `wrong_repo` as well as after an expiry (the audit's M3). `ac-readme-start-row-after` says the time is kept for each repository on this computer, and that a Cowork task's one REST call carries it too (the audit's L5). `ac-readme-pass-row` and the three `ac-readme-connector` blocks follow rulings 24 and 25.
 - **The seventh revision changes nine blocks in place.** `ac-readme-default-row-after` names the floor and the wait (Finding 7). `ac-readme-mint-row` names the MCP "cannot find" reading and the unreadable record (Finding 1, L3). `ac-readme-hold` takes the default's sentences and the `shown.json` sentence, and `ac-readme-default-reader-after` only deletes (Findings 3 and 10). `ac-readme-pass-row` says what the second recall carries (Finding 5). The `login` and `init` connector blocks follow ruling 26 and D133 (Findings 4 and 6). `ac-readme-waiting` gains the D131 and Windows sentences, and `ac-readme-failures` names the digests.
 - **The eighth revision changes five blocks in place**, for the re-audit. `ac-readme-pass-row` names the list request (finding 3). `ac-readme-mint-row` says a fact is sent again and so is the session-start recall after "another repository" (finding 4, the owner's answer 1). `ac-readme-connector-login-after` gains the D133 sentence (finding 5). `ac-readme-default-row-after` names "cannot find the repository" and what a hook does (finding 7). `ac-readme-failures` drops "one-way" (finding 8).
+- **The ninth revision adds four blocks and changes none.** `ac-readme-cowork-later` states the fallback of §5.14, for Task 18. `ac-readme-cowork-cloud`, `ac-readme-cowork-local` and `ac-readme-cowork-runs` state §6.7, for Task 9. All four were held until the probe's result.
+- **The tenth revision rewrites two of those blocks and adds three.** `ac-readme-cowork-cloud` no longer says the hooks do not run in the cloud, and `ac-readme-cowork-runs` now covers `README.md:286-288`. Both follow the owner's item 3, and they move to Task 20 with `ac-readme-cowork-local`. `ac-readme-chat-hooks` rewords a third sentence of the same kind. `ac-readme-no-keychain` states §6.8, and `ac-readme-prompt-row` states §6.9. One row of `ac-readme-captured` changes in place (question B53). `ac-readme-cowork-later` stays held with Task 18.
 
 ### 8.2 Proposed text
 
@@ -1832,7 +2113,7 @@ until somebody confirms it in Semantic.ly's console.
 |---|---|---|
 | Claude Code | The session, the project's earlier sessions and Claude Code's memory entries, as "What is sent, and when" lists | `remember` and `ingest` calls |
 | A Cowork task | The task's conversation, under the conditions that "In Claude.ai, Claude Desktop and Cowork" lists | `remember` and `ingest` calls |
-| A chat in Claude Desktop | Nothing. A plugin's hooks do not run in a chat | `remember` and `ingest` calls. They are the only capture there |
+| A chat in Claude Desktop | Nothing | `remember` and `ingest` calls. They are the only capture there |
 | A chat in a Claude mobile app | Nothing | `remember` and `ingest` calls, where the Semantic.ly connector is connected for your account. They are the only capture there |
 | A chat in Claude.ai on the web | Nothing. The plugin does not capture there | `remember` and `ingest` calls. They are the only writes there |
 
@@ -1855,6 +2136,7 @@ connector is connected.
 - **Corrected in this revision.** The first draft named `remember` as the only saving tool, as the kickoff's item 6 does. The owner's review says an OAuth session at `write` is shown `ingest` too. The two tools and what each sends are the server's words in N2 (capture contract §3).
 - The sentence about the skill follows `ac-skill-ingest-proposed`, which the owner's answer to B40 has built in Task 19. Task 9 waits on that task for this sentence.
 - The sentence about a Claude Code session follows the owner's answer to question B29 (§6.5).
+- **Changed in the tenth revision.** The Claude Desktop row read "Nothing. A plugin's hooks do not run in a chat". On the owner's account a conversation in the desktop app now runs in the cloud with the plugin's hooks running there, and the owner's item 3 reads "Do not claim the hooks do not run". The row keeps "Nothing", which is true because those hooks send nothing, and loses the reason. This is the one change the tenth revision makes to a block of Task 9, and question B53 asks the owner to confirm it.
 
 The new bullet, appended to the list at `README.md:104-109`.
 
@@ -2138,6 +2420,119 @@ you through Claude, during the task.
 
 - The README lists none of the fourteen sentences. They are the server's, and a copy in the README would be a third copy to keep equal.
 
+One paragraph that follows `ac-readme-waiting`, with one blank line between them. Task 18 builds it, and it is held with that task. Its "seven days" waits on question B49.
+
+~~~~markdown ac-readme-cowork-later
+When an upload from a Cowork task fails and no later upload from that task
+is accepted, the plugin cannot see whether the task has ended. It waits
+until it has seen no prompt and no upload from that task for seven days.
+After that, Claude tells you in another Cowork task for the same repository
+that part of a task was not captured. If you go back to the earlier task
+after that message, the task may still send the part.
+~~~~
+
+- The first three sentences are §5.14's rule, with the stamp and the mark in plain words.
+- "In another Cowork task for the same repository" is derived statement 43. The check reads the marks of the task's own repository alone.
+- The last sentence states the first failure case of §5.14. The server's sentence says the part "cannot be sent again", and the README says when that can turn out false.
+
+One paragraph on a conversation that runs in the cloud, inserted after `README.md:699`, the line "3 signed in.", with one blank line on each side. Task 20 builds it. **The tenth revision rewrote it**, by the owner's item 3. It no longer says that the hooks do not run there, and it no longer names a Legacy task.
+
+~~~~markdown ac-readme-cowork-cloud
+In the Claude desktop app a conversation can run in the cloud and not on
+this computer. On our own account every conversation now does, in Chat and
+in Cowork alike. The plugin's hooks run on the cloud machine too, and they
+send nothing from it. That machine holds no sign-in to Semantic.ly, because
+`semanticly login` stores its tokens in this computer's keychain. So from a
+conversation in the cloud the plugin sends no prompt as a search query,
+uploads nothing and requests no token. Its hooks show you no message there
+and write no file. The plugin's own messages about a capture failure do not
+appear there. Such a conversation gets only Claude's own calls through the
+plugin's connector, where the conversation has the connector, as a chat
+does. Claude recalls with `recall`, and what is saved is what Claude sends
+with `remember` or `ingest`. Claude still tells you when a save is refused
+or fails. The cloud machine's network access is limited to a list of allowed
+hosts, and we have not tested whether it could reach Semantic.ly at all.
+~~~~
+
+- The first two sentences are the owner's observations of 2026-12-11 (§6.7). "Can run" is as far as they reach, because only the owner's account was seen.
+- "The plugin's hooks run on the cloud machine too, and they send nothing from it" is the owner's item 3. The reason in the next sentence is §6.7's "Why nothing is sent there".
+- "Its hooks show you no message there and write no file" is true only once §6.8 is built, which is why the block belongs to Task 20.
+- "Where the conversation has the connector" is conditional because whether such a conversation loads the plugin's connector is unconfirmed (question B50), as the mobile row of `ac-readme-captured` is conditional.
+- "Claude still tells you when a save is refused or fails" is ruling 15, which holds wherever the skill loads (derived statement 1).
+- The last sentence states the allowlist as the owner gave it and marks the reach to Semantic.ly as untested, as the owner asked.
+
+Two passages that speak of where the hooks run, reworded for the same facts. Task 20 builds both with the paragraph above (question D136). tester-docs rewraps each paragraph at 78 columns and changes no other word.
+
+The first sentence of the sign-in paragraph of "Cowork", at `README.md:691`.
+
+~~~~markdown ac-readme-cowork-local-before
+The plugin's hooks run in a Cowork task, and they send no prompt and upload
+~~~~
+
+~~~~markdown ac-readme-cowork-local-after
+The plugin's hooks run in a Cowork task that runs on this computer, and they send no prompt and upload
+~~~~
+
+The first two sentences of "In Claude.ai, Claude Desktop and Cowork", at `README.md:286-288`.
+
+~~~~markdown ac-readme-cowork-runs-before
+A plugin's hooks do not run in a Claude.ai chat, on the web or in the
+desktop app, so a chat sends nothing in the background. They do run in a
+Cowork task, as the rest of this section says. Semantic.ly receives what
+~~~~
+
+~~~~markdown ac-readme-cowork-runs-after
+A chat sends nothing in the background. Where a conversation runs in the cloud, the plugin's hooks send nothing from it, as "Cowork" says. The hooks do send from a Cowork task that runs on this computer, as the rest of this section says. Semantic.ly receives what
+~~~~
+
+- **Checked again against the tenth revision's facts.** The first pair stands. October's probe saw the hooks run on the Mac in a Cowork task there, and "until this computer is signed in" is true of that task alone, which the added words now say.
+- The second pair is rewritten. The ninth revision changed one line and left "A plugin's hooks do not run in a Claude.ai chat, on the web or in the desktop app". The owner's observations contradict that for the desktop app, and the owner's item 3 reads "Do not claim the hooks do not run". The new sentences say what is sent and make no claim about where a hook runs.
+- "A chat sends nothing in the background" holds on every road the plan knows. On the web and on a phone no hook runs, by platform fact 3. In the cloud the hooks run and send nothing.
+- The Cowork row of `ac-readme-captured` points at the conditions of "In Claude.ai, Claude Desktop and Cowork", so it follows the second pair and needs no change of its own.
+- `README.md:309-313` already reads "Where the plugin's hooks run in a Cowork task", so it stays.
+
+The first sentence of "Claude.ai and Claude Desktop", at `README.md:659`. It is the README's third claim that hooks do not run, and the tenth revision found it while checking the other two. Task 20 builds it with them.
+
+~~~~markdown ac-readme-chat-hooks-before
+A plugin's hooks do not run in a chat. Claude reaches Semantic.ly through the
+~~~~
+
+~~~~markdown ac-readme-chat-hooks-after
+In a chat the plugin's hooks send nothing. Claude reaches Semantic.ly through the
+~~~~
+
+- The new sentence holds where no hook runs and where one runs with no sign-in, so it needs no claim about either.
+
+Three sentences added to the keychain bullet of "Prerequisites", at `README.md:352-353`. Task 20 builds them.
+
+~~~~markdown ac-readme-no-keychain-before
+  `secret-tool` on Linux and the Credential Manager on Windows
+~~~~
+
+~~~~markdown ac-readme-no-keychain-after
+  `secret-tool` on Linux and the Credential Manager on Windows. On a
+  computer with none of these and no token in `SEMANTICLY_TOKEN`, the
+  plugin's hooks do nothing. They show no message, send nothing and write
+  no file
+~~~~
+
+- The three sentences are §6.8's rule. The bullets of that list end with no full stop, so the last sentence has none.
+- "No token in `SEMANTICLY_TOKEN`" is derived statement 45 (question D137).
+
+The second sentence of the prompt row of "Requests that carry your text", at `README.md:198`. Task 21 builds it.
+
+~~~~markdown ac-readme-prompt-row-before
+A prompt longer than 2,000 characters is cut to its first 2,000.
+~~~~
+
+~~~~markdown ac-readme-prompt-row-after
+Claude's apps can put blocks of their own text ahead of your words, such as a `<system-reminder>` block. The plugin first removes every block of the form `<name>…</name>` that the prompt begins with, and the blank space around it, so a block of that form that you typed at the very start is removed too. It sends nothing for a prompt that holds nothing else, or whose first such block never closes. What is left is cut to its first 2,000 characters when it is longer.
+~~~~
+
+- "Can put" is as far as the facts reach. The blocks were seen in a conversation in the cloud, and whether Claude Code puts them in the hook's payload on a Mac is unconfirmed (question B52).
+- "So a block of that form that you typed at the very start is removed too" states the cost of §6.9, so the row stays exact about what is sent.
+- The row's first sentence, "The text of the prompt, as a search query", stays. What is sent is still the person's text and never more.
+
 ### 8.3 What the README does not gain
 
 - It gains no snippet for people who add the connector without the plugin. Ruling D80, as overridden, took the custom-connector road out of the README, and test R-05 bans its words. The snippet is in §15.3. Questions B32 and C11 took their defaults, so it stays out.
@@ -2147,6 +2542,8 @@ you through Claude, during the task.
 - It does not quote the server's notice or the fourteen condition sentences.
 - It does not print `ac-cli-file-statements`. Step 3 of "Claude Code" shows `login`'s output under a default, and the notice bullet says `login` prints what a writer's sessions send.
 - It does not say that a Cowork task's prompt can go twice after `422 bad_surface` (the audit's Finding 11). Both requests carry the same prompt to the same route on the same host, so what is sent and where does not change, and the "Every prompt you submit" row stays true. The plugin sends `cowork`, which the server's pattern accepts, so the path arises only if the server changes that rule. §1.4 and §8.5 record it for review.
+- It gains no step for making a conversation run on the person's computer. The owner's app offers no such choice now, and the owner asked for nothing new for a conversation in the cloud (§6.7).
+- It gains no way to sign in on the cloud machine, and it does not tell the person to set `SEMANTICLY_TOKEN` there. The plan knows no way to do either.
 
 ### 8.4 Factual claims added or changed
 
@@ -2154,7 +2551,7 @@ Phase B checks each against the merged code or its source before the README ship
 
 | # | Claim | Source |
 |---|---|---|
-| 1 | Hooks do not run in a chat, on the web, in the desktop app or in a mobile app | platform fact 3 |
+| 1 | Hooks do not run in a chat, on the web, in the desktop app or in a mobile app. **Withdrawn for the desktop app in the tenth revision.** The owner saw hooks run in a cloud conversation of the desktop app on 2026-12-11 (§6.7). No block of §8.2 now says that hooks do not run anywhere. The README says a chat sends nothing in the background | platform fact 3, for the web and a phone. Question B53 |
 | 2 | On the web the plugin does not capture, and Claude's `remember` and `ingest` calls are the only writes | ruling 19, the kickoff's item 6, and the owner's review for `ingest` |
 | 3 | A browser extension will capture web chats, is separate and is not released | ruling 19, the kickoff's item 6 |
 | 4 | In a chat, what is saved depends on Claude choosing to call a saving tool | ruling 9, capture contract §3 N2 |
@@ -2199,6 +2596,14 @@ Phase B checks each against the merged code or its source before the README ship
 | 43 | When `mint-times.json` cannot be read, the hooks neither wait nor hold back, and only Semantic.ly's limit applies | §5.9. The audit's L3 |
 | 44 | Before the session start's token request, the list request goes, and it carries nothing | §8.5 row 18, the re-audit's finding 3 |
 | 45 | When the branch picked at `login` is the one the CLI already uses, only the CLI's binding request is sent | §5.10, D133, the re-audit's finding 5 |
+| 46 | When an upload from a Cowork task fails and none is accepted after it, the plugin waits until it has seen no prompt and no upload from that task for seven days. Claude then tells the person in another Cowork task for the same repository. The earlier task may still send the part if the person goes back to it | §5.7, §5.14, the owner's item 2 of the ninth revision. The seven days are question B49 |
+| 47 | **Restated in the tenth revision.** In the Claude desktop app a conversation can run in the cloud, and on the owner's account every conversation now does, in Chat and in Cowork alike | The owner's observations of 2026-12-11, §6.7. The ninth revision's claim about a "Legacy" task is withdrawn from the README |
+| 48 | **Restated in the tenth revision.** The plugin's hooks run on the cloud machine and send nothing from it, because it holds no sign-in. From such a conversation the plugin sends no prompt, uploads nothing, requests no token, shows no message, writes no file and shows none of its own failure messages | The owner's items 2 and 3, §6.7. "Shows no message" and "writes no file" hold once §6.8 is built |
+| 49 | A conversation in the cloud gets only Claude's own calls through the connector, where the conversation has it, and Claude still tells the person when a save is refused or fails | §6.7, ruling 15, derived statement 44. Whether such a conversation loads the connector and the skill is question B50 |
+| 50 | The cloud machine's network access is limited to a list of allowed hosts, and its reach to Semantic.ly is untested | The owner's item 3. The first half is the owner's statement, and the second is unconfirmed by design |
+| 51 | On a computer with no OS keychain and no token in `SEMANTICLY_TOKEN`, the plugin's hooks show no message, send nothing and write no file | §6.8, the owner's item 1, derived statement 45 |
+| 52 | Claude's apps can put blocks of their own text ahead of the person's words in a prompt | The owner's measurement of 2026-12-11 in a cloud conversation. Unconfirmed for Claude Code on a Mac, question B52 |
+| 53 | The plugin removes every `<name>…</name>` block a prompt begins with, and the whitespace around it, sends nothing for a prompt of blocks alone or with a first block that never closes, and cuts what is left to 2,000 characters | §6.9, the owner's item 4 and the three rulings on it |
 
 ### 8.5 Outbound paths
 
@@ -2226,12 +2631,16 @@ Row numbers are those of the earlier plan's §8.7. Every README sentence of §8.
 | 8, in a Cowork task | The task's `SessionEnd` upload | No change to what is sent. `hooks.json` passes `--end`, and a resendable failure of that last post opens `not_captured` locally (ruling 21) | nothing new | §5.7 |
 | 8, 10, 11 | Uploads under a default | Narrower. Nothing is sent while the record's `uploads` reads `"login"` | nothing | `login` showed the write statements |
 | 15 | Claude's own calls | Narrower in one case. The skill skips the end-of-conversation save where the hook's capture line is present | nothing | §6.5 |
+| 9 | The prompt hook's recall, on every road and every route | Narrower. The blocks a prompt begins with, and the whitespace around them, are removed before the query is cut. A prompt of blocks alone, or one whose first block never closes, sends no request at all | the person's own text, cut to 2,000 characters, and never the text of a leading block | §6.9. Today's conditions for the row are unchanged |
 
 - No row sends a kind of content that today's rows do not send. One path sends the same prompt twice, the Cowork REST call after `422 bad_surface` (row 9, in a Cowork task). Both requests go to the same route on the same host.
 - No session start, start run, pass, re-mint or hook sends `PUT …/client-binding` or `{"client_id"}`. Only rows 2 and 3 do, after a pick at the prompt (§5.10).
 - The telling of `gone` and of `env_token` sends nothing. Their records are local (§5.15, §5.16).
 - One path sends the same facts twice, a `remember` refused `no_such_repo` under the keychain's token and sent again after a stored re-mint (row 17). Both requests go to the same repository on the same host, and the first wrote nothing.
 - Opening, ending and telling a condition sends nothing. The state is local (§5.7).
+- The fallback of §5.14 sends nothing. The unsent mark, the `seen_at` stamp, the check and the opening of `not_captured` are writes to `conditions.json`. No row above changes for it, and P-33 proves that the requests are the same with and without a mark.
+- In a conversation that runs in the cloud, the plugin's hooks run and send nothing, because the machine holds no sign-in. Row 15, Claude's own calls, is the only path there (§6.7). Whether a request from that machine could reach Semantic.ly at all is untested.
+- The silence of §6.8 changes no row. A machine with no keychain and no `SEMANTICLY_TOKEN` sent nothing before it, and H-162 proves it sends nothing after.
 - A notice and a condition's sentence are printed locally. Neither is sent anywhere.
 - Under a default, an expired token deletes a local keychain entry and sends nothing new.
 - The snippet of §15.3 changes what Claude does for a person who pastes it. It is the person's own instruction, and the calls it leads to are row 15's.
@@ -2241,7 +2650,7 @@ Row numbers are those of the earlier plan's §8.7. Every README sentence of §8.
 | Key | Value |
 |---|---|
 | Suites | `tests/cli`, `tests/plugin`, `tests/smoke` |
-| Count | 144 new, 8 changed and 2 withdrawn. Of the new ones, H-135, H-137, H-141, H-156, R-42, S-59 and C-323 are guards. One is held, C-332, until the owner supplies a real Cowork session id. The eighth revision adds four, C-331, C-332, H-158 and S-59. It rewords C-287, C-317, C-320, C-324, C-330, R-39, R-40, R-46, R-50 and R-51 for the re-audit and the owner's answers. The seventh revision added three, C-330, H-157 and S-58. It rewords C-275, C-279, C-287, C-310, C-313, C-314, C-316, C-317, C-318, C-320, C-322, C-324, C-328, H-145, R-39, R-40, R-43, R-46, R-50, R-51 and R-52 for ruling 26, the owner's answers and the two reviews. The sixth revision added ten, C-324 to C-329, H-155, H-156, P-32 and R-52, and withdraws C-311 and C-312 with the mark of question D129. It rewords C-275, C-279, C-287, C-305, C-310, C-313, C-314, C-315, H-143, H-145, H-150, P-29, P-30, P-31, R-39, R-40, R-46, R-48, R-50 and R-51 for rulings 21 to 25 and the audit. The fifth revision added ten, C-316 to C-323, H-154 and R-51. It rewords C-275, C-290, C-291, C-293, C-296, C-297, C-307, C-315, H-140, H-152, S-56 and R-47 for the arming rule, the REST fields and the new `ingest` row. The fourth revision added sixteen, C-307 to C-313, C-315, H-150 to H-153, P-30, P-31, S-57 and R-50, changes C-314, and turns S-56 from a guard into the test of the new `ingest` row. It rewords C-277, C-278, C-280 and R-37. The first draft had 52 new and 5 changed. The second revision added 44 new tests and changed two more, C-276 and C-286. The third adds seven, C-303 to C-306, H-149, P-29 and R-49, and rewords C-260 and C-274 |
+| Count | 159 new, 8 changed and 2 withdrawn. Of the new ones, H-135, H-137, H-141, H-156, R-42, S-59 and C-323 are guards. One is held, C-332, until the owner supplies a real Cowork session id. The tenth revision adds eight, H-161 to H-165, P-34, R-55 and R-56, for §6.8 and §6.9. It rewords R-54 for the owner's item 3 and takes it off its hold. The ninth revision added seven, C-333, C-334, H-159, H-160, P-33, R-53 and R-54, for the fallback of §5.14 and for §6.7. It reworded none. The eighth revision added four, C-331, C-332, H-158 and S-59. It rewords C-287, C-317, C-320, C-324, C-330, R-39, R-40, R-46, R-50 and R-51 for the re-audit and the owner's answers. The seventh revision added three, C-330, H-157 and S-58. It rewords C-275, C-279, C-287, C-310, C-313, C-314, C-316, C-317, C-318, C-320, C-322, C-324, C-328, H-145, R-39, R-40, R-43, R-46, R-50, R-51 and R-52 for ruling 26, the owner's answers and the two reviews. The sixth revision added ten, C-324 to C-329, H-155, H-156, P-32 and R-52, and withdraws C-311 and C-312 with the mark of question D129. It rewords C-275, C-279, C-287, C-305, C-310, C-313, C-314, C-315, H-143, H-145, H-150, P-29, P-30, P-31, R-39, R-40, R-46, R-48, R-50 and R-51 for rulings 21 to 25 and the audit. The fifth revision added ten, C-316 to C-323, H-154 and R-51. It rewords C-275, C-290, C-291, C-293, C-296, C-297, C-307, C-315, H-140, H-152, S-56 and R-47 for the arming rule, the REST fields and the new `ingest` row. The fourth revision added sixteen, C-307 to C-313, C-315, H-150 to H-153, P-30, P-31, S-57 and R-50, changes C-314, and turns S-56 from a guard into the test of the new `ingest` row. It rewords C-277, C-278, C-280 and R-37. The first draft had 52 new and 5 changed. The second revision added 44 new tests and changed two more, C-276 and C-286. The third adds seven, C-303 to C-306, H-149, P-29 and R-49, and rewords C-260 and C-274 |
 | Order | Each test is written before the code it proves, and shown red, except a row marked "guard" |
 
 ### 9.1 The CLI suite
@@ -2331,6 +2740,8 @@ Row numbers are those of the earlier plan's §8.7. Every README sentence of §8.
 | C-331 | `test_ingest.py` | `test_a_cowork_upload_always_carries_a_session_and_the_digest_is_nfc` | A Cowork `ingest.sh` run whose payload names no session stops in `hook_inputs.py` and sends nothing. The CLI's `ingest --transcript` with an empty `--session-id` is refused. `content_digest` gives one digest for a ref in NFC and the same ref decomposed, gives the digest of the decoded string whatever its JSON escapes, and returns nothing for an empty ref, so no `cowork` entry is written | §5.7, the owner's answer on S30, derived statement 40 | new |
 | C-332 | `test_ingest.py` | `test_a_real_cowork_session_id_is_ascii_and_nfc` | A Cowork session id copied from a real Cowork task's hook payload, held in `tests/testdata/cowork_session_ids.json`, is ASCII and equals its own NFC form. **Held** until the owner supplies one id | §5.7, the owner's answer on S30 | new, held |
 | C-329 | `test_recall.py` | `test_a_bad_surface_recall_is_sent_once_more_without_the_field` | The standing recall refused `422 bad_surface` goes once more without `source_surface` and with every other field as before. The stored `as_of` stays when the second answer has no `capture`, and moves when it has one. Nothing is told, and no third request goes | §5.6 step 1, ruling 23 | new |
+| C-333 | `test_ingest.py` | `test_a_failed_cowork_upload_marks_its_session_unsent` | With `--surface cowork` and no `--end`, an upload refused under each `resend: true` code of the fixture, and one with no answer, writes `unsent_at`, the host and the repository on the session's `cowork` entry, and opens and arms nothing. A second such failure renews `unsent_at`. A `2xx` for the same session deletes the mark. The same failure with `--end` opens `not_captured` and leaves no mark. A `resend: false` code writes no mark and leaves a standing one. Without `--surface cowork` no mark is written. A marked entry whose `unsent_at` is 31 days old is dropped, and one 29 days old stays, whatever the time of its first post. The file holds no session id and no path. Each run sends the requests it sends with no mark | §5.7, the owner's item 2 of the ninth revision, derived statement 41 | new |
+| C-334 | `test_recall.py` | `test_a_quiet_marked_cowork_session_opens_not_captured_at_another_tasks_prompt` | With `--surface cowork` and `--session`, a prompt's recall for a repository finds a marked entry of another session there whose `unsent_at` and `seen_at` are both 604,800 seconds old. It deletes the mark, opens `not_captured` for the repository and lists it to tell. Its subtests follow. A mark 604,799 seconds old opens nothing. A mark whose `unsent_at` is eight days old and whose `seen_at` is one hour old opens nothing. A mark with no `seen_at` is judged by `unsent_at`. The run's own entry never opens, whatever its age, and its `seen_at` becomes the time now. A run whose own entry has no mark writes no `seen_at`. A mark for another repository, and one for another host, stay as they were. A mark whose `unsent_at` is not strict RFC 3339, and one in the future, open nothing. With `not_captured` already open and told, the mark goes and nothing is listed. A `recall` without `--surface cowork`, and the pass, open nothing from a mark | §5.14, derived statements 42 and 43, question B49 | new |
 
 - C-65, `test_a_401_on_the_repository_token_gets_no_new_mint` (`test_resolve.py:1076`), is the guard that a `401` with another code still writes the stop. It does not change.
 
@@ -2373,6 +2784,15 @@ Row numbers are those of the earlier plan's §8.7. Every README sentence of §8.
 | P-30 | `test_privacy.py` | `test_a_cowork_check_sends_the_prompt_once_and_a_time` | On the one prompt of §5.14, the fake's record holds the prompt's mark in one request, the REST call, with `capture_since`, and in no other. No provision call is sent. Subcases for the audit's M1. After `422 no_branch`, `422 bad_capture_since`, `500`, no answer and `401 token_expired`, the mark is in one request and no MCP request holds it. After `422 bad_surface`, it is in exactly two requests, both to the REST route, and the second has no `source_surface` | §5.14, ruling 23 | new |
 | P-31 | `test_privacy.py` | `test_the_session_start_rest_recall_and_its_second_sending_carry_no_prompt` | The REST recall, the provision call and the second recall hold none of the planted marks. No session start sends `PUT …/client-binding` | §8.5 | new |
 | P-32 | `test_privacy.py` | `test_the_client_binding_body_holds_three_keys_and_no_mark` | After a pick of a listed branch in `init` and in `login`, the one `PUT …/client-binding` holds `client_id`, `branch` and `replace`, and none of the planted marks. After the template's row, the `{"client_id"}` body holds `client_id` alone | §5.10, §8.5 | new |
+| H-159 | `test_prompt_recall.py` | `test_a_later_cowork_task_tells_an_earlier_tasks_unsent_part_once` | In a Cowork task, with a marked entry of another session for the task's repository that has been quiet for seven days, the prompt hook's `additionalContext` opens with `ac-hook-tell` and the fixture's `not_captured` sentence with `{repo}` filled, ahead of the recalled facts. The next prompt holds neither. With a mark one day old, no prompt of the task tells it. With `"prompt_recall": false`, nothing is told, nothing opens and `conditions.json` is unchanged. The hook exits 0 inside its 10 seconds, with one stderr line at most | §5.14, the owner's item 2 of the ninth revision | new |
+| H-160 | `test_prompt_recall.py`, `test_ingest_hook.py` | `test_a_task_still_in_use_in_another_window_is_never_told_as_lost` | Task A's `ingest.sh` run meets a `503` and writes the mark. With the clock eight days on, task A's prompt hook runs and renews `seen_at`, and then task B's prompt hook, for the same repository, opens nothing and tells nothing. Task A's next `ingest.sh` run is answered `2xx` and deletes the mark, and no later prompt of task B tells anything. As the control, with no prompt from task A after the mark, task B's prompt eight days on tells `not_captured` once | §5.14, "How the rule treats a task that is still running in another window" | new |
+| P-33 | `test_privacy.py` | `test_the_cowork_fallback_sends_nothing_and_records_no_session` | Across the mark's writing, the stamp, the check and the opening, the fake's record holds the same requests, with the same bodies, as the same hook runs make with no mark. `conditions.json` holds none of the planted marks, no session id and no transcript path | §5.7, §5.14, §8.5 | new |
+| H-161 | `test_session_start.py` | `test_a_machine_with_no_keychain_gets_no_message_and_no_folder` | With a new, empty `HOME`, a `PATH` that holds neither `security` nor `secret-tool`, and `SEMANTICLY_TOKEN` unset, `session-start.sh` exits 0 with nothing on stdout and nothing on stderr. `~/.semanticly` does not exist afterwards, and the fake server records no request. The same holds with a `.semanticly` file in the project. It is red today, when the hook prints the "isn't bound" message and makes the folder. The test is skipped on Windows, where `keychain_backend` never returns `None` | §6.8, the owner's item 1 | new |
+| H-162 | `test_hook_loader.py`, `test_prompt_recall.py`, `test_ingest_hook.py` | `test_every_hook_is_silent_on_a_machine_with_no_keychain` | On the same machine, `prompt-recall.sh`, `sweep.sh`, `ingest.sh` and `memory.sh` each exit 0 with nothing on stdout and nothing on stderr, make no `~/.semanticly` and send no request. Two cases show that the rule gates on the machine. With `secret-tool` on `PATH` and no sign-in, `session-start.sh` prints today's "isn't bound" message. With no keychain and `SEMANTICLY_TOKEN` set, under a `.semanticly` file, `session-start.sh` and `prompt-recall.sh` recall as they do today | §6.8, derived statement 45, question D137 | new |
+| H-163 | `test_prompt_recall.py` | `test_the_prompt_hook_strips_leading_blocks_and_their_whitespace_before_the_cut` | A prompt of four `<system-reminder>` blocks and one `<ide_opened_file>` block, with blank lines between two of them and before the person's text, is queried as the person's text alone. A prompt of one 136-character block and 4,022 characters of text is queried as the first 2,000 characters of that text, and the hook's note says the prompt was cut. Whitespace inside the person's text is in the query as typed. A block of one name that holds a block of the same name is removed whole. A prompt with no leading block is queried as it is today | §6.9, the owner's item 4 and the ruling on whitespace | new |
+| H-164 | `test_prompt_recall.py` | `test_a_tag_the_person_quotes_is_never_removed` | The measured case. A prompt of one leading `<system-reminder>` block and then the person's text, which holds the literal `<system-reminder>` in a quotation and a whole `<system-reminder>x</system-reminder>` further on, is queried with both in place, byte for byte. A prompt that opens with a word and holds a block after it is queried unchanged. A prompt that begins `<Button>` or `<div class="x">` is queried unchanged | §6.9, the owner's ruling "Never remove the tag from anywhere else in the prompt" | new |
+| H-165 | `test_prompt_recall.py` | `test_a_prompt_of_blocks_alone_or_with_an_unclosed_block_sends_no_query` | A prompt that holds two leading blocks and nothing else sends no request, prints nothing on stdout, exits 0 and logs `ac-hook-log-injected-only`. A prompt whose first block opens and never closes sends no request and logs `ac-hook-log-injected-unclosed`. So does a prompt whose second leading block never closes. Neither log line holds any of the prompt's text | §6.9, the owner's ruling "Send nothing for an unclosed leading block" | new |
+| P-34 | `test_privacy.py` | `test_no_query_holds_the_text_of_a_leading_block` | With one mark planted in a leading block and another in the person's text, the fake's record of the prompt's recall holds the second and not the first, under a `.semanticly` file and under a default. For a prompt of blocks alone and for one with an unclosed block, the record holds no request and no mark. Task 18 adds the REST call of a Cowork task to the same test | §6.9, §8.5 | new |
 
 ### 9.3 The skill and command tests
 
@@ -2421,6 +2841,10 @@ Row numbers are those of the earlier plan's §8.7. Every README sentence of §8.
 | R-52 | `test_the_readme_says_what_a_default_reader_who_gains_write_sends` | The first bullet under "The plugin's hooks send nothing from a session in these cases." holds `ac-readme-default-reader-after` and no sentence about access that rose from read to write. `ac-readme-hold` holds the default's sentences on recall, prompts, the token and the branch | §8.2, the audit's H1 and Finding 10, question C10 | new |
 | R-49 | `test_the_readme_says_when_a_cowork_task_requests_a_token` | `ac-readme-cowork-mint-after` and `ac-readme-cowork-token` are in place, and "Nothing is requested in a Cowork task on a Mac" is gone | §8.2, §5.9 | new |
 | R-44 | `test_the_cli_strings_the_readme_quotes_are_the_clis` | Each CLI string that §8.2 quotes is read from the CLI's constants and found in the README | §8.4 | new |
+| R-53 | `test_the_readme_says_when_an_earlier_cowork_tasks_loss_is_told` | `ac-readme-cowork-later` follows `ac-readme-waiting`. It names seven days, which equals `COWORK_QUIET_SECONDS` in the CLI, says another Cowork task for the same repository tells the person, and says the earlier task may still send the part | §8.2, §5.14 | new |
+| R-54 | `test_the_readme_says_what_a_conversation_in_the_cloud_gets` | `ac-readme-cowork-cloud` follows the sign-in paragraph of "Cowork". It says the hooks run on the cloud machine and send nothing, that the machine holds no sign-in, that the plugin sends no prompt, uploads nothing, requests no token, shows no message and writes no file there, that Claude's own calls are the only ones, and that the reach to Semantic.ly is untested. `ac-readme-cowork-local-after`, `ac-readme-cowork-runs-after` and `ac-readme-chat-hooks-after` are in place, and their before-texts are gone. The README holds neither "hooks do not run" nor "Legacy". The tenth revision rewords it and ends its hold | §8.2, §6.7, the owner's item 3 | new |
+| R-55 | `test_the_readme_says_what_the_hooks_do_with_no_keychain` | `ac-readme-no-keychain-after` is in place in "Prerequisites". It names `SEMANTICLY_TOKEN` and says the hooks show no message, send nothing and write no file | §8.2, §6.8 | new |
+| R-56 | `test_the_readme_says_what_is_removed_from_a_prompt` | `ac-readme-prompt-row-after` is in place in the prompt row, and its before-text is gone. It says leading blocks and the space around them are removed, that a block the person typed at the very start goes too, that a prompt of blocks alone or with an unclosed first block sends nothing, and that the cut to 2,000 characters comes after | §8.2, §6.9 | new |
 
 - R-05 stays as it is. It bans the custom-connector words, and no block of §8.2 uses them.
 
@@ -2518,6 +2942,10 @@ Until the release, these repairs work on the `0.1.0` copy. Each is read from the
 | rd-160 | `README.md` | person | `ac-readme-allow`, as the owner's answer to B39 words it. "Leave `ingest` on Needs approval." | yes, a setting to leave alone | the person's | allowed, narrows. It recommends the setting that sends less |
 | rd-162 | `README.md` | person | `ac-readme-default-reader-after` | yes, run `login` | the person's, in a terminal | allowed. It states what goes and what waits |
 | rd-163 | `README.md` | person | `ac-readme-mint-row`, `ac-readme-default-row-after`, `ac-readme-start-row-after`, `ac-readme-pass-row`, the three `ac-readme-connector` after-blocks and `ac-readme-waiting`, as the sixth revision words them | no | none | allowed. Each states a send, a condition on it, or a loss |
+| rd-164 | `README.md` | person | `ac-readme-cowork-later` | no | none | allowed. It states a wait, where the message comes, and that the message can turn out false. It names no step. The fallback adds no string of the plugin's that a model reads. The sentence told is the server's `not_captured` (`sv-10`), under `ac-hook-tell` |
+| rd-165 | `README.md` | person | `ac-readme-cowork-cloud`, `ac-readme-cowork-local-after`, `ac-readme-cowork-runs-after` and `ac-readme-chat-hooks-after`, as the tenth revision words them | no | none | allowed. Each states what is not sent and what is. None says that hooks do not run. None names a step, so none tells the person to sign in on the cloud machine or to set a token there |
+| rd-166 | `README.md` | person | `ac-readme-no-keychain-after`, `ac-readme-prompt-row-after` | no | none | allowed. The first states that the hooks do nothing on such a computer. The second states what is removed from a prompt and when nothing is sent. Neither names a step |
+| hk-39 | the hook log, from the prompt hook's stderr | person | `ac-hook-log-injected-only`, "the prompt held only text the app put there; nothing recalled", and `ac-hook-log-injected-unclosed`, "the prompt began with a block that never closes, so its text could not be told from yours; nothing recalled" | no | none | allowed. Each states why no query went. Neither holds any of the prompt's text, names a tag or names a step. The prompt hook's stderr goes to the hook log and not to the model |
 | sn-1 | this plan and the eval pack | model, as the person's own instruction | `ac-snippet` (§15.3), as corrected for `ingest` | yes, call `recall` and `remember`, and call `ingest` only on the person's ask | the model's, on the person's instruction | allowed. It names no memory of Claude's |
 | ck-1 | `docs/testing/carrier-check.md` | person | `ac-carrier-check` (§15.2) | yes, steps | the person's | allowed |
 
@@ -2527,6 +2955,8 @@ Until the release, these repairs work on the `0.1.0` copy. Each is read from the
 - No string the plugin writes for a model names "Always allow". `sk-49` forbids asking for it. The server's N2 does name it, and Claude passes that line on as the server's words (§11.4).
 - One string widens when Claude writes, `sk-46`, by ruling. `privacy-auditor` reads it against §1.4.
 - Four ids of the first draft are withdrawn and not reused, `hk-32`, `hk-33`, and the blocks `ac-hook-writer-context` and `ac-skill-notice`.
+- The ninth revision adds no string that a model reads. The fallback tells the server's `not_captured` sentence under `ac-hook-tell`, and its two new rows, `rd-164` and `rd-165`, are README text.
+- The tenth revision adds no string that a model reads either. `hk-39` is two lines of the hook log, `rd-166` is README text, and §6.8 takes a message away from the model and the person and adds none.
 
 ### 11.4 Server strings the plugin passes on unchanged
 
@@ -2544,7 +2974,7 @@ The plugin writes none of these. Each reaches a person or a model through the pl
 | sv-8 | `client_fault`, "The Semantic.ly plugin is sending {repo}'s capture with the wrong access, so capture there has stopped. The unsent part of the session is kept." | capture contract §8, ruling 20 | the same | person and model | no | allowed. It names no step. Its second sentence is true only while the transcript is on the computer, which §5.16 bounds. The plugin prints it as the server wrote it, and the README says where waiting content is kept |
 | sv-9 | The sentences that say content "is waiting" or "will be sent again", which are `outage`, `extraction` and `daily_cap` | capture contract §8 | the same | person and model | no | allowed, with the same limit as `sv-8`. Ruling 21 keeps them out of a Cowork task on a Mac, where `not_captured` opens in their place (§5.7) |
 | sv-11 | The MCP `no_such_repo` sentence, "No repository named `X` is readable by this connection. Ask the person which repository they mean." | `agentapi/internal/mcp/auth_bridge.go:208-209`, by the coordinator's reading, relayed with the re-audit's finding 1 | Through `/semanticly:recall` and `/semanticly:remember`, which relay a refusal word for word, and through a connector call the skill reads | person and model | yes, ask the person which repository they mean | allowed only where it is true. On the cover path of §5.15, a call under the keychain's repository token, the CLI prints `ac-cli-cover-recall` or `ac-cli-cover-held` in its place, so the sentence never reaches Claude there and `SKILL.md:64-67` does not send Claude asking for another repository. It still travels under the sign-in token and under `SEMANTICLY_TOKEN`, where the plan cannot tell a pin from a missing repository |
-| sv-10 | `not_captured`, "Semantic.ly could not capture part of a task in {repo}, and that part cannot be sent again." | capture contract §8, ruling 21 | the same, in the message block of a later Cowork prompt or of a Claude Code session start | person and model | no | allowed. It names no step and states a loss |
+| sv-10 | `not_captured`, "Semantic.ly could not capture part of a task in {repo}, and that part cannot be sent again." | capture contract §8, ruling 21 | the same, in the message block of a later Cowork prompt or of a Claude Code session start | person and model | no | allowed. It names no step and states a loss. On the fallback of §5.14 it is told after seven quiet days and no certain end, so "cannot be sent again" is false when the earlier task posts again. The plugin prints the server's sentence as it is, and `ac-readme-cowork-later` says when it can be false |
 
 - `sv-3` says "Run `semanticly login`" and does not say "in a terminal". The plugin's own lines add those words, and the commands say why. The plugin prints the server's sentence as it is.
 - `sv-3` is told for a repository under a `.semanticly` file too. There a bare `semanticly login` repairs it only when run inside the project. The README's notice bullet says so for the wait, and tester-docs checks whether `ac-readme-failures` needs the same words once the sentences are built.
@@ -2561,15 +2991,16 @@ The plugin writes none of these. Each reaches a person or a model through the pl
 | Group | Questions | State |
 |---|---|---|
 | A | A21 to A29 | **All answered.** A21 to A25 took their defaults on 2026-12-10. The owner answered A26 with a no and confirmed it. The owner ruled A27 "narrow". The owner's confirmation of A26 settles A28 with a yes, and A29 with a yes and a record of its own |
-| B | B26 to B47 | B26 to B28 and B30 to B37 took their defaults. The owner answered B29 with a no and confirmed the design, which settles B41. On 2026-12-10 the owner let B38's default stand, answered B39, and answered B40 with a yes. The owner accepted B42 at its default on 2026-12-11. Ruling 21 answers B44. The owner's item 3 of the seventh revision answers B46, and the owner's answer 3 of the eighth answers B48. B34, B35, B36, B43, B45 and B47 are with `claude-platform-expert`, and the build takes their defaults until it answers |
+| B | B26 to B51 | B26 to B28 and B30 to B37 took their defaults. The owner answered B29 with a no and confirmed the design, which settles B41. On 2026-12-10 the owner let B38's default stand, answered B39, and answered B40 with a yes. The owner accepted B42 at its default on 2026-12-11. Ruling 21 answers B44. The owner's item 3 of the seventh revision answers B46, and the owner's answer 3 of the eighth answers B48. B34, B35, B36, B43 and B45 are with `claude-platform-expert`, and the build takes their defaults until it answers. **`claude-platform-expert` answered B47 on 2026-12-11 with "unconfirmed" on all three parts, and the Cowork hook probe now settles it.** The build no longer takes B47's default, and Tasks 14 and 18 are held. The ninth revision raises B49 and B51 for the owner and B50 for `claude-platform-expert`. **The tenth revision records B47 as answered yes for a Cowork task on the Mac, as of October, and as moot on the owner's account, which has no such task now.** It closes B51, restates B50, and raises B52 for `claude-platform-expert` and B53 for the owner |
 | C | C10 to C17 | **All answered.** C10 to C12 took their defaults. The owner let C13 and C15 stand, answered C14 with a yes and one change, and closed C16. The owner answered C17 on 2026-12-11, and ruling 26 carries it |
-| D | D114 to D135 | D114 to D121 and D123 took their defaults. The owner ruled D122, with no early release, and let D124 to D127 stand, with D126's first value restated. The owner accepted D128 at its default on 2026-12-11. Rulings 24 and 25 supersede D129. The owner ruled D131 and D133 on 2026-12-11, then D130 against its default, approved D132, and let the defaults of D134 and D135 stand |
+| D | D114 to D138 | The ninth revision raised D136 for the owner, and the tenth restates it and raises D137 and D138. D114 to D121 and D123 took their defaults. The owner ruled D122, with no early release, and let D124 to D127 stand, with D126's first value restated. The owner accepted D128 at its default on 2026-12-11. Rulings 24 and 25 supersede D129. The owner ruled D131 and D133 on 2026-12-11, then D130 against its default, approved D132, and let the defaults of D134 and D135 stand |
 | S | S10 to S30 | **All answered.** The owner's review answered S10, S11, S12, S14 and S15. The owner's confirmation of A26 answers S22. The server answered S13 and S16 to S21 on 2026-12-10, S23 and S24 in its handoff of 2026-12-11, and S25 and S27 in that handoff as it stands at `f49938b1`. Rulings 22 and 25 answer S26. The server's plan and ruling 24 answer S28, the capture contract's §2 at `34fb36bb` answers S29, and the handoff's §3 at `8652a87e` answers S30 |
 
-- No question waits for the owner. The owner let D135's default stand on 2026-12-11.
+- **Five questions wait for the owner, B49, B53, D136, D137 and D138.** B49 is from the ninth revision and bears on a held task. The owner let D135's default stand on 2026-12-11.
+- B47 is answered for a Cowork task on the Mac and moot on the owner's account. B51 is closed. B50 and B52 wait for `claude-platform-expert`, and the owner ruled that no more probing of unified conversations follows, so B50 may stay open.
 - No question waits for the server.
 - Task 13 waits for the server's Task 1.4 to be deployed, by S28's answer (§10).
-- The fourth revision raised B42, B43, D128, D129, S23 and S24. The fifth raised B44, B45, D130 to D132 and S25 to S27. The sixth raised B46, B47, C17, D133, D134 and S28 to S30. The seventh raised B48, and the eighth raises D135.
+- The fourth revision raised B42, B43, D128, D129, S23 and S24. The fifth raised B44, B45, D130 to D132 and S25 to S27. The sixth raised B46, B47, C17, D133, D134 and S28 to S30. The seventh raised B48, and the eighth raised D135. The ninth raised B49 to B51 and D136. The tenth raises B52, B53, D137 and D138.
 
 ### 12.0 The owner's review and answers of 2026-12-10
 
@@ -2647,6 +3078,18 @@ The coordinator relayed the owner's words in three parts on 2026-12-10. This sub
 | 6. "D130: not the default. Tell once, with the plugin's own condition and sentence, as for gone." With the owner's proposed sentence, and "Run the string audit on it." | §5.15, `env_token` and `ac-hook-env-token`, §11.2 `hk-38`, statement 39, C-320, H-158. Question D135 |
 | 7. "D132: approved. D134: default stands. S30 is with the server." | §12.4 |
 | 8. "S30 is answered yes for the plugin's refs … Digest the decoded string, never the JSON spelling. A Cowork upload always carries a non-empty session_ref; say where that is enforced and add a test. Add a test that a real Cowork session id is ASCII, and NFC-normalize before digesting in case one is not." | §5.7, statements 25, 32 and 40, C-331, C-332, §12.5 S30 |
+| The ninth revision's rulings, 2026-12-11, after `claude-platform-expert` found every part of question B47 unconfirmed. The coordinator relayed the owner's items 2 and 3 | §12.2 B47, with the findings and the probe |
+| 2. "Fallback: yes, but on the prompt hook, not session start. At a Cowork task's first prompt where Task 18 reads conditions.json, an armed cowork entry from a different, earlier task opens not_captured and is told then. Say how the hook knows the earlier task has ended and is not still running in another window." | §5.7 "A task that ends with no last post", for the mark. §5.14 "The fallback for a task that ended with no last post", for the check and the answer. The hook cannot know, so it waits seven quiet days. Derived statements 41 to 43, C-333, C-334, H-159, H-160, P-33, R-53, `ac-readme-cowork-later`, §11.2 `rd-164`, question B49 |
+| 3. "Hold Tasks 14 and 18 until the probe's result. If no hook fires in a cloud task, say what the plugin does and does not do there, and what the README says. Propose nothing new for cloud tasks yet." | §13.1 and Tasks 14 and 18, each held, with what each probe result changes. §6.7, derived statement 44, `ac-readme-cowork-cloud` with its two pairs, R-54, §11.2 `rd-165`, questions B50 and D136. Nothing is built for a cloud task. **The tenth revision's items 3 and 5 replace this row's cloud half and its hold** |
+| The tenth revision's answers, 2026-12-11, after the coordinator relayed what was found since the ninth | §1.1, §12.2 B47, §6.7 |
+| 1. "Yes: the session-start hook says nothing, to the person or to Claude, and writes no ~/.semanticly folder, on a machine with no OS keychain at all. Add the test." | §6.8. The test in code is `keychain_backend()` returning `None`, with `SEMANTICLY_TOKEN` unset. Every hook is silent there. Task 20, H-161, H-162, `ac-readme-no-keychain`, R-55, derived statement 45, question D137 |
+| 2. "No more probing of unified conversations. Facts to record in the plan, observed on the owner's account on 2026-12-11 in a cloud conversation: python3 3.13 is present; SessionStart fires with source startup and again with source resume after idle; UserPromptSubmit fires; the payload's transcript_path exists and holds the conversation; no keychain tool is present; the UserPromptSubmit prompt begins with injected system-reminder blocks, not the person's words." | §6.7, "What was observed", each fact in the owner's words. Questions B50 and B53 stay open with no probe to answer them |
+| 3. "Rewrite the plan's cloud section and README paragraph: hooks run there, but nothing is sent because the machine holds no sign-in. Do not claim the hooks do not run. Outbound network from that machine is restricted to an allowlist and untested against Semantic.ly; say so as unconfirmed." | §6.7 rewritten. `ac-readme-cowork-cloud` rewritten, with `ac-readme-cowork-local`, `ac-readme-cowork-runs` and `ac-readme-chat-hooks`. The Claude Desktop row of `ac-readme-captured`. §8.4 claims 1 and 47 to 50, R-54, §11.2 `rd-165`, derived statement 44, questions B53 and D136 |
+| 4. "New standing rule for the prompt hook on every road: it never sends a prompt that begins with injected context as a query without stripping it. Say what today's hook sends on a Mac and whether the same blocks appear there." | §6, the standing rules. §6.9. Today's hook sends the payload's `prompt` whole, cut to 2,000 characters. Whether the blocks appear in the payload on a Mac is unconfirmed, question B52. Task 21, H-163 to H-165, P-34, `ac-readme-prompt-row`, R-56, §1.4, §8.5 row 9, derived statements 46 and 47, question D138 |
+| On item 4, with the measurement. "strip only leading blocks, from the first character, repeated until the text no longer begins with one. Never remove the tag from anywhere else in the prompt. Apply the 2,000-character cut after stripping. Add a test where the person's own text quotes the tag." | §6.9, "The rule" and its steps 1 to 5. H-163 and H-164. The measurement is in §6.7's table |
+| On item 4. "Send nothing for an unclosed leading block." | §6.9 step 3, `ac-hook-log-injected-unclosed`, H-165. Ruled, so no question is raised |
+| On item 4. "Strip whitespace between leading blocks too." | §6.9 step 1 and its whitespace table. H-163. Ruled |
+| 5. "Tasks 16, 18 and Task 14's Cowork parts stay held. Commit the revision once these are folded in." | §13.1 and Tasks 14, 16 and 18. The rest of Task 14 is released, so Tasks 8, 9 and 15 no longer wait on the hold. The coordinator commits |
 
 ### 12.1 Group A, what leaves the machine and where a write lands
 
@@ -2879,7 +3322,7 @@ Why a Cowork task never mints today.
 
 **B44. A Cowork task has no sweep. Who resends its content after the task ends, and who makes `client_fault`'s attempt?**
 
-- **Answered by ruling 21 on 2026-12-11.** Nobody resends it. "In a session no later run resends, such as a Cowork task, content left unsent is lost", and a resendable row opens `not_captured` at once at the task's last post. `on_repeat` does not apply there, so no `client_fault` opens from Cowork and none needs an attempt from it. §5.7 builds it. The text below is the question as the fifth revision raised it.
+- **Answered by ruling 21 on 2026-12-11.** Nobody resends it. "In a session no later run resends, such as a Cowork task, content left unsent is lost", and a resendable row opens `not_captured` at once at the task's last post. `on_repeat` does not apply there, so no `client_fault` opens from Cowork and none needs an attempt from it. §5.7 builds it. The ninth revision adds the fallback of §5.14 for a task that ends with no last post, by the owner's item 2. The text below is the question as the fifth revision raised it.
 
 - The capture contract's sentences say content "is waiting" or "will be sent again", and ruling 20 has the plugin make "one silent attempt per repository at each session start".
 - In a Cowork task on a Mac the session-start hook and the sweep exit before they do anything (`session-start.sh`, `sweep.sh`). So a Cowork task's failed upload is resent only by that task's own later upload, and by nothing once the task has ended. A `client_fault` opened for a repository gets no attempt from Cowork.
@@ -2905,6 +3348,47 @@ Why a Cowork task never mints today.
 
 **B47. For `claude-platform-expert`. Does a Cowork task fire `SessionEnd` when the task ends, and does the hook command's argument reach `ingest.sh` there?**
 
+- **Answered yes for a Cowork task on the Mac, as of October 2026, and moot on the owner's account today** (the tenth revision). The owner's own probe had measured it, and the app no longer offers such a task.
+
+| Observed in a Cowork task on the Mac, on Claude Code 2.1.295 | Source |
+|---|---|
+| The plugin's hooks ran on the Mac host, with `HOME` the person's home | `DECISIONS-19-draft.md:53-58`, "Measured on 2026-10-14 over four local Cowork tasks with the probe plugin" |
+| `SessionStart`, `UserPromptSubmit`, `Stop` and `SessionEnd` fired | `DECISIONS-19-draft.md:56-57` |
+| `SessionEnd` fired with reason `other` when the task completed | `DECISIONS-19-draft.md:60-61` |
+| A synchronous `SessionEnd` hook was cancelled at the budget of 1.5 seconds | `DECISIONS-19-draft.md:61-62` and `:248-250`. `~/Library/Logs/Claude/main3.log` holds five lines from 2026-10-14 to 2026-10-19 that read `[HostLoop] cli.js stderr: SessionEnd hook ["${CLAUDE_PLUGIN_ROOT}/hooks/probe.sh" --budget-test] failed: Hook cancelled` |
+| An `async` `SessionEnd` hook ran to its end every time | `DECISIONS-19-draft.md:62` and `:252-253` |
+| The hook's argument reached the script | The same log line, which shows the command with `--budget-test`. The coordinator relays that the probe wrote its `async` record only when its first argument was the flag |
+| `CLAUDE_PROJECT_DIR` and the working folder were `/private/var/empty` | The coordinator's relay of the probe's record |
+
+- So the three parts of the question are answered for that task. A Cowork task on the Mac fired `SessionEnd`, an `async` hook lived to finish, and the argument arrived. Derived statement 31 holds there, and the run sheet's first row, "`--end` arrives on a Mac", is the one that applied.
+- **It is moot on the owner's account.** On 2026-12-11 the owner's Claude Desktop offers no choice of where a task runs, Chat and Cowork are one, three conversations were logged as remote, and no local Cowork VM started (§6.7). The probe's Mac and Windows runs cannot be made there.
+- The probe's cloud run gave "no record on this computer" and records on the cloud machine. The run sheet reads that as "Hooks run in the cloud, and state files there are not this computer's". The owner then ruled items 1 to 5 of the tenth revision, and §6.7 and §6.8 hold them.
+- **The held tasks stay held**, by the owner's item 5. They are Tasks 16 and 18 and Task 14's Cowork parts. Nothing on the owner's account can run what they build.
+- October's record does not say whether a completed task could be reopened, so the reopen point below stays open.
+- The expert's findings and the probe, as the ninth revision recorded them, follow.
+
+- **`claude-platform-expert` answered on 2026-12-11, and found all three parts unconfirmed.** They are whether a Cowork task fires `SessionEnd`, what ends a task, and whether the argument arrives. The ninth revision left the question to the owner's run of the Cowork hook probe and held Tasks 14 and 18 until its result (§13).
+
+| The expert's finding | Source, as relayed | What it leaves open |
+|---|---|---|
+| Cowork loads a plugin and runs its hooks. The documents name `UserPromptSubmit` alone for Cowork | Anthropic's documents, by the expert's reading. The coordinator relayed no URL for this row | Whether `SessionStart`, `PreCompact` and `SessionEnd` fire in a Cowork task |
+| Nothing says what ends a task. A task is a conversation that can be reopened. Local work stops when the app quits or the computer sleeps, and that may fire no `SessionEnd` | The same | Whether any event marks a task's last post |
+| Cowork tasks now run in the cloud by default. Only "Legacy" tasks run on the person's computer | `https://claude.com/docs/cowork/safety`, "Where your task runs" | Whether a plugin's hooks run in a cloud task |
+| On Windows without Git for Windows, hooks run in PowerShell, which rejects a quoted path followed by an argument | Third-party documents on Claude Desktop. The expert calls this a lead and not proof | Whether `"…/ingest.sh" --end` runs there. The plugin's `.sh` hooks already need Git Bash on Windows |
+| `SessionEnd` hooks share a budget of 1.5 seconds | Relayed with no URL | What an `async` `SessionEnd` hook does when the task's process exits. Every capture hook on `SessionEnd` is `async` (`hooks.json:46-60`) |
+| In Claude Code the `SessionEnd` payload carries `hook_event_name` and `reason` | Relayed with no URL | Cowork's payload is not documented, so the payload cannot yet stand in for the argument |
+
+- **The experiment is the Cowork hook probe**, `docs/testing/cowork-hook-probe.md`, with its plugin in `docs/testing/cowork-hook-probe/` (commit `3d6d9e5`). The owner runs it.
+- The probe logs `SessionStart`, `UserPromptSubmit`, `PreCompact`, an `async` `SessionEnd` and a synchronous `SessionEnd`, each with its own argument, to `~/semanticly-hook-probe.log`. It makes no request and prints nothing.
+- Its runs are M1 to M3 on a Mac, W1 to W3 on Windows, and C1 in a cloud task. After M1 to M3 the owner reopens each task once, which shows whether a reopened task keeps its `session_id`.
+- The run sheet's "Reading the result" table names what each result means for the plan. Tasks 14 and 18 each hold a table of what that result changes in the task (§13).
+- **The plan no longer builds on a default here.** The sixth revision's default, "the plan builds on both", is withdrawn. The ninth revision held all of Task 14 and Task 18 until the result. The tenth keeps Task 18 and Task 14's Cowork parts held and releases the rest of Task 14 (§13.1).
+- The owner did rule one thing ahead of the result, the fallback on the prompt hook (§5.14). It needs no `SessionEnd`, and it rests on `UserPromptSubmit`, the one hook the documents name for Cowork.
+- The reopen runs bear on ruling 21 too. If a reopened task posts again under the same `session_id`, a `SessionEnd` upload is not that task's last post for good, and `not_captured` opened at once on `--end` can be false in the same way as the fallback's sentence (§5.14, "Where the rule fails"). The plan changes nothing for this before the result.
+- The probe's log holds a real Cowork `session_id` in every record. That is the sample C-332 waits for.
+
+The text below is the question as the sixth revision raised it.
+
 - §5.7 marks a Cowork task's last post by an argument on the `SessionEnd` command in `hooks.json` (derived statement 31). It does not read the payload's event name, so it rests on no field of the hook input.
 - The command strings in `hooks.json` already depend on a shell expanding `${CLAUDE_PLUGIN_ROOT}`, so an argument passes the same way in Claude Code. The plan has no platform fact that Cowork runs the same command line, or that it fires `SessionEnd` at a task's end. §5.16 already assumes the second.
 - If unanswered, the plan builds on both, and H-155 proves the Claude Code half.
@@ -2917,6 +3401,60 @@ Why a Cowork task never mints today.
 - The owner gave the line word for word, "Picking a listed branch also moves Claude's connector in Claude Code to it for {repo}, replacing any branch the connector uses now." The owner's rule on D133 then sends no `PUT` when the pick is the branch the CLI already holds, which the list marks `bound`. On that pick the line is not true (§11.2 `cli-61`).
 - If unanswered, the line prints as the owner worded it, and the run's own last line, "Bound the CLI to {branch} on {repo}.", shows that only the CLI was bound.
 - One answer changes "a listed branch" to "a listed branch not marked bound". Another drops the D133 rule, so the `PUT` goes for every listed pick. Either changes C-324, and the second changes C-310.
+
+**B49. The prompt hook cannot know that an earlier Cowork task has ended. How long must that task be quiet before its unsent part is told as lost?**
+
+- The owner ruled the fallback and asked how the hook knows the earlier task "has ended and is not still running in another window". It cannot know. No event ends a task, a task can be reopened, and the state file holds no path whose file time the hook could read (§5.14, derived statement 42).
+- The plan therefore waits for a quiet time. It counts from the later of the task's last failed upload and its last prompt after that, as the plugin's own hooks recorded them.
+- **If unanswered, the quiet time is seven days.** A task in use in another window is then never told as lost, and a weekend away does not trip the rule. The sentence comes at least seven days late. It is false when the person takes the earlier task up again after seven days and that task then uploads.
+- One day tells sooner and is false for each task the person takes up again a day later. Thirty days equals no fallback, because the entry is dropped then.
+- A no to any wait opens at the next task's first prompt, which tells a task in another window as lost.
+- Another number changes `COWORK_QUIET_SECONDS`, the figures of C-334, H-159 and H-160, and "seven days" in `ac-readme-cowork-later` and R-53. It sends nothing either way.
+- Statement 43 rides on this question too. The check runs at every prompt where Task 18 reads `conditions.json`, and for the task's own repository alone. A check at the first such prompt alone needs one more mark in the task's recall file.
+
+**B50. For `claude-platform-expert`. Does a conversation that runs in the cloud load an installed plugin's skill and its connector, and what does a `/semanticly:` command do there?**
+
+- **Restated in the tenth revision.** The question spoke of "a cloud Cowork task" with no hooks. The hooks do run there (§6.7), and the rest of the question stands.
+- §6.7 says that from a conversation in the cloud the only requests are Claude's own, through the connector and under the skill. `CLAUDE_PLUGIN_ROOT` there shows the plugin's files are synced. The plan has no source that the skill or the connector loads.
+- The owner ruled "No more probing of unified conversations", so only a document can answer this, and it may stay open.
+- If unanswered, `ac-readme-cowork-cloud` keeps "where the conversation has the connector", and the README makes no flat claim.
+- A yes lets tester-docs drop those words. A no means such a conversation gets nothing from the plugin at all, and the block's three sentences on Claude's own calls change to say so.
+- It sends nothing either way, and no task builds on it.
+
+**B51. If a Cowork task on a Mac fires no `SessionEnd`, the end of every task is never posted. Is anything built or said for that?**
+
+- **Closed in the tenth revision. It does not arise.** The owner's October probe saw `SessionEnd` fire when a Cowork task on the Mac completed, with an `async` hook running to its end (question B47). The tail the fallback cannot mark is that of a task that stops with no `SessionEnd`, as when the app quits, and §5.14 and §14.3 record it. The text below is the question as the ninth revision raised it.
+
+- This question arises only on one result of the probe, "No `SessionEnd` in any Mac run".
+- A Cowork task uploads at `PreCompact` and at `SessionEnd` and at no other time (`hooks.json:30-60`). With no `SessionEnd`, what the task holds after its last compaction is never posted. A task that never compacts posts nothing.
+- No post fails then, so no mark is written and the fallback tells nothing (§5.14, "Nothing to mark"). Ruling 21 speaks of "content left unsent", and the plan reads that as content a post tried to send.
+- The README's Cowork sentences would then be too wide. `README.md:320` says "the task's conversation is uploaded there when you can write to it", and the Cowork row of `ac-readme-captured` says the hooks upload "The task's conversation".
+- **If unanswered, nothing is built, and the plan comes back to the owner with the probe's result before Task 9's Cowork row and Task 14 are released from their hold.** No ruling asks for an upload at another moment, and one would send at a new time.
+- Another answer could move the upload to another hook, or have the README say what part of a task is uploaded. Either is a revision of its own, with a `privacy-auditor` read.
+
+**B52. For `claude-platform-expert`. In Claude Code, does the `UserPromptSubmit` payload's `prompt` hold the blocks the app puts ahead of the person's words?**
+
+- In a conversation in the cloud it does. The owner measured one `<system-reminder>` block of 136 characters at the head of a prompt, and the probe's log held a prompt with four (§6.7).
+- In Claude Code on a Mac it is unconfirmed. The transcript of a VS Code extension session stores `<ide_opened_file>…` and `<system-reminder>…` as separate text blocks of the user's message, ahead of the typed text. Whether the hook's `prompt` field holds them is not known, in the extension or in a terminal.
+- **The smallest check** is a `UserPromptSubmit` hook that logs its payload, run once from Claude Code in a terminal and once from the VS Code extension with a file open and text selected. The plugin in `docs/testing/cowork-hook-probe/` logs that payload, and `claude --plugin-dir` loads it. This is Claude Code on the Mac, so the owner's "No more probing of unified conversations" does not cover it.
+- If unanswered, nothing in the build changes. §6.9's strip is built on every road, and `ac-readme-prompt-row-after` says the apps "can put" such blocks there.
+- A yes means the installed `0.1.0` copy sends those blocks as the head of each query on a Mac today, until a version with Task 21 is released. A no changes nothing.
+
+**B53. Platform fact 3 says no hook runs in a chat. The owner saw hooks run in a conversation of the desktop app. Which statements that rest on the fact change?**
+
+- The owner's item 3 reads "Do not claim the hooks do not run", for the cloud section and its README paragraph. The same claim stood in four more places, and the tenth revision changed each on the strength of that sentence.
+
+| Place | What it said | What it says now |
+|---|---|---|
+| `ac-readme-captured`, the Claude Desktop row, a block of Task 9 | "Nothing. A plugin's hooks do not run in a chat" | "Nothing" |
+| `README.md:286-288` | "A plugin's hooks do not run in a Claude.ai chat, on the web or in the desktop app" | `ac-readme-cowork-runs-after` |
+| `README.md:659` | "A plugin's hooks do not run in a chat." | `ac-readme-chat-hooks-after` |
+| §6's first bullet and §8.4 claim 1 | No hook runs in a chat | The fact is withdrawn for the desktop app and kept for the web and a phone |
+
+- **If unanswered, the four changes stand.** Each new sentence says what is sent and makes no claim about where a hook runs, so each is true on every road the plan knows.
+- A no restores the Claude Desktop row of `ac-readme-captured` as the owner accepted it. The row would then claim what the owner's observation contradicts.
+- The plan has no observation of a chat on the web or on a phone. If hooks run there too, nothing in the build changes, because they would hold no sign-in there either. Task 1's carrier check does not test for hooks.
+- The kickoff's ruling 19 and the earlier plan rest on platform fact 3 for the statement that the apps' chat has no background path. That statement stays true in effect, since nothing is sent.
 
 ### 12.3 Group C, disagreements between governing documents
 
@@ -3030,6 +3568,9 @@ Why a Cowork task never mints today.
 | D133 | Ruling 25 sends the `PUT` only for "a branch … that the template does not render". The CLI renders no template. Is every listed branch, that is every row but the template's, such a branch? | **Ruled by the owner on 2026-12-11.** "No PUT when the picked branch is the one the CLI already holds." Every other listed branch sends the `PUT` (derived statements 29 and 38). The sixth revision's default sent the `PUT` for every listed pick, and its cost text left out the `<client>` case, where the template renders another name per surface | Built. C-310 has the subtest |
 | D134 | The audit's L10 asked the CLI to check the server's branch name against a branch rule before the `PUT` sends it. Under ruling 25 the name is the one the person picked from the printed list, the same value `PUT …/binding` sends today. The plugin holds no branch rule. Does the CLI check the name? | **The owner let the default stand on 2026-12-11.** No. Ruling 25 removed every `PUT` whose name came from a server answer no person saw, which was the finding's case | A yes needs the server's branch rule, a check shared by both `PUT`s and by the list's printing, and one test |
 | D135 | **Ruled by the owner on 2026-12-11: the default stands.** `env_token` opens on a REST `403 wrong_repo` under `SEMANTICLY_TOKEN`. Should an MCP `no_such_repo` under the variable open it too? | No (derived statement 39). Only the REST code names a pin mismatch. Under a variable token the MCP answer can also mean the repository is out of reach, and the sentence "is set for a repository other than {repo}" would then be false. Every session start under a file sends the REST recall, so the condition opens at the first one anyway | A yes opens it from an upload too, a session start earlier at most, and risks a false sentence. It sends nothing either way |
+| D136 | **Restated in the tenth revision.** Three README passages speak of where the plugin's hooks run (`README.md:286-288`, `:659`, `:691`). Two say hooks do not run in a chat or in the desktop app, and one says they run in a Cowork task and send nothing "until this computer is signed in". Are all three reworded beside the new paragraph on a conversation in the cloud? | Yes, as `ac-readme-cowork-runs`, `ac-readme-chat-hooks` and `ac-readme-cowork-local` give them (§8.2). The first two stop claiming that hooks do not run, which the owner's item 3 forbids for the cloud paragraph. The third gains "that runs on this computer", because signing in on this computer does nothing for a conversation in the cloud. The ninth revision's form of this question asked about two sentences and rested on a result the probe did not give | A no drops the three pairs and R-54's sentence on them. The README would then say in two places that hooks do not run in the desktop app |
+| D137 | The owner ruled silence "on a machine with no OS keychain at all". Does it hold when `SEMANTICLY_TOKEN` is set on such a machine? | No (derived statement 45). The variable is a sign-in that needs no keychain, the README says it "counts as signed in too", and recall under it writes session files under `~/.semanticly`. Silence with no folder would end a road that works today on a Linux machine with no secret store. A conversation in the cloud has no such variable, so the owner's case is covered either way | A yes drops the variable from `no_sign_in_possible`, H-162's second case and the README's "and no token in `SEMANTICLY_TOKEN`". Hooks under the variable on a machine with no keychain then recall and upload nothing |
+| D138 | Which opening tags make a leading block? | Any bare tag whose name is lowercase, `[a-z][a-z0-9_-]{0,63}`, with no attribute (derived statement 46). The owner's and the coordinator's examples are `<system-reminder>` and `<ide_…>`, and a list of names would send the next tag an app adds. The cost is that a person's own prompt that begins `<p>…</p>` loses that block, and one that begins `<br>` sends no query | A fixed list, `system-reminder` and names that begin `ide_`, keeps a person's own leading tag in the query and sends any other tag an app puts there. It changes `strip_injected`'s pattern, one case each of H-163 and H-164, and the sentence "so a block of that form that you typed at the very start is removed too" in `ac-readme-prompt-row-after` |
 
 ### 12.5 Group S, for the server project
 
@@ -3142,6 +3683,14 @@ Why a Cowork task never mints today.
 - **Tasks 0.1 and 2 to 5 can be built now.** So can Tasks 1, 6, 7, 16, 17 and 19. None of them waits on the server's file, on a server answer or on an owner's answer.
 - **The owner unblocked Tasks 0.2, 14 and 15 on 2026-12-11.** The verdicts file is in the repository. The server answered S23, so Task 8 goes ahead on the REST route, and Task 18 is built as proposed.
 - **No task goes to review before the privacy audit.** The owner ordered `privacy-auditor` on the REST route change and the connector binding "before any task goes to review". It read the fifth revision, and the sixth folds its findings in (§12.6). It read the sixth, and the seventh folds those findings in (§12.7). It read the seventh, and the eighth folds those findings in. The coordinator checked the fixes for its two medium findings against the plan and the code. The owner accepted the eighth revision on 2026-12-11, so the audit gate is met, and each task now goes to the reviewers its own row names.
+- **The owner held Tasks 14 and 18 on 2026-12-11, until the Cowork hook probe's result** (the owner's item 3 of the ninth revision, question B47). "Hold Tasks 14 and 18 until the probe's result." Neither is built before the owner has run `docs/testing/cowork-hook-probe.md` and spec-writer has brought the plan to the result. Each task holds a table of what each result changes in it.
+- **The owner changed the hold on 2026-12-11, in item 5 of the tenth revision.** "Tasks 16, 18 and Task 14's Cowork parts stay held." The hold no longer waits for the probe, whose Mac and Windows runs cannot be made on the owner's account. It lasts until the owner's word.
+- **Task 14's Cowork parts** are the `--end` argument in `hooks.json`, `ingest.sh` and the CLI, the `cowork` key with its unsent mark, the opening of `not_captured` at a task's last post, C-326, C-332, C-333, H-155, the Cowork halves of C-331 and the `--surface cowork` subtest of C-320. `content_digest` is not among them, because the `armed` key needs it.
+- **The rest of Task 14 is released**, and it is buildable after Tasks 0.2 and 4. So Tasks 8, 9 and 15 no longer wait on the hold. One part of Task 15 does. Its test C-327 and the pass's side of "A session no later run resends" read the `cowork` key, so they wait for Task 14's Cowork parts. The plan changes no row of Task 15 for it.
+- **Task 16 is held too.** It builds the Cowork replacement of §5.9, which runs only in a Cowork task on a Mac.
+- **Tasks 20 and 21 are new with the tenth revision.** Task 20 builds the silence of §6.8 and the README blocks for a conversation in the cloud. Task 21 builds the strip of §6.9. Both rest on the owner's rulings and wait on no question.
+- Task 9 gains nothing from the ninth or the tenth revision. The three README blocks the ninth gave it move to Task 20. One row of its `ac-readme-captured` changes in place (question B53).
+- The ninth and tenth revisions' sections await review, by `scope-keeper` for coverage and by `privacy-auditor` for the new times in `conditions.json`, the strip and the README's statements on a conversation in the cloud.
 - Every task that waits on nothing in this repository still builds against fakes, because the server has not built `connection`, the `notice`, `capture` or the new `ingest` description (§7.1).
 - No task commits to `main`, tags or publishes.
 
@@ -3157,17 +3706,19 @@ Why a Cowork task never mints today.
 | 6 | The skill and `remember.md` | nothing | accepted, changed. Buildable now |
 | 7 | `init` for a reader | Task 4 | accepted. Buildable now |
 | 8 | The session-start pass, the notice and the wait for `login` | Tasks 5, 7 and 14 | accepted. Buildable after Tasks 5, 7 and 14 |
-| 9 | The README | Tasks 5, 6, 7, 14 and 19 | accepted, changed. It waits on Task 14 for the `wrong_repo` clause of two blocks |
+| 9 | The README | Tasks 5, 6, 7, 14 and 19 | accepted, changed. It waits on Task 14 for the `wrong_repo` clause of two blocks, which is in Task 14's released part. One row of `ac-readme-captured` changed in the tenth revision (question B53) |
 | 10 | The eval pack | Task 1's result, the owner's word on the arms, and Tasks 6 and 19 | held |
 | 11 | Gate G4, the eval run | Task 10, and Tasks 6 and 19 installed where the run happens | held |
-| 12 | The full run, the re-audit and the plan sync | Tasks 2 to 9 and 14 to 19 | open |
+| 12 | The full run, the re-audit and the plan sync | Tasks 2 to 9 and 14 to 21 | open |
 | 13 | The version | Task 12, the owner's word, and the server's Task 1.4 deployed (question S28, answered). The owner ruled on D122 that there is no early release | open |
-| 14 | The capture verdicts, the table, the state, the arming, `wrong_repo`, `client_fault` and `not_captured` on the upload's side | Tasks 0.2 and 4 | accepted. Buildable after Tasks 0.2 and 4 |
+| 14 | The capture verdicts, the table, the state, the arming, `wrong_repo`, `client_fault` and `not_captured` on the upload's side, with the unsent mark | Tasks 0.2 and 4. Its Cowork parts also wait for the owner's word | accepted, changed by the ninth revision. Buildable after Tasks 0.2 and 4, but for its Cowork parts, which are **held by the owner's item 5 of the tenth revision** |
 | 15 | `capture_since`, the telling and the capture line | Tasks 8 and 14 | accepted. Buildable after Tasks 8 and 14 |
-| 16 | The Cowork replacement | Tasks 4 and 5 | accepted. Buildable after Task 5 |
+| 16 | The Cowork replacement | Tasks 4 and 5, and the owner's word | accepted. **Held by the owner's item 5 of the tenth revision** |
 | 17 | The connector's branch, for `login` and `init` | Task 4 | accepted, rewritten for rulings 24 to 26. Buildable after Task 4. Its live check against the server waits for the server's Task 1.4 |
-| 18 | Telling a failure in a Cowork task | Task 15 | accepted. Buildable after Task 15 |
+| 18 | Telling a failure in a Cowork task, with the fallback for a task that ended with no last post | Task 15, Task 14's Cowork parts, and the owner's word | accepted, changed by the ninth revision. **Held by the owner's item 5 of the tenth revision** |
 | 19 | The `ingest` row | Task 6 | accepted. The owner approved D132. Buildable after Task 6 |
+| 20 | Silence on a machine with no keychain, and the README for a conversation in the cloud | nothing | new with the tenth revision, ruled by the owner's items 1 and 3. Buildable once reviewed |
+| 21 | The prompt hook strips injected context | Task 20, which changes the same file | new with the tenth revision, ruled by the owner's item 4. Buildable after Task 20 |
 
 - Task 16 came with the third revision, for the owner's ruling on A27. It follows the token tasks and does not change them. Task 2 still builds "nothing is minted for a Cowork repository with no record" (C-274). The fourth revision takes Task 14 out of its waits. Task 14 later adds the `signed_out` opening to this mint, as to every other.
 - Tasks 17, 18 and 19 came with the fourth revision.
@@ -3324,6 +3875,8 @@ Checklist for the builder.
 | Reviews after | privacy-auditor, scope-keeper |
 | Done-check | Each block of §8.2 is in place. Each claim of §8.4 was checked against the merged code or its source. Each CLI string the README quotes equals the CLI's constant. R-05 is green and unchanged |
 
+**What the ninth and tenth revisions change in this task.** The ninth gave this task three README blocks for a cloud Cowork task. The tenth rewrites them and moves them to Task 20, so this task gains none. The tenth changes one row of `ac-readme-captured`, the Claude Desktop row, which now reads "Nothing" with no reason after it (§8.2, question B53). Nothing else in this task changes.
+
 ### Task 10: The eval pack
 
 | Key | Value |
@@ -3356,7 +3909,7 @@ Checklist for the builder.
 | Implements | §11 against the merged files |
 | Tests | Every suite, from the repository root |
 | Agent | test-engineer runs the suites. privacy-auditor and scope-keeper re-audit. spec-writer brings each block of this plan to the merged bytes |
-| Waits on | Tasks 2 to 9 and 14 to 19. It does not wait on Tasks 10 and 11 |
+| Waits on | Tasks 2 to 9 and 14 to 21. It does not wait on Tasks 10 and 11. The tenth revision adds Tasks 20 and 21 here. A task or a part of one that is still held when the others are done stays out of the run, by the owner's word |
 | Reviews after | none |
 | Done-check | All three suites pass. Each row of §11.2 and §11.4 was read against the merged string. Each row of §8.5 was traced in the merged code. The CLI's `VERDICTS`, the fourteen sentences and the fixture copy were compared once more against the server's file, which the owner supplies again if it changed |
 
@@ -3374,12 +3927,12 @@ Checklist for the builder.
 | Key | Value |
 |---|---|
 | Files | `plugins/semanticly/scripts/semanticly`, `plugins/semanticly/hooks/hooks.json`, `plugins/semanticly/hooks/ingest.sh`. Tests in `tests/cli/test_contract.py`, `test_ingest.py`, `test_init.py`, `tests/plugin/test_hook_loader.py`, `test_ingest_hook.py` |
-| Implements | §5.7's verdict table with its optional fields, its state file with `armed`, `watch` and `cowork`, the arming and opening by an upload, by no answer and by a refused mint, the ending by an upload, a mint, `login` and `init`, and the upload's side of "A session no later run resends". §5.15 whole, with the MCP route's `no_such_repo` cover. The 30-day drop of §5.16, for `armed` and `cowork`, and its `waiting` list with the sweep's side of `gone`. The sweep's end on `rate_limited` (§5.3). The `--end` argument of §6 |
-| Tests | C-275, C-276, C-290 to C-292, C-299 to C-301, C-316 to C-323, C-326, C-330 to C-332, H-155 and S-59, written first and shown red, except C-323 and S-59, which are guards, and C-332, which is held until the owner supplies a real Cowork session id |
+| Implements | §5.7's verdict table with its optional fields, its state file with `armed`, `watch` and `cowork`, the arming and opening by an upload, by no answer and by a refused mint, the ending by an upload, a mint, `login` and `init`, the upload's side of "A session no later run resends", and the writing and deleting of the unsent mark of "A task that ends with no last post". §5.15 whole, with the MCP route's `no_such_repo` cover. The 30-day drop of §5.16, for `armed` and `cowork`, and its `waiting` list with the sweep's side of `gone`. The sweep's end on `rate_limited` (§5.3). The `--end` argument of §6 |
+| Tests | C-275, C-276, C-290 to C-292, C-299 to C-301, C-316 to C-323, C-326, C-330 to C-333, H-155 and S-59, written first and shown red, except C-323 and S-59, which are guards, and C-332, which is held until the owner supplies a real Cowork session id |
 | Agent | test-engineer for the tests, then cli-developer, then hook-developer for `hooks.json` and `ingest.sh` |
-| Waits on | Tasks 0.2 and 4. The owner unblocked it on 2026-12-11 and let questions D124, D125 and D127 stand, and ruled D131 and the audit's Finding 1. Questions D130 and B47, each at its default |
+| Waits on | Tasks 0.2 and 4. The owner unblocked it on 2026-12-11 and let questions D124, D125 and D127 stand, and ruled D131 and the audit's Finding 1. Question D130, as ruled. **Its Cowork parts wait for the owner's word.** The ninth revision held the whole task until the probe's result. The owner's item 5 of the tenth revision keeps only the Cowork parts held, and the rest is buildable after Tasks 0.2 and 4 |
 | Reviews after | privacy-auditor, hook-reviewer, scope-keeper |
-| Done-check | `VERDICTS` equals the fixture copy, and the copy's hash equals the record at `8652a87e`. Every row of the fixture's `codes` is driven once. A row with `tell_when` never opens its condition on a first failure. The set of codes that take the arm is read from the rows whose `resend_after` is `remint`. Every request after a re-mint carries the token that mint returned (C-316). With `client_fault` open, only the sweep sends to that repository, once. A Cowork upload on a Mac arms nothing, and opens `not_captured` only under `--end`. `conditions.json` holds no token, no row `id` and no `session_ref` in the clear. A run whose state file does not read still uploads. No upload path gains a request. The file compiles under Python 3.9 |
+| Done-check | `VERDICTS` equals the fixture copy, and the copy's hash equals the record at `8652a87e`. Every row of the fixture's `codes` is driven once. A row with `tell_when` never opens its condition on a first failure. The set of codes that take the arm is read from the rows whose `resend_after` is `remint`. Every request after a re-mint carries the token that mint returned (C-316). With `client_fault` open, only the sweep sends to that repository, once. A Cowork upload on a Mac arms nothing, and opens `not_captured` only under `--end`. A failed Cowork upload with no `--end` writes the unsent mark, and a `2xx` for the session deletes it (C-333). `conditions.json` holds no token, no row `id` and no `session_ref` in the clear. A run whose state file does not read still uploads. No upload path gains a request. The file compiles under Python 3.9 |
 
 **What the fifth revision changes in this task** (the owner's question 3). The first failure under a row with `tell_when` arms, where the fourth revision had it open. The state gains `armed` and `watch`. The task also takes `wrong_repo`, `client_fault` and the new codes of the fixture, and the drop of old armed entries.
 
@@ -3388,6 +3941,36 @@ Checklist for the builder.
 **What the seventh revision changes in this task** (the owner's rulings on Finding 1 and D131, and statement 27 as corrected). The `wrong_repo` arm on MCP calls is keyed to `no_such_repo` under the keychain's token, and a `recall` or `remember` refused that way is not resent. A refusal inside the floor opens nothing and waits. The open entries of the four "waiting" conditions keep a `waiting` list, and the sweep opens `gone` for content whose transcript is gone.
 
 **What the eighth revision changes in this task** (the owner's answers 1, 2, 6 and 8, and the re-audit's findings 1, 2 and 9). A `recall` refused on the cover path prints `ac-cli-cover-recall` or the `recalled` line of `ac-cli-cover-held`, and a `remember` is sent once more after a stored re-mint and prints the `saved` line if refused again. The plugin's line replaces the whole refusal. `list_branches` takes the arm only in `init_interactive` and `login_choose` in a terminal. Under `SEMANTICLY_TOKEN` a REST `wrong_repo` opens `env_token`. `content_digest` puts the ref in NFC, digests the decoded string and refuses an empty ref.
+
+**What the ninth revision changes in this task** (the owner's items 2 and 3). The task is held until the Cowork hook probe's result. It gains the unsent mark of §5.7, with C-333. A failed Cowork upload with no `--end` writes `unsent_at`, the host and the repository on the session's `cowork` entry, a `2xx` for the session deletes them, and a marked entry is dropped 30 days after `unsent_at`. Nothing else in the task changes before the result.
+
+**What the tenth revision changes in this task** (the owner's item 5, "Tasks 16, 18 and Task 14's Cowork parts stay held"). The task is split by the hold and by nothing else. No behaviour changes.
+
+| Part | What it holds | State |
+|---|---|---|
+| The Cowork parts | The `--end` argument in `hooks.json`, `ingest.sh` and the CLI (§6). The opening of `not_captured` at a Cowork task's last post, the `cowork` key and the unsent mark (§5.7). Tests C-326, C-332, C-333 and H-155, the Cowork halves of C-331, and the `--surface cowork` subtest of C-320. hook-developer's share of the task, which is these two hook files | **Held**, until the owner's word |
+| The rest | The verdict table and its pins, the state file with `open`, `as_of`, `first`, `armed`, `watch`, `waiting`, `gone` and `env_token`, the arming and opening, the endings, §5.15 whole, the 30-day drop for `armed`, the sweep's side of `gone`, the sweep's end on `rate_limited`, and `content_digest`. Every other test of the row above | Buildable after Tasks 0.2 and 4 |
+
+- **What a run under `--surface cowork` does in the released part** (derived). A failure under a row with `resend: true` arms nothing and opens nothing, and a failure under a row with `resend: false` opens its own condition, as §5.7's table has both. It writes no `cowork` entry and no mark, and it opens no `not_captured`. This keeps the "waiting" sentences out of a Cowork task, where ruling 21 says they are false. One subtest of C-326 pins it, "Without `--end` the same refusals open and arm nothing", and it is built with the released part. The rest of C-326 waits.
+- The done-check's two sentences on a Cowork upload wait with the held parts. Every other sentence of it applies to the released part.
+- **The table of probe results below is kept as the ninth revision wrote it.** October's measurement puts a Cowork task on the Mac in its first row (question B47). The cloud run gave "records on the cloud machine only", and the owner has since ruled on it (§6.7, §6.8). The Mac and Windows runs cannot be made on the owner's account.
+
+**What each probe result changes in this task.** The first column quotes the run sheet's "Reading the result" table. A row marked "derived" is not in that table.
+
+| Probe result | What changes in Task 14 |
+|---|---|
+| "`--end` arrives on a Mac in M2 or M3" | Nothing changes. Statement 31 holds. The task builds §5.7 and §6 as written, with the mark beside `--end`. The hold ends |
+| "`--end-sync` arrives and `--end` does not" | The `async` `SessionEnd` upload cannot be trusted to run, so `--end` on it marks nothing. The task then needs a synchronous `SessionEnd` step that makes no request, because `SessionEnd` hooks share 1.5 seconds. spec-writer writes that step's bytes and tests in a revision after the result. `ac-hooks-json-end-after`, H-155 and the `--end` subtests of C-326 change with it. Until then every failed Cowork upload writes the mark, and the fallback tells |
+| "`SessionEnd` fires and `argc` is 0" | `ac-hooks-json-end-before` and `ac-hooks-json-end-after` are withdrawn, and `hooks.json` stays as it is. The marker moves to the payload's `hook_event_name`, read by `hook_inputs.py` and handed to `ingest.sh`, if the probe's log shows it reads `SessionEnd`. H-155 is rewritten, and §6 and statement 31 follow |
+| "No `SessionEnd` in any Mac run" | The `--end` change is not built, in `hooks.json`, in `ingest.sh` and as the CLI's hidden flag. The two `ac-hooks-json-end` blocks, H-155 and the `--end` subtests of C-326 are withdrawn, and so is statement 31. Every failed Cowork upload writes the mark, and the fallback is the only way `not_captured` opens from an upload. Question B51 opens, and the hold stays until the owner answers it |
+| "W3 logs nothing" | Nothing changes. Windows without Git for Windows runs no hook, as today |
+| W1 or W2 logs no `SessionEnd` record where a Mac run logs one (derived) | On Windows `ingest.sh` drops `--end` anyway, because the hooks cannot tell a Cowork task there (ruling D87). The risk is a `SessionEnd` command that no longer runs once it carries an argument, which would stop today's upload at a session's end. If the Windows runs show that, the argument is withdrawn and the marker moves to the payload, as in the third row |
+| "C1, no record anywhere" | Nothing changes in this task. No upload runs in a cloud task, so no mark and no `cowork` entry is written for one. §6.7 stands |
+| "C1, records on the cloud machine only" | **This is the result of 2026-12-11.** Nothing in this task is built for it. The hooks run where this computer's keychain and `~/.semanticly` are not, and they send nothing. The owner ruled items 1 and 3 of the tenth revision on it, and Task 20 builds them |
+| The owner's own computer gains records during C1 (derived) | The hooks run here for a cloud task. The plan goes back to the owner with the payload's fields before the hold ends |
+| A reopened task has a new `session_id` (derived) | The mark of the old session can no longer be deleted by the conversation's later uploads. The plan goes back to the owner with §5.14's failure case |
+
+- C-332 waits for the session id of a Cowork task on a Mac. The probe's log of 2026-12-11 holds only ids of a conversation in the cloud, which is no such task, so C-332 stays held with the Cowork parts.
 
 ### Task 15: `capture_since`, the telling and the capture line
 
@@ -3419,9 +4002,11 @@ Checklist for the builder.
 | Implements | §5.9, `ac-cli-expired-replaced`, `ac-cli-expired-unrecorded`, `ac-readme-cowork-mint`, `ac-readme-cowork-token` |
 | Tests | C-303 to C-305, H-149, P-29 and R-49, written first and shown red. C-260 gains its Cowork subtest. C-274 stays green. The sixth revision adds C-305's subtest for the dropped wait and P-29's two subcases |
 | Agent | test-engineer for the tests, then cli-developer, then tester-docs for the two README blocks. No hook file changes |
-| Waits on | Tasks 4 and 5. A mint refused `401` is relayed here as it is today. Task 14 later makes it open `signed_out`, on this mint as on every other |
+| Waits on | Tasks 4 and 5. A mint refused `401` is relayed here as it is today. Task 14 later makes it open `signed_out`, on this mint as on every other. **The owner's word. The task is held by the owner's item 5 of the tenth revision** |
 | Reviews after | privacy-auditor, hook-reviewer, scope-keeper |
 | Done-check | A Cowork run mints only after `401 token_expired`, only for a repository with a time in `mint-times.json`, and only past the floor. It never calls `keychain_delete`. `invalid_token` and `missing_scope` mint nothing. A forged header that names an unrecorded repository mints nothing and uploads nothing (P-29), and P-29's control shows the test can see a mint. `mint_allowed` still refuses every other Cowork mint. The prompt hook stays inside its 10 seconds |
+
+**What the tenth revision changes in this task** (the owner's item 5). The task is held, and none of its bytes change. It builds a mint that runs only in a Cowork task on a Mac, and the owner's account has no such task now (§6.7). While it is held, a Cowork hook mints nothing, as today, which Task 2's C-274 already pins. Its two README blocks, `ac-readme-cowork-mint` and `ac-readme-cowork-token`, wait with it, so the README keeps "Nothing is requested in a Cowork task on a Mac".
 
 Checklist for the builder.
 
@@ -3450,21 +4035,40 @@ The heading keeps its words so that references stay stable. Since the sixth revi
 
 ### Task 18: Telling a failure in a Cowork task
 
-**The owner accepted question B42 on 2026-12-11, and the task is built as §5.14 gives it.**
+**The owner accepted question B42 on 2026-12-11, and the task is built as §5.14 gives it.** **The owner held it on the same day until the Cowork hook probe's result, and added the fallback** (the owner's items 2 and 3 of the ninth revision).
 
 | Key | Value |
 |---|---|
-| Files | `plugins/semanticly/scripts/semanticly`, `plugins/semanticly/hooks/prompt-recall.sh` or its helper, `SKILL.md` for `ac-skill-tell-prompt`, `README.md` for `ac-readme-failures-cowork`. Tests in `tests/cli/test_recall.py`, `tests/plugin/test_prompt_recall.py`, `test_privacy.py`, `test_skill.py`, `skill_blocks.py`, `test_readme.py` |
-| Implements | §5.14, `ac-skill-tell-prompt` |
-| Tests | C-315, H-152, H-153, P-30 and S-58, written first and shown red. R-51 gains its Cowork sentence |
+| Files | `plugins/semanticly/scripts/semanticly`, `plugins/semanticly/hooks/prompt-recall.sh` or its helper, `SKILL.md` for `ac-skill-tell-prompt`, `README.md` for `ac-readme-failures-cowork` and `ac-readme-cowork-later`. Tests in `tests/cli/test_recall.py`, `tests/plugin/test_prompt_recall.py`, `test_ingest_hook.py`, `test_privacy.py`, `test_skill.py`, `skill_blocks.py`, `test_readme.py` |
+| Implements | §5.14, with "The fallback for a task that ended with no last post", which is the `seen_at` stamp and the check. `ac-skill-tell-prompt`, `ac-readme-cowork-later` |
+| Tests | C-315, C-334, H-152, H-153, H-159, H-160, P-30, P-33, S-58 and R-53, written first and shown red. R-51 gains its Cowork sentence |
 | Agent | test-engineer, then cli-developer, hook-developer, skill-author for `ac-skill-tell-prompt` and tester-docs. The seventh revision gives the skill's bytes, so spec-writer has nothing left to write here |
-| Waits on | Task 15. Question B43 at its default. The server answered S25 |
+| Waits on | Task 15, and Task 14 for the unsent mark. Question B43 at its default. The server answered S25. **The owner's word. The task is held by the owner's item 5 of the tenth revision**, where the ninth held it until the probe's result. Question B49 at its default, seven days. Task 21, for the strip that the REST call's query takes |
 | Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
-| Done-check | No prompt gains a request. One prompt in a task sends one REST call with `capture_since`. The hook exits 0 on every path, with one stderr line at most, inside its 10 seconds. A condition is told once across Cowork and Claude Code. An armed entry is never told. The REST call sends `source_surface` as `cowork` and `standing` as `false`. A refused REST call is sent again by no route, but once on REST after `422 bad_surface`. No provision call goes from the check, and a mint only as §5.9's replacement. A failed row of a Cowork session opens `not_captured`. `"prompt_recall": false` sends nothing |
+| Done-check | No prompt gains a request. One prompt in a task sends one REST call with `capture_since`. The hook exits 0 on every path, with one stderr line at most, inside its 10 seconds. A condition is told once across Cowork and Claude Code. An armed entry is never told. The REST call sends `source_surface` as `cowork` and `standing` as `false`. A refused REST call is sent again by no route, but once on REST after `422 bad_surface`. No provision call goes from the check, and a mint only as §5.9's replacement. A failed row of a Cowork session opens `not_captured`. `"prompt_recall": false` sends nothing. A marked entry of another session opens `not_captured` only after `COWORK_QUIET_SECONDS` with no upload and no prompt from that session, and never from the run's own entry (C-334, H-160). The stamp, the check and the opening add no request and change none (P-33). The pass opens nothing from a mark |
 
 **What the fifth revision changes in this task** (the owner's question 3). The task tells open conditions alone. Its one REST call arms and opens by the rule of §5.7, as the pass does.
 
 **What the sixth revision changes in this task** (the audit's M1, L6 and L7, rulings 21 and 23). The MCP fallback goes. A refused REST call gets no resend but ruling 23's, and the mark is written but after `token_expired`. The check's failed rows of a Cowork session open `not_captured`.
+
+**What the ninth revision changes in this task** (the owner's items 2 and 3). The task is held until the Cowork hook probe's result. It gains the fallback of §5.14. At each prompt where step 1 runs, the run stamps `seen_at` on its own marked entry, opens `not_captured` from another session's mark for the same host and repository once that mark has been quiet for seven days, and tells it in the same run. It gains `ac-readme-cowork-later`. The REST check, the telling of step 1 and `ac-skill-tell-prompt` are unchanged.
+
+**What the tenth revision changes in this task** (the owner's items 4 and 5). The task stays held, now until the owner's word. It runs only in a Cowork task on a Mac, and the owner's account has none (§6.7). One thing is added for when it is built. The REST call's `query` is the prompt after the strip of §6.9, and the task adds that call to P-34. In the table below, the cloud run's result is now known, and the Mac and Windows runs cannot be made on the owner's account.
+
+**What each probe result changes in this task.** The first column quotes the run sheet's "Reading the result" table. A row marked "derived" is not in that table.
+
+| Probe result | What changes in Task 18 |
+|---|---|
+| "`--end` arrives on a Mac in M2 or M3" | Nothing changes. The fallback is built beside `--end`, for a task that ends with no `SessionEnd`. The hold ends |
+| "`--end-sync` arrives and `--end` does not" | Nothing changes in the check. The revision that writes Task 14's synchronous step says whether that step leaves a record the check can read |
+| "`SessionEnd` fires and `argc` is 0" | Nothing changes. The check reads the mark, and no argument |
+| "No `SessionEnd` in any Mac run" | No byte of the task changes. The fallback becomes the only way a Cowork upload's loss is told, so question B49's number then sets when every such loss is told. `ac-readme-waiting` and `ac-readme-failures-cowork` are read again against that, in a revision after the result |
+| "W3 logs nothing" | Nothing changes. On Windows the task's check does not run, because the hooks cannot tell a Cowork task there (ruling D87) |
+| No `--prompt` record in M1 to M3 (derived) | `UserPromptSubmit` does not fire in a local Cowork task, against the documents. The task has no hook to run in, and the plan goes back to the owner |
+| "C1, no record anywhere" | Nothing changes in the task's code. The check never runs in a cloud task and tells nothing there, which §6.7 and `ac-readme-cowork-cloud` say |
+| "C1, records on the cloud machine only" | **This is the result of 2026-12-11.** The prompt hook runs there on the Claude Code road and ends at §6.8's check, so this task's code is never reached in a conversation in the cloud. Nothing in the task is built for it |
+| A reopened task has a new `session_id` (derived) | The check would take the reopened conversation for another task, and its old entry would go quiet. The plan goes back to the owner with §5.14's failure case before the hold ends |
+| A reopened task keeps its `session_id` (derived) | Nothing changes. The task's own entry is never opened, and its prompts renew `seen_at` |
 
 ### Task 19: The `ingest` row
 
@@ -3478,6 +4082,48 @@ The heading keeps its words so that references stay stable. Since the sixth revi
 | Reviews after | privacy-auditor, scope-keeper |
 | Done-check | `SKILL.md:20`'s row is `ac-skill-ingest-proposed`, byte for byte, as the fifth revision gives it, and the old row is gone. The row forbids a conversation as a session or as a document, forbids pasted text, and names no surface. `SKILL.md:43-44` is unchanged. No other row of the tools table changes. `claude plugin validate --strict` passes where `claude` is on `PATH`. Task 9's README sentence about `ingest` and its step 3 are checked against the new row |
 
+### Task 20: Silence on a machine with no keychain
+
+New with the tenth revision. The owner ruled it in items 1 and 3.
+
+| Key | Value |
+|---|---|
+| Files | `plugins/semanticly/hooks/hook_inputs.py`, `plugins/semanticly/hooks/prompt_inputs.py`, `plugins/semanticly/hooks/session-start.sh`, `README.md`. Tests in `tests/plugin/test_session_start.py`, `test_hook_loader.py`, `test_prompt_recall.py`, `test_ingest_hook.py`, `test_readme.py` |
+| Implements | §6.8. `ac-readme-cowork-cloud`, `ac-readme-cowork-local`, `ac-readme-cowork-runs`, `ac-readme-chat-hooks` and `ac-readme-no-keychain` (§8.2) |
+| Tests | H-161, H-162, R-54 and R-55, written first and shown red. H-162's two cases that show the gate is the machine are green before and after |
+| Agent | test-engineer for the tests, then hook-developer for the three hook files, then tester-docs for the five README blocks. The CLI does not change |
+| Waits on | Nothing. Questions D136 and D137, each at its default. Task 8 changes `session-start.sh` and `hook_inputs.py` later and builds on this task's bytes |
+| Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
+| Done-check | On a machine where `keychain_backend()` is `None` and `SEMANTICLY_TOKEN` is unset, each of the five hook wrappers exits 0 with nothing on stdout and nothing on stderr, makes no `~/.semanticly` and sends no request (H-161, H-162). With `secret-tool` on `PATH`, and with the variable set, each hook does what it does at `e14dfad`. `session-start.sh` has an arm for `EXIT_OFF` that prints nothing. The check comes before `prompt_recall_setting()`, `capture_setting()` and `locate`. No string is added to any hook. The README says that the hooks run in the cloud and send nothing, and holds neither "hooks do not run" nor "Legacy" (R-54) |
+
+Checklist for the builder.
+
+- [ ] `no_sign_in_possible` reads `SEMANTICLY_TOKEN` as `token_for:860` does, with `strip`, so a blank variable counts as unset.
+- [ ] The test builds a `PATH` with no `security` and no `secret-tool`, as the coordinator's run did, and a new, empty `HOME`. It asserts that `~/.semanticly` does not exist afterwards, and not only that it is empty.
+- [ ] `session-start.sh`'s Cowork exit at line 58 stays ahead of the reader and keeps its log line. A Cowork task on a Mac has a keychain, so the new check does not reach it.
+- [ ] The README blocks ship in the same change as the hook files, because `ac-readme-cowork-cloud` says the hooks show no message and write no file.
+
+### Task 21: The prompt hook strips injected context
+
+New with the tenth revision. The owner ruled it in item 4, with three rulings on its edges.
+
+| Key | Value |
+|---|---|
+| Files | `plugins/semanticly/hooks/prompt_inputs.py`, `README.md`. Tests in `tests/plugin/test_prompt_recall.py`, `test_privacy.py`, `test_readme.py`, `tests/plugin/strings.py` |
+| Implements | §6.9. `strip_injected`, `ac-hook-log-injected-only`, `ac-hook-log-injected-unclosed`, `ac-readme-prompt-row` |
+| Tests | H-163, H-164, H-165, P-34 and R-56, written first and shown red |
+| Agent | test-engineer for the tests, then hook-developer for `prompt_inputs.py`, then tester-docs for the README row. The CLI and `prompt-recall.sh` do not change |
+| Waits on | Task 20, which changes `prompt_inputs.py` first. Question D138 at its default. Question B52 changes nothing here |
+| Reviews after | hook-reviewer, privacy-auditor, scope-keeper |
+| Done-check | The query the CLI is handed never begins with a leading block or with whitespace. Leading blocks and the whitespace before, between and after them are removed, and nothing else is (H-163, H-164). The cut to 2,000 code points comes after the strip. A prompt of blocks alone, and one whose first or later leading block never closes, sends no request and logs its line (H-165). No request holds a mark planted in a leading block (P-34). A prompt with no leading block is queried byte for byte as at `e14dfad`. The hook exits 0 on every path with one stderr line at most, inside its 10 seconds. The file runs under Python 3.9 |
+
+Checklist for the builder.
+
+- [ ] `strip_injected` runs on the payload's `prompt` before `pick_repo`, so a prompt that sends no query costs no lookup.
+- [ ] The scan is one pass with no backtracking pattern, so a long prompt with many `<` cannot slow the hook. A block's close is found by counting opens and closes of its own name alone.
+- [ ] The two `Stop` texts are constants in `prompt_inputs.py`, pinned in `tests/plugin/strings.py`, and hold no part of the prompt.
+- [ ] The measured prompt is a test case as the owner gave it, 4,158 characters with one block of 136 and a quoted `<system-reminder>` in the person's text (H-164).
+
 ## 14 What the plan leaves as it is
 
 ### 14.1 Out of scope, by the kickoff
@@ -3490,7 +4136,8 @@ The heading keeps its words so that references stay stable. Since the sixth revi
 
 ### 14.2 Left alone
 
-- `recall.md`, `.mcp.json`, both manifests and every hook wrapper but `session-start.sh`, which gains one flag, and `ingest.sh`, which hands on one. `hooks.json` changes only in its `SessionEnd` command (§6).
+- `recall.md`, `.mcp.json`, both manifests and every hook wrapper but `session-start.sh`, which gains one flag and one arm for `EXIT_OFF` (§6.8), and `ingest.sh`, which hands on one flag. `hooks.json` changes only in its `SessionEnd` command (§6), and only once the owner releases Task 14's Cowork parts.
+- `prompt-recall.sh`. The strip of §6.9 and the check of §6.8 are in `prompt_inputs.py`.
 - The skill's description, its tools table but for the `ingest` row, and its refusal rows.
 - `login`'s statements and branch lines under a default. `login` gains `ac-cli-file-statements` for one case alone (§5.8).
 - The session-start sentences that exist today (question B38).
@@ -3519,6 +4166,16 @@ The heading keeps its words so that references stay stable. Since the sixth revi
 - The server has not built `connection`, the `notice`, `capture` or the new `ingest` description. Until it does, an installed plugin meets §7.2's "Before the capture round".
 - The prompt hook's recall and a hand-run `recall` stay on the MCP tool. Only the session-start recall moves to the REST route.
 - A person who works in Cowork alone is told of no capture failure until Task 18 is built.
+- The plugin cannot see a Cowork task end. A task that ends with an upload unsent and no last post is told at a later Cowork task's prompt for the same repository, after seven quiet days, and never at a Claude Code session start. The sentence can be false when the earlier task is taken up again after that (§5.14, question B49).
+- What a Cowork task holds after its last upload is never posted when no `SessionEnd` upload runs, as when the app quits. No post fails then, so nothing is told (§5.14, "Nothing to mark").
+- `conditions.json` has no lock. Two runs that write it at the same moment keep one run's changes (§5.14, "Where the rule fails").
+- In a conversation that runs in the cloud, the plugin's hooks run and send nothing, because that machine holds no sign-in. What reaches Semantic.ly from it is what Claude sends through the connector. Nothing is planned for such a conversation beyond the silence of §6.8, by the owner's words (§6.7).
+- Whether a request from the cloud machine could reach Semantic.ly is untested, and whether such a conversation loads the skill and the connector is unconfirmed (question B50). The owner ruled that no more probing follows.
+- Tasks 16 and 18 and Task 14's Cowork parts are held until the owner's word. The owner's account has no Cowork task that runs on the Mac, so nothing there can run what they build. C-327 of Task 15 waits with them (§13.1).
+- On a machine with no keychain and no `SEMANTICLY_TOKEN`, the hooks say nothing and log nothing. A person on a Linux machine with no secret store gets no first-run message from them (§6.8).
+- The strip of §6.9 removes a leading tag block the person typed, and sends no query for a prompt that begins with a tag that never closes, such as `<br>`. A leading tag with an attribute or a capital letter is not taken for a block, so an app that put one there would have it sent (question D138).
+- Whether Claude Code puts injected blocks in the prompt hook's payload on a Mac is unconfirmed (question B52). If it does, the installed `0.1.0` copy sends them as the head of each query until Task 21 is released.
+- Platform fact 3 no longer holds for the Claude desktop app on the owner's account. The plan has no observation of a chat on the web or on a phone (question B53).
 
 ## 15 The carrier check (kickoff item 3)
 
