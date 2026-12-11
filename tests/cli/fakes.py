@@ -412,7 +412,8 @@ def mint_rate_limited(seconds: int, message: str = "Too many tokens were request
 
     The wait goes out as the `Retry-After` header, in whole seconds, and as
     `retry_after_seconds` at the top level of the body beside `error`. Either
-    form can be left out with `header=False` or `body=False`.
+    form can be left out with `header=False` or `body=False`. The default
+    message is a stand-in, not the server's bytes, so no test pins it.
     """
 
     payload: dict = {"error": {"code": contract.RATE_LIMITED, "message": message}}
@@ -497,6 +498,135 @@ def refusal(code: str, message: str, inside: dict | None = None,
     text = f"{code}: {message}" + (f"\n{fenced}" if fenced else "")
     structured = {"error": {"code": code, "message": message, **(inside or {})}, **(beside or {})}
     return tool_result(text, structured, is_error=True)
+
+
+# --- script entries for the capture round, capture contract §1, §2, §4 and §10 ---
+
+
+def connection_object(scopes: tuple[str, ...] = ("read", "write"), state: str = "bound",
+                      name: str | None = "agents/tester", reason: str | None = None) -> dict:
+    """The `connection` object of a `/context` answer, as capture contract §1 gives it."""
+
+    return {"scopes": list(scopes), "branch": {"state": state, "name": name, "reason": reason}}
+
+
+def capture_object(as_of: str = "2026-12-10T14:00:00Z", failed: list[dict] | None = None,
+                   more: int = 0, last_done_at: str | None = None) -> dict:
+    """The `capture` object of a `/context` answer, as capture contract §4 gives it.
+
+    A `failed` row is `{"id", "session_ref", "reason", "decided_at"}`.
+    """
+
+    return {"as_of": as_of, "failed": failed or [], "more": more, "last_done_at": last_done_at}
+
+
+def context_answer(level: str = "write", *, connection: object = ABSENT,
+                   capture: object = ABSENT, text: str = "", lines: list[dict] | None = None,
+                   ) -> dict:
+    """A script entry answering `POST /v1/repos/{org}/{repo}/context` with a `200`.
+
+    The body holds the route's keys of capture contract §10 and none of the
+    MCP layer's `repo` or `repo_basis`. `connection` and `capture` are left
+    out unless given, as a server without this round leaves them out.
+    """
+
+    body: dict = {
+        "lines": lines or [], "text": text,
+        "budget": {"limit": 800, "used": 0, "term_limit": 200},
+        "recall": {"complete": True, "in_scope": 0, "reached": 0},
+        "closure": {"scope_repos": 1, "closure_incomplete": False, "closure_omitted": 0},
+        "level": level, "overflow": 0, "term_overflow": 0,
+    }
+    if connection is not ABSENT:
+        body["connection"] = connection
+    if capture is not ABSENT:
+        body["capture"] = capture
+    return http_answer(200, body)
+
+
+def rest_refusal(status: int, code: str, message: str, inside: dict | None = None) -> dict:
+    """A script entry answering a REST route with `{"error": {"code", "message"}}`."""
+
+    return http_answer(status, {"error": {"code": code, "message": message, **(inside or {})}})
+
+
+def context_no_branch(org: str = "acme", slug: str = "support", url: str = "https://console.test",
+                      *, cli: bool = True) -> dict:
+    """The `422 no_branch` the REST `/context` route answers before the read.
+
+    The body carries no `connection` and no `capture` (capture contract §1).
+    The message is contract §7.4's, the `cli` variant unless `cli` is false.
+    """
+
+    text = contract.REFUSALS["no_branch"]["texts"]["cli" if cli else "plain"]
+    return rest_refusal(contract.NO_BRANCH_STATUS, contract.NO_BRANCH,
+                        text.format(org=org, slug=slug, url=url))
+
+
+def context_bad_surface() -> dict:
+    """The `422 bad_surface` the REST `/context` route answers to a `source_surface` it refuses."""
+
+    return rest_refusal(contract.BAD_SURFACE_STATUS, contract.BAD_SURFACE,
+                        "source_surface must be 1 to 32 lowercase letters, digits or hyphens.")
+
+
+def context_bad_capture_since() -> dict:
+    """The `422 bad_capture_since` the REST `/context` route answers to a malformed time."""
+
+    return rest_refusal(contract.BAD_CAPTURE_SINCE_STATUS, contract.BAD_CAPTURE_SINCE,
+                        "capture_since must be an RFC 3339 time.")
+
+
+def mcp_no_such_repo(ref: str = "acme/support") -> dict:
+    """A script entry answering an MCP tool call `no_such_repo`, with contract §7.4's mount text.
+
+    A token pinned to another repository gets this same answer (plan §7.1 row E38).
+    """
+
+    message = contract.REFUSALS["no_such_repo"]["texts"]["mount"].format(ref=ref)
+    return refusal("no_such_repo", message)
+
+
+def provision_accepted(seconds: int = 2, repo: str = "acme/support", notice: str | None = None,
+                       ) -> dict:
+    """The `202` of `POST …/provision`, as capture contract §2 gives it.
+
+    `notice` goes in only when given, as the server sends it only to the
+    request that made the provisioning row.
+    """
+
+    body: dict = {"status": contract.PROVISION_PENDING_BODY_STATUS, "repo": repo,
+                  contract.RETRY_AFTER_KEY: seconds}
+    if notice is not None:
+        body["notice"] = notice
+    return http_answer(contract.PROVISION_PENDING_STATUS, body)
+
+
+def client_binding_bound(branch: str = "agents/tester/claude-code",
+                         repo: str = "acme/support") -> dict:
+    """The `200` of `PUT …/client-binding`, the body `init`'s tests already serve."""
+
+    return http_answer(200, {"repo": repo, "branch": branch, "bound_by": "tester",
+                             "bound_at": "2026-11-07T12:00:00Z"})
+
+
+def client_binding_bad_json() -> dict:
+    """The `400 bad_json` a server before the Task 1.4 deploy answers to a body with `replace`."""
+
+    return rest_refusal(contract.CLIENT_BINDING_BAD_JSON_STATUS, contract.CLIENT_BINDING_BAD_JSON,
+                        "The request body is not the JSON this route reads.")
+
+
+def client_binding_already_bound(current: str = "agents/tester/other") -> dict:
+    """The `409 already_bound` of `PUT …/client-binding` over another binding, with no `replace`.
+
+    The current branch goes in `error.branch`.
+    """
+
+    return rest_refusal(contract.CLIENT_BINDING_ALREADY_BOUND_STATUS,
+                        contract.CLIENT_BINDING_ALREADY_BOUND,
+                        "This connection is bound to another branch.",
+                        {contract.CLIENT_BINDING_ALREADY_BOUND_KEY: current})
 
 
 class Wire(NamedTuple):

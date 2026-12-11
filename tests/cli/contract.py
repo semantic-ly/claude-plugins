@@ -328,8 +328,9 @@ CREDENTIAL_MANAGER_NOT_READ = (
 # --- the token changes, plan §7.1 rows E8 to E11 and E13 ------------------------
 
 # The server's side of the mint cap and the 24-hour lifetime. The kickoff and the
-# owner's review name them, and the capture contract §6 step 2 and §7 give the
-# `429` answer's two forms of the wait. `TOKEN_SOURCES` holds each pin's source.
+# owner's review name them. Capture contract §6 step 2 gives the `429` answer's
+# two forms of the wait, and §7 its `rate_limited` row. `TOKEN_SOURCES` holds
+# each pin's source.
 TOKEN_EXPIRED = "token_expired"
 TOKEN_EXPIRED_STATUS = 401
 RATE_LIMITED = "rate_limited"
@@ -344,4 +345,134 @@ TOKEN_SOURCES = {
     "RATE_LIMITED_STATUS": "the kickoff, plan §7.1 row E10. The cap is 20 mints for each person in an hour",
     "RETRY_AFTER_HEADER": "the kickoff, plan §7.1 row E10. Capture contract §6 step 2, whole seconds, never a date",
     "RETRY_AFTER_KEY": "contract §7.1, top level of the body, plan §7.1 row E11. Capture contract §6 step 2 for the mint route",
+}
+
+# --- the capture verdicts fixture, plan §5.7 and Task 0.2 -------------------------
+
+# The copy under `tests/testdata/` is the server's file byte for byte. The hash
+# is that of the file at `commit`, which `git show` on the server's repository
+# gives. The file wins where it and the capture contract's tables differ
+# (capture contract §7).
+CAPTURE_VERDICTS = {
+    "path": "tests/testdata/capture_verdicts.json",
+    "source": "docs/plans/2026-12-10-capture-verdicts.json",
+    "repository": "one-shot",
+    "commit": "8652a87ed5695ade30bbe2bebd3c3a95deb11638",
+    "branch": "capture-rulings-server-plan",
+    "sha256": "f8e791f797d2fbcde8ceb3fa268cd257c57a06700bb78bbdf33ba35876b8442b",
+}
+
+# --- `connection`, capture contract §1 ------------------------------------------
+
+# On every `/context` answer. It is absent from the answer of a server without
+# this round, and from a `422 no_branch` refusal.
+CONNECTION_KEYS = ("scopes", "branch")
+BRANCH_KEYS = ("state", "name", "reason")
+BRANCH_STATES = ("bound", "assigned", "pending", "failed", "none")
+
+# `branch.reason` is set only for `failed`, as the provisioning row's
+# `refused_reason`. These two re-arm through `…/provision` (§2, §6 step 3).
+REARMING_REASONS = ("level_lost", "stranded")
+
+# --- `capture`, capture contract §4 ---------------------------------------------
+
+# Present only in the answer to a request that sent `capture_since`.
+CAPTURE_KEYS = ("as_of", "failed", "more", "last_done_at")
+CAPTURE_FAILED_KEYS = ("id", "session_ref", "reason", "decided_at")
+CAPTURE_FAILED_LIMIT = 5
+CAPTURE_SINCE_KEY = "capture_since"
+
+BAD_CAPTURE_SINCE = "bad_capture_since"
+BAD_CAPTURE_SINCE_STATUS = 422
+
+# --- the provision `202`, capture contract §2 -----------------------------------
+
+# `notice` is present only when this request created the provisioning row.
+PROVISION_PENDING_KEYS = ("status", "repo", "retry_after_seconds", "notice")
+PROVISION_PENDING_STATUS = 202
+PROVISION_PENDING_BODY_STATUS = "pending"
+
+# --- the REST `/context` route, capture contract §10 ----------------------------
+
+CONTEXT_PATH = "/v1/repos/{org}/{repo}/context"
+CONTEXT_REQUEST_KEYS = (
+    "query", "ref", "asker", "session_ref", "source_surface", "branch",
+    "token_budget", "exclude_facts", "standing", "preview", "capture_since",
+)
+CONTEXT_ANSWER_KEYS = (
+    "lines", "text", "budget", "floor", "best_score", "recall", "closure", "level",
+    "overflow", "term_overflow", "pull_id", "recent_writes", "connection", "capture",
+)
+
+# The route carries none of these. The MCP layer adds them.
+CONTEXT_NOT_ANSWERED = ("repo", "repo_basis")
+
+SOURCE_SURFACE_PATTERN = r"^[a-z0-9][a-z0-9-]{0,31}$"
+SURFACE_CLAUDE_CODE = "claude-code"
+SURFACE_COWORK = "cowork"
+
+BAD_SURFACE = "bad_surface"
+BAD_SURFACE_STATUS = 422
+
+# The REST `no_branch` refusal reuses `REFUSALS["no_branch"]`, status 422.
+NO_BRANCH = "no_branch"
+NO_BRANCH_STATUS = 422
+
+# --- `PUT …/client-binding`, capture contract §2 --------------------------------
+
+CLIENT_BINDING_PATH = "/v1/repos/{org}/{repo}/client-binding"
+CLIENT_BINDING_REPLACE_KEY = "replace"
+CLIENT_BINDING_BAD_JSON = "bad_json"
+CLIENT_BINDING_BAD_JSON_STATUS = 400
+CLIENT_BINDING_ALREADY_BOUND = "already_bound"
+CLIENT_BINDING_ALREADY_BOUND_STATUS = 409
+# `409 already_bound` names the current branch in this key.
+CLIENT_BINDING_ALREADY_BOUND_KEY = "branch"
+
+# --- the MCP cover for a pinned token, plan §7.1 row E38 ------------------------
+
+# On the MCP route a token pinned to another repository is answered with the
+# same code as a missing repository. Only REST answers `wrong_repo`.
+WRONG_REPO = "wrong_repo"
+WRONG_REPO_STATUS = 403
+MCP_PINNED_ELSEWHERE_CODE = "no_such_repo"
+
+# Each pin's source. A name here holds the sections that fix it. The plan's
+# row, E14 to E38, is named where the contract does not state the pin.
+CAPTURE_SOURCES = {
+    "CAPTURE_VERDICTS": "plan §5.7, the record of the copy. The owner set the pin on 2026-12-11. Capture contract §9",
+    "CONNECTION_KEYS": "capture contract §1, plan §7.1 row E14",
+    "BRANCH_KEYS": "capture contract §1, plan §7.1 row E14",
+    "BRANCH_STATES": "capture contract §1 `branch.state`",
+    "REARMING_REASONS": "capture contract §1 `branch.reason`, §2 the re-arm, §6 step 3, plan §7.1 row E24",
+    "CAPTURE_KEYS": "capture contract §4, plan §7.1 row E17",
+    "CAPTURE_FAILED_KEYS": "capture contract §4 `failed` rows",
+    "CAPTURE_FAILED_LIMIT": "capture contract §4, \"at most 5\"",
+    "CAPTURE_SINCE_KEY": "capture contract §4, §10 request table. The REST route only",
+    "BAD_CAPTURE_SINCE": "capture contract §4, \"A malformed `capture_since` answers `422 bad_capture_since`\"",
+    "BAD_CAPTURE_SINCE_STATUS": "capture contract §4",
+    "PROVISION_PENDING_KEYS": "capture contract §2 the `202` example. `notice` only when the request made the row, plan §7.1 row E15",
+    "PROVISION_PENDING_STATUS": "capture contract §2",
+    "PROVISION_PENDING_BODY_STATUS": "capture contract §2 the `202` example",
+    "CONTEXT_PATH": "capture contract §10, plan §7.1 row E31",
+    "CONTEXT_REQUEST_KEYS": "capture contract §10 request table, plan §7.1 row E31",
+    "CONTEXT_ANSWER_KEYS": "capture contract §10 answer example. `connection` and `capture` arrive with this round",
+    "CONTEXT_NOT_ANSWERED": "capture contract §10, \"The structured fields `repo` and `repo_basis` are MCP only\"",
+    "SOURCE_SURFACE_PATTERN": "capture contract §10, `agentapi/internal/api/ingest.go:38`, plan §7.1 row E36",
+    "SURFACE_CLAUDE_CODE": "capture contract §10, \"Send `claude-code` from Claude Code\"",
+    "SURFACE_COWORK": "capture contract §10, \"`cowork` is accepted\", handoff answer to S25",
+    "BAD_SURFACE": "capture contract §10 refusals table, `context.go:284`",
+    "BAD_SURFACE_STATUS": "capture contract §10 refusals table",
+    "NO_BRANCH": "capture contract §1 and §6 step 1, `binding.go` `unboundRefusal`, plan §7.1 row E23",
+    "NO_BRANCH_STATUS": "capture contract §1, §6 step 1. The message is `REFUSALS[\"no_branch\"]`",
+    "CLIENT_BINDING_PATH": "capture contract §2, plan §7.1 row E25",
+    "CLIENT_BINDING_REPLACE_KEY": "capture contract §2, plan §7.1 rows E25 and E34. Ruling 24",
+    "CLIENT_BINDING_BAD_JSON": "capture contract §2, `client_bind.go:54`, plan §7.1 row E34. Until the server's Task 1.4 deploys",
+    "CLIENT_BINDING_BAD_JSON_STATUS": "capture contract §2, `400 bad_json`",
+    "CLIENT_BINDING_ALREADY_BOUND": "capture contract §2, plan §7.1 row E34",
+    "CLIENT_BINDING_ALREADY_BOUND_STATUS": "capture contract §2, `409 already_bound`",
+    "CLIENT_BINDING_ALREADY_BOUND_KEY": "capture contract §2, \"naming the current branch in `branch`\". Its place in the body is not fixed",
+    "WRONG_REPO": "capture contract §7, the `wrong_repo` row, plan §7.1 row E28",
+    "WRONG_REPO_STATUS": "plan §5.15 and §7.1 row E38, \"Only REST answers `403 wrong_repo`\"",
+    "MCP_PINNED_ELSEWHERE_CODE": "plan §7.1 row E38, the coordinator's reading of `auth_bridge.go:458-461`. No contract states it",
 }
