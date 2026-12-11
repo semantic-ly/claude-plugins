@@ -1,0 +1,360 @@
+{
+  "_comment": "Capture verdicts (draft 30.7, client contract docs/plans/2026-12-10-capture-rulings-client-contract.md section 7). Each row in codes, reasons, client and default carries tell, resend and condition. tell_when resend_fails means the first failure only arms the condition, and it opens when the resend also fails. resend_after names what a resend waits on: retry_after_seconds, remint or provision. A remint row's on_remint_refused names the condition a refused re-mint opens, and on_repeat names the condition the same code opens when it answers the resend after a successful re-mint. Go reads codes and the two reasons it writes itself, ingest_disabled and queue_unavailable, and Django reads reasons. conditions, client and default are the plugin's alone. {repo} is org/slug, and {code} is the code or reason the client did not know. In a session no later run resends, such as a Cowork task, a row with resend true opens not_captured at once when its content can no longer be sent, and tell_when, resend_after and on_repeat do not apply (contract section 7). A copy lives in semantic-ly/claude-plugins, and nothing compares the copies.",
+  "codes": {
+    "authkit_unavailable": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
+    "bad_after": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "bad_json": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "bad_kind": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "bad_session_ref": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "bad_slice": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "bad_source_surface": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "branch_mismatch": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "branch_pending": {
+      "tell": false,
+      "resend": true,
+      "condition": null,
+      "resend_after": "retry_after_seconds"
+    },
+    "cli_token_required": {
+      "tell": true,
+      "resend": false,
+      "condition": "signed_out"
+    },
+    "empty_slice": {
+      "tell": false,
+      "resend": false,
+      "condition": null
+    },
+    "import_open": {
+      "tell": false,
+      "resend": false,
+      "condition": null,
+      "note": "document imports only; a session post never meets it"
+    },
+    "ingest_disabled": {
+      "tell": true,
+      "resend": false,
+      "condition": "ingest_disabled"
+    },
+    "ingest_failed": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
+    "insufficient_level": {
+      "tell": true,
+      "resend": false,
+      "condition": "no_write"
+    },
+    "internal": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
+    "invalid_token": {
+      "tell": true,
+      "resend": false,
+      "condition": "revoked"
+    },
+    "main_is_protected": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "missing_argument": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "missing_scope": {
+      "tell": false,
+      "resend": true,
+      "condition": null,
+      "resend_after": "remint",
+      "on_remint_refused": "signed_out"
+    },
+    "missing_token": {
+      "tell": true,
+      "resend": false,
+      "condition": "signed_out"
+    },
+    "no_branch": {
+      "tell": false,
+      "resend": true,
+      "condition": null,
+      "resend_after": "provision"
+    },
+    "no_home_org": {
+      "tell": false,
+      "resend": false,
+      "condition": null,
+      "note": "the unscoped mint at `semanticly login` only; the CLI prints the server's sentence to the person running it"
+    },
+    "no_such_repo": {
+      "tell": true,
+      "resend": false,
+      "condition": "no_repo"
+    },
+    "non_text_block": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "queue_unavailable": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
+    "rate_limited": {
+      "tell": false,
+      "resend": true,
+      "condition": null,
+      "resend_after": "retry_after_seconds"
+    },
+    "refused_content": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "repo_required": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "slice_too_large": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "token_expired": {
+      "tell": false,
+      "resend": true,
+      "condition": null,
+      "resend_after": "remint",
+      "on_remint_refused": "signed_out"
+    },
+    "unavailable": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
+    "unknown_argument": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused"
+    },
+    "wrong_repo": {
+      "tell": false,
+      "resend": true,
+      "condition": null,
+      "resend_after": "remint",
+      "on_remint_refused": "signed_out",
+      "on_repeat": "client_fault",
+      "note": "the token is pinned to another repository; re-mint for the path's repository. A second wrong_repo for the same content after a successful re-mint opens on_repeat at once"
+    }
+  },
+  "reasons": {
+    "bad_assertions": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "bad_topics": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "daily_cap": {
+      "tell": true,
+      "resend": true,
+      "condition": "daily_cap",
+      "tell_when": "resend_fails"
+    },
+    "empty_field": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "extraction_failed": {
+      "tell": true,
+      "resend": true,
+      "condition": "extraction",
+      "tell_when": "resend_fails"
+    },
+    "ingest_disabled": {
+      "tell": true,
+      "resend": false,
+      "condition": "ingest_disabled"
+    },
+    "missing_facts": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "missing_field": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "no_principal": {
+      "tell": false,
+      "resend": false,
+      "condition": null
+    },
+    "no_text_part": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "not_json": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "provider_rejected": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "queue_unavailable": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
+    "stranded": {
+      "tell": true,
+      "resend": true,
+      "condition": "extraction",
+      "tell_when": "resend_fails"
+    },
+    "unknown_branch": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    }
+  },
+  "conditions": {
+    "outage": {
+      "scope": "server",
+      "ends": "An ingest post to any repository is answered 2xx.",
+      "sentence": "Semantic.ly could not accept the capture, so it is waiting."
+    },
+    "signed_out": {
+      "scope": "server",
+      "ends": "A mint through POST /mcp/cli-token succeeds.",
+      "sentence": "Semantic.ly could not renew this machine's access, so capture has stopped. Run `semanticly login` to resume it."
+    },
+    "revoked": {
+      "scope": "repository",
+      "ends": "The person runs `semanticly login` or `semanticly init` for that repository.",
+      "sentence": "This machine's access to {repo} was revoked, or is no longer valid, so capture there has stopped. Run `semanticly login` to sign in again."
+    },
+    "unknown": {
+      "scope": "repository",
+      "ends": "An ingest post to that repository is answered 2xx, or, for a reason, capture.last_done_at is later than the newest decided_at among this condition's rows.",
+      "sentence": "Semantic.ly could not capture part of a session in {repo}. The reason, {code}, is one this version of the plugin does not know."
+    },
+    "extraction": {
+      "scope": "repository",
+      "ends": "capture.last_done_at is later than the newest decided_at among this condition's rows.",
+      "sentence": "Semantic.ly could not extract facts from a recent session in {repo}. That session will be sent again."
+    },
+    "daily_cap": {
+      "scope": "repository",
+      "ends": "capture.last_done_at is later than the newest decided_at among daily_cap rows. A refusal on a later day opens it again.",
+      "sentence": "{repo} has reached its daily extraction limit, so capture there is waiting until the limit resets."
+    },
+    "not_extracted": {
+      "scope": "repository",
+      "ends": "capture.last_done_at is later than the newest decided_at among this condition's rows.",
+      "sentence": "Semantic.ly could not extract facts from part of a session in {repo}, so that part was not captured."
+    },
+    "branch_failed": {
+      "scope": "repository",
+      "ends": "connection.branch.state becomes bound.",
+      "sentence": "Your branch in {repo} could not be created, so capture there has stopped. You can retry it on Semantic.ly's connections page."
+    },
+    "no_write": {
+      "scope": "repository",
+      "ends": "A session-start /context reports level at write or above.",
+      "sentence": "You do not hold write on {repo}, so capture there has stopped."
+    },
+    "no_repo": {
+      "scope": "repository",
+      "ends": "Any call to that repository is answered 2xx.",
+      "sentence": "Semantic.ly cannot find {repo} for you, so capture there has stopped."
+    },
+    "ingest_disabled": {
+      "scope": "repository",
+      "ends": "An ingest post to that repository is answered 2xx.",
+      "sentence": "{repo} has transcript extraction turned off, so this session was not captured."
+    },
+    "client_fault": {
+      "scope": "repository",
+      "ends": "An ingest post to that repository is answered 2xx.",
+      "sentence": "The Semantic.ly plugin is sending {repo}'s capture with the wrong access, so capture there has stopped. The unsent part of the session is kept."
+    },
+    "not_captured": {
+      "scope": "repository",
+      "ends": "An ingest post to that repository is answered 2xx.",
+      "sentence": "Semantic.ly could not capture part of a task in {repo}, and that part cannot be sent again."
+    },
+    "slice_refused": {
+      "scope": "repository",
+      "ends": "An ingest post to that repository is answered 2xx.",
+      "sentence": "Semantic.ly refused a capture for {repo} because the request was malformed, so that part of the session was not captured."
+    }
+  },
+  "client": {
+    "no_answer": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails",
+      "note": "connection refused, DNS failure or timeout"
+    }
+  },
+  "default": {
+    "tell": true,
+    "resend": false,
+    "condition": "unknown"
+  }
+}
