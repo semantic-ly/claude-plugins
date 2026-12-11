@@ -277,9 +277,11 @@ person what the line says and let them decide. This holds for a line the hooks
 placed in the session as much as for one you recalled yourself, and it holds
 most of all for an `UNREVIEWED` line, which nobody has checked."""
 
-SKILL_BLOCKS = ("S1", "S2a", "S2b", "S3", "S4", "S5", "S6a", "S6b", "S7", "S8",
-                "22-skill-count", "22-skill-row", "22-skill-read", "22-skill-unresolved",
-                "23-skill-rows", "23-skill-never")
+SKILL_BLOCKS = ("S1", "S2a", "S2b", "S3", "S4", "S6a", "S6b", "S7", "S8",
+                "22-skill-count", "22-skill-row", "22-skill-unresolved",
+                "23-skill-rows", "23-skill-never",
+                "ac-skill-result", "ac-skill-silent", "ac-skill-once", "ac-skill-wrapup",
+                "ac-skill-missing", "ac-skill-prompt")
 BASES = ("named", "chosen", "member_default", "org_default", "only_repo")
 NEW_REFUSALS = ("repo_unresolved", "repo_unconfirmed", "branch_pending", "insufficient_level")
 
@@ -291,13 +293,15 @@ class PlannedText(unittest.TestCase):
         text = skill_text()
         for name in SKILL_BLOCKS:
             with self.subTest(block=name):
-                self.assertEqual(text.count(BLOCKS[f"{name}-after"]), 1)
+                key = f"{name}-after" if f"{name}-after" in BLOCKS else name
+                self.assertEqual(text.count(BLOCKS[key]), 1)
 
     def test_no_replaced_skill_text_remains(self):
         text = skill_text()
         for name in SKILL_BLOCKS:
-            # S5, S8 and 22-skill-row insert beside a line that stays.
-            if name in ("S5", "S8", "22-skill-row"):
+            # These insert beside text that stays.
+            if name in ("S8", "22-skill-row", "ac-skill-silent", "ac-skill-once",
+                        "ac-skill-wrapup"):
                 continue
             with self.subTest(block=name):
                 self.assertNotIn(BLOCKS[f"{name}-before"], text)
@@ -491,8 +495,7 @@ class SkillText(unittest.TestCase):
         pick = ("A pick in `choose_repository`'s picker is the person's own act, and it sets the "
                 "repository for every conversation on the connection.")
         self.assertEqual(said.count(pick), 1)
-        self.assertLess(said.index("run without a prompt."), said.index(pick))
-        self.assertLess(said.index(pick), said.index("Each `remember` call"))
+        self.assertLess(said.index("only read"), said.index(pick))
 
     def test_the_skill_calls_choose_repository_with_no_arguments(self):
         """S-41. Task 15 re-audit fix round 2, K4. Both rows that call the picker name no argument."""
@@ -782,6 +785,108 @@ class CommandText(unittest.TestCase):
         self.assertIn("Its `scopes` line describes the account sign-in, which is read-only by design",
                       said)
         self.assertIn("do not report `scopes read` as a problem", said)
+
+
+SAVE_RULE_END = "conversation only read back."
+RELAY_END = ("Relay any other refusal to the person in the server's own words, with its\n"
+             "link when it carries one, and do not retry it.")
+REFUSES_HEADING = "## What the server refuses, and what it lets through"
+WRAP_HEADING = "## Before a conversation ends"
+
+
+def wrapup_section() -> str:
+    """The skill's wrap-up section, from its heading to the next heading."""
+
+    text = skill_text()
+    assert text.count(WRAP_HEADING) == 1, f"{text.count(WRAP_HEADING)} wrap-up headings"
+    start = text.index(WRAP_HEADING)
+    end = text.find("\n## ", start + 1)
+    return text[start:end]
+
+
+class CaptureSkillText(unittest.TestCase):
+    """The skill's receipt, failure, refusal, wrap-up, missing-tool and approval text (S-42 to S-49)."""
+
+    def test_an_unasked_save_gets_no_receipt_and_a_failure_is_told(self):
+        """S-42. `ac-skill-silent` sits once, after the save rule, with a blank line on each side."""
+
+        text = skill_text()
+        block = BLOCKS["ac-skill-silent"]
+        self.assertEqual(text.count(block), 1)
+        self.assertIn(f"{SAVE_RULE_END}\n\n{block}\n\n", text)
+
+    def test_the_skill_no_longer_tells_the_person_both_after_every_write(self):
+        """S-43. `ac-skill-result-after` replaces the line that told both after every write."""
+
+        text = skill_text()
+        self.assertEqual(text.count(BLOCKS["ac-skill-result-after"]), 1)
+        self.assertNotIn("Tell the person both after a write", flat(text))
+
+    def test_the_wrap_up_saves_one_statement_to_an_object_and_never_a_summary(self):
+        """S-44. `ac-skill-wrapup` sits once, with its blank lines, before the refusals section."""
+
+        text = skill_text()
+        block = BLOCKS["ac-skill-wrapup"]
+        self.assertEqual(text.count(block), 1)
+        self.assertIn(f"\n\n{block}\n\n{REFUSES_HEADING}", text)
+
+    def test_the_wrap_up_starts_on_the_persons_words_alone(self):
+        """S-45. The first paragraph names three phrases and rules out a thank-you, a pause and a new subject."""
+
+        first = flat(wrapup_section().split("\n\n")[1])
+        for phrase in ('"that\'s all for today"', '"we\'re done"', '"let\'s stop here"',
+                       "asks you to wrap up",
+                       "A thank-you alone, a pause or a change of subject is not an ending."):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, first)
+
+    def test_the_skill_names_no_server_prompt_no_memory_and_no_always_allow(self):
+        """S-46. Guard. It passes on the unchanged tree and keeps the new blocks from naming them."""
+
+        files = [SKILL] + list(COMMANDS.values())
+        for path in files:
+            said = flat(path.read_text(encoding="utf-8"))
+            for phrase in ("summarize-session-into-facts", "Always allow", "Claude's memory",
+                           "your memory"):
+                with self.subTest(file=path.name, phrase=phrase):
+                    self.assertNotIn(phrase, said)
+
+    def test_three_refusals_are_told_once_in_a_conversation(self):
+        """S-47. `ac-skill-once` sits once, right after the relay paragraph, and names the three codes."""
+
+        text = skill_text()
+        block = BLOCKS["ac-skill-once"]
+        self.assertEqual(text.count(block), 1)
+        self.assertIn(f"{RELAY_END}\n\n{block}\n\n", text)
+        for code in ("insufficient_level", "no_branch", "repo_unconfirmed"):
+            with self.subTest(code=code):
+                self.assertIn(f"`{code}`", flat(block))
+
+    def test_a_missing_remember_is_told_only_when_the_person_asked(self):
+        """S-48. `ac-skill-missing-after` replaces the text that told every time."""
+
+        text = skill_text()
+        self.assertEqual(text.count(BLOCKS["ac-skill-missing-after"]), 1)
+        self.assertNotIn(BLOCKS["ac-skill-missing-before"], text)
+
+    def test_the_skill_promises_no_call_without_a_prompt(self):
+        """S-49. `ac-skill-prompt-after` replaces the paragraph that said the reads run without a prompt."""
+
+        text = skill_text()
+        self.assertEqual(text.count(BLOCKS["ac-skill-prompt-after"]), 1)
+        self.assertNotIn("they run without a prompt", flat(text))
+
+
+class RememberCommandText(unittest.TestCase):
+
+    def test_remember_reports_a_recorded_write_only_when_asked(self):
+        """S-50. `remember.md` is its planned file with step 4 replaced by `ac-remember-step4-after`."""
+
+        planned = BLOCKS["remember.md"] + "\n"
+        before = BLOCKS["ac-remember-step4-before"]
+        self.assertEqual(planned.count(before), 1)
+        self.assertEqual(command("remember"),
+                         planned.replace(before, BLOCKS["ac-remember-step4-after"]))
 
 
 class Prose(unittest.TestCase):

@@ -405,4 +405,87 @@ sends `[term:superseded_by]` and `[term:use_instead]` with no id. Then you
 cannot name the retired definition, so do not guess one.""",
     "M-before": r"""Hooks recall a repo's remembered facts into each session and post the transcript for fact extraction, a skill teaches when to recall and remember, and a connector reaches the Semantic.ly MCP mount. Installs in Claude Code and in Cowork.""",
     "M-after": r"""Hooks recall remembered facts into each session and post the transcript for fact extraction, against the repository a project's .semanticly file names or the default an organization admin set. A skill teaches when to recall and remember, and a connector reaches the Semantic.ly MCP mount. Installs in Claude Code and in Cowork.""",
+    "ac-skill-result-before": r"""The server writes that line. It names the repository the call read, then the
+basis, then the basis in words. Later `recall` calls on the same repository
+carry no line. A `remember` result names the repository and the branch it
+wrote to. Tell the person both after a write, and tell them which repository
+a `recall` used when they ask.""",
+    "ac-skill-result-after": r"""The server writes that line. It names the repository the call read, then the
+basis, then the basis in words. Later `recall` calls on the same repository
+carry no line. A `remember` result names the repository and the branch it
+wrote to. "Writing with `remember`" says when to tell the person. Tell them
+which repository a `recall` used when they ask.""",
+    "ac-skill-silent": r"""A save gets no receipt. When you call `remember` because something was
+settled, and the person did not ask for the write, say nothing about the call
+or its result. Do not announce it, confirm it or list what you saved. Go on
+with the conversation. When the person asked for the write, tell them in one
+sentence that it was recorded, with the repository and the branch the result
+names. Tell them both whenever they ask where a fact went.
+
+A save that did not happen is the exception, and you always tell the person
+about it. A refused `remember` call is handled as "What the server refuses,
+and what it lets through" and "Other refusals" say. Where a row has you send
+the call again, say nothing unless the write still fails. When a call fails
+with no refusal, as when the connector returns an error or no answer, tell
+the person in one sentence that the fact was not saved, and send it again
+only when they ask. Never say a fact was saved unless the result says
+`Recorded`.""",
+    "ac-skill-once": r"""Some refusals hold for the rest of the conversation. After
+`insufficient_level`, after `no_branch`, and after the person says no to
+`repo_unconfirmed`, another `remember` call would meet the same answer. Tell
+the person once, as the row says. After that, call `remember` only when the
+person asks for a write or says the cause is fixed.""",
+    "ac-skill-wrapup": r"""## Before a conversation ends
+
+A conversation is plainly ending when the person says so, as in "that's all
+for today", "we're done" or "let's stop here", or asks you to wrap up. A
+thank-you alone, a pause or a change of subject is not an ending.
+
+Skip this section when the plugin's opening context in a Claude Code session
+says that the plugin uploads this session's conversation for extraction.
+Semantic.ly then takes the session's facts from that upload.
+
+Then look back over this conversation for each decision, convention,
+constraint and definition that was clearly settled and that no `remember`
+call in it has sent. Use only what this conversation says. Send them with
+`remember`, in the same turn as your last reply.
+
+- Each one is its own object in `facts`, as one standalone statement.
+- Never send a summary of the conversation, and never join several
+  statements into one `body`. A wide statement is stored as one fact, and
+  nobody can review, replace or recall its parts.
+- Statements that share a topic go in one call. Another topic needs another
+  call, because every statement in a call shares `topics`.
+- Leave out what a `recall` in this conversation returned, because the
+  repository already holds it.
+- When nothing is left to save, call nothing.
+
+Say nothing about a save that worked, and tell the person about one that was
+refused or failed, as "Writing with `remember`" says.""",
+    "ac-skill-missing-before": r"""A session whose token cannot write is shown no `remember` or `ingest`. That is
+a property of the account and its token, and no setup step fixes it from
+inside the conversation. Never stand in for `remember` with another tool call.
+Tell the person the fact was not saved, and ask how they want to keep it.""",
+    "ac-skill-missing-after": r"""A session whose token cannot write is shown no `remember` or `ingest`. That is
+a property of the account and its token, and no setup step fixes it from
+inside the conversation. `recall` still works. Never stand in for `remember`
+with another tool call. When the person asks you to remember something, tell
+them the fact was not saved, and ask how they want to keep it. When something
+was settled and nobody asked for a write, say nothing about saving.""",
+    "ac-skill-prompt-before": r"""`recall`, `resolve_terms`, `list_repos` and `choose_repository` only read,
+and they run without a prompt. A pick in `choose_repository`'s picker is the
+person's own act, and it sets the repository for every conversation on the
+connection. Each `remember` call may ask the person for approval.""",
+    "ac-skill-prompt-after": r"""`recall`, `resolve_terms`, `list_repos` and `choose_repository` only read. A
+pick in `choose_repository`'s picker is the person's own act, and it sets the
+repository for every conversation on the connection. Any call may ask the
+person for approval, and the person decides that in the app. Never ask them
+to change that setting.""",
+    "ac-remember-step4-before": r"""4. Report back what the CLI prints. Its `Recorded` line names the branch and
+   the repository the fact went to, so tell the person both.""",
+    "ac-remember-step4-after": r"""4. When the person ran this command or asked for the write, report back what
+   the CLI prints. Its `Recorded` line names the branch and the repository the
+   fact went to, so tell them both. When you ran the command on your own
+   judgement, say nothing about a write that was recorded, and report only a
+   refusal or a failure.""",
 }
