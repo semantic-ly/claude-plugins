@@ -324,3 +324,24 @@ KEYCHAIN_NOT_READ = "The OS keychain (`{tool}`) did not read the token for `{rep
 CREDENTIAL_MANAGER_NOT_READ = (
     "The Windows Credential Manager did not read the token for `{repo}`."
 )
+
+# --- the token changes, plan §7.1 rows E8 to E11 and E13 ------------------------
+
+# The server's side of the mint cap and the 24-hour lifetime. The kickoff and the
+# owner's review name them, and the capture contract §6 step 2 and §7 give the
+# `429` answer's two forms of the wait. `TOKEN_SOURCES` holds each pin's source.
+TOKEN_EXPIRED = "token_expired"
+TOKEN_EXPIRED_STATUS = 401
+RATE_LIMITED = "rate_limited"
+RATE_LIMITED_STATUS = 429
+RETRY_AFTER_HEADER = "Retry-After"
+RETRY_AFTER_KEY = "retry_after_seconds"
+
+TOKEN_SOURCES = {
+    "TOKEN_EXPIRED": "the kickoff, plan §7.1 row E8",
+    "TOKEN_EXPIRED_STATUS": "the kickoff, plan §7.1 row E8. A mount's `401` at `initialize`, row E13",
+    "RATE_LIMITED": "the kickoff, plan §7.1 row E10. Capture contract §7, the `rate_limited` row",
+    "RATE_LIMITED_STATUS": "the kickoff, plan §7.1 row E10. The cap is 20 mints for each person in an hour",
+    "RETRY_AFTER_HEADER": "the kickoff, plan §7.1 row E10. Capture contract §6 step 2, whole seconds, never a date",
+    "RETRY_AFTER_KEY": "contract §7.1, top level of the body, plan §7.1 row E11. Capture contract §6 step 2 for the mint route",
+}

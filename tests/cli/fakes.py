@@ -406,6 +406,22 @@ def http_answer(status: int, body: object = None, headers: dict | None = None, *
     return entry
 
 
+def mint_rate_limited(seconds: int, message: str = "Too many tokens were requested.", *,
+                      header: bool = True, body: bool = True) -> dict:
+    """A script entry answering `POST /mcp/cli-token` with the mint cap's `429`.
+
+    The wait goes out as the `Retry-After` header, in whole seconds, and as
+    `retry_after_seconds` at the top level of the body beside `error`. Either
+    form can be left out with `header=False` or `body=False`.
+    """
+
+    payload: dict = {"error": {"code": contract.RATE_LIMITED, "message": message}}
+    if body:
+        payload[contract.RETRY_AFTER_KEY] = seconds
+    return http_answer(contract.RATE_LIMITED_STATUS, payload,
+                       {contract.RETRY_AFTER_HEADER: str(seconds)} if header else None)
+
+
 def stalled(entry: dict) -> dict:
     """`entry`, held back until the mount closes, then dropped unanswered."""
 

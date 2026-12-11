@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 import contract
+import fakes
 from test_semanticly import cli
 
 TESTDATA = Path(__file__).resolve().parents[1] / "testdata"
@@ -92,6 +93,43 @@ class CaptureMintStrings(unittest.TestCase):
             with self.subTest(constant=name):
                 self.assertEqual(getattr(cli, name, None), getattr(contract, name))
                 self.assertIn("{repo}", getattr(contract, name))
+
+
+class TokenPins(unittest.TestCase):
+    """C-273. The literals of the token changes, each held beside its source."""
+
+    def test_the_token_literals_are_pinned(self):
+        pins = {
+            "TOKEN_EXPIRED": "token_expired",
+            "TOKEN_EXPIRED_STATUS": 401,
+            "RATE_LIMITED": "rate_limited",
+            "RATE_LIMITED_STATUS": 429,
+            "RETRY_AFTER_HEADER": "Retry-After",
+            "RETRY_AFTER_KEY": "retry_after_seconds",
+        }
+        for name, value in pins.items():
+            with self.subTest(pin=name):
+                self.assertEqual(getattr(contract, name, None), value)
+        self.assertEqual(sorted(contract.TOKEN_SOURCES), sorted(pins))
+        for name, source in contract.TOKEN_SOURCES.items():
+            with self.subTest(source=name):
+                self.assertTrue(source.strip())
+
+    def test_a_fake_mint_answer_carries_the_wait_in_the_header_and_the_body(self):
+        entry = fakes.mint_rate_limited(42)
+        self.assertEqual(entry["status"], contract.RATE_LIMITED_STATUS)
+        self.assertEqual(entry["headers"], {contract.RETRY_AFTER_HEADER: "42"})
+        self.assertEqual(entry["body"]["error"]["code"], contract.RATE_LIMITED)
+        self.assertEqual(entry["body"][contract.RETRY_AFTER_KEY], 42)
+        self.assertNotIn(contract.RETRY_AFTER_KEY, entry["body"]["error"])
+
+    def test_a_fake_mint_answer_can_carry_one_form_of_the_wait_alone(self):
+        header_only = fakes.mint_rate_limited(7, body=False)
+        self.assertEqual(header_only["headers"], {contract.RETRY_AFTER_HEADER: "7"})
+        self.assertNotIn(contract.RETRY_AFTER_KEY, header_only["body"])
+        body_only = fakes.mint_rate_limited(7, header=False)
+        self.assertEqual(body_only["headers"], {})
+        self.assertEqual(body_only["body"][contract.RETRY_AFTER_KEY], 7)
 
 
 if __name__ == "__main__":
