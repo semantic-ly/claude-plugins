@@ -3141,7 +3141,7 @@ Why a Cowork task never mints today.
 - **Task 0 is split in two, by the owner's order of 2026-12-10.** Task 0.1 holds the token pins and waits on nothing. Task 0.2 holds the capture pins and the fixture copy, and waits for the server's `capture_verdicts.json`.
 - **Tasks 0.1 and 2 to 5 can be built now.** So can Tasks 1, 6, 7, 16, 17 and 19. None of them waits on the server's file, on a server answer or on an owner's answer.
 - **The owner unblocked Tasks 0.2, 14 and 15 on 2026-12-11.** The verdicts file is in the repository. The server answered S23, so Task 8 goes ahead on the REST route, and Task 18 is built as proposed.
-- **No task goes to review before the privacy audit.** The owner ordered `privacy-auditor` on the REST route change and the connector binding "before any task goes to review". It read the fifth revision, and the sixth folds its findings in (§12.6). It read the sixth, and the seventh folds those findings in (§12.7). **A narrow re-audit of the seventh revision comes next**, on the sections ruling 26, the owner's answers and the findings changed. The owner asked for it once the server gives its next hash and the plan is re-pinned. Building a task that is already accepted, behind its red tests, does not wait. Sending any task's work to its reviewers does.
+- **No task goes to review before the privacy audit.** The owner ordered `privacy-auditor` on the REST route change and the connector binding "before any task goes to review". It read the fifth revision, and the sixth folds its findings in (§12.6). It read the sixth, and the seventh folds those findings in (§12.7). It read the seventh, and the eighth folds those findings in. The coordinator checked the fixes for its two medium findings against the plan and the code. The owner accepted the eighth revision on 2026-12-11, so the audit gate is met, and each task now goes to the reviewers its own row names.
 - Every task that waits on nothing in this repository still builds against fakes, because the server has not built `connection`, the `notice`, `capture` or the new `ingest` description (§7.1).
 - No task commits to `main`, tags or publishes.
 
@@ -3156,18 +3156,18 @@ Why a Cowork task never mints today.
 | 5 | The hook roads and the privacy proofs for the tokens | Task 4 | accepted. Buildable now |
 | 6 | The skill and `remember.md` | nothing | accepted, changed. Buildable now |
 | 7 | `init` for a reader | Task 4 | accepted. Buildable now |
-| 8 | The session-start pass, the notice and the wait for `login` | Tasks 5, 7 and 14 | goes ahead, by the owner's word. Awaits the re-audit |
+| 8 | The session-start pass, the notice and the wait for `login` | Tasks 5, 7 and 14 | accepted. Buildable after Tasks 5, 7 and 14 |
 | 9 | The README | Tasks 5, 6, 7, 14 and 19 | accepted, changed. It waits on Task 14 for the `wrong_repo` clause of two blocks |
 | 10 | The eval pack | Task 1's result, the owner's word on the arms, and Tasks 6 and 19 | held |
 | 11 | Gate G4, the eval run | Task 10, and Tasks 6 and 19 installed where the run happens | held |
 | 12 | The full run, the re-audit and the plan sync | Tasks 2 to 9 and 14 to 19 | open |
 | 13 | The version | Task 12, the owner's word, and the server's Task 1.4 deployed (question S28, answered). The owner ruled on D122 that there is no early release | open |
-| 14 | The capture verdicts, the table, the state, the arming, `wrong_repo`, `client_fault` and `not_captured` on the upload's side | Tasks 0.2 and 4 | unblocked. Awaits the re-audit |
-| 15 | `capture_since`, the telling and the capture line | Tasks 8 and 14 | unblocked. Awaits the re-audit |
-| 16 | The Cowork replacement | Tasks 4 and 5 | awaits the re-audit. Buildable after Task 5 |
-| 17 | The connector's branch, for `login` and `init` | Task 4 | rewritten for rulings 24 to 26. Awaits the re-audit. Buildable after Task 4 |
-| 18 | Telling a failure in a Cowork task | Task 15 | accepted by the owner on 2026-12-11. Awaits the re-audit |
-| 19 | The `ingest` row | Task 6 | awaits the owner's word on question D132, at its default. Buildable after Task 6 |
+| 14 | The capture verdicts, the table, the state, the arming, `wrong_repo`, `client_fault` and `not_captured` on the upload's side | Tasks 0.2 and 4 | accepted. Buildable after Tasks 0.2 and 4 |
+| 15 | `capture_since`, the telling and the capture line | Tasks 8 and 14 | accepted. Buildable after Tasks 8 and 14 |
+| 16 | The Cowork replacement | Tasks 4 and 5 | accepted. Buildable after Task 5 |
+| 17 | The connector's branch, for `login` and `init` | Task 4 | accepted, rewritten for rulings 24 to 26. Buildable after Task 4. Its live check against the server waits for the server's Task 1.4 |
+| 18 | Telling a failure in a Cowork task | Task 15 | accepted. Buildable after Task 15 |
+| 19 | The `ingest` row | Task 6 | accepted. The owner approved D132. Buildable after Task 6 |
 
 - Task 16 came with the third revision, for the owner's ruling on A27. It follows the token tasks and does not change them. Task 2 still builds "nothing is minted for a Cowork repository with no record" (C-274). The fourth revision takes Task 14 out of its waits. Task 14 later adds the `signed_out` opening to this mint, as to every other.
 - Tasks 17, 18 and 19 came with the fourth revision.
