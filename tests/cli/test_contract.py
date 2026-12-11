@@ -225,7 +225,11 @@ class CaptureFakes(unittest.TestCase):
         self.assertEqual((bad["status"], bad["body"]["error"]["code"]), (400, "bad_json"))
         bound = fakes.client_binding_already_bound("agents/other")
         self.assertEqual((bound["status"], bound["body"]["error"]["code"]), (409, "already_bound"))
-        self.assertEqual(bound["body"]["error"]["branch"], "agents/other")
+        self.assertEqual(bound["body"]["branch"], "agents/other")
+        self.assertNotIn("branch", bound["body"]["error"])
+        self.assertEqual(bound["body"]["error"]["message"],
+                         "This connection already writes on agents/other in acme/support, so "
+                         "nothing changed. Send `\"replace\": true` to move it.")
 
     def test_a_mount_serves_the_rest_route_and_the_binding_put_from_a_script(self):
         context = "POST " + contract.CONTEXT_PATH.format(org="acme", repo="support")

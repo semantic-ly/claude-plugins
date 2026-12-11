@@ -359,6 +359,7 @@ CAPTURE_VERDICTS = {
     "repository": "one-shot",
     "commit": "8652a87ed5695ade30bbe2bebd3c3a95deb11638",
     "branch": "capture-rulings-server-plan",
+    "copied": "2026-12-11",
     "sha256": "f8e791f797d2fbcde8ceb3fa268cd257c57a06700bb78bbdf33ba35876b8442b",
 }
 
@@ -426,8 +427,15 @@ CLIENT_BINDING_BAD_JSON = "bad_json"
 CLIENT_BINDING_BAD_JSON_STATUS = 400
 CLIENT_BINDING_ALREADY_BOUND = "already_bound"
 CLIENT_BINDING_ALREADY_BOUND_STATUS = 409
-# `409 already_bound` names the current branch in this key.
+# `409 already_bound` names the current branch in this key, at the top level of
+# the body beside `error` (server plan Task 1.4).
 CLIENT_BINDING_ALREADY_BOUND_KEY = "branch"
+
+# The message of server plan Task 1.4. `{branch}` is the current branch.
+CLIENT_BINDING_ALREADY_BOUND_TEXT = (
+    "This connection already writes on {branch} in {org}/{repo}, so nothing changed. "
+    "Send `\"replace\": true` to move it."
+)
 
 # --- the MCP cover for a pinned token, plan §7.1 row E38 ------------------------
 
@@ -465,13 +473,14 @@ CAPTURE_SOURCES = {
     "BAD_SURFACE_STATUS": "capture contract §10 refusals table",
     "NO_BRANCH": "capture contract §1 and §6 step 1, `binding.go` `unboundRefusal`, plan §7.1 row E23",
     "NO_BRANCH_STATUS": "capture contract §1, §6 step 1. The message is `REFUSALS[\"no_branch\"]`",
-    "CLIENT_BINDING_PATH": "capture contract §2, plan §7.1 row E25",
+    "CLIENT_BINDING_PATH": "capture contract §2, and contract §8 for the full path, plan §7.1 row E25",
     "CLIENT_BINDING_REPLACE_KEY": "capture contract §2, plan §7.1 rows E25 and E34. Ruling 24",
     "CLIENT_BINDING_BAD_JSON": "capture contract §2, `client_bind.go:54`, plan §7.1 row E34. Until the server's Task 1.4 deploys",
     "CLIENT_BINDING_BAD_JSON_STATUS": "capture contract §2, `400 bad_json`",
     "CLIENT_BINDING_ALREADY_BOUND": "capture contract §2, plan §7.1 row E34",
     "CLIENT_BINDING_ALREADY_BOUND_STATUS": "capture contract §2, `409 already_bound`",
-    "CLIENT_BINDING_ALREADY_BOUND_KEY": "capture contract §2, \"naming the current branch in `branch`\". Its place in the body is not fixed",
+    "CLIENT_BINDING_ALREADY_BOUND_TEXT": "server plan Task 1.4, the handler's sentence",
+    "CLIENT_BINDING_ALREADY_BOUND_KEY": "capture contract §2, \"naming the current branch in `branch`\". Server plan Task 1.4, top level beside `error`",
     "WRONG_REPO": "capture contract §7, the `wrong_repo` row, plan §7.1 row E28",
     "WRONG_REPO_STATUS": "plan §5.15 and §7.1 row E38, \"Only REST answers `403 wrong_repo`\"",
     "MCP_PINNED_ELSEWHERE_CODE": "plan §7.1 row E38, the coordinator's reading of `auth_bridge.go:458-461`. No contract states it",

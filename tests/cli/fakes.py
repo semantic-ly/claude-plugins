@@ -544,10 +544,15 @@ def context_answer(level: str = "write", *, connection: object = ABSENT,
     return http_answer(200, body)
 
 
-def rest_refusal(status: int, code: str, message: str, inside: dict | None = None) -> dict:
-    """A script entry answering a REST route with `{"error": {"code", "message"}}`."""
+def rest_refusal(status: int, code: str, message: str, inside: dict | None = None,
+                 beside: dict | None = None) -> dict:
+    """A script entry answering a REST route with `{"error": {"code", "message"}}`.
 
-    return http_answer(status, {"error": {"code": code, "message": message, **(inside or {})}})
+    `inside` adds fields within `error`, and `beside` adds them at the top level.
+    """
+
+    return http_answer(status, {"error": {"code": code, "message": message, **(inside or {})},
+                                **(beside or {})})
 
 
 def context_no_branch(org: str = "acme", slug: str = "support", url: str = "https://console.test",
@@ -564,14 +569,20 @@ def context_no_branch(org: str = "acme", slug: str = "support", url: str = "http
 
 
 def context_bad_surface() -> dict:
-    """The `422 bad_surface` the REST `/context` route answers to a `source_surface` it refuses."""
+    """The `422 bad_surface` the REST `/context` route answers to a `source_surface` it refuses.
+
+    The message is a stand-in, not the server's bytes, so no test pins it.
+    """
 
     return rest_refusal(contract.BAD_SURFACE_STATUS, contract.BAD_SURFACE,
                         "source_surface must be 1 to 32 lowercase letters, digits or hyphens.")
 
 
 def context_bad_capture_since() -> dict:
-    """The `422 bad_capture_since` the REST `/context` route answers to a malformed time."""
+    """The `422 bad_capture_since` the REST `/context` route answers to a malformed time.
+
+    The message is a stand-in, not the server's bytes, so no test pins it.
+    """
 
     return rest_refusal(contract.BAD_CAPTURE_SINCE_STATUS, contract.BAD_CAPTURE_SINCE,
                         "capture_since must be an RFC 3339 time.")
@@ -611,22 +622,28 @@ def client_binding_bound(branch: str = "agents/tester/claude-code",
 
 
 def client_binding_bad_json() -> dict:
-    """The `400 bad_json` a server before the Task 1.4 deploy answers to a body with `replace`."""
+    """The `400 bad_json` a server before the Task 1.4 deploy answers to a body with `replace`.
+
+    The message is a stand-in, not the server's bytes, so no test pins it.
+    """
 
     return rest_refusal(contract.CLIENT_BINDING_BAD_JSON_STATUS, contract.CLIENT_BINDING_BAD_JSON,
                         "The request body is not the JSON this route reads.")
 
 
-def client_binding_already_bound(current: str = "agents/tester/other") -> dict:
+def client_binding_already_bound(current: str = "agents/tester/other", org: str = "acme",
+                                 repo: str = "support") -> dict:
     """The `409 already_bound` of `PUT …/client-binding` over another binding, with no `replace`.
 
-    The current branch goes in `error.branch`.
+    The current branch goes in `branch`, beside `error`. The message is the
+    sentence of server plan Task 1.4.
     """
 
     return rest_refusal(contract.CLIENT_BINDING_ALREADY_BOUND_STATUS,
                         contract.CLIENT_BINDING_ALREADY_BOUND,
-                        "This connection is bound to another branch.",
-                        {contract.CLIENT_BINDING_ALREADY_BOUND_KEY: current})
+                        contract.CLIENT_BINDING_ALREADY_BOUND_TEXT.format(
+                            branch=current, org=org, repo=repo),
+                        beside={contract.CLIENT_BINDING_ALREADY_BOUND_KEY: current})
 
 
 class Wire(NamedTuple):
