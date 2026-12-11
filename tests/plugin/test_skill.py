@@ -310,7 +310,14 @@ class PlannedText(unittest.TestCase):
     def test_each_command_is_its_planned_file_byte_for_byte(self):
         for name in COMMANDS:
             with self.subTest(command=name):
-                self.assertEqual(command(name), BLOCKS[f"{name}.md"] + "\n")
+                planned = BLOCKS[f"{name}.md"] + "\n"
+
+                # S-50 replaces remember's step 4 (Task 6).
+
+                if name == "remember":
+                    planned = planned.replace(BLOCKS["ac-remember-step4-before"],
+                                              BLOCKS["ac-remember-step4-after"])
+                self.assertEqual(command(name), planned)
 
 
 class SkillText(unittest.TestCase):

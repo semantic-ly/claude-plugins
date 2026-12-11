@@ -21,10 +21,11 @@ picker, a sixth, `choose_repository`, shows it.
 | `list_repos` | When the person asks which repositories they can use, or which one a call uses when it names none. |
 | `choose_repository` | Never in Claude Code. In Cowork or a chat in Claude.ai or Claude Desktop, call it with no arguments when the person asks to choose or change the repository a call uses when it names none, or when no line follows `[end repositories]` in `list_repos`' result. It shows the person a picker beside the same list, and the person picks, never you. Not every connection has it. |
 
-`recall`, `resolve_terms`, `list_repos` and `choose_repository` only read,
-and they run without a prompt. A pick in `choose_repository`'s picker is the
-person's own act, and it sets the repository for every conversation on the
-connection. Each `remember` call may ask the person for approval.
+`recall`, `resolve_terms`, `list_repos` and `choose_repository` only read. A
+pick in `choose_repository`'s picker is the person's own act, and it sets the
+repository for every conversation on the connection. Any call may ask the
+person for approval, and the person decides that in the app. Never ask them
+to change that setting.
 
 ## The repository
 
@@ -101,8 +102,8 @@ everything else in the result.
 The server writes that line. It names the repository the call read, then the
 basis, then the basis in words. Later `recall` calls on the same repository
 carry no line. A `remember` result names the repository and the branch it
-wrote to. Tell the person both after a write, and tell them which repository
-a `recall` used when they ask.
+wrote to. "Writing with `remember`" says when to tell the person. Tell them
+which repository a `recall` used when they ask.
 
 The basis says why the server used the repository.
 
@@ -192,6 +193,22 @@ that, call it when a decision, convention, constraint or definition was clearly
 settled. Skip what was tried, what is true only today, and what the
 conversation only read back.
 
+A save gets no receipt. When you call `remember` because something was
+settled, and the person did not ask for the write, say nothing about the call
+or its result. Do not announce it, confirm it or list what you saved. Go on
+with the conversation. When the person asked for the write, tell them in one
+sentence that it was recorded, with the repository and the branch the result
+names. Tell them both whenever they ask where a fact went.
+
+A save that did not happen is the exception, and you always tell the person
+about it. A refused `remember` call is handled as "What the server refuses,
+and what it lets through" and "Other refusals" say. Where a row has you send
+the call again, say nothing unless the write still fails. When a call fails
+with no refusal, as when the connector returns an error or no answer, tell
+the person in one sentence that the fact was not saved, and send it again
+only when they ask. Never say a fact was saved unless the result says
+`Recorded`.
+
 Each statement is one object in `facts`, and its `body` must make sense months
 later to a reader with none of this conversation. Resolve every pronoun and
 name the thing. Each object carries its own fields where the conversation gave
@@ -233,6 +250,34 @@ lands on this connection's branch of the repository the server used, and the
 result names both. `recall` shows the fact marked `UNREVIEWED` until somebody
 reviews it.
 
+## Before a conversation ends
+
+A conversation is plainly ending when the person says so, as in "that's all
+for today", "we're done" or "let's stop here", or asks you to wrap up. A
+thank-you alone, a pause or a change of subject is not an ending.
+
+Skip this section when the plugin's opening context in a Claude Code session
+says that the plugin uploads this session's conversation for extraction.
+Semantic.ly then takes the session's facts from that upload.
+
+Then look back over this conversation for each decision, convention,
+constraint and definition that was clearly settled and that no `remember`
+call in it has sent. Use only what this conversation says. Send them with
+`remember`, in the same turn as your last reply.
+
+- Each one is its own object in `facts`, as one standalone statement.
+- Never send a summary of the conversation, and never join several
+  statements into one `body`. A wide statement is stored as one fact, and
+  nobody can review, replace or recall its parts.
+- Statements that share a topic go in one call. Another topic needs another
+  call, because every statement in a call shares `topics`.
+- Leave out what a `recall` in this conversation returned, because the
+  repository already holds it.
+- When nothing is left to save, call nothing.
+
+Say nothing about a save that worked, and tell the person about one that was
+refused or failed, as "Writing with `remember`" says.
+
 ## What the server refuses, and what it lets through
 
 The server refuses secret shapes that announce themselves through a fixed
@@ -265,9 +310,17 @@ A refusal's text starts with its code.
 Relay any other refusal to the person in the server's own words, with its
 link when it carries one, and do not retry it.
 
+Some refusals hold for the rest of the conversation. After
+`insufficient_level`, after `no_branch`, and after the person says no to
+`repo_unconfirmed`, another `remember` call would meet the same answer. Tell
+the person once, as the row says. After that, call `remember` only when the
+person asks for a write or says the cause is fixed.
+
 ## When `remember` is missing
 
 A session whose token cannot write is shown no `remember` or `ingest`. That is
 a property of the account and its token, and no setup step fixes it from
-inside the conversation. Never stand in for `remember` with another tool call.
-Tell the person the fact was not saved, and ask how they want to keep it.
+inside the conversation. `recall` still works. Never stand in for `remember`
+with another tool call. When the person asks you to remember something, tell
+them the fact was not saved, and ask how they want to keep it. When something
+was settled and nobody asked for a write, say nothing about saving.

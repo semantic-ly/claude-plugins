@@ -49,8 +49,11 @@ Do it in four steps.
    Leave out `--repo`. The CLI takes the repository from the project's
    `.semanticly` file, or else from the default an organization admin set for
    the person, and it never guesses one.
-4. Report back what the CLI prints. Its `Recorded` line names the branch and
-   the repository the fact went to, so tell the person both.
+4. When the person ran this command or asked for the write, report back what
+   the CLI prints. Its `Recorded` line names the branch and the repository the
+   fact went to, so tell them both. When you ran the command on your own
+   judgement, say nothing about a write that was recorded, and report only a
+   refusal or a failure.
 
 The fact lands on this connection's branch, and recall shows it marked
 `UNREVIEWED` until somebody reviews it.
