@@ -7,7 +7,9 @@ three command files and the manifest description are whole values. The command
 blocks omit the plan's `disable-model-invocation: true` line (D89).
 
 The `22-skill-read` pair holds the whole paragraph. Its after value keeps the
-plan's first line and wraps the rest at the skill's width (Task 22.4).
+plan's first line and wraps the rest at the skill's width (Task 22.4). It and
+`S5` are kept as the record. `ac-skill-prompt` and `ac-skill-result` replace them,
+and no test reads them.
 
 Each command's first `choose_repository` call says "with no arguments" (the Task
 15 re-audit fix round's K3). The rest of that paragraph rewraps at 78. The

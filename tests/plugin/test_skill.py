@@ -282,6 +282,10 @@ SKILL_BLOCKS = ("S1", "S2a", "S2b", "S3", "S4", "S6a", "S6b", "S7", "S8",
                 "23-skill-rows", "23-skill-never",
                 "ac-skill-result", "ac-skill-silent", "ac-skill-once", "ac-skill-wrapup",
                 "ac-skill-missing", "ac-skill-prompt")
+
+# Retired by Task 6. `ac-skill-result` replaces S5 and `ac-skill-prompt` replaces 22-skill-read.
+
+SUPERSEDED_BLOCKS = ("S5", "22-skill-read")
 BASES = ("named", "chosen", "member_default", "org_default", "only_repo")
 NEW_REFUSALS = ("repo_unresolved", "repo_unconfirmed", "branch_pending", "insufficient_level")
 
