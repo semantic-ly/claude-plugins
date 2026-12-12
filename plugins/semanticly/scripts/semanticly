@@ -576,6 +576,7 @@ class ApiError(CliError):
 
     `status` is the HTTP status, or None for a tool's `isError` result, which
     arrives on a 200. `payload` keeps the envelope for `--json` callers.
+    `carried` is True when the refused request held a tool call's arguments.
     """
 
     exit_code = EXIT_API
@@ -596,6 +597,7 @@ class ApiError(CliError):
         self.status = status
         self.code = code
         self.payload = payload
+        self.carried = False
 
     def drop_remedy(self) -> None:
         """Print this refusal as the server worded it, with no remedy after it."""
@@ -1927,15 +1929,22 @@ class McpClient:
         request_id = self.next_id
         body = {"method": "tools/call", "params": {"name": tool, "arguments": arguments},
                 "id": request_id}
-        with self.post(body) as resp:
-            result = rpc_result(read_rpc_response(resp, request_id))
-        structured = result.get("structuredContent")
-        structured = structured if isinstance(structured, dict) else {}
-        text = tool_text(result)
-        if result.get("isError"):
-            envelope = structured if isinstance(structured.get("error"), dict) else {
-                "error": {"code": "tool_error", "message": text}}
-            raise ApiError(None, envelope)
+        try:
+            with self.post(body) as resp:
+                result = rpc_result(read_rpc_response(resp, request_id))
+            structured = result.get("structuredContent")
+            structured = structured if isinstance(structured, dict) else {}
+            text = tool_text(result)
+            if result.get("isError"):
+                envelope = structured if isinstance(structured.get("error"), dict) else {
+                    "error": {"code": "tool_error", "message": text}}
+                raise ApiError(None, envelope)
+        except ApiError as exc:
+
+            # The refused request held the arguments, so a caller must not send them again.
+
+            exc.carried = True
+            raise
         return text, structured
 
     def close(self) -> None:
@@ -3767,10 +3776,11 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
     call again. A delete that fails, or that reads back a token, relays the
     refusal and mints nothing. Under a default the token is deleted and
     nothing is minted. A `recall` (`recall`) goes once more under the
-    sign-in token, and every other call relays the refusal. A `recall` that
-    the tool refused, with no status, carried its query, so it takes the arm
-    and is never sent again. A `recall` whose re-mint fails relays the
-    refusal it met. A second expiry is relayed as it came.
+    sign-in token, and every other call relays the refusal. A `recall`
+    refused at `tools/call`, by an HTTP status or by the tool, carried its
+    query (`ApiError.carried`), so it takes the arm and is never sent again.
+    A `recall` whose re-mint fails relays the refusal it met. A second
+    expiry is relayed as it came.
 
     The arm's own line prints once the arm is done, and before the resend's
     own failure. A refusal relayed at the arm, and a second expiry, carry it
@@ -3831,7 +3841,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
     went under is used as it is.
     """
 
-    once = not (recall and refusal.status is None)
+    once = not (recall and refusal.carried)
     try:
         held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
     except CliError:
