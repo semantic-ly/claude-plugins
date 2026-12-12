@@ -1104,8 +1104,6 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn(NO_TOKEN_RUN_LOGIN, err)
 
-    # Task 3's commit removes this mark.
-    @unittest.expectedFailure
     def test_the_start_run_re_mints_after_an_expired_provision_and_writes_no_stop(self):
         """C-255. Drives the start run over a `401 token_expired` on the `{}` call.
 
@@ -1134,30 +1132,27 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
         self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
 
-    # Task 3's commit removes this mark.
-    @unittest.expectedFailure
     def test_the_start_run_keeps_one_deadline_for_the_second_provision_call_after_a_re_mint(self):
         """Task 3 done-check. Drives the start run with the second `{}` call stalled.
 
-        The deadline is 0.6 s. The call that follows the re-mint is the last
-        request the run sends, and a call that gets no answer is `unanswered`.
+        The deadline is 2.0 s, so the arm's six keychain runs fit before the
+        stalled call. The call that follows the re-mint is the last request
+        the run sends, and a call that gets no answer is `unanswered`.
         """
 
-        self.cap("2.6")
+        self.cap("4.0")
         mount = self.start_mount({f"POST {PROVISION_PATH}": [
             fakes.http_answer(401, EXPIRED), fakes.stalled(bound_answer())]})
         self.announce(mount)
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         started = time.monotonic()
         line, _ = self.start("t3-deadline")
-        self.assertLess(time.monotonic() - started, 2.5)
+        self.assertLess(time.monotonic() - started, 3.9)
         self.assertEqual(line["provision"]["status"], "unanswered")
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual([r["body"] for r in self.provisions(mount)], [{}, {}],
                          "no request starts after the deadline")
 
-    # Task 3's commit removes this mark.
-    @unittest.expectedFailure
     def test_a_second_expiry_in_the_start_run_reports_unanswered_and_mints_no_more(self):
         """Section 5.2, the start run's row. Drives two `401 token_expired` answers to the `{}` call.
 

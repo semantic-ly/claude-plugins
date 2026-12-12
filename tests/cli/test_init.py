@@ -378,8 +378,6 @@ class InteractiveInitTests(InitTestCase):
                          [f"Bearer {REPO_SECRET}"])
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
 
-    # Task 3's commit removes this mark.
-    @unittest.expectedFailure
     def test_init_in_a_terminal_re_mints_when_the_held_token_expired(self):
         """C-257. Drives `init_interactive`'s `list_branches` over a `401 token_expired`.
 

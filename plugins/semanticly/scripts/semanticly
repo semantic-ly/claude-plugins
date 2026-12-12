@@ -690,7 +690,9 @@ class Config:
     by a command whose repository came from a default, and `token_for` words
     its refusal by it. `deadline` is a `time.monotonic` value after which no
     request starts, and none is set by default. `reminted` is set once the
-    expiry arm has run, so it runs once per run.
+    expiry arm has run, so it runs once per run. `unscoped` is the sign-in
+    token the start run's lookup read, kept so a re-mint in the same run
+    reads the keychain once less.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -705,6 +707,7 @@ class Config:
         self.under_default = False
         self.deadline: float | None = None
         self.reminted = False
+        self.unscoped = ""
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -2853,6 +2856,7 @@ def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
 
     try:
         token = token_for(cfg, None)
+        cfg.unscoped = token
     except NotSignedIn:
         return no_default("not_signed_in")
     except KeychainTimeout as exc:
@@ -2902,9 +2906,10 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     that a failed delete, a reader and SEMANTICLY_TOKEN each end the run's
     work, with no mint and no provision call. Otherwise the run mints the
     repository's token when the keychain holds none and no mint stop
-    stands, and at `write` or above sends the `{}` call once and, in the run
-    that minted, the connector's call once. Nothing polls and no failure
-    fails the run. A keychain call that did not finish or did not read, a
+    stands, and at `write` or above sends the `{}` call and, in the run
+    that minted, the connector's call once. A `{}` call refused
+    `token_expired` is sent once more after one re-mint
+    (`resend_after_expiry`). Nothing polls and no failure fails the run. A keychain call that did not finish or did not read, a
     mint lock not had by the deadline and a lock file not made are
     `unanswered`, or `reader` for a reader, and send no mint.
     """
@@ -2937,7 +2942,12 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     try:
         status, answer = api(cfg, "POST", path, {})
     except ApiError as exc:
-        return refused_provision(cfg, repo, exc)
+        if exc.code not in EXPIRED_TOKEN_CODES:
+            return refused_provision(cfg, repo, exc)
+        resent = resend_after_expiry(cfg, repo, path, exc)
+        if isinstance(resent, dict):
+            return resent
+        status, answer = resent
     except (CliError, OSError) as exc:
         say_failure(cfg, exc)
         return provision_status("unanswered")
@@ -2955,6 +2965,90 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         except (CliError, OSError) as exc:
             say_failure(cfg, exc)
     return outcome
+
+
+def resend_after_expiry(cfg: Config, repo: str, path: str,
+                        refusal: ApiError) -> tuple[int, object] | dict:
+    """The answer to the `{}` call sent once more after an expiry, or a `provision` object.
+
+    `renewed_start_token` renews the token once, and `{}` goes again under it
+    with the run's one deadline. A refusal the arm does not answer, a second
+    expiry, a keychain call or lock that ran late and a resend with no
+    answer are `unanswered`. A re-mint that left no token is `no_token`. No
+    expiry writes a stop. Any other refusal of the second call is
+    `refused_provision`'s. A second expiry is said without the `login`
+    remedy, because the next session start requests a token.
+    """
+
+    try:
+        token, deleted = renewed_start_token(cfg, repo, refusal)
+    except KeychainTimeout:
+        say(KEYCHAIN_TIMED_OUT.format(repo=repo))
+        return provision_status("unanswered")
+    except MintLockLate:
+        say(MINT_LOCK_TIMED_OUT.format(repo=repo))
+        return provision_status("unanswered")
+    except (KeychainUnread, MintLockUnwritten) as exc:
+        say_failure(cfg, exc)
+        return provision_status("unanswered")
+    except (CliError, OSError) as exc:
+        say_failure(cfg, exc)
+        return provision_status("no_token")
+    if token is None:
+        if deleted:
+            return provision_status("no_token")
+        if refusal.trailer:
+            say(refusal.trailer)
+        else:
+            say_failure(cfg, refusal)
+        return provision_status("unanswered")
+    cfg.token = token
+    try:
+        return api(cfg, "POST", path, {})
+    except ApiError as exc:
+        if exc.code not in EXPIRED_TOKEN_CODES:
+            return refused_provision(cfg, repo, exc)
+        exc.drop_remedy()
+        say_failure(cfg, exc)
+    except (CliError, OSError) as exc:
+        say_failure(cfg, exc)
+    return provision_status("unanswered")
+
+
+def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str | None, bool]:
+    """`(token, deleted)` for the `{}` call's second send, found under the mint's lock.
+
+    The token is None when the refusal is relayed, and `deleted` is then True
+    when this run deleted the held token and the mint left none. A token the
+    keychain now holds that is not the one the call went under was stored by
+    another run, so it is used with no delete and no mint. A road that
+    `expiry_road` does not call a default, a token inside EXPIRY_FLOOR and a
+    delete that did not take relay with nothing deleted, and the floor sets
+    `refusal.trailer`. Every other case deletes the token and mints as
+    `start_mint` does, with no second read of a keychain the delete just
+    read back empty.
+    """
+
+    with mint_lock(lock_wait_bound(cfg.deadline)):
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+        if not held:
+            return None, False
+        if held != cfg.token:
+            return held, False
+        if expiry_road(cfg, repo, DEFAULT_SURFACE, held=held) != "default":
+            return None, False
+        if inside_expiry_floor(cfg, repo):
+            refusal.trailer = EXPIRY_FLOOR_LINE.format(repo=repo)
+            return None, False
+        try:
+            if not keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline):
+                return None, False
+        except KeychainTimeout:
+            raise
+        except CliError:
+            return None, False
+        token, _ = mint_and_keep(cfg, repo)
+        return token, True
 
 
 def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
@@ -3024,7 +3118,17 @@ def start_mint(cfg: Config, repo: str) -> tuple[str | None, bool]:
     held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
     if held:
         return held, False
-    cfg.token = token_for(cfg, None)
+    return mint_and_keep(cfg, repo)
+
+
+def mint_and_keep(cfg: Config, repo: str) -> tuple[str | None, bool]:
+    """`start_mint`'s mint and store, for a caller that holds the lock and knows none is stored.
+
+    It leaves the unscoped token in `cfg.token`. A token the keychain did not
+    store gives none, says so and writes the mint stop.
+    """
+
+    cfg.token = cfg.unscoped or token_for(cfg, None)
     token = request_repo_token(cfg, repo)
     try:
         keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)
@@ -4208,7 +4312,9 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     `.semanticly` is written once the branch is bound, being created or
     refused, and never on a run that binds nothing. The repository's
     token is minted only when the keychain holds none or a mint stop stands
-    for it, and every call after the listing goes under it. On a server with
+    for it, and every call after the listing goes under it. A listing refused
+    `token_expired` for a held token takes one re-mint and is sent once more,
+    unless the token was minted within EXPIRY_FLOOR. On a server with
     this round the list opens with a row that provisions the person's own
     branch.
     """
@@ -4223,7 +4329,14 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     held = None if stopped else keychain_get(repo, origin=cfg.api_url)
     cfg.token = held or mint_repo_token(
         cfg, repo, before=readable_token(cfg, repo) if stopped else None)
-    branches = list_branches(cfg, repo)
+    try:
+        branches = list_branches(cfg, repo)
+    except ApiError as refusal:
+        if not held or refusal.code not in EXPIRED_TOKEN_CODES:
+            raise
+        cfg.token = token_for(cfg, None)
+        cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
+        branches = list_branches(cfg, repo)
     own_row = "resolved" in body
     print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
     print_create_hint(cfg, repo)
@@ -4389,14 +4502,17 @@ def request_repo_token(cfg: Config, repo: str) -> str:
     return token
 
 
-def mint_repo_token(cfg: Config, repo: str, *, before: str | None) -> str:
+def mint_repo_token(cfg: Config, repo: str, *, before: str | None,
+                    refused: ApiError | None = None) -> str:
     """Mint `repo`'s token, store it, and clear the mint stop for its account.
 
     It all runs under the mint's lock, waited for up to `lock_wait` seconds.
     `before` is the token held before the wait. A token held once the lock
     is had that is not `before` was stored by another run meanwhile, so it
     is used with no mint. A lock not had raises MINT_LOCK_HELD and requests
-    nothing.
+    nothing. With `refused`, the expiry `before` met, a `before` recorded
+    inside EXPIRY_FLOOR is kept, nothing is minted, and `refused` is raised
+    with the floor's line as its `trailer`.
     """
 
     try:
@@ -4405,6 +4521,9 @@ def mint_repo_token(cfg: Config, repo: str, *, before: str | None) -> str:
             if held and held != before:
                 token = held
             else:
+                if refused is not None and inside_expiry_floor(cfg, repo):
+                    refused.trailer = EXPIRY_FLOOR_LINE.format(repo=repo)
+                    raise refused
                 token = request_repo_token(cfg, repo)
                 keychain_set(repo, token, origin=cfg.api_url)
                 record_mint_time(cfg, repo)
