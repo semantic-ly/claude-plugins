@@ -1639,6 +1639,8 @@ class ExpiryTests(CaptureMintTestCase):
             self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
             self.assertEqual(self.mints(mount), [])
             self.assertIsNone(self.held(mount), "the expired token is still held")
+            self.assertEqual(err.strip().splitlines()[-1], EXPIRED_DEFAULT_LINE.format(repo=REPO),
+                             "the default line is not the run's last stderr line")
         with self.subTest(source="SEMANTICLY_TOKEN"), expiry_codes(EXPIRED_CODE):
             mount = self.start({"ingest": fakes.http_answer(401, EXPIRED)})
             self.hold(mount, OLD_SECRET)
@@ -1708,6 +1710,138 @@ class ExpiryTests(CaptureMintTestCase):
                 self.assertEqual(self.sequence(mount), ["list_repos", "mint", "ingest", "ingest"])
                 self.assertEqual(self.held(mount), REPO_SECRET)
                 self.shim.forget("semanticly", self.account(mount))
+
+class ExpiryScopeTests(CaptureMintTestCase):
+    """Which expiries take the default road, and what each relayed refusal says.
+
+    A hook runs `--repo` for the announced default with no `.semanticly`,
+    which is the default road. A hand run for any other repository is not.
+    """
+
+    OTHER_DEFAULT = {"repo": "acme/docs", "repo_basis": "org_default"}
+    FACT = "Refunds take 30 days."
+
+    def prepared(self) -> Path:
+        path = self.home / "slice.json"
+        path.write_text(json.dumps(FIXTURE["wire"]), encoding="utf-8")
+        return path
+
+    def commands(self, repo: str | None) -> dict[str, list[str]]:
+        flags = ["--repo", repo] if repo else []
+        return {
+            "recall": ["recall", *flags, "refunds"],
+            "remember": ["remember", *flags, self.FACT],
+            "ingest": ["ingest", *flags, "--session-id", SESSION, "--file", str(self.prepared())],
+        }
+
+    def refusal_line(self, err: str) -> str:
+        [line] = [line for line in err.splitlines() if EXPIRED_CODE in line]
+        return line
+
+    def test_a_hand_run_for_a_repository_that_is_not_the_announced_default_deletes_and_mints_nothing(self):
+        """Item 8. Drives `expiry_road` for `--repo` naming a repository with no announcement.
+
+        There is no `.semanticly`, and the announced default is another
+        repository, so the run is not on the default road. The refusal is
+        relayed with the remedy and the keychain is left alone.
+        """
+
+        for tool, argv in self.commands(REPO).items():
+            with self.subTest(tool=tool):
+                mount = self.start({"initialize": fakes.http_answer(401, EXPIRED)},
+                                   resolved=self.OTHER_DEFAULT, bind=None)
+                self.announce(mount, repo="acme/docs")
+                self.hold(mount, OLD_SECRET)
+                before = len(self.shim.deletes())
+                code, _, err = self.run_cli(argv)
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(len(self.shim.deletes()), before, "the token was deleted")
+                self.assertEqual(self.mints(mount), [], "a mint was sent")
+                self.assertNotIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), err)
+                self.assertIn(LOGIN_REMEDY, self.refusal_line(err))
+                self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_a_refusal_relayed_after_a_default_road_delete_carries_no_remedy(self):
+        """Item 14. Drives the default road for `ingest` and `remember`, and the roads that keep the remedy.
+
+        After the delete the next session start mints the token, so the
+        refusal must not send the person to `login`. The floor's relay and a
+        run under `SEMANTICLY_TOKEN` keep the remedy.
+        """
+
+        for tool in ("ingest", "remember"):
+            with self.subTest(road="the default road", tool=tool):
+
+                # The first session is the default's lookup. The next one is refused.
+
+                mount = self.start({"initialize": [{}, fakes.http_answer(401, EXPIRED)]},
+                                   resolved=ORG_DEFAULT, repo_token=True, bind=None)
+                self.announce(mount)
+                code, _, err = self.run_cli(self.commands(None)[tool])
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), err)
+                self.assertIsNone(self.held(mount), "the expired token is still held")
+                self.assertNotIn(LOGIN_REMEDY, self.refusal_line(err))
+        with self.subTest(road="the floor"):
+            mount = self.start({"initialize": fakes.http_answer(401, EXPIRED)})
+            self.hold(mount, OLD_SECRET)
+            (self.home / "mint-times.json").write_text(
+                json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+            code, _, err = self.run_cli(self.commands(REPO)["ingest"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertIn(EXPIRY_FLOOR_LINE.format(repo=REPO), err)
+            self.assertIn(LOGIN_REMEDY, self.refusal_line(err))
+        with self.subTest(road="SEMANTICLY_TOKEN"):
+            mount = self.start({"initialize": fakes.http_answer(401, EXPIRED)})
+            os.environ["SEMANTICLY_TOKEN"] = ENV_SECRET
+            self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+            code, _, err = self.run_cli(self.commands(REPO)["ingest"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertIn(LOGIN_REMEDY, self.refusal_line(err))
+
+
+class MintRecordTests(CaptureMintTestCase):
+    """What `mint-times.json` may hold. A value that is no usable time reads as no record."""
+
+    def expire_with_record(self, value):
+        """An upload refused as expired, for a token whose recorded time is `value`."""
+
+        mount = self.start({"ingest": [cursor_answer(None), fakes.http_answer(401, EXPIRED),
+                                       cursor_answer(None),
+                                       fakes.tool_result("Accepted.", ACCEPTED)]})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {self.account(mount): value}}), encoding="utf-8")
+        try:
+            code, out, err = self.ingest_transcript()
+        except Exception as exc:
+            self.fail(f"the run raised {exc!r} for the record {value!r}")
+        return mount, code, out, err
+
+    def assert_treated_as_old(self, value) -> None:
+        before = len(self.shim.deletes())
+        mount, code, out, err = self.expire_with_record(value)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.shim.deletes()), before + 1, "the token was kept")
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertNotIn(EXPIRY_FLOOR_LINE.format(repo=REPO), err)
+
+    def test_a_huge_integer_in_the_mint_times_reads_as_no_record(self):
+        """Item 3. Drives `inside_expiry_floor` with `10**400`, which no float holds."""
+
+        self.assert_treated_as_old(10**400)
+
+    def test_a_future_date_a_string_a_boolean_and_nan_in_the_mint_times_each_read_as_old(self):
+        """Item 12. Drives `inside_expiry_floor` with each record that is no past time."""
+
+        cases = {"a future time": time.time() + 7200, "a string": "yesterday",
+                 "true": True, "NaN": float("nan")}
+        for name, value in cases.items():
+            with self.subTest(record=name):
+                self.assert_treated_as_old(value)
+
 
 class ExpiryArmTests(CaptureMintTestCase):
     """Task 15.184 step 5 in the arms the transcript test does not reach."""

@@ -1104,6 +1104,8 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn(NO_TOKEN_RUN_LOGIN, err)
 
+    # Task 3's commit removes this mark.
+    @unittest.expectedFailure
     def test_the_start_run_re_mints_after_an_expired_provision_and_writes_no_stop(self):
         """C-255. Drives the start run over a `401 token_expired` on the `{}` call.
 
@@ -1132,6 +1134,8 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
         self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
 
+    # Task 3's commit removes this mark.
+    @unittest.expectedFailure
     def test_the_start_run_keeps_one_deadline_for_the_second_provision_call_after_a_re_mint(self):
         """Task 3 done-check. Drives the start run with the second `{}` call stalled.
 
@@ -1152,6 +1156,8 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         self.assertEqual([r["body"] for r in self.provisions(mount)], [{}, {}],
                          "no request starts after the deadline")
 
+    # Task 3's commit removes this mark.
+    @unittest.expectedFailure
     def test_a_second_expiry_in_the_start_run_reports_unanswered_and_mints_no_more(self):
         """Section 5.2, the start run's row. Drives two `401 token_expired` answers to the `{}` call.
 

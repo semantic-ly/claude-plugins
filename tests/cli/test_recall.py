@@ -12,20 +12,28 @@ import contextlib
 import io
 import json
 import os
+import subprocess
+import sys
 import threading
+import time
 import unittest.mock
+from pathlib import Path
 
 import contract
 import fakes
 from test_ingest import (
     EXPIRED,
     EXPIRED_DEFAULT_LINE,
+    EXPIRY_FLOOR_LINE,
     LOGIN_REMEDY,
+    MINT,
     OLD_SECRET,
     CaptureMintTestCase,
+    ConcurrentRunsTestCase,
+    mint_deadline,
 )
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET, McpTestCase
-from test_resolve import ORG_DEFAULT, DefaultTestCase
+from test_resolve import ORG_DEFAULT, DefaultTestCase, mint_answer
 from test_semanticly import REPO_ROOT, cli
 
 REPO = "acme/support"
@@ -548,6 +556,7 @@ class RecallExpiryTests(RecallExpiryTestCase):
         [recall] = self.recalls(mount)
         self.assertEqual(recall["bearer"], f"Bearer {REPO_SECRET}")
         self.assertEqual(recall["arguments"]["query"], "refunds")
+        self.assertEqual(recall["arguments"]["repo"], REPO, "the resend names another repository")
         self.assertEqual(self.held(mount), REPO_SECRET)
 
     def test_an_expired_recall_under_a_default_deletes_the_token_and_recalls_under_the_sign_in(self):
@@ -572,6 +581,7 @@ class RecallExpiryTests(RecallExpiryTestCase):
         [recall] = self.recalls(mount)
         self.assertEqual(recall["bearer"], f"Bearer {UNSCOPED_SECRET}")
         self.assertEqual(recall["arguments"]["query"], "refunds")
+        self.assertEqual(recall["arguments"]["repo"], REPO, "the resend names another repository")
 
     def test_a_second_expiry_in_one_run_is_relayed(self):
         """C-258. Drives the arm twice in one `recall`. It runs once and never loops."""
@@ -597,10 +607,15 @@ class RecallExpiryTests(RecallExpiryTestCase):
         roads = {
             "SEMANTICLY_TOKEN": {"env": "slt_env_00112233445566778899aabbccddeeff", "flags": []},
             "an unrecorded Cowork repository": {"env": None, "flags": ["--surface", "cowork"]},
+            "Cowork with no .semanticly": {"env": None, "flags": ["--surface", "cowork"],
+                                           "bind": None},
         }
         for road, case in roads.items():
             with self.subTest(road=road):
-                mount = self.start({"initialize": self.expiries(True)})
+                mount = self.start({"initialize": self.expiries(True)},
+                                   bind=case.get("bind", REPO))
+                if "bind" in case:
+                    (self.project / ".semanticly").unlink(missing_ok=True)
                 self.hold(mount, OLD_SECRET)
                 if case["env"]:
                     os.environ["SEMANTICLY_TOKEN"] = case["env"]
@@ -616,3 +631,193 @@ class RecallExpiryTests(RecallExpiryTestCase):
                 self.assertEqual(self.held(mount), OLD_SECRET)
                 self.assertEqual(len(self.initialize_bearers(mount)), 1)
                 os.environ.pop("SEMANTICLY_TOKEN", None)
+
+
+RECALLED = {"lines": [], "text": "", "level": "write"}
+
+
+class RecallExpiryFixTests(RecallExpiryTestCase):
+    """The expiry arm's limits for `recall`, each read off what the mount received."""
+
+    def last_line(self, err: str) -> str:
+        return err.strip().splitlines()[-1]
+
+    def test_a_recall_refused_token_expired_as_a_tool_error_is_never_sent_twice(self):
+        """Item 1. Drives the arm from a `recall` refused as an `isError` result, with no status.
+
+        The refused call carried the query, so the arm re-mints and relays
+        the refusal. A second `recall` would send the query twice.
+        """
+
+        refused = fakes.refusal(contract.TOKEN_EXPIRED, "The token has expired.")
+        mount = self.start({"recall": [refused, fakes.tool_result("", RECALLED)]})
+        self.hold(mount, OLD_SECRET)
+        code, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+        self.assertIn(contract.TOKEN_EXPIRED, err)
+        self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        [only] = self.recalls(mount)
+        self.assertEqual(only["arguments"]["repo"], REPO)
+        left = [sent for sent in mount.wire() if b"refunds" in sent.blob()]
+        self.assertEqual(len(left), 1, "the query left the machine more than once")
+
+    def test_a_recall_run_ends_within_its_own_deadline_arm_and_resend_included(self):
+        """Item 2. Drives `cmd_recall` through the arm with the mint, and then the resend, stalled.
+
+        The hook's cap is 10 seconds, so the run ends inside 8.0. The run
+        ends non-zero with its last line saying why. The test expects a module
+        constant `RECALL_DEADLINE = 8.0`, which the CLI does not hold yet.
+        """
+
+        stalls = {
+            "the mint": ({MINT: fakes.stalled(mint_answer())}, self.expiries(True, False)),
+            "the resend": ({"recall": fakes.stalled(fakes.tool_result("", RECALLED))},
+                           self.expiries(True, False, False)),
+        }
+        for name, (script, initialize) in stalls.items():
+            with self.subTest(stall=name):
+                mount = self.start({"initialize": initialize, **script})
+                self.hold(mount, OLD_SECRET)
+                started = time.monotonic()
+                code, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+                self.assertLess(time.monotonic() - started, 9.0, "the run outlasted its deadline")
+                self.assertNotEqual(code, 0, err)
+                self.assertEqual(out, "")
+                if name == "the mint":
+                    self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertEqual(getattr(cli, "RECALL_DEADLINE", None), 8.0)
+
+    def test_the_arm_s_line_is_the_last_stderr_line_when_the_refusal_is_relayed(self):
+        """Item 4. Drives the floor's relay and the default road's, for `recall`.
+
+        A hook keeps only the last line, and an expiry is no reason to send
+        the person to `login`.
+        """
+
+        with self.subTest(road="the floor"):
+            mount = self.start({"initialize": self.expiries(True)})
+            self.hold(mount, OLD_SECRET)
+            (self.home / "mint-times.json").write_text(
+                json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+            code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertIn(contract.TOKEN_EXPIRED, err)
+            self.assertEqual(self.last_line(err), EXPIRY_FLOOR_LINE.format(repo=REPO))
+        with self.subTest(road="the default road"):
+            (self.project / ".semanticly").unlink(missing_ok=True)
+            mount = self.start({"initialize": self.expiries(False, True, True)},
+                               resolved=ORG_DEFAULT, repo_token=True, bind=None)
+            self.announce(mount)
+            code, _, err = self.run_cli(["recall", "refunds"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertIn(contract.TOKEN_EXPIRED, err)
+            self.assertEqual(self.last_line(err), EXPIRED_DEFAULT_LINE.format(repo=REPO))
+
+    def test_a_recall_whose_re_mint_fails_relays_the_expiry_and_not_the_upload_message(self):
+        """Item 9. Drives the arm into a store the keychain refuses and into a late mint.
+
+        `MINT_NOT_STORED` and `MINT_LATE` describe uploads, so the run's last
+        line is the refusal the person's recall met.
+        """
+
+        cases = {"a refused store": (None, contextlib.nullcontext()),
+                 "a late mint": ({MINT: fakes.stalled(mint_answer())}, mint_deadline(2.0))}
+        for name, (script, bound) in cases.items():
+            with self.subTest(failure=name), bound:
+                self.shim.refuse_store(False)
+                mount = self.start({"initialize": self.expiries(True, False), **(script or {})})
+                self.hold(mount, OLD_SECRET)
+                self.shim.refuse_store(script is None)
+                self.addCleanup(self.shim.refuse_store, False)
+                code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+                self.assertNotEqual(code, 0, err)
+                self.assertIn(contract.TOKEN_EXPIRED, self.last_line(err))
+                for said in (contract.MINT_NOT_STORED, contract.MINT_LATE):
+                    self.assertNotIn(said.format(repo=REPO), err)
+
+
+class RecallExpiryLockTests(ConcurrentRunsTestCase, RecallExpiryTestCase):
+    """The arm against `mint.lock`, planted as another run leaves it."""
+
+    def plant_lock(self, *, age: float, pid: int) -> tuple[Path, str]:
+        path = self.home / "mint.lock"
+        stamp = json.dumps({"pid": pid, "taken_at": time.time() - age, "nonce": "planted"})
+        path.write_text(stamp, encoding="utf-8")
+        touched = time.time() - age
+        os.utime(path, (touched, touched))
+        return path, stamp
+
+    @staticmethod
+    def dead_pid() -> int:
+        done = subprocess.Popen([sys.executable, "-c", "pass"])
+        done.wait()
+        return done.pid
+
+    def test_a_run_that_meets_an_expiry_waits_for_the_lock_before_it_deletes_anything(self):
+        """Item 5. Drives a run B in its own process while a planted lock stands for run A.
+
+        A then stores a fresh token and frees the lock. B read the old
+        token before A stored, so B must neither delete the fresh token nor
+        mint. It uses the stored token or relays.
+        """
+
+        mount = self.start({"initialize": self.expiries(True, False)})
+        self.hold(mount, OLD_SECRET)
+        path, _ = self.plant_lock(age=0, pid=os.getpid())
+        run = self.spawn("recall", "--repo", REPO, "refunds")
+        until = time.monotonic() + 20
+        while not mount.requests:
+            self.assertLess(time.monotonic(), until, "run B sent nothing")
+            time.sleep(0.02)
+        time.sleep(1.0)
+        self.assertEqual(self.shim.deletes(), [], "run B deleted a token while run A held the lock")
+
+        self.hold(mount, REPO_SECRET)
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {self.account(mount): time.time()}}), encoding="utf-8")
+        path.unlink()
+        code, _, err = self.finish(run)
+        self.assertEqual(self.shim.deletes(), [], "run B deleted run A's token")
+        self.assertEqual(self.mints(mount), [], "run B minted again")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        for call in self.recalls(mount):
+            self.assertEqual(call["bearer"], f"Bearer {REPO_SECRET}")
+
+    def test_a_lock_left_by_a_killed_hook_is_taken_over_after_twenty_seconds_untouched(self):
+        """Item 6. Recovery is takeover: `take_over_stale` deletes a lock untouched for 2 x MINT_DEADLINE.
+
+        The lock is 25 seconds old and holds a pid that no longer lives. The
+        run takes it over and mints. This is likely a guard that passes today.
+        """
+
+        mount = self.start({"initialize": self.expiries(True, False)})
+        self.hold(mount, OLD_SECRET)
+        self.plant_lock(age=25, pid=self.dead_pid())
+        started = time.monotonic()
+        code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertEqual(code, 0, err)
+        self.assertLess(time.monotonic() - started, 8.0)
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_lock_five_seconds_old_ends_the_run_inside_its_deadline_and_stays(self):
+        """Item 6. Recovery is takeover after 20 seconds untouched, so a younger lock is never taken.
+
+        The run gives up inside the recall deadline, mints nothing, writes no
+        stop, relays the expiry and leaves the lock where it was.
+        """
+
+        mount = self.start({"initialize": self.expiries(True, False)})
+        self.hold(mount, OLD_SECRET)
+        path, stamp = self.plant_lock(age=5, pid=self.dead_pid())
+        started = time.monotonic()
+        code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertLess(time.monotonic() - started, 9.0, "the run outlasted the recall deadline")
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(self.mints(mount), [])
+        self.assertFalse(self.stops(mount), "the run wrote a stop")
+        self.assertEqual(path.read_text(encoding="utf-8"), stamp, "the lock was taken")
+        self.assertIn(contract.TOKEN_EXPIRED, err.strip().splitlines()[-1])
+        self.assertEqual(self.held(mount), OLD_SECRET)
