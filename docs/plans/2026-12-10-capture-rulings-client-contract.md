@@ -46,22 +46,61 @@ The answer's existing `level` field is unchanged. It is the holder's live level,
 - When the person picks a branch at the prompt that the template does not render, the plugin sends `PUT …/client-binding` naming that branch, with `"replace": true`, once, in that run (row 25). It sends `client-binding` in no other case.
 - Once the server's Task 1.4 lands, `PUT …/client-binding` binds only a connection with no binding, or one already on the named branch. Over any other binding it answers `409 already_bound`, naming the current branch in `branch`, and writes nothing. `"replace": true` allows replacement (row 24). The decoder refuses `"replace"` with `400 bad_json` until Task 1.4 deploys (`agentapi/internal/api/client_bind.go:54`), so Task 1.4 deploys before the plugin's release.
 
-## 3. MCP notice on an OAuth session
+## 3. MCP notice while an OAuth connection's branch is pending
 
 This item is informational. The plugin does nothing with it.
 
-The resolving tool call that requests a branch for an OAuth session carries a text line ahead of the first-call line:
+The `remember` call that makes a provisioning row is refused `409 branch_pending`, because the branch does not exist yet. So the notice must ride a refusal, and a dropped reply must not lose it. While the connection's provisioning row for a repository is pending, every MCP tool result for that connection and repository carries a notice line, error results included. Once the branch is bound or the provisioning has failed, no result carries it (row 27). The line reads as follows.
 
 ```
 [semanticly · notice] <N1> <N2>
 ```
 
-Its structured content carries `"branch_notice": "<N1> <N2>"`. The model relays it.
+The same results' structured content carries `"branch_notice": "<N1> <N2>"`. The model relays it.
 
 - **N1.** "You hold write on {org}/{repo}, so Semantic.ly is creating your branch there."
 - **N2.** "Through this connection, Claude decides what to save to {org}/{repo}. It saves only when it calls one of Semantic.ly's two saving tools. remember sends facts that Claude writes. Semantic.ly saves them to your branch. ingest sends a session transcript or a document for Semantic.ly to extract facts from. A transcript's facts reach your branch after extraction. A document saves nothing until a person confirms it in Semantic.ly's console. If you set either tool to Always allow, Claude calls it without asking you each time."
 
-The picker view and the console's connections page show N2 without "to {org}/{repo}".
+Where the line sits depends on the result.
+
+- **A success result.** The notice line leads `content[0]`'s text, ahead of the first-call line when that line is present. `structuredContent` gains `"branch_notice"`.
+- **An error result.** `content[0]` is unchanged, exactly `"<code>: <message>"`, so the code stays first. The notice line is a second text block, `content[1]`. `structuredContent` keeps `"error"` and the refusal's own fields, such as `"retry_after_seconds"`, unchanged, and adds a top-level `"branch_notice"` beside them.
+
+A genuine notice takes only these two positions. On a success result it is the first line of `content[0]`. On an error result it is `content[1]`, after the unchanged `"<code>: <message>"` block.
+
+Only the server sets `structuredContent.branch_notice`. It is a top-level key, the server fixes every top-level key of a result's structured content, and no caller or stored value can create one. A program that reads the result trusts only `branch_notice`. A model that relays the text line accepts it only in the two positions above and only when it says what N1 and N2 say.
+
+After the server plan's Task 2.0, no value the server inserts into an error result's text can hold a line break or the notice marker. Each passes through `SingleLine` and then `NeutraliseMarkers`, which turns `[` and `]` into `(` and `)`. Look-alike brackets, for example `⟦` and `【`, are not neutralised.
+
+A client matches a refusal on `structuredContent.error.code`. `content[0].text` still begins with `"<code>: "`, so a text match also keeps working. The first-call line appears only on an answered `recall`, never on an error result.
+
+A first `remember` on `acme/support` while its branch is being created answers this `CallToolResult`.
+
+```json
+{
+  "isError": true,
+  "content": [
+    {
+      "type": "text",
+      "text": "branch_pending: This connection's branch in `acme/support` is still being created, so nothing was written. Send the same call again after `retry_after_seconds`."
+    },
+    {
+      "type": "text",
+      "text": "[semanticly · notice] You hold write on acme/support, so Semantic.ly is creating your branch there. Through this connection, Claude decides what to save to acme/support. It saves only when it calls one of Semantic.ly's two saving tools. remember sends facts that Claude writes. Semantic.ly saves them to your branch. ingest sends a session transcript or a document for Semantic.ly to extract facts from. A transcript's facts reach your branch after extraction. A document saves nothing until a person confirms it in Semantic.ly's console. If you set either tool to Always allow, Claude calls it without asking you each time."
+    }
+  ],
+  "structuredContent": {
+    "error": {
+      "code": "branch_pending",
+      "message": "This connection's branch in `acme/support` is still being created, so nothing was written. Send the same call again after `retry_after_seconds`."
+    },
+    "retry_after_seconds": 5,
+    "branch_notice": "You hold write on acme/support, so Semantic.ly is creating your branch there. Through this connection, Claude decides what to save to acme/support. It saves only when it calls one of Semantic.ly's two saving tools. remember sends facts that Claude writes. Semantic.ly saves them to your branch. ingest sends a session transcript or a document for Semantic.ly to extract facts from. A transcript's facts reach your branch after extraction. A document saves nothing until a person confirms it in Semantic.ly's console. If you set either tool to Always allow, Claude calls it without asking you each time."
+  }
+}
+```
+
+The console's connections page shows N2 without "to {org}/{repo}".
 
 ## 4. `/context` request `capture_since` → `capture`
 

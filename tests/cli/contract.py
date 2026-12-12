@@ -357,9 +357,9 @@ CAPTURE_VERDICTS = {
     "path": "tests/testdata/capture_verdicts.json",
     "source": "docs/plans/2026-12-10-capture-verdicts.json",
     "repository": "one-shot",
-    "commit": "8652a87ed5695ade30bbe2bebd3c3a95deb11638",
-    "branch": "capture-rulings-server-plan",
-    "copied": "2026-12-11",
+    "commit": "52811bda4ca419536d3646a1cd18d6cbbc8b6592",
+    "branch": "capture-rulings-server",
+    "copied": "2026-12-12",
     "sha256": "f8e791f797d2fbcde8ceb3fa268cd257c57a06700bb78bbdf33ba35876b8442b",
 }
 

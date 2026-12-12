@@ -2,7 +2,7 @@
 
 The server's repository is private, so these bytes cannot be compared with
 the server's own from here. The hashes of the first two are those of the files
-at `046ddd5`, and the third is the file at `8652a87e`. Contract §17 says the
+at `046ddd5`, and the third is the file at `52811bda`. Contract §17 says the
 plugin changes none of them, so a reformat, a re-encoding or a fourth file
 fails here.
 """
@@ -142,8 +142,8 @@ class CapturePins(unittest.TestCase):
 
     def test_the_capture_verdicts_pin_names_the_server_commit_and_its_branch(self):
         pin = contract.CAPTURE_VERDICTS
-        self.assertEqual(pin["commit"], "8652a87ed5695ade30bbe2bebd3c3a95deb11638")
-        self.assertEqual(pin["branch"], "capture-rulings-server-plan")
+        self.assertEqual(pin["commit"], "52811bda4ca419536d3646a1cd18d6cbbc8b6592")
+        self.assertEqual(pin["branch"], "capture-rulings-server")
         self.assertEqual(pin["sha256"], SHA256["capture_verdicts.json"])
         self.assertTrue((TESTDATA / "capture_verdicts.json").is_file())
 
