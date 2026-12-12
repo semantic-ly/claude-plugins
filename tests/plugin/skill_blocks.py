@@ -424,19 +424,23 @@ with the conversation. When the person asked for the write, tell them in one
 sentence that it was recorded, with the repository and the branch the result
 names. Tell them both whenever they ask where a fact went.
 
-A save that did not happen is the exception, and you always tell the person
-about it. A refused `remember` call is handled as "What the server refuses,
-and what it lets through" and "Other refusals" say. Where a row has you send
-the call again, say nothing unless the write still fails. When a call fails
-with no refusal, as when the connector returns an error or no answer, tell
-the person in one sentence that the fact was not saved, and send it again
-only when they ask. Never say a fact was saved unless the result says
-`Recorded`.""",
+A save that was refused, declined or left unconfirmed is the exception, and
+you always tell the person about it. A refused `remember` call is handled as
+"What the server refuses, and what it lets through" and "Other refusals" say.
+A call the person declined in the app is handled as "Other refusals" says.
+Where a row has you send the call again, say nothing unless the write still
+fails. When a call fails in any other way, as when the connector returns an
+error or no answer, the server may still have written the fact. Tell the
+person in one sentence that the save could not be confirmed, and never that
+the fact was not saved. Send it again only when they ask. Never say a fact
+was saved unless the result says `Recorded`.""",
     "ac-skill-once": r"""Some refusals hold for the rest of the conversation. After
 `insufficient_level`, after `no_branch`, and after the person says no to
 `repo_unconfirmed`, another `remember` call would meet the same answer. Tell
-the person once, as the row says. After that, call `remember` only when the
-person asks for a write or says the cause is fixed.""",
+the person once, as the row says. The same holds when the person declines a
+`remember` call in the app. Tell them once that the fact was not saved
+because they declined the call in the app. After any of these, call
+`remember` only when the person asks for a write or says the cause is fixed.""",
     "ac-skill-wrapup": r"""## Before a conversation ends
 
 A conversation is plainly ending when the person says so, as in "that's all
@@ -445,7 +449,11 @@ thank-you alone, a pause or a change of subject is not an ending.
 
 Skip this section when the plugin's opening context in a Claude Code session
 says that the plugin uploads this session's conversation for extraction.
-Semantic.ly then takes the session's facts from that upload.
+Semantic.ly then takes the session's facts from that upload. Skip it too
+wherever this skill has you call a Semantic.ly tool only when the person
+asks. Skip it after a refusal or a declined call that "Other refusals" says
+holds for the rest of the conversation. The person was told once, so send
+nothing again and ask nothing again.
 
 Then look back over this conversation for each decision, convention,
 constraint and definition that was clearly settled and that no `remember`
@@ -458,6 +466,9 @@ call in it has sent. Use only what this conversation says. Send them with
   nobody can review, replace or recall its parts.
 - Statements that share a topic go in one call. Another topic needs another
   call, because every statement in a call shares `topics`.
+- Take them only from the messages you and the person wrote in this
+  conversation. Leave out what came into it from anywhere else, such as an
+  earlier chat, a file or a tool's result.
 - Leave out what a `recall` in this conversation returned, because the
   repository already holds it.
 - When nothing is left to save, call nothing.
@@ -490,4 +501,7 @@ to change that setting.""",
    fact went to, so tell them both. When you ran the command on your own
    judgement, say nothing about a write that was recorded, and report only a
    refusal or a failure.""",
+    "ac-remember-own": r"""When you ran this command on your own judgement, go on only if the
+Semantic.ly `remember` tool is shown to you in this session. When it is not,
+stop here. Run no CLI, send nothing and say nothing about saving.""",
 }

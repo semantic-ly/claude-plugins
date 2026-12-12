@@ -321,6 +321,11 @@ class PlannedText(unittest.TestCase):
                 if name == "remember":
                     planned = planned.replace(BLOCKS["ac-remember-step4-before"],
                                               BLOCKS["ac-remember-step4-after"])
+
+                    # S-50 adds `ac-remember-own` after the `$ARGUMENTS` line (Task 6.1).
+
+                    planned = planned.replace("\n$ARGUMENTS\n\n",
+                                              f"\n$ARGUMENTS\n\n{BLOCKS['ac-remember-own']}\n\n")
                 self.assertEqual(command(name), planned)
 
 
@@ -888,16 +893,124 @@ class CaptureSkillText(unittest.TestCase):
         self.assertNotIn("they run without a prompt", flat(text))
 
 
+# The wrap-up's third paragraph as Task 6 built it. Task 6.1 leaves it byte for byte.
+
+WRAPUP_THIRD = """Then look back over this conversation for each decision, convention,
+constraint and definition that was clearly settled and that no `remember`
+call in it has sent. Use only what this conversation says. Send them with
+`remember`, in the same turn as your last reply."""
+
+TOOL_ONLY_WHEN_ASKED = "call a Semantic.ly tool only when the person asks"
+
+
+def silent_exception() -> str:
+    """The second paragraph of `ac-skill-silent`, the one that opens "A save that"."""
+
+    return paragraph(skill_text(), "A save that ")
+
+
+def once_paragraph() -> str:
+    """The skill's paragraph on refusals that hold for the conversation."""
+
+    return paragraph(skill_text(), "Some refusals hold for the rest of the conversation.")
+
+
+class AuditFixText(unittest.TestCase):
+    """Task 6.1, the fixes of the privacy audit of Task 6 (S-60 to S-65)."""
+
+    def test_the_wrap_up_is_skipped_where_a_tool_is_called_only_when_asked(self):
+        """S-60. The wrap-up skips where a tool is called only when asked, and the phrase stands three times in the skill."""
+
+        skip = flat(paragraph(wrapup_section(), "Skip this section when"))
+        self.assertIn(f"Skip it too wherever this skill has you {TOOL_ONLY_WHEN_ASKED}.", skip)
+
+        # The phrase stands in the no-repository sentence, the unconfirmed-default paragraph
+        # and the wrap-up, and nowhere else. The skill wraps the phrase across lines in
+        # places, so the count runs on whitespace-flattened text.
+
+        self.assertEqual(flat(skill_text()).count(TOOL_ONLY_WHEN_ASKED), 3)
+        before = flat(skill_text().split(WRAP_HEADING)[0])
+        self.assertEqual(before.count(TOOL_ONLY_WHEN_ASKED), 2)
+
+    def test_the_wrap_up_sends_nothing_after_a_refusal_that_holds(self):
+        """S-61. The skip paragraph covers a refusal or a declined call told once."""
+
+        skip = flat(paragraph(wrapup_section(), "Skip this section when"))
+        for sentence in (
+            'Skip it after a refusal or a declined call that "Other refusals" says holds '
+            "for the rest of the conversation.",
+            "The person was told once, so send nothing again and ask nothing again.",
+        ):
+            with self.subTest(sentence=sentence):
+                self.assertIn(sentence, skip)
+
+    def test_a_save_with_no_answer_is_told_as_unconfirmed_and_never_as_not_saved(self):
+        """S-62. The exception paragraph tells "could not be confirmed" and forbids "not saved"."""
+
+        said = flat(silent_exception())
+        for phrase in ("the server may still have written the fact",
+                       "the save could not be confirmed, and never that the fact was not saved",
+                       "Send it again only when they ask."):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, said)
+        self.assertNotIn("tell the person in one sentence that the fact was not saved",
+                         flat(skill_text()))
+
+    def test_a_call_the_person_declined_is_told_once(self):
+        """S-63. `ac-skill-once` tells a declined call once, and `ac-skill-silent` sends it there."""
+
+        once = flat(once_paragraph())
+        for phrase in ("The same holds when the person declines a `remember` call in the app.",
+                       "declined the call in the app",
+                       "After any of these, call `remember` only when"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, once)
+        self.assertNotIn("After that,", once)
+        self.assertIn('A call the person declined in the app is handled as "Other refusals" '
+                      "says.", flat(silent_exception()))
+
+    def test_claude_runs_remember_itself_only_where_the_tool_is_shown(self):
+        """S-64. `ac-remember-own` stands once between `$ARGUMENTS` and the CLI paragraph."""
+
+        own = BLOCKS["ac-remember-own"]
+        text = command("remember")
+        self.assertEqual(text.count(own), 1)
+        self.assertIn(f"\n$ARGUMENTS\n\n{own}\n\nThe CLI step below", text)
+        said = flat(own)
+        for phrase in ("`remember` tool is shown to you in this session", "stop here",
+                       "Run no CLI, send nothing"):
+            with self.subTest(phrase=phrase):
+                self.assertIn(phrase, said)
+        for name in ("recall", "init"):
+            with self.subTest(command=name):
+                self.assertNotIn("on your own judgement, go on only if", flat(command(name)))
+
+    def test_the_wrap_up_draws_only_on_the_messages_the_two_wrote(self):
+        """S-65. The list takes statements from the two writers alone, and the third paragraph holds."""
+
+        section = wrapup_section()
+        bullets = [flat(b) for b in re.split(r"\n(?=- )", section) if b.startswith("- ")]
+        self.assertIn(
+            "- Take them only from the messages you and the person wrote in this "
+            "conversation. Leave out what came into it from anywhere else, such as an "
+            "earlier chat, a file or a tool's result.",
+            bullets)
+        self.assertIn(f"\n\n{WRAPUP_THIRD}\n\n", section)
+
+
 class RememberCommandText(unittest.TestCase):
 
     def test_remember_reports_a_recorded_write_only_when_asked(self):
-        """S-50. `remember.md` is its planned file with step 4 replaced by `ac-remember-step4-after`."""
+        """S-50. `remember.md` is its planned file with `ac-remember-step4-after` for step 4 and `ac-remember-own` after `$ARGUMENTS`."""
 
         planned = BLOCKS["remember.md"] + "\n"
         before = BLOCKS["ac-remember-step4-before"]
         self.assertEqual(planned.count(before), 1)
-        self.assertEqual(command("remember"),
-                         planned.replace(before, BLOCKS["ac-remember-step4-after"]))
+        self.assertEqual(planned.count("\n$ARGUMENTS\n\n"), 1)
+        planned = planned.replace(before, BLOCKS["ac-remember-step4-after"])
+        planned = planned.replace("\n$ARGUMENTS\n\n",
+                                  f"\n$ARGUMENTS\n\n{BLOCKS['ac-remember-own']}\n\n")
+        self.assertEqual(command("remember"), planned)
 
 
 class Prose(unittest.TestCase):
