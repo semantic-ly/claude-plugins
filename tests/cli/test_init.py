@@ -14,6 +14,7 @@ import io
 import json
 import os
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 
@@ -25,6 +26,7 @@ from test_semanticly import REPO_ROOT, CliTestCase, cli
 UNSCOPED_SECRET = "slt_unscoped_00112233445566778899aabbccdd"
 REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 CI_SECRET = "slt_ci_0123456789"
+OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
 # A repository token the server no longer takes, held beside a mint stop.
 STALE_SECRET = "slt_repo_stale_00112233445566778899aabbcc"
 
@@ -374,6 +376,64 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual([r["headers"]["authorization"] for r in uploads],
                          [f"Bearer {REPO_SECRET}"])
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+
+    def test_init_in_a_terminal_re_mints_when_the_held_token_expired(self):
+        """C-257. Drives `init_interactive`'s `list_branches` over a `401 token_expired`.
+
+        The held token is replaced by one mint under the sign-in token, the
+        listing goes once more under the new token, and `init` reaches the
+        branch prompt and binds under it.
+        """
+
+        expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
+                                                    "message": "The token has expired."}})
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": [expired, branches]})
+        self.sign_in(repo_token=False)
+        cli.keychain_set("acme/support", OLD_SECRET)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        mints = self.requests_to(mount, "POST", "/mcp/cli-token")
+        self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}],
+                         "the expired token was not replaced by exactly one mint")
+        self.assertEqual(mints[0]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
+        listings = self.requests_to(mount, "GET", BRANCHES_PATH)
+        self.assertEqual([r["headers"]["authorization"] for r in listings],
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        for row in EXPECTED_ROWS:
+            self.assertIn(row, out)
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
+        for request in self.puts(mount):
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        self.assertEqual(self.shim.entries()[("semanticly", f"{host}:acme/support")],
+                         REPO_SECRET)
+
+    def test_init_in_a_terminal_keeps_a_token_minted_within_the_floor_and_relays_the_expiry(self):
+        """Section 5.2, the floor. Drives `list_branches` refused `token_expired` for a token recorded a minute old."""
+
+        expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
+                                                    "message": "The token has expired."}})
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": expired})
+        self.sign_in(repo_token=False)
+        cli.keychain_set("acme/support", OLD_SECRET)
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        account = f"{host}:acme/support"
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertIn(contract.TOKEN_EXPIRED, err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [],
+                         "a mint was sent inside the floor")
+        self.assertEqual(self.shim.deletes(), [], "the token was deleted inside the floor")
+        self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
+        self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1)
+        self.assertFalse(self.marker().exists())
 
     def test_a_repo_flag_naming_no_write_row_is_refused(self):
         """Drives `init_interactive`'s preselect against the `write` and `admin` rows."""

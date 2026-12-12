@@ -133,6 +133,8 @@ NO_BRANCH = {"error": {"code": "no_branch", "message": "This connection has no b
                        "connections, or run `semanticly init` in a terminal."}}
 MISSING_SCOPE = {"error": {"code": "missing_scope", "message": "This token lacks the `write` "
                            "scope."}}
+EXPIRED = {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
+OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
 UNAUTHORIZED = {"error": {"code": "invalid_token", "message": "That token is unknown, expired, "
                           "or revoked."}}
 
@@ -1101,6 +1103,87 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         code, _, err = self.run_cli(["remember", "a fact"])
         self.assertEqual(code, cli.EXIT_USAGE)
         self.assertIn(NO_TOKEN_RUN_LOGIN, err)
+
+    def test_the_start_run_re_mints_after_an_expired_provision_and_writes_no_stop(self):
+        """C-255. Drives the start run over a `401 token_expired` on the `{}` call.
+
+        The held token is replaced by one mint under the sign-in token, and the
+        `{}` call goes once more under the new one. The mint leaves no stop.
+        """
+
+        mount = self.start_mount({
+            f"POST {PROVISION_PATH}": [fakes.http_answer(401, EXPIRED), bound_answer()]})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        line, _ = self.start("c255")
+        self.assertEqual(line["provision"], {"branch": "agents/dana", "message": None,
+                                             "status": "bound"})
+        self.assertEqual([r["body"] for r in self.mints(mount)], [{"repo": REPO}],
+                         "the expired token was not replaced by exactly one mint")
+        self.assertEqual(self.mints(mount)[0]["headers"]["authorization"],
+                         f"Bearer {UNSCOPED_SECRET}")
+        empty = [r for r in self.provisions(mount) if r["body"] == {}]
+        self.assertEqual([r["headers"]["authorization"] for r in empty],
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        order = [r["path"] for r in mount.requests if r["path"] != "/mcp"
+                 and (r["path"] == "/mcp/cli-token" or r["body"] == {})]
+        self.assertEqual(order, [PROVISION_PATH, "/mcp/cli-token", PROVISION_PATH])
+        self.assertFalse((self.home / "mint-stop.json").exists(), "the expiry wrote a stop")
+        account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
+        self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
+
+    def test_the_start_run_keeps_one_deadline_for_the_second_provision_call_after_a_re_mint(self):
+        """Task 3 done-check. Drives the start run with the second `{}` call stalled.
+
+        The deadline is 0.6 s. The call that follows the re-mint is the last
+        request the run sends, and a call that gets no answer is `unanswered`.
+        """
+
+        self.cap("2.6")
+        mount = self.start_mount({f"POST {PROVISION_PATH}": [
+            fakes.http_answer(401, EXPIRED), fakes.stalled(bound_answer())]})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        started = time.monotonic()
+        line, _ = self.start("t3-deadline")
+        self.assertLess(time.monotonic() - started, 2.5)
+        self.assertEqual(line["provision"]["status"], "unanswered")
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual([r["body"] for r in self.provisions(mount)], [{}, {}],
+                         "no request starts after the deadline")
+
+    def test_a_second_expiry_in_the_start_run_reports_unanswered_and_mints_no_more(self):
+        """Section 5.2, the start run's row. Drives two `401 token_expired` answers to the `{}` call.
+
+        The arm runs once. The second refusal is `unanswered`, and the run
+        writes no stop.
+        """
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(401, EXPIRED)})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        line, _ = self.start("t3-second")
+        self.assertEqual(line["provision"]["status"], "unanswered")
+        self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
+        self.assertEqual([r["body"] for r in self.provisions(mount) if r["body"] == {}],
+                         [{}, {}])
+        self.assertFalse((self.home / "mint-stop.json").exists(), "the expiry wrote a stop")
+
+    def test_the_start_run_keeps_a_token_minted_within_the_floor_and_mints_nothing(self):
+        """Section 5.2, the floor. Drives an expiry for a token `mint-times.json` records as a minute old."""
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(401, EXPIRED)})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+        self.start("t3-floor")
+        self.assertEqual(self.mints(mount), [], "a mint was sent inside the floor")
+        self.assertEqual(self.shim.deletes(), [], "the token was deleted inside the floor")
+        self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
+        self.assertEqual([r["headers"]["authorization"] for r in self.provisions(mount)],
+                         [f"Bearer {OLD_SECRET}"])
 
     def test_a_mint_the_keychain_refuses_is_not_repeated_at_the_next_start(self):
         """Drives the start run with a keychain stand-in that refuses every store."""
