@@ -1644,10 +1644,14 @@ class ExpiryTests(CaptureMintTestCase):
             self.hold(mount, OLD_SECRET)
             os.environ["SEMANTICLY_TOKEN"] = ENV_SECRET
             self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+
+            # The shim's log spans the whole test, so count only this subtest's deletes.
+
+            before = len(self.shim.deletes())
             code, _, err = self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
                                          "--file", str(prepared)])
             self.assertEqual(code, cli.EXIT_API, err)
-            self.assertEqual(self.shim.deletes(), [])
+            self.assertEqual(len(self.shim.deletes()), before)
             self.assertEqual(self.mints(mount), [])
             self.assertEqual(self.held(mount), OLD_SECRET)
 
