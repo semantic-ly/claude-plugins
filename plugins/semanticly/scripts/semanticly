@@ -3788,13 +3788,13 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
         result = send()
     except CliError as exc:
         again = isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES
-        if line and again:
+        if line and again and line == EXPIRED_DEFAULT_LINE.format(repo=repo):
+
+            # The sign-in token itself was refused, so `login` is the repair and its line comes last.
+
+            print(line, file=sys.stderr)
+        elif line and again:
             exc.trailer = line
-
-            # After a default-road delete, the next session start mints, so no remedy follows.
-
-            if line == EXPIRED_DEFAULT_LINE.format(repo=repo):
-                exc.drop_remedy()
         elif line:
             print(line, file=sys.stderr)
         raise

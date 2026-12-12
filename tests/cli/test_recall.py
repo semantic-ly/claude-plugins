@@ -712,16 +712,21 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
             self.announce(mount)
             code, _, err = self.run_cli(["recall", "refunds"])
             self.assertEqual(code, cli.EXIT_API, err)
-            self.assertIn(contract.TOKEN_EXPIRED, err)
-            self.assertEqual(self.last_line(err), EXPIRED_DEFAULT_LINE.format(repo=REPO))
+            self.assertIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), err)
+
+            # The sign-in resend was refused too, so `login` is the repair and its line comes last.
+
+            self.assertIn(contract.TOKEN_EXPIRED, self.last_line(err))
+            self.assertTrue(self.last_line(err).endswith(LOGIN_REMEDY), err)
 
     def test_a_recall_refusal_relayed_after_a_default_road_delete_carries_no_remedy(self):
         """F4. Drives `cmd_recall` on the default road into a relayed expiry, by both ways it ends.
 
-        The refusal is a tool error with no status, or the sign-in resend is
-        refused again. The token is deleted and the next session start mints
-        one, so the line holds the server's code, message and link with no
-        `login` remedy, and the arm's line comes last.
+        A tool error with no status deletes the token, and the next session
+        start mints one, so the line holds the server's code, message and link
+        with no `login` remedy, and the arm's line comes last. A sign-in resend
+        refused again means the sign-in token itself expired, so the remedy
+        stays and the refusal comes last.
         """
 
         message = "The token has expired. See https://console.semantic.ly/tokens."
@@ -742,8 +747,13 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
                 self.assertIsNone(self.held(mount), "the expired token is still held")
                 [line] = [line for line in err.splitlines() if contract.TOKEN_EXPIRED in line]
                 self.assertIn(f"{contract.TOKEN_EXPIRED} — {message}", line)
-                self.assertNotIn(LOGIN_REMEDY, err)
-                self.assertEqual(self.last_line(err), EXPIRED_DEFAULT_LINE.format(repo=REPO))
+                if road == "a tool error":
+                    self.assertNotIn(LOGIN_REMEDY, err)
+                    self.assertEqual(self.last_line(err), EXPIRED_DEFAULT_LINE.format(repo=REPO))
+                else:
+                    self.assertIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), err)
+                    self.assertEqual(self.last_line(err), line)
+                    self.assertTrue(line.endswith(LOGIN_REMEDY), err)
 
     def test_a_recall_whose_re_mint_fails_relays_the_expiry_and_not_the_upload_message(self):
         """Item 9. Drives the arm into a store the keychain refuses and into a late mint.
