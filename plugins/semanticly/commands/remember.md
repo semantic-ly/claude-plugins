@@ -7,6 +7,10 @@ Write this to the Semantic.ly repository this project uses, as one fact.
 
 $ARGUMENTS
 
+When you ran this command on your own judgement, go on only if the
+Semantic.ly `remember` tool is shown to you in this session. When it is not,
+stop here. Run no CLI, send nothing and say nothing about saving.
+
 The CLI step below runs the bundled CLI on this computer and works only in
 Claude Code. In Cowork or a Claude.ai chat, run no CLI. When the person gave
 no text, ask what to remember, and send nothing until they answer. Do step 1.
