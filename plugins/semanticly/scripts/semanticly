@@ -281,6 +281,11 @@ SESSION_NEEDS_ID = "`--session` needs a session id."
 # and the keychain calls together. Tests lower it in process.
 MINT_DEADLINE = 10.0
 
+# One `recall` run's bound, in seconds, on every request, keychain call and
+# lock wait it makes, the expiry arm and its resend included. The prompt
+# hook's cap is 10 seconds.
+RECALL_DEADLINE = 8.0
+
 # The `error.code`s that name an expired token, which the expiry arm answers.
 EXPIRED_TOKEN_CODES = ("token_expired",)
 
@@ -524,9 +529,14 @@ EXIT_USAGE = 2
 
 
 class CliError(Exception):
-    """A configuration or usage failure. Exits 2."""
+    """A configuration or usage failure. Exits 2.
+
+    `trailer` is a line `main` prints on stderr after this error's own, so it
+    is the run's last line. It is empty unless the expiry arm sets it.
+    """
 
     exit_code = EXIT_USAGE
+    trailer = ""
 
 
 class TranscriptError(CliError):
@@ -579,12 +589,18 @@ class ApiError(CliError):
         text = f"{status} {code}" if status is not None else code
         if message:
             text += f" — {message}"
+        self.plain = text
         if code in REMEDIES:
             text += f" {REMEDIES[code]}"
         super().__init__(text)
         self.status = status
         self.code = code
         self.payload = payload
+
+    def drop_remedy(self) -> None:
+        """Print this refusal as the server worded it, with no remedy after it."""
+
+        self.args = (self.plain,)
 
     def envelope(self) -> dict:
         """The refusal as a `/v1` envelope, the server's own when it sent one."""
@@ -3028,10 +3044,12 @@ def cmd_recall(args: argparse.Namespace) -> int:
     The session file supplies the exclusions before the call and records the
     answer after it, and `print_recall` decides what reaches stdout. Under
     `--json` a refusal prints its envelope on stdout too, so a hook reads one
-    JSON document whatever the answer.
+    JSON document whatever the answer. Every request of the run, the expiry
+    arm and its resend included, ends within RECALL_DEADLINE of its start.
     """
 
     cfg = load_config()
+    cfg.deadline = time.monotonic() + RECALL_DEADLINE
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
@@ -3046,7 +3064,7 @@ def cmd_recall(args: argparse.Namespace) -> int:
         text, body = resent_on_expiry(
             cfg, repo, args.surface,
             lambda: mcp_call(cfg, repo, "recall", arguments, args.surface),
-            resend_default=True)
+            recall=True)
     except ApiError as exc:
         if args.json:
             print_refusal(exc)
@@ -3545,14 +3563,17 @@ def mint_window(cfg: Config):
         cfg.deadline = earlier
 
 
-def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False) -> str:
+def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False,
+                 relay: bool = False) -> str:
     """`repo`'s token, checked, minted and stored under the mint's lock before `cfg.deadline`.
 
     Once the lock is held, a stop that now stands raises `refusal`, and a
     token now held is used with no mint. A deadline that passes, as a lock
     not had, a transport failure or a keychain call cut off, raises
     MINT_LATE, or MINT_LATE_REMEMBER for a fact, and writes no stop. Any
-    other failure raises as it came.
+    other failure raises as it came. With `relay`, a `recall`'s, those two
+    messages and MINT_NOT_STORED give way to `refusal`, because they speak
+    of an upload.
     """
 
     late = MINT_LATE_REMEMBER if remember else MINT_LATE
@@ -3563,22 +3584,26 @@ def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = 
             held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
             if held:
                 return held
-            return mint_and_store(cfg, repo, refusal, remember=remember)
+            return mint_and_store(cfg, repo, refusal, remember=remember, relay=relay)
     except (TransportError, KeychainTimeout, MintLockLate) as exc:
         # A transport failure with under MIN_CAP left is the deadline's cut.
         if not isinstance(exc, TransportError) or cfg.deadline - time.monotonic() < MIN_CAP:
+            if relay:
+                raise refusal from exc
             raise CliError(late.format(repo=repo)) from exc
         raise
 
 
-def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool) -> str:
+def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool,
+                   relay: bool = False) -> str:
     """The unscoped token, the default check, the mint and the store, in that order.
 
     A `list_repos` that names `repo` as a default raises `refusal`, because
     only `login` and session start mint a default's token. An answer with no
     `resolved` is an old server and goes on. A mint the server refuses with
     a 4xx outside MINT_RETRY_STATUSES, and a store the keychain refused,
-    write the mint stop. The caller holds the mint's lock.
+    write the mint stop. A store the keychain refused raises `refusal` under
+    `relay`, and MINT_NOT_STORED otherwise. The caller holds the mint's lock.
     """
 
     unscoped = token_for(cfg, None)
@@ -3601,6 +3626,8 @@ def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool)
         raise
     except CliError as exc:
         set_mint_stop(keychain_account(repo, cfg.api_url))
+        if relay:
+            raise refusal from exc
         said = MINT_NOT_STORED_REMEMBER if remember else MINT_NOT_STORED
         raise CliError(said.format(repo=repo)) from exc
     record_mint_time(cfg, repo)
@@ -3624,18 +3651,26 @@ def mint_or_stop(cfg: Config, repo: str) -> str:
 
 
 def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bool = False,
-                     resend_default: bool = False):
+                     recall: bool = False):
     """`send()`, sent once more when the server says the keychain's token expired.
 
     The arm runs once per run, and only for the keychain's token for `repo`,
-    which `expiry_road` decides. A token recorded inside EXPIRY_FLOOR is kept,
+    which `expiry_road` decides. It runs under the mint's lock, so a run that
+    meets another's mint waits, finds the token stored there and uses it with
+    no delete and no mint. A token recorded inside EXPIRY_FLOOR is kept,
     nothing is minted, and the refusal is relayed. Under a file the arm
     deletes the held token, mints as `capture_token` does and sends the same
     call again. A delete that fails, or that reads back a token, relays the
     refusal and mints nothing. Under a default the token is deleted and
-    nothing is minted. A call that goes on under the sign-in token
-    (`resend_default`) is sent once more, and every other call relays the
-    refusal. A second expiry is relayed as it came.
+    nothing is minted. A `recall` (`recall`) goes once more under the
+    sign-in token, and every other call relays the refusal. A `recall` that
+    the tool refused, with no status, carried its query, so it takes the arm
+    and is never sent again. A `recall` whose re-mint fails relays the
+    refusal it met. A second expiry is relayed as it came.
+
+    The arm's own line prints once the arm is done, and before the resend's
+    own failure. A refusal relayed at the arm, and a second expiry, carry it
+    as their `trailer`, so it is the run's last line.
     """
 
     try:
@@ -3644,56 +3679,123 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
         if refusal.code not in EXPIRED_TOKEN_CODES or cfg.reminted:
             raise
         with mint_window(cfg):
-            road = expiry_road(cfg, repo, surface)
-            if road is None:
-                raise
-            if inside_expiry_floor(cfg, repo):
-                print(EXPIRY_FLOOR_LINE.format(repo=repo), file=sys.stderr)
-                raise
-            cfg.reminted = True
-            try:
-                deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)
-            except CliError:
-                deleted = False
-            if not deleted:
-                raise refusal
-            if road == "default":
-                print(EXPIRED_DEFAULT_LINE.format(repo=repo), file=sys.stderr)
-                if not resend_default:
-                    raise refusal
-                cfg.token = ""
-            else:
-                cfg.token = capture_mint(cfg, repo, refusal, remember=remember)
-    if road == "file":
-        print(TOKEN_EXPIRED_LINE.format(repo=repo), file=sys.stderr)
-    return send()
+            line = answer_expiry(cfg, repo, surface, refusal, remember=remember, recall=recall)
+    try:
+        result = send()
+    except CliError as exc:
+        again = isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES
+        if line and again:
+            exc.trailer = line
+        elif line:
+            print(line, file=sys.stderr)
+        raise
+    if line:
+        print(line, file=sys.stderr)
+    return result
 
 
-def expiry_road(cfg: Config, repo: str, surface: str) -> str | None:
+def answer_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
+                  remember: bool, recall: bool) -> str:
+    """The arm's work for `refusal`, and the line to say once the call goes again.
+
+    It returns when the call is to be sent once more, with `cfg.token` set for
+    it, and the line is empty when this run deleted nothing. Every other end
+    raises `refusal`. A lock not had, or a lock file not made, relays it too.
+    """
+
+    if expiry_road(cfg, repo, surface) is None:
+        raise refusal
+    try:
+        with mint_lock(cfg.deadline):
+            return renewed_after_expiry(cfg, repo, surface, refusal,
+                                        remember=remember, recall=recall)
+    except (MintLockLate, MintLockUnwritten):
+        raise refusal
+
+
+def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
+                         remember: bool, recall: bool) -> str:
+    """`answer_expiry`'s steps, run while the mint's lock is held.
+
+    The token is read again, because the run that held the lock before this
+    one may have stored a new one. A token that is no longer the one the call
+    went under is used as it is.
+    """
+
+    once = not (recall and refusal.status is None)
+    try:
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+    except CliError:
+        raise refusal
+    if not held:
+        raise refusal
+    if held != cfg.token:
+        if not once:
+            raise refusal
+        cfg.token = held
+        cfg.reminted = True
+        return ""
+    road = expiry_road(cfg, repo, surface, held=held)
+    if road is None:
+        raise refusal
+    if inside_expiry_floor(cfg, repo):
+        refusal.trailer = EXPIRY_FLOOR_LINE.format(repo=repo)
+        raise refusal
+    cfg.reminted = True
+    try:
+        deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)
+    except CliError:
+        deleted = False
+    if not deleted:
+        raise refusal
+    if road == "default":
+        line = EXPIRED_DEFAULT_LINE.format(repo=repo)
+        if not recall:
+            refusal.drop_remedy()
+        if not recall or not once:
+            refusal.trailer = line
+            raise refusal
+        cfg.token = ""
+        return line
+    cfg.token = capture_mint(cfg, repo, refusal, remember=remember, relay=recall)
+    line = TOKEN_EXPIRED_LINE.format(repo=repo)
+    if not once:
+        refusal.trailer = line
+        raise refusal
+    return line
+
+
+def expiry_road(cfg: Config, repo: str, surface: str, *, held: str | None = None) -> str | None:
     """`"file"`, `"default"`, or None when no arm answers an expiry of `repo`'s token.
 
     The arm answers the keychain's token for `repo` alone, so none answers
     `SEMANTICLY_TOKEN`, a Cowork run, a missing keychain, a standing mint
     stop, or a call sent under any other token. It is a file road when the
     nearest `.semanticly` reads as `repo`. It is a default road when the call
-    came from a default, or when no `.semanticly` stands. A `.semanticly`
-    that names another repository gives none.
+    came from a default (`cfg.under_default`), or when no `.semanticly`
+    stands and `repo` is an announced default. Any other call gives none, a
+    `.semanticly` that names another repository included. With `held`, the
+    keychain's token is not read again.
     """
 
     if os.environ.get("SEMANTICLY_TOKEN", "").strip() or surface == "cowork":
         return None
     if mint_stopped(cfg, repo) or keychain_backend() is None:
         return None
-    try:
-        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
-    except CliError:
-        return None
+    if held is None:
+        try:
+            held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+        except CliError:
+            return None
     if not held or held != cfg.token:
         return None
     if mint_allowed(cfg, repo, surface):
         return "file"
-    marker = find_semanticly(project_root())
-    return "default" if cfg.under_default or marker is None else None
+    if cfg.under_default:
+        return "default"
+    if find_semanticly(project_root()) is None and announced_entry(repo, "read") is not None:
+        return "default"
+    return None
 
 
 def mint_times() -> dict:
@@ -3706,8 +3808,8 @@ def mint_times() -> dict:
 def inside_expiry_floor(cfg: Config, repo: str) -> bool:
     """Whether `repo`'s token was minted less than EXPIRY_FLOOR seconds ago, by the record.
 
-    No record, a record that is no number and a time in the future count as
-    old, so the arm may run.
+    No record, a record that is no number, a number no float holds, NaN and a
+    time in the future count as old, so the arm may run.
     """
 
     try:
@@ -3716,7 +3818,10 @@ def inside_expiry_floor(cfg: Config, repo: str) -> bool:
         return False
     if isinstance(recorded, bool) or not isinstance(recorded, (int, float)):
         return False
-    return 0 <= time.time() - recorded < EXPIRY_FLOOR
+    try:
+        return 0 <= time.time() - recorded < EXPIRY_FLOOR
+    except OverflowError:
+        return False
 
 
 def record_mint_time(cfg: Config, repo: str) -> None:
@@ -5264,6 +5369,8 @@ def main(argv: list[str] | None = None) -> int:
         return args.func(args)
     except CliError as exc:
         print(f"semanticly: {exc}", file=sys.stderr)
+        if exc.trailer:
+            print(exc.trailer, file=sys.stderr)
         return exc.exit_code
     except BrokenPipeError:
         return 0
