@@ -13,6 +13,7 @@ import subprocess
 import sys
 import urllib.parse
 
+import contract
 import fakes
 from test_semanticly import CLI_PATH, CliTestCase, cli
 
@@ -21,6 +22,9 @@ REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 ACCEPT = "application/json, text/event-stream"
 INVALID_TOKEN = {"error": {"code": "invalid_token",
                            "message": "That token is unknown, expired, or revoked."}}
+EXPIRED_TOKEN = {"error": {"code": contract.TOKEN_EXPIRED,
+                           "message": "The token has expired."}}
+LOGIN_REMEDY = "Run `semanticly login`."
 
 
 class McpTestCase(CliTestCase):
@@ -210,6 +214,38 @@ class RefusalTests(McpTestCase):
         self.assertIn("invalid_token", err)
         self.assertIn("semanticly login", err)
         self.assertNotIn("slt_test", err)
+
+
+    def test_an_expired_sign_in_token_names_login(self):
+        """C-250. Drives the opener's 401 arm from `initialize` and from `/v1/whoami`.
+
+        The sign-in token is the keychain's unscoped one, so no expiry arm
+        applies. The refusal names `login` and nothing is deleted or minted.
+        """
+
+        mount = self.mount({
+            "initialize": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
+            "GET /v1/whoami": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
+        })
+        os.environ["SEMANTICLY_API_URL"] = mount.url
+        os.environ.pop("SEMANTICLY_TOKEN", None)
+        shim = self.install_keychain()
+        cli.keychain_set("*", UNSCOPED_SECRET)
+        netloc = urllib.parse.urlsplit(mount.url).netloc
+
+        for road, argv in (("initialize", ["recall", "refunds"]), ("whoami", ["whoami"])):
+            with self.subTest(road=road):
+                mount.requests.clear()
+                code, out, err = self.run_cli(argv)
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(out, "")
+                self.assertIn(contract.TOKEN_EXPIRED, err)
+                self.assertIn(LOGIN_REMEDY, err)
+                self.assertNotIn(UNSCOPED_SECRET, err)
+                self.assertEqual(shim.deletes(), [], "the sign-in token was deleted")
+                self.assertEqual([r for r in mount.requests if r["path"] == "/mcp/cli-token"], [],
+                                 "a mint was sent")
+                self.assertEqual(shim.entries()[("semanticly", f"{netloc}:*")], UNSCOPED_SECRET)
 
 
 # --- whoami and the retired checkpoint ------------------------------------------

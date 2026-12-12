@@ -10,14 +10,26 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import os
 import subprocess
 import sys
+import time
 import unittest.mock
 import urllib.parse
 
+import contract
 import fakes
-from test_resolve import NO_TOKEN_RUN_LOGIN, DefaultTestCase
+from test_init import REPO_SECRET as MINTED_SECRET
+from test_init import UNSCOPED_SECRET as SIGNED_IN_SECRET
+from test_login import (  # noqa: F401  The browser fixture is the module's.
+    JWT,
+    LoginDefaultTestCase,
+    default_rows,
+    setUpModule,
+    tearDownModule,
+)
+from test_resolve import NO_TOKEN_RUN_LOGIN, ORG_DEFAULT, DefaultTestCase
 from test_semanticly import CLI_PATH, CliTestCase, FakeAPI, cli
 
 SECRET = "slt_0123456789abcdef0123456789abcdef"
@@ -525,3 +537,126 @@ class KeychainDeleteTests(KeychainTestCase):
                     unittest.mock.patch("ctypes.get_last_error", lambda: 0, create=True), \
                     unittest.mock.patch.object(cli, "wincred_read", lambda t: SECRET):
                 self.assertFalse(self.deleted("acme/support"))
+
+
+# --- the time each stored mint records -------------------------------------------
+
+MINT_TIMES = "mint-times.json"
+OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
+SESSION = "s-mint-times"
+ACCEPTED = {"id": "ib_1", "repo": "acme/support", "branch": "agents/tester",
+            "accepted_through": "u1", "status": "queued", "note": "queued"}
+EXPIRED = {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
+
+
+class MintTimeTests(LoginDefaultTestCase):
+    """Each road that stores a repository's token, run against its own mount.
+
+    A mount's port is part of the keychain account, so one test's roads never
+    share an account.
+    """
+
+    def times(self) -> dict:
+        path = self.home / MINT_TIMES
+        return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+    def account(self, mount: fakes.FakeMount) -> str:
+        return f"{urllib.parse.urlsplit(mount.url).netloc}:acme/support"
+
+    def reset(self) -> None:
+        """No marker, config or announcement is left from the road before."""
+
+        for path in (self.marker(), self.home / "config.json", self.home / "announced.json"):
+            path.unlink(missing_ok=True)
+
+    def prepared_slice(self):
+        path = self.home / "slice.json"
+        path.write_text(json.dumps([{"uuid": "u1", "role": "user",
+                                     "content": [{"type": "text", "text": "one"}]}]),
+                        encoding="utf-8")
+        return path
+
+    def upload(self) -> tuple[int, str, str]:
+        return self.run_cli(["ingest", "--repo", "acme/support", "--session-id", SESSION,
+                             "--file", str(self.prepared_slice())])
+
+    def login_under_a_default(self):
+        mount = self.default_mount()
+        return mount, self.run_tty(["login"])
+
+    def login_with_a_repo(self):
+        mount = self.login_mount(self.authkit())
+        return mount, self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+    def init(self):
+        mount = self.mount()
+        self.sign_in(repo_token=False)
+        return mount, self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+    def capture_mint(self, *, store: bool = True):
+        mount = self.new_server(ingest=fakes.tool_result("Accepted.", ACCEPTED))
+        self.sign_in(repo_token=False)
+        self.shim.refuse_store(not store)
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        return mount, self.upload()
+
+    def expiry_arm(self):
+        mount = self.new_server(ingest=[fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED),
+                                        fakes.tool_result("Accepted.", ACCEPTED)])
+        self.sign_in(repo_token=False)
+        cli.keychain_set("acme/support", OLD_SECRET)
+        (self.home / MINT_TIMES).write_text(
+            json.dumps({"minted": {self.account(mount): time.time() - 7200}}), encoding="utf-8")
+        self.marker().write_text("acme/support\n", encoding="utf-8")
+        with unittest.mock.patch.object(cli, "EXPIRED_TOKEN_CODES", (contract.TOKEN_EXPIRED,)):
+            return mount, self.upload()
+
+    def start_run(self):
+        mount = self.new_server(list_repos=fakes.repos_answer(default_rows(), ORG_DEFAULT))
+        self.sign_in(repo_token=False)
+        key = f"tester@{urllib.parse.urlsplit(mount.url).netloc}:acme/support"
+        (self.home / "announced.json").write_text(json.dumps({"announced": {key: {
+            "at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}}}),
+            encoding="utf-8")
+        return mount, self.run_cli(["resolve-repo", f"--session={SESSION}"])
+
+    def test_every_stored_mint_records_its_time(self):
+        """C-260. Drives each road's store into `mint-times.json`, under `minted`.
+
+        The key is the API host and the repository. A mint the keychain did
+        not store writes none, and the file holds no token.
+        """
+
+        roads = {
+            "login under a default": self.login_under_a_default,
+            "login --repo": self.login_with_a_repo,
+            "init": self.init,
+            "the capture mint": self.capture_mint,
+            "the expiry arm": self.expiry_arm,
+            "the start run": self.start_run,
+        }
+        for road, run in roads.items():
+            with self.subTest(road=road):
+                self.reset()
+                before = time.time()
+                mount, (code, _, err) = run()
+                self.assertEqual(code, 0, err)
+                minted = self.times().get("minted", {})
+                self.assertIn(self.account(mount), minted, "the store recorded no time")
+                self.assertGreaterEqual(minted[self.account(mount)], before - 1)
+                self.assertLessEqual(minted[self.account(mount)], time.time() + 1)
+                self.assertEqual(self.shim.entries()[("semanticly", self.account(mount))],
+                                 MINTED_SECRET)
+                text = (self.home / MINT_TIMES).read_text(encoding="utf-8")
+                for secret in (MINTED_SECRET, SIGNED_IN_SECRET, OLD_SECRET, JWT):
+                    self.assertNotIn(secret, text, "the file holds a token")
+
+        with self.subTest(road="a mint the keychain did not store"):
+            self.reset()
+            self.addCleanup(self.shim.refuse_store, False)
+            mount, (code, _, err) = self.capture_mint(store=False)
+            self.assertNotEqual(code, 0, err)
+            self.assertNotIn(self.account(mount), self.times().get("minted", {}))
+            path = self.home / MINT_TIMES
+            self.assertNotIn(MINTED_SECRET, path.read_text(encoding="utf-8") if path.exists()
+                             else "")

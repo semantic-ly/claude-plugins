@@ -17,8 +17,15 @@ import unittest.mock
 
 import contract
 import fakes
-from test_mcp_client import UNSCOPED_SECRET, McpTestCase
-from test_resolve import DefaultTestCase
+from test_ingest import (
+    EXPIRED,
+    EXPIRED_DEFAULT_LINE,
+    LOGIN_REMEDY,
+    OLD_SECRET,
+    CaptureMintTestCase,
+)
+from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET, McpTestCase
+from test_resolve import ORG_DEFAULT, DefaultTestCase
 from test_semanticly import REPO_ROOT, cli
 
 REPO = "acme/support"
@@ -495,3 +502,117 @@ class WriteInjectedTests(RecallTestCase):
         self.assertIn(json.loads(path.read_text(encoding="utf-8")), records)
         self.assertEqual([p.name for p in path.parent.iterdir()], [path.name],
                          "a temp file stayed behind")
+
+
+class RecallExpiryTestCase(CaptureMintTestCase):
+    """`recall` against a mount that refuses `initialize` as an expired token, as the real one does.
+
+    The refused attempt carries no query, because the mount answers before the
+    tool call. `expiries` says, in the order the run opens its sessions,
+    which `initialize` is refused. The last entry answers every one after it.
+    """
+
+    @staticmethod
+    def expiries(*refused: bool) -> list[dict]:
+        return [fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED) if expired else {}
+                for expired in refused]
+
+    @staticmethod
+    def initialize_bearers(mount: fakes.FakeMount) -> list[str]:
+        return [r["headers"]["authorization"] for r in mount.requests
+                if (r["body"] or {}).get("method") == "initialize"]
+
+    def recalls(self, mount: fakes.FakeMount) -> list[dict]:
+        return [call for call in self.tool_calls(mount) if call["name"] == "recall"]
+
+
+class RecallExpiryTests(RecallExpiryTestCase):
+    def test_an_expired_recall_under_a_file_re_mints_and_recalls_once_more(self):
+        """C-253. Drives `cmd_recall` around the refused `initialize` into the expiry arm.
+
+        The first session opens under the old token and is refused, the mint's
+        own lookup opens the second, and the recall opens the third under the
+        new token, so the query goes once.
+        """
+
+        mount = self.start({"initialize": self.expiries(True, False)})
+        self.hold(mount, OLD_SECRET)
+        code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.initialize_bearers(mount),
+                         [f"Bearer {OLD_SECRET}", f"Bearer {UNSCOPED_SECRET}",
+                          f"Bearer {REPO_SECRET}"])
+        [recall] = self.recalls(mount)
+        self.assertEqual(recall["bearer"], f"Bearer {REPO_SECRET}")
+        self.assertEqual(recall["arguments"]["query"], "refunds")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_an_expired_recall_under_a_default_deletes_the_token_and_recalls_under_the_sign_in(self):
+        """C-254. Drives the expiry arm where `capture_token` could not mint, for `recall`.
+
+        The lookup opens the first session, the repository's token is refused
+        on the second, and the recall goes once more under the sign-in token.
+        """
+
+        mount = self.start({"initialize": self.expiries(False, True, False)},
+                           resolved=ORG_DEFAULT, repo_token=True, bind=None)
+        self.announce(mount)
+        code, _, err = self.run_cli(["recall", "refunds"])
+        self.assertEqual(code, 0, err)
+        self.assertIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), self.said(err))
+        self.assertEqual(self.mints(mount), [], "a default's token was minted outside a start")
+        self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
+        self.assertIsNone(self.held(mount), "the expired token is still held")
+        self.assertEqual(self.initialize_bearers(mount),
+                         [f"Bearer {UNSCOPED_SECRET}", f"Bearer {REPO_SECRET}",
+                          f"Bearer {UNSCOPED_SECRET}"])
+        [recall] = self.recalls(mount)
+        self.assertEqual(recall["bearer"], f"Bearer {UNSCOPED_SECRET}")
+        self.assertEqual(recall["arguments"]["query"], "refunds")
+
+    def test_a_second_expiry_in_one_run_is_relayed(self):
+        """C-258. Drives the arm twice in one `recall`. It runs once and never loops."""
+
+        mount = self.start({"initialize": self.expiries(True, False, True)})
+        self.hold(mount, OLD_SECRET)
+        code, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+        self.assertIn(contract.TOKEN_EXPIRED, err)
+        self.assertEqual(err.count(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), 1)
+        self.assertEqual(len(self.shim.deletes()), 1, "a second token was deleted")
+        self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
+        self.assertEqual(self.recalls(mount), [], "a query was sent under a refused token")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_no_arm_fires_for_semanticly_token_or_for_an_unrecorded_cowork_repository(self):
+        """C-274. Drives `cmd_recall` where `mint_allowed` refuses, for both roads.
+
+        Each refusal is relayed with the `login` remedy. The keychain's token
+        is kept, and no mint is sent.
+        """
+
+        roads = {
+            "SEMANTICLY_TOKEN": {"env": "slt_env_00112233445566778899aabbccddeeff", "flags": []},
+            "an unrecorded Cowork repository": {"env": None, "flags": ["--surface", "cowork"]},
+        }
+        for road, case in roads.items():
+            with self.subTest(road=road):
+                mount = self.start({"initialize": self.expiries(True)})
+                self.hold(mount, OLD_SECRET)
+                if case["env"]:
+                    os.environ["SEMANTICLY_TOKEN"] = case["env"]
+                    self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+                self.assertFalse((self.home / "mint-times.json").exists())
+                code, out, err = self.run_cli(["recall", "--repo", REPO, *case["flags"],
+                                               "refunds"])
+                self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+                self.assertIn(contract.TOKEN_EXPIRED, err)
+                self.assertIn(LOGIN_REMEDY, err)
+                self.assertEqual(self.shim.deletes(), [], "the token was deleted")
+                self.assertEqual(self.mints(mount), [], "a mint was sent")
+                self.assertEqual(self.held(mount), OLD_SECRET)
+                self.assertEqual(len(self.initialize_bearers(mount)), 1)
+                os.environ.pop("SEMANTICLY_TOKEN", None)

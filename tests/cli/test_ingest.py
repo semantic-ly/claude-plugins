@@ -532,6 +532,23 @@ class IngestSweepTests(IngestTestCase):
         self.assertNotIn("skipped", err)
         self.assertEqual([c["session_ref"] for c in self.ingest_calls()], ["sa"])
 
+    def test_a_sweep_stops_on_token_expired_with_no_status(self):
+        """C-261. Drives `sweep_stops_on`'s code arm for a `token_expired` tool error.
+
+        The refusal arrives as an `isError` result on a 200, so it has no
+        status. `SEMANTICLY_TOKEN` is set, so no expiry arm answers it first.
+        """
+
+        self.session_file("sa", row("a1", "user", "one"))
+        self.session_file("sb", row("b1", "user", "two"))
+        message = "The token has expired."
+        self.answers(refusal(contract.TOKEN_EXPIRED, message))
+        code, out, err = self.sweep()
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn(f"{contract.TOKEN_EXPIRED} — {message}", err)
+        self.assertNotIn("skipped", err)
+        self.assertEqual([c["session_ref"] for c in self.ingest_calls()], ["sa"])
+
     def test_the_json_flag_prints_one_object_per_line(self):
         """Drives `print_sweep_answer`'s JSON Lines arm."""
 
@@ -1032,12 +1049,23 @@ NO_REPO_TOKEN = f"No token for `{REPO}`. Run `semanticly init` in a terminal."
 OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
 ENV_SECRET = "slt_env_99887766554433221100ffeeddcc"
 
-# C-190's literal. Question S8 names the server's code, and this line takes it.
-EXPIRED_CODE = "token_expired"
+EXPIRED_CODE = contract.TOKEN_EXPIRED
 EXPIRED = {"error": {"code": EXPIRED_CODE, "message": "The token has expired."}}
 INVALID_TOKEN = {"error": {"code": "invalid_token",
                            "message": "That token is unknown, expired, or revoked."}}
 BRANCH_PATHS = ("/provision", "/binding", "/client-binding")
+
+# The plan's `ac-cli-expired-default` and `ac-cli-expiry-floor` blocks, §5.2.
+# `contract.py` does not hold them. `{repo}` is `org/slug`.
+EXPIRED_DEFAULT_LINE = (
+    "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain. "
+    "The next session start requests a new one."
+)
+EXPIRY_FLOOR_LINE = (
+    "semanticly: Semantic.ly said the token for `{repo}` had expired within an hour of its "
+    "request, so the token was kept and no new one was requested."
+)
+LOGIN_REMEDY = "Run `semanticly login`."
 
 
 def expiry_codes(*codes: str):
@@ -1539,6 +1567,43 @@ class ExpiryTests(CaptureMintTestCase):
         self.assertEqual(self.held(mount), REPO_SECRET)
         self.assertEqual(out, "accepted through u3 (batch ib_1)\n")
 
+    def test_an_expired_upload_re_mints_with_the_code_as_shipped(self):
+        """C-252. Drives the expiry arm with `EXPIRED_TOKEN_CODES` unpatched."""
+
+        mount = self.start({"ingest": [cursor_answer(None), fakes.http_answer(401, EXPIRED),
+                                       cursor_answer(None),
+                                       fakes.tool_result("Accepted.", ACCEPTED)]})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        code, out, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.sequence(mount),
+                         ["ingest", "ingest", "list_repos", "mint", "ingest", "ingest"])
+        self.assertEqual(self.bearers(mount, "ingest"),
+                         [f"Bearer {OLD_SECRET}"] * 2 + [f"Bearer {REPO_SECRET}"] * 2)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertEqual(out, "accepted through u3 (batch ib_1)\n")
+
+    def test_an_expiry_inside_the_floor_keeps_the_token_and_mints_nothing(self):
+        """C-259. Drives the expiry arm against a token `mint-times.json` records as minutes old."""
+
+        mount = self.start({"ingest": fakes.http_answer(401, EXPIRED)})
+        self.hold(mount, OLD_SECRET)
+        self.record_level(mount)
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+        code, out, err = self.ingest_transcript()
+        self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+        self.assertIn(EXPIRY_FLOOR_LINE.format(repo=REPO), self.said(err))
+        self.assertIn(contract.TOKEN_EXPIRED, err)
+        self.assertEqual(self.shim.deletes(), [], "the token was deleted inside the floor")
+        self.assertEqual(self.mints(mount), [], "a mint was sent inside the floor")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+        self.assertNotIn(contract.TOKEN_EXPIRED_LINE.format(repo=REPO), err)
+
     def test_a_second_expiry_refusal_in_the_run_is_relayed_and_mints_no_more(self):
         """C-190. Drives the arm twice in one run. It runs once and never loops."""
 
@@ -1554,8 +1619,12 @@ class ExpiryTests(CaptureMintTestCase):
         self.assertEqual(len(self.shim.deletes()), 1)
         self.assertEqual(self.sequence(mount), ["ingest", "list_repos", "mint", "ingest"])
 
-    def test_an_expiry_under_a_default_or_semanticly_token_deletes_and_mints_nothing(self):
-        """C-192, a guard. Drives an expiry refusal where `capture_token` could not mint."""
+    def test_an_expiry_under_a_default_deletes_the_token_and_mints_nothing(self):
+        """C-256, was C-192. Drives an expiry refusal where `capture_token` could not mint.
+
+        Under a default the token is deleted, and under `SEMANTICLY_TOKEN` the
+        keychain is left alone.
+        """
 
         prepared = self.home / "slice.json"
         prepared.write_text(json.dumps(FIXTURE["wire"]), encoding="utf-8")
@@ -1567,9 +1636,9 @@ class ExpiryTests(CaptureMintTestCase):
                                          "--file", str(prepared)])
             self.assertEqual(code, cli.EXIT_API, err)
             self.assertIn(EXPIRED_CODE, err)
-            self.assertEqual(self.shim.deletes(), [])
+            self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
             self.assertEqual(self.mints(mount), [])
-            self.assertEqual(self.held(mount), REPO_SECRET)
+            self.assertIsNone(self.held(mount), "the expired token is still held")
         with self.subTest(source="SEMANTICLY_TOKEN"), expiry_codes(EXPIRED_CODE):
             mount = self.start({"ingest": fakes.http_answer(401, EXPIRED)})
             self.hold(mount, OLD_SECRET)
@@ -1582,10 +1651,10 @@ class ExpiryTests(CaptureMintTestCase):
             self.assertEqual(self.mints(mount), [])
             self.assertEqual(self.held(mount), OLD_SECRET)
 
-    def test_a_plain_401_as_shipped_deletes_nothing_and_mints_nothing(self):
-        """C-193, a guard. Drives `invalid_token` with `EXPIRED_TOKEN_CODES` as it ships."""
+    def test_a_plain_401_deletes_nothing_and_mints_nothing(self):
+        """C-251, was C-193. Drives `invalid_token` with `EXPIRED_TOKEN_CODES` as it ships."""
 
-        self.assertEqual(tuple(getattr(cli, "EXPIRED_TOKEN_CODES", ())), ())
+        self.assertEqual(tuple(getattr(cli, "EXPIRED_TOKEN_CODES", ())), (contract.TOKEN_EXPIRED,))
         mount = self.start({"ingest": fakes.http_answer(401, INVALID_TOKEN)})
         self.hold(mount, OLD_SECRET)
         self.record_level(mount)
