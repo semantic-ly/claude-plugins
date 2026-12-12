@@ -281,7 +281,7 @@ SKILL_BLOCKS = ("S1", "S2a", "S2b", "S3", "S4", "S6a", "S6b", "S7", "S8",
                 "22-skill-count", "22-skill-row", "22-skill-unresolved",
                 "23-skill-rows", "23-skill-never",
                 "ac-skill-result", "ac-skill-silent", "ac-skill-once", "ac-skill-wrapup",
-                "ac-skill-missing", "ac-skill-prompt")
+                "ac-skill-missing", "ac-skill-prompt", "ac-skill-pending-row")
 
 # Retired by Task 6. `ac-skill-result` replaces S5 and `ac-skill-prompt` replaces 22-skill-read.
 
@@ -366,6 +366,34 @@ class SkillText(unittest.TestCase):
         for part in ("`retry_after_seconds`", "Send the identical call again",
                      "change nothing in it", "After three such refusals in a row, stop"):
             self.assertIn(part, said)
+
+    def test_the_branch_pending_row_waits_five_seconds_when_the_result_shows_no_number(self):
+        """S-70. Pins text, and does not show that Claude waits."""
+
+        text = skill_text()
+        self.assertEqual(row(text, "branch_pending"), BLOCKS["ac-skill-pending-row-after"])
+        self.assertNotIn(BLOCKS["ac-skill-pending-row-before"], text)
+        self.assertIn("after the number of seconds the result shows in `retry_after_seconds`, "
+                      "or after five seconds when it shows none, and change nothing in it.",
+                      flat(row(text, "branch_pending")))
+        self.assertIn("After three such refusals in a row, stop", flat(row(text, "branch_pending")))
+
+        places = {}
+        for path in (SKILL, *COMMANDS.values()):
+            for block in path.read_text(encoding="utf-8").split("\n\n"):
+                lines = block.splitlines()
+                units = lines if lines and lines[0].startswith("|") else [block]
+                for unit in units:
+                    if "retry_after_seconds" in unit:
+                        places.setdefault(path.name, []).append(unit)
+
+        self.assertEqual(len(places.get("SKILL.md", [])), 1)
+        for name in ("recall.md", "remember.md", "init.md"):
+            self.assertNotIn(name, places)
+        for name, units in places.items():
+            for unit in units:
+                with self.subTest(file=name):
+                    self.assertIn("five seconds when it shows none", flat(unit))
 
     def test_the_read_only_row_relays_and_names_no_other_repository(self):
         """S-09."""
