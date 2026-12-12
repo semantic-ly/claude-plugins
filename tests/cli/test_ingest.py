@@ -1761,6 +1761,31 @@ class ExpiryScopeTests(CaptureMintTestCase):
                 self.assertIn(LOGIN_REMEDY, self.refusal_line(err))
                 self.assertEqual(self.held(mount), OLD_SECRET)
 
+    def test_a_hook_shaped_run_on_the_default_road_deletes_mints_nothing_and_ends_on_the_arm_s_line(self):
+        """N4. Drives `--repo REPO` with no `.semanticly` and an announced entry, for each tool.
+
+        Every hook passes `--repo`, so the default road is found from the
+        announcement alone. The token is deleted, nothing is minted, and the
+        arm's line is last. `recall` is refused at `initialize` and its
+        sign-in resend is accepted, so the line is last there too.
+        """
+
+        for tool, argv in self.commands(REPO).items():
+            with self.subTest(tool=tool):
+                (self.project / ".semanticly").unlink(missing_ok=True)
+                mount = self.start({"initialize": [fakes.http_answer(401, EXPIRED), {}]},
+                                   resolved=ORG_DEFAULT, repo_token=True, bind=None)
+                self.announce(mount)
+                before = len(self.shim.deletes())
+                code, _, err = self.run_cli(argv)
+                self.assertIsNone(self.held(mount), "the expired token is still held")
+                self.assertEqual(len(self.shim.deletes()), before + 1, "the token was not deleted")
+                self.assertEqual(self.mints(mount), [], "a mint was sent")
+                self.assertEqual(err.strip().splitlines()[-1], EXPIRED_DEFAULT_LINE.format(repo=REPO))
+                if tool != "recall":
+                    self.assertEqual(code, cli.EXIT_API, err)
+                    self.assertNotIn(LOGIN_REMEDY, err)
+
     def test_a_refusal_relayed_after_a_default_road_delete_carries_no_remedy(self):
         """Item 14. Drives the default road for `ingest` and `remember`, and the roads that keep the remedy.
 

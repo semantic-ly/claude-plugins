@@ -663,6 +663,33 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
         left = [sent for sent in mount.wire() if b"refunds" in sent.blob()]
         self.assertEqual(len(left), 1, "the query left the machine more than once")
 
+    def test_a_recall_refused_at_tools_call_with_a_status_is_never_sent_twice(self):
+        """N2. Drives the arm with `initialize` answering and the `tools/call` POST refused 401.
+
+        The query is in the refused request, so neither road may send it
+        again. The file road would re-mint and the default road would resend
+        under the sign-in token. The refusal is relayed.
+        """
+
+        refused = fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED)
+        for road in ("the file road", "the default road"):
+            with self.subTest(road=road):
+                (self.project / ".semanticly").unlink(missing_ok=True)
+                if road == "the file road":
+                    mount = self.start({"recall": refused})
+                    self.hold(mount, OLD_SECRET)
+                    argv = ["recall", "--repo", REPO, "refunds"]
+                else:
+                    mount = self.start({"recall": refused}, resolved=ORG_DEFAULT,
+                                       repo_token=True, bind=None)
+                    self.announce(mount)
+                    argv = ["recall", "refunds"]
+                code, out, err = self.run_cli(argv)
+                self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+                self.assertIn(contract.TOKEN_EXPIRED, err)
+                left = [sent for sent in mount.wire() if b"refunds" in sent.blob()]
+                self.assertEqual(len(left), 1, "the query left the machine more than once")
+
     def test_a_recall_run_ends_within_its_own_deadline_arm_and_resend_included(self):
         """Item 2. Drives `cmd_recall` through the arm with the mint, and then the resend, stalled.
 
