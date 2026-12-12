@@ -715,6 +715,36 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
             self.assertIn(contract.TOKEN_EXPIRED, err)
             self.assertEqual(self.last_line(err), EXPIRED_DEFAULT_LINE.format(repo=REPO))
 
+    def test_a_recall_refusal_relayed_after_a_default_road_delete_carries_no_remedy(self):
+        """F4. Drives `cmd_recall` on the default road into a relayed expiry, by both ways it ends.
+
+        The refusal is a tool error with no status, or the sign-in resend is
+        refused again. The token is deleted and the next session start mints
+        one, so the line holds the server's code, message and link with no
+        `login` remedy, and the arm's line comes last.
+        """
+
+        message = "The token has expired. See https://console.semantic.ly/tokens."
+        expired = {"error": {"code": contract.TOKEN_EXPIRED, "message": message}}
+        refused = [fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, expired)]
+        roads = {
+            "a tool error": {"recall": [fakes.refusal(contract.TOKEN_EXPIRED, message),
+                                        fakes.tool_result("", RECALLED)]},
+            "a refused resend": {"initialize": [{}, *refused, *refused]},
+        }
+        for road, script in roads.items():
+            with self.subTest(road=road):
+                (self.project / ".semanticly").unlink(missing_ok=True)
+                mount = self.start(script, resolved=ORG_DEFAULT, repo_token=True, bind=None)
+                self.announce(mount)
+                code, out, err = self.run_cli(["recall", "refunds"])
+                self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+                self.assertIsNone(self.held(mount), "the expired token is still held")
+                [line] = [line for line in err.splitlines() if contract.TOKEN_EXPIRED in line]
+                self.assertIn(f"{contract.TOKEN_EXPIRED} — {message}", line)
+                self.assertNotIn(LOGIN_REMEDY, err)
+                self.assertEqual(self.last_line(err), EXPIRED_DEFAULT_LINE.format(repo=REPO))
+
     def test_a_recall_whose_re_mint_fails_relays_the_expiry_and_not_the_upload_message(self):
         """Item 9. Drives the arm into a store the keychain refuses and into a late mint.
 

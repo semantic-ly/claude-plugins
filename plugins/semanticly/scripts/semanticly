@@ -3686,6 +3686,11 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
         again = isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES
         if line and again:
             exc.trailer = line
+
+            # After a default-road delete, the next session start mints, so no remedy follows.
+
+            if line == EXPIRED_DEFAULT_LINE.format(repo=repo):
+                exc.drop_remedy()
         elif line:
             print(line, file=sys.stderr)
         raise
@@ -3750,8 +3755,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
         raise refusal
     if road == "default":
         line = EXPIRED_DEFAULT_LINE.format(repo=repo)
-        if not recall:
-            refusal.drop_remedy()
+        refusal.drop_remedy()
         if not recall or not once:
             refusal.trailer = line
             raise refusal
