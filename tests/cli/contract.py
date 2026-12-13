@@ -178,6 +178,7 @@ RESENDABLE = (
     "extraction_failed",
     "no_branch",
     "branch_pending",
+    "writer_branch_unavailable",
 )
 
 # --- `login` statements, contract §10.3 (client-owned, unverified) --------------
@@ -352,15 +353,16 @@ TOKEN_SOURCES = {
 # The copy under `tests/testdata/` is the server's file byte for byte. The hash
 # is that of the file at `commit`, which `git show` on the server's repository
 # gives. The file wins where it and the capture contract's tables differ
-# (capture contract §7).
+# (capture contract §7). The commit is on the server's local branch `csr-t3.1`
+# and is not pushed yet.
 CAPTURE_VERDICTS = {
     "path": "tests/testdata/capture_verdicts.json",
-    "source": "docs/plans/2026-12-10-capture-verdicts.json",
+    "source": "ops/testdata/capture_verdicts.json",
     "repository": "one-shot",
-    "commit": "52811bda4ca419536d3646a1cd18d6cbbc8b6592",
-    "branch": "capture-rulings-server",
-    "copied": "2026-12-12",
-    "sha256": "f8e791f797d2fbcde8ceb3fa268cd257c57a06700bb78bbdf33ba35876b8442b",
+    "commit": "b99227e0c04843d17eb360bd1179025b249c5366",
+    "branch": "csr-t3.1",
+    "copied": "2026-12-13",
+    "sha256": "4d754a9b10057f7fc80a1054a98010107dcf05f53a239114b16932fe9c980e70",
 }
 
 # --- `connection`, capture contract §1 ------------------------------------------

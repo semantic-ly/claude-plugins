@@ -157,6 +157,18 @@
       "resend": false,
       "condition": "slice_refused"
     },
+    "repo_unconfirmed": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused",
+      "note": "a capture upload always names its repository, so capture meets it only through a client fault"
+    },
+    "repo_unresolved": {
+      "tell": true,
+      "resend": false,
+      "condition": "slice_refused",
+      "note": "a capture upload always names its repository, so capture meets it only through a client fault"
+    },
     "slice_too_large": {
       "tell": true,
       "resend": false,
@@ -180,6 +192,12 @@
       "resend": false,
       "condition": "slice_refused"
     },
+    "writer_branch_unavailable": {
+      "tell": true,
+      "resend": true,
+      "condition": "outage",
+      "tell_when": "resend_fails"
+    },
     "wrong_repo": {
       "tell": false,
       "resend": true,
@@ -191,7 +209,24 @@
     }
   },
   "reasons": {
+    "bad_aliases": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted",
+      "note": "document imports only; a session post never meets it"
+    },
     "bad_assertions": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "bad_candidate_kind": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted",
+      "note": "document imports only; a session post never meets it"
+    },
+    "bad_source_role": {
       "tell": true,
       "resend": false,
       "condition": "not_extracted"
@@ -201,11 +236,32 @@
       "resend": false,
       "condition": "not_extracted"
     },
+    "candidate_not_an_object": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "confidence_not_a_number": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "confidence_out_of_range": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
     "daily_cap": {
       "tell": true,
       "resend": true,
       "condition": "daily_cap",
       "tell_when": "resend_fails"
+    },
+    "duplicate_ref": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted",
+      "note": "document imports only; a session post never meets it"
     },
     "empty_field": {
       "tell": true,
@@ -217,6 +273,16 @@
       "resend": true,
       "condition": "extraction",
       "tell_when": "resend_fails"
+    },
+    "facts_not_a_list": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "field_not_a_string": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
     },
     "ingest_disabled": {
       "tell": true,
@@ -233,6 +299,11 @@
       "resend": false,
       "condition": "not_extracted"
     },
+    "model_refusal": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
     "no_principal": {
       "tell": false,
       "resend": false,
@@ -243,7 +314,17 @@
       "resend": false,
       "condition": "not_extracted"
     },
+    "not_an_object": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
     "not_json": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "not_utf8": {
       "tell": true,
       "resend": false,
       "condition": "not_extracted"
@@ -264,6 +345,28 @@
       "resend": true,
       "condition": "extraction",
       "tell_when": "resend_fails"
+    },
+    "term_on_claim": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted",
+      "note": "document imports only; a session post never meets it"
+    },
+    "term_too_long": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted",
+      "note": "document imports only; a session post never meets it"
+    },
+    "topic_too_long": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
+    },
+    "truncated": {
+      "tell": true,
+      "resend": false,
+      "condition": "not_extracted"
     },
     "unknown_branch": {
       "tell": true,

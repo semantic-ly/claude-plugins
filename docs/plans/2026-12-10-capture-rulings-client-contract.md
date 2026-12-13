@@ -197,11 +197,13 @@ The `recent_writes` sentence the hook prints today stays.
 | `queue_unavailable` | yes | yes | `outage` |
 | `ingest_failed` | yes | yes | `outage` |
 | `internal` | yes | yes | `outage` |
+| `writer_branch_unavailable` | yes | yes | `outage` |
 | `insufficient_level` | yes | no | `no_write` |
 | `no_such_repo` | yes | no | `no_repo` |
 | `ingest_disabled` | yes | no | `ingest_disabled` |
 | `empty_slice` | no | no | — |
 | `import_open` | no | no | —. Document imports only, so a session post never meets it |
+| `repo_unresolved`, `repo_unconfirmed` | yes | no | `slice_refused`. A capture upload always names its repository, so capture meets them only through a client fault |
 | every other `400` or `422` body code, `refused_content`, `branch_mismatch`, `main_is_protected` | yes | no | `slice_refused` |
 
 ### Asynchronous reasons (`capture.failed[].reason`)
@@ -213,7 +215,8 @@ The `recent_writes` sentence the hook prints today stays.
 | `stranded` | yes | yes | `extraction` |
 | `queue_unavailable` | yes | yes | `outage` |
 | `ingest_disabled` | yes | no | `ingest_disabled` |
-| `not_json`, `missing_facts`, `missing_field`, `empty_field`, `bad_topics`, `bad_assertions`, `no_text_part`, `provider_rejected`, `unknown_branch` | yes | no | `not_extracted` |
+| `not_json`, `missing_facts`, `missing_field`, `empty_field`, `bad_topics`, `bad_assertions`, `no_text_part`, `provider_rejected`, `unknown_branch`, `not_utf8`, `not_an_object`, `facts_not_a_list`, `candidate_not_an_object`, `field_not_a_string`, `topic_too_long`, `bad_source_role`, `confidence_not_a_number`, `confidence_out_of_range`, `truncated`, `model_refusal` | yes | no | `not_extracted` |
+| `bad_aliases`, `bad_candidate_kind`, `duplicate_ref`, `term_on_claim`, `term_too_long` | yes | no | `not_extracted`. Document imports only, so a session capture never meets them |
 | `no_principal` | no | no | — |
 
 ### Client-only outcomes
@@ -267,7 +270,7 @@ These come from `capture_verdicts.json` → `conditions`. `{repo}` is `org/slug`
 
 ## 9. The fixture
 
-- The file exists now, ahead of the server build, at [2026-12-10-capture-verdicts.json](2026-12-10-capture-verdicts.json). The server's Task 3.1 moves it unchanged to `ops/testdata/capture_verdicts.json` and adds the guard tests. Copy it into the plugin's repository today. A change before Task 3.1 lands is made in this file.
+- The file lives at [ops/testdata/capture_verdicts.json](../../ops/testdata/capture_verdicts.json). The server's Task 3.1 moved it there unchanged and added the guard tests. Copy it into the plugin's repository today. A change is made in `ops/testdata/capture_verdicts.json` and in the plugin's copy together.
 - It joins `ingest_slice.json` and `relative_time.json` as fixtures with a copy there. Nothing compares the copies, so a change on either side needs the same change on the other.
 - `codes`, `reasons`, `conditions` and `client` are objects keyed by name. `default` is one row.
 - Each row in `codes`, `reasons`, `client` and `default` carries `tell` and `resend` as booleans, and `condition` as a name or `null`.
