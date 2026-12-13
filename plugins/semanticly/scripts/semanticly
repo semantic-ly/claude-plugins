@@ -203,7 +203,7 @@ FIRST_CALL_LINE = re.compile(
 # The refusals on which `ingest` holds its cursor and the same tail is posted
 # later (contract §7.6). `remember` resends on `branch_pending` alone.
 RESENDABLE_CODES = ("daily_cap", "queue_unavailable", "stranded", "extraction_failed",
-                    "no_branch", "branch_pending")
+                    "no_branch", "branch_pending", "writer_branch_unavailable")
 
 # What bounds `remember`'s resends on `branch_pending`, each read at call
 # time. The interval of each wait is the server's. The waits sum to
