@@ -353,14 +353,13 @@ TOKEN_SOURCES = {
 # The copy under `tests/testdata/` is the server's file byte for byte. The hash
 # is that of the file at `commit`, which `git show` on the server's repository
 # gives. The file wins where it and the capture contract's tables differ
-# (capture contract §7). The commit is on the server's local branch `csr-t3.1`
-# and is not pushed yet.
+# (capture contract §7). The commit is on the server's `main`.
 CAPTURE_VERDICTS = {
     "path": "tests/testdata/capture_verdicts.json",
     "source": "ops/testdata/capture_verdicts.json",
     "repository": "one-shot",
-    "commit": "b99227e0c04843d17eb360bd1179025b249c5366",
-    "branch": "csr-t3.1",
+    "commit": "9e9f4d344dc2399734b2657c83818d5cf01c23d8",
+    "branch": "main",
     "copied": "2026-12-13",
     "sha256": "4d754a9b10057f7fc80a1054a98010107dcf05f53a239114b16932fe9c980e70",
 }
