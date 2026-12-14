@@ -124,7 +124,7 @@ class DefaultTestCase(McpTestCase):
 
 POSIX_STAND_INS = "the keychain stand-ins are POSIX scripts that Windows cannot run"
 PROVISION_PATH = "/v1/repos/acme/support/provision"
-KEYS = ["announced", "basis", "level", "origin", "provision", "reason", "repo"]
+KEYS = ["announced", "basis", "level", "origin", "provision", "reason", "repo", "token_held"]
 ROW_23 = "Semantic.ly could not replace this session's record on this machine."
 KEYCHAIN_REFUSED = ("semanticly: the keychain did not store the token for `acme/support`, so no "
                     "new one is minted at session start until `semanticly login` stores one.\n")
@@ -617,7 +617,7 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
                 self.assertEqual((out.count("\n"), out.endswith("\n"), "\r" in out),
                                  (1, True, False))
                 line = json.loads(out)
-                self.assertEqual(list(line), KEYS, "seven keys, sorted")
+                self.assertEqual(list(line), KEYS, "eight keys, sorted")
                 self.assertNotIn("announce", line)
                 self.assertEqual((line["basis"], line["repo"], line["level"]),
                                  ("org_default", REPO, "write"))
@@ -1460,6 +1460,177 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertEqual(self.said(err), [f"{EXPIRED_REFUSAL} {plan().LOGIN_REMEDY}"], err)
         self.assertEqual(self.mints(mount), [])
         self.assertEqual(self.shim.deletes(), [])
+
+
+class TokenHeldTests(ResolveRepoTestCase):
+    """G-v and G-x. The start run's JSON line and its record say whether the run held a token.
+
+    The tests name the key and count no others, because Task 23 adds `restate`
+    beside it. The record holds the value the line holds.
+    """
+
+    def account_key(self, mount: fakes.FakeMount) -> str:
+        return f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
+
+    def plant_stop(self, mount: fakes.FakeMount) -> None:
+        (self.home / "mint-stop.json").write_text(json.dumps({"stops": {
+            self.account_key(mount): {"written_at": time.time()}}}), encoding="utf-8")
+
+    def run_case(self, name: str, session: str) -> tuple[dict, str]:
+        """The start run for `name`, a way a run can end, as its line and its stderr."""
+
+        provision = f"POST {PROVISION_PATH}"
+        expired = fakes.http_answer(401, EXPIRED)
+        refused = fakes.http_answer(401, UNAUTHORIZED)
+        failing = fakes.http_answer(503, {"error": {"code": "internal", "message": "Oops."}})
+
+        def stale(script: dict | None = None, **kwargs) -> fakes.FakeMount:
+            """A held old token, whose `{}` call is refused `token_expired` first."""
+
+            mount = self.start_mount({provision: [expired, bound_answer()], **(script or {})},
+                                     **kwargs)
+            self.announce(mount)
+            cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+            return mount
+
+        def fresh(script: dict | None = None) -> fakes.FakeMount:
+            """No token held, so the run mints one."""
+
+            mount = self.start_mount(script, repo_token=False)
+            self.announce(mount)
+            return mount
+
+        if name == "a `{}` call answered 200":
+            self.announce(self.start_mount())
+        elif name == "a `{}` call answered 202":
+            self.announce(self.start_mount({provision: fakes.http_answer(
+                202, {"retry_after_seconds": 5})}))
+        elif name == "a `{}` call with no answer":
+            self.cap("2.6")
+            self.announce(self.start_mount({provision: fakes.stalled(bound_answer())}))
+        elif name == "a `{}` call answered 503":
+            self.announce(self.start_mount({provision: failing}))
+        elif name == "SEMANTICLY_TOKEN":
+            self.announce(self.start_mount(signed_in=False))
+            os.environ["SEMANTICLY_TOKEN"] = "slt_ci_0123456789"
+            self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+        elif name == "a first mint refused 401":
+            fresh({"POST /mcp/cli-token": refused})
+        elif name == "a re-mint refused 401":
+            stale({"POST /mcp/cli-token": refused})
+        elif name == "a first mint answered 503":
+            fresh({"POST /mcp/cli-token": failing})
+        elif name == "a re-mint answered 503":
+            stale({"POST /mcp/cli-token": failing})
+        elif name == "a store the keychain refused":
+            fresh()
+            self.shim.refuse_store()
+        elif name == "a store past the deadline":
+            self.cap("4")
+            stale()
+            self.shim.slow_store(10)
+        elif name == "a keychain read past the deadline":
+            self.cap("8")
+            mount = self.start_mount()
+            self.announce(mount)
+            self.shim.slow_read(cli.keychain_account(REPO, mount.url), 5)
+        elif name == "a standing stop":
+            mount = self.start_mount()
+            self.announce(mount)
+            self.plant_stop(mount)
+        elif name == "the floor":
+            mount = self.start_mount({provision: expired})
+            self.announce(mount)
+            cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+            (self.home / "mint-times.json").write_text(json.dumps({"minted": {
+                self.account_key(mount): time.time() - 60}}), encoding="utf-8")
+        elif name == "a second expiry":
+            mount = self.start_mount({provision: expired})
+            self.announce(mount)
+            cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        elif name == "a delete that did not take":
+            stale()
+            self.shim.answer_delete(51, keep=True)
+        elif name == "a stop another run wrote during the arm":
+            holder = {}
+
+            def stopping(body):
+                self.plant_stop(holder["mount"])
+                return expired
+
+            holder["mount"] = stale({provision: [stopping, bound_answer()]})
+        elif name == "a file":
+            (self.project / ".semanticly").write_text("acme/checkout\n", encoding="utf-8")
+            self.start_mount()
+        elif name == "no default":
+            self.start_mount(resolved=None)
+        else:
+            raise AssertionError(name)
+        keychain_timeout = 0.5 if name == "a keychain read past the deadline" else cli.KEYCHAIN_TIMEOUT
+        try:
+            with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", keychain_timeout):
+                return self.start(session)
+        finally:
+            self.shim.refuse_store(False)
+            self.shim.slow_store(None)
+            self.shim.slow_read(None)
+            self.shim.answer_delete(None)
+
+    def assert_held(self, names: tuple[str, ...], expected: object) -> None:
+        for name in names:
+            with self.subTest(run=name):
+                session = "tv-" + "".join(c if c.isalnum() else "-" for c in name)
+                line, _ = self.run_case(name, session)
+                self.assertIn("token_held", line, "the line has no `token_held`")
+                self.assertIs(line["token_held"], expected)
+                self.assertIs(self.record(session)["token_held"], expected,
+                              "the record holds another value than the line")
+
+    def test_the_start_run_holds_a_token_after_a_call_that_went_under_one_and_was_not_refused(self):
+        """G-v. Drives a `{}` call answered 200, 202, 503 and not at all, and `SEMANTICLY_TOKEN`."""
+
+        self.assert_held(("a `{}` call answered 200", "a `{}` call answered 202",
+                          "a `{}` call with no answer", "a `{}` call answered 503",
+                          "SEMANTICLY_TOKEN"), True)
+
+    def test_the_start_run_holds_no_token_where_none_was_requested_stored_or_kept_usable(self):
+        """G-v. Drives each way a run ends with no usable token.
+
+        A mint refused or failed, a store the keychain refused or ran late, a
+        keychain read that ran late, a standing stop, and a token Semantic.ly
+        has just refused, which the floor, a second expiry, a delete that did
+        not take and a stop another run wrote all keep.
+        """
+
+        self.assert_held(("a first mint refused 401", "a re-mint refused 401",
+                          "a first mint answered 503", "a re-mint answered 503",
+                          "a store the keychain refused", "a store past the deadline",
+                          "a keychain read past the deadline", "a standing stop", "the floor",
+                          "a second expiry", "a delete that did not take",
+                          "a stop another run wrote during the arm"), False)
+
+    def test_the_start_run_has_no_token_held_to_report_under_a_file_or_with_no_default(self):
+        """G-v. Drives a run that sent nothing for a token, where the key is `null`."""
+
+        self.assert_held(("a file", "no default"), None)
+
+    def test_the_session_record_keeps_its_other_keys_and_still_reads_without_the_new_one(self):
+        """G-x. Drives a bound start run, then a record written before the key existed.
+
+        The record's other keys are as they were, `usable_record` takes it,
+        and a record with no `token_held` reads.
+        """
+
+        self.announce(self.start_mount())
+        self.start("g-x")
+        record = self.record("g-x")
+        self.assertEqual(sorted(record), ["account", "basis", "level", "origin", "provision",
+                                          "reason", "repo", "token_held", "written_at"])
+        self.assertIs(record["token_held"], True)
+        self.assertTrue(cli.usable_record(record))
+        old = self.plant("g-x-old")
+        self.assertNotIn("token_held", old)
+        self.assertEqual(cli.read_session_repo("g-x-old")["repo"], REPO)
 
 
 class ClosedPortTests(ResolveRepoTestCase):

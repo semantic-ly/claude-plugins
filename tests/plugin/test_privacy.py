@@ -1315,5 +1315,31 @@ class UnansweredStartTests(ProofTestCase):
                              f"remember sent a request: {self.mount.requests[before:]}")
 
 
+class NoUsableTokenTests(ProofTestCase):
+    """G-y. A session whose start run held no usable token uploads nothing, whatever the keychain holds later."""
+
+    plant_level = UnansweredStartTests.plant_level
+
+    def test_a_token_stored_later_uploads_nothing_of_a_session_whose_start_held_none(self):
+        """Drives the capture hooks, the memory hook and the sweep with `token_held` false.
+
+        The keychain holds the repository's token now, as it does after a
+        `login` in the middle of the session. Not one request reaches the mount.
+        """
+
+        self.sign_in(repo_token=True)
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.plant_record(provision="unanswered", token_held=False)
+        self.plant_level()
+        for name, event in (("sweep", "SessionStart"), ("ingest", "PreCompact"),
+                            ("ingest", "SessionEnd"), ("memory", "PreCompact"),
+                            ("memory", "SessionEnd")):
+            with self.subTest(hook=name, event=event):
+                self.fire(name, event=event)
+                self.assertEqual(self.mount.requests, [],
+                                 f"the {name} hook sent: {self.mount.requests}")
+
+
 if __name__ == "__main__":
     unittest.main()

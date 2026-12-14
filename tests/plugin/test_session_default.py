@@ -994,7 +994,7 @@ class EncoderTests(DefaultTestCase):
                 "level": "write", "why": "", "provision": {"status": "bound", "branch": None,
                                                            "message": None},
                 "foreign": False, "prompt_recall": True, "capture": True, "earlier": 0,
-                "first_session": False}
+                "first_session": False, "token_held": True}
         return json.dumps({**base, **fields})
 
     def test_the_encoder_reads_the_context_and_the_recall_from_stdin(self):
@@ -1011,6 +1011,97 @@ class EncoderTests(DefaultTestCase):
 
         bad = self.run_encoder("this is not a context line\n" + recall)
         self.assertEqual((bad.returncode, bad.stdout), (1, ""))
+
+
+class TokenHeldEncoderTests(DefaultTestCase):
+    """G-w. The encoder reads `token_held` from the context line, and a line with no key reads as false."""
+
+    ENCODER = EncoderTests.ENCODER
+    run_encoder = EncoderTests.run_encoder
+    context_line = EncoderTests.context_line
+
+    def test_a_context_line_with_no_token_held_key_reads_as_not_held(self):
+        """Drives the encoder over a bound writer's line with the key left out, then set to true."""
+
+        recall = json.dumps(context([]))
+        bare = json.loads(self.context_line())
+        bare.pop("token_held")
+        with self.subTest(key="absent"):
+            done = self.run_encoder(json.dumps(bare) + "\n" + recall)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(json.loads(done.stdout)["systemMessage"], fill(VARIANT_2, REPO))
+        with self.subTest(key="true"):
+            done = self.run_encoder(self.context_line() + "\n" + recall)
+            self.assertEqual(json.loads(done.stdout)["systemMessage"].split("\n")[:2],
+                             [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)])
+
+
+class TokenHeldMessageTests(DefaultTestCase):
+    """G-w. The message says a session is uploaded only when the start run held a token."""
+
+    def refused_mint(self, code: int = 503) -> dict:
+        return fakes.http_answer(code, {"error": {"code": "internal", "message": "Oops."}})
+
+    def no_token_held(self, case: str, config: dict | None = None,
+                      **env) -> tuple[subprocess.CompletedProcess, dict]:
+        """A start run that ends `unanswered` with no token held, for `case`."""
+
+        expired = fakes.http_answer(401, {"error": {"code": "token_expired",
+                                                    "message": "The token has expired."}})
+        if case == "a first mint answered 503":
+            self.default(repo_token=False, config=config)
+            self.mount.script[MINT] = self.refused_mint()
+        elif case == "a re-mint answered 503":
+            self.default(config=config)
+            self.mount.script[PROVISION] = [expired, bound()]
+            self.mount.script[MINT] = self.refused_mint()
+        else:
+            self.default(config=config)
+            self.mount.script[PROVISION] = [expired, bound()]
+            self.keychain.slow_store(10)
+            env["SEMANTICLY_START_CAP"] = "4"
+        return self.start(**env)
+
+    CASES = ("a first mint answered 503", "a re-mint answered 503", "a store past the deadline")
+
+    def test_a_start_that_held_no_token_says_nothing_of_an_upload(self):
+        """Drives the start run over each way it ends `unanswered` with no token held.
+
+        The message is variant 2, or variant 4 with per-prompt recall off, and
+        nothing else. No `memory` sentence, no sentence on earlier sessions and
+        no word of `login` follows it, though other transcripts stand beside this one.
+        """
+
+        for case in self.CASES:
+            for recall_on in (True, False):
+                with self.subTest(case=case, recall=recall_on):
+                    self.reset()
+                    self.add_transcripts(2)
+                    _, out = self.no_token_held(
+                        case, None if recall_on else {"prompt_recall": False})
+                    self.assertEqual(self.system(out),
+                                     fill(VARIANT_2 if recall_on else VARIANT_4, REPO))
+                    self.assertNotIn("uploaded", self.system(out))
+                    self.assertNotIn("semanticly login", self.system(out))
+
+    def test_a_start_that_held_a_token_keeps_the_upload_sentences_whatever_the_status(self):
+        """Drives a `{}` call answered `503` under a held token, which is `unanswered` with the token held."""
+
+        self.default()
+        self.add_transcripts(2)
+        self.mount.script[PROVISION] = fakes.http_answer(503, {"error": {
+            "code": "internal", "message": "Oops."}})
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)])
+
+    def test_a_start_whose_mint_was_refused_401_keeps_the_no_token_sentence(self):
+        """Drives a first mint refused `401`, which `login` repairs."""
+
+        self.default(repo_token=False)
+        self.mount.script[MINT] = fakes.http_answer(401, {"error": {
+            "code": "invalid_token", "message": "No."}})
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)])
 
 
 class CapTests(DefaultTestCase):

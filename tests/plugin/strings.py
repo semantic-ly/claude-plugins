@@ -197,6 +197,10 @@ ROW_25 = "this session started under another repository than `{repo}`; nothing c
 ROW_26 = ("this session's record is more than 7 days old, so nothing is sent until its next "
           "session start; nothing recalled")
 ROW_27 = "this machine holds no token for `{repo}`; nothing captured"
+# §5.2's `ac-hook-log-no-token-held-after`, the owner's bytes of 2026-12-13 on D155.
+ROW_NO_TOKEN_HELD = (
+    "session start found no usable token for `{repo}` "
+    "on this machine; nothing captured")
 ROW_31 = "the hook's helper failed ({type}); nothing recalled"
 
 
