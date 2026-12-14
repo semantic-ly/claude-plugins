@@ -359,9 +359,43 @@ MINT_LOCK_HELD = (
 )
 
 # The 4xx answers to a mint that write no stop. A `401` means the unscoped
-# token went bad, and `semanticly login` repairs that. A `408` or a `429`
-# passes on its own.
+# token went bad, so it opens `signed_out` until `semanticly login`. A `408`
+# and a `429` pass on their own, so each writes the mint wait. No hook road
+# sends the mint again while that stands.
 MINT_RETRY_STATUSES = (401, 408, 429)
+
+# The mint wait ends after the seconds the server named, never later than
+# MINT_WAIT_MAX, and after MINT_WAIT_DEFAULT with no usable number.
+MINT_WAIT_MAX = 3600
+MINT_WAIT_DEFAULT = 300
+
+# What a run says when it sends no mint. `{minutes}` is the wait in minutes,
+# rounded up, and at least 1.
+MINT_WAITING = (
+    "semanticly: Semantic.ly is limiting token requests for this account, so no token was "
+    "requested for `{repo}`. Requests start again in about {minutes} minutes."
+)
+MINT_WAITING_FAILED = (
+    "semanticly: the last token request to Semantic.ly failed, so no token was requested for "
+    "`{repo}`. Requests start again in about {minutes} minutes."
+)
+MINT_SIGNED_OUT = (
+    "semanticly: Semantic.ly refused this computer's sign-in at the last token request, so no "
+    "token was requested for `{repo}`. Run `semanticly login`."
+)
+
+# What `login` and `init` say after a `429` on their mint, beside the refusal.
+MINT_LIMITED = (
+    "Semantic.ly is limiting token requests for your account. Run the command again in about "
+    "{minutes} minutes."
+)
+
+# `conditions.json` holds the `open` entries, and every write of it is made under
+# `conditions.lock`. A lock untouched for CONDITIONS_LOCK_STALE seconds is taken over.
+CONDITIONS_FILE = "conditions.json"
+CONDITIONS_LOCK = "conditions.lock"
+CONDITIONS_LOCK_WAIT = 1.0
+CONDITIONS_LOCK_STALE = 5.0
 
 # What `resolve-repo --help` says.
 RESOLVE_HELP = "Print the repository a call would use, its basis and your level, as one JSON line."
@@ -608,6 +642,22 @@ class UnusableApiUrl(CliError):
     """A request the HTTP library could not make or read for the configured URL. Exits 2."""
 
 
+class MintHeld(CliError):
+    """A mint not sent because a wait stands or `signed_out` is open.
+
+    The message is the whole stderr line, so `main` prints it as it is.
+    `waiting` is True for a wait, which passes on its own.
+    """
+
+    bare = True
+
+    def __init__(self, line: str, *, waiting: bool, exit_code: int | None = None) -> None:
+        super().__init__(line)
+        self.waiting = waiting
+        if exit_code is not None:
+            self.exit_code = exit_code
+
+
 class MintUnanswered(CliError):
     """A mint that failed for anything but a `401`. `cause` is the failure. Exits 2."""
 
@@ -637,6 +687,23 @@ def bearer_kind(bearer: str | None) -> str | None:
     if bearer == os.environ.get("SEMANTICLY_TOKEN", "").strip():
         return "env"
     return "repo" if bearer in REPO_TOKENS else None
+
+
+def retry_seconds(payload: object, header: str | None) -> float | None:
+    """The seconds a refusal asks the caller to wait, or None.
+
+    A top-level `retry_after_seconds` in the body comes first, and the
+    `Retry-After` header as whole seconds second. A date-form header, a
+    number that is not above zero and a boolean are none.
+    """
+
+    value = payload.get("retry_after_seconds") if isinstance(payload, dict) else None
+    if (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and value > 0):
+        return value
+    if header and header.strip().isascii() and header.strip().isdigit() and int(header.strip()) > 0:
+        return int(header.strip())
+    return None
 
 
 class ApiError(CliError):
@@ -678,6 +745,7 @@ class ApiError(CliError):
         self.payload = payload
         self.carried = False
         self.repo_token = kind == "repo"
+        self.retry_after = retry_seconds(payload, None)
 
     def end_with(self, ending: str) -> None:
         """Print this refusal with `ending` one space after the server's own sentence."""
@@ -781,6 +849,8 @@ class Config:
     token the start run's lookup read, kept so a re-mint in the same run
     reads the keychain once less. `token_held` is set by the start run for the
     one key of its line that says the run's last `{}` call went under a held token.
+    `signin_read_at` is the wall-clock time before the run last read the sign-in
+    token, which a `signed_out` entry records.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -799,6 +869,7 @@ class Config:
         self.session = ""
         self.sweep_default = False
         self.token_held = False
+        self.signin_read_at = 0.0
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -994,6 +1065,7 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False,
     if write:
         remedy = "login" if cfg.under_default else "init"
         raise NoWriteToken(f"No token for `{repo}`. Run `semanticly {remedy}` in a terminal.")
+    cfg.signin_read_at = time.time()
     unscoped = keychain_get(UNSCOPED, origin=cfg.api_url, deadline=cfg.deadline)
     if unscoped:
         return unscoped
@@ -1897,7 +1969,9 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
             ) from exc
         payload = decode_json(cutoff.bound(exc.read, floor=ERROR_BODY_FLOOR))
         exc.close()
-        raise ApiError(exc.code, payload, bearer_of(req)) from exc
+        refusal = ApiError(exc.code, payload, bearer_of(req))
+        refusal.retry_after = retry_seconds(payload, exc.headers.get("Retry-After"))
+        raise refusal from exc
     except urllib.error.URLError as exc:
         raise TransportError(f"Could not reach {where}: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -2602,12 +2676,13 @@ def touch_mint_lock(path: Path, stop: threading.Event) -> None:
             pass
 
 
-def take_mint_lock(path: Path, deadline: float) -> str:
+def take_mint_lock(path: Path, deadline: float, stale: float | None = None) -> str:
     """Make the lock file at `path` and answer what it holds, or raise MintLockLate.
 
     A directory that cannot hold the file, and a create refused off Windows,
     raise MintLockUnwritten. A lock held by another run, or on Windows a
-    create refused, until `deadline` raises MintLockLate.
+    create refused, until `deadline` raises MintLockLate. A lock untouched for
+    `stale` seconds, `2 * MINT_DEADLINE` with none given, is taken over.
     """
 
     try:
@@ -2618,7 +2693,7 @@ def take_mint_lock(path: Path, deadline: float) -> str:
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            take_over_stale(path)
+            take_over_stale(path, stale)
         except OSError as exc:
             # Windows refuses a file whose delete is pending, so the create is tried again there.
             if not (isinstance(exc, PermissionError) and sys.platform == "win32"):
@@ -2638,18 +2713,19 @@ def take_mint_lock(path: Path, deadline: float) -> str:
         time.sleep(MINT_LOCK_POLL)
 
 
-def take_over_stale(path: Path) -> None:
-    """Delete the lock at `path` when it is untouched for twice MINT_DEADLINE.
+def take_over_stale(path: Path, stale: float | None = None) -> None:
+    """Delete the lock at `path` when it is untouched for `stale` seconds.
 
-    Its age runs from its mtime, and its contents are never read, so no
-    handle on it stands in the way of its holder's delete on Windows.
+    With no `stale` that is twice MINT_DEADLINE. Its age runs from its mtime,
+    and its contents are never read, so no handle on it stands in the way of
+    its holder's delete on Windows.
     """
 
     try:
         touched = path.stat().st_mtime
     except OSError:
         return
-    if time.time() - touched > 2 * MINT_DEADLINE:
+    if time.time() - touched > (2 * MINT_DEADLINE if stale is None else stale):
         unlink_lock(path)
 
 
@@ -2664,6 +2740,268 @@ def unlink_lock(path: Path) -> None:
             if tried == MINT_LOCK_UNLINK_TRIES:
                 return
             time.sleep(MINT_LOCK_POLL)
+
+
+# --- the mint wait and `signed_out` ------------------------------------------
+#
+# A mint that failed writes the wait, under `wait` and `wait_why` of
+# `mint-times.json`, keyed by the sign-in's keychain account. A mint refused
+# `401` opens `signed_out`, an entry of `conditions.json` under `open`, keyed
+# by the API host. While either stands no hook road sends a mint.
+
+
+def wait_seconds(exc: Exception) -> float:
+    """The seconds a failed mint's wait lasts, from what the refusal named, and never over MINT_WAIT_MAX."""
+
+    named = exc.retry_after if isinstance(exc, ApiError) else None
+    return min(named, MINT_WAIT_MAX) if named else MINT_WAIT_DEFAULT
+
+
+def wait_minutes(seconds: float) -> int:
+    """`seconds` in minutes, rounded up, and at least 1."""
+
+    return max(1, math.ceil(seconds / 60))
+
+
+def sign_in_account(cfg: Config) -> str:
+    return keychain_account(UNSCOPED, cfg.api_url)
+
+
+def read_mint_wait(cfg: Config) -> tuple[float, bool] | None:
+    """`(seconds left, written by a failure)` for a wait that stands, or None.
+
+    A value that is no usable time is none, and a wait never reads as longer
+    than MINT_WAIT_MAX.
+    """
+
+    try:
+        account = sign_in_account(cfg)
+    except CliError:
+        return None
+    record = read_state_file(config_home() / MINT_TIMES_FILE)
+    waits, why = record.get("wait"), record.get("wait_why")
+    ends = waits.get(account) if isinstance(waits, dict) else None
+    if isinstance(ends, bool) or not isinstance(ends, (int, float)) or not math.isfinite(ends):
+        return None
+    left = ends - time.time()
+    if left <= 0:
+        return None
+    failed = isinstance(why, dict) and why.get(account) == "failed"
+    return min(left, MINT_WAIT_MAX), failed
+
+
+def write_mint_wait(cfg: Config, seconds: float, *, failed: bool) -> None:
+    """Write a wait of `seconds`, with `wait_why` `failed` for a failure and none for a `429`.
+
+    The caller holds the mint's lock. A failed write is ignored.
+    """
+
+    try:
+        path = config_home() / MINT_TIMES_FILE
+        record = read_state_file(path)
+        account = sign_in_account(cfg)
+        waits = record.get("wait") if isinstance(record.get("wait"), dict) else {}
+        whys = record.get("wait_why") if isinstance(record.get("wait_why"), dict) else {}
+        waits[account] = time.time() + seconds
+        if failed:
+            whys[account] = "failed"
+        else:
+            whys.pop(account, None)
+        record["wait"] = waits
+        if whys or "wait_why" in record:
+            record["wait_why"] = whys
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+
+
+def clear_mint_wait(cfg: Config) -> None:
+    """Drop the wait for the sign-in's account when one is there. The caller holds the mint's lock."""
+
+    try:
+        path = config_home() / MINT_TIMES_FILE
+        record = read_state_file(path)
+        account = sign_in_account(cfg)
+        waits, whys = record.get("wait"), record.get("wait_why")
+        found = (isinstance(waits, dict) and account in waits) or (
+            isinstance(whys, dict) and account in whys)
+        if not found:
+            return
+        if isinstance(waits, dict):
+            waits.pop(account, None)
+        if isinstance(whys, dict):
+            whys.pop(account, None)
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+
+
+def api_host(cfg: Config) -> str | None:
+    try:
+        return origin_host(cfg.api_url)
+    except CliError:
+        return None
+
+
+def usable_time(value: object) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value))
+
+
+def signed_in_time(host: str) -> float | None:
+    """`signed_in` for `host` in `config.json`, or None when it holds none or does not read."""
+
+    try:
+        signed_in = read_config_file().get("signed_in")
+    except CliError:
+        return None
+    value = signed_in.get(host) if isinstance(signed_in, dict) else None
+    return value if usable_time(value) else None
+
+
+def counts_as_open(host: str, entry: object) -> bool:
+    """Whether a `signed_out` entry is open.
+
+    Its `read_at` must be a usable time that is not earlier than `login`'s
+    `signed_in` for the host. An entry with no usable `read_at` is ignored.
+    """
+
+    if not isinstance(entry, dict) or not usable_time(entry.get("read_at")):
+        return False
+    signed_in = signed_in_time(host)
+    return signed_in is None or entry["read_at"] >= signed_in
+
+
+def signed_out_entries() -> dict:
+    opened = read_state_file(config_home() / CONDITIONS_FILE).get("open")
+    return opened if isinstance(opened, dict) else {}
+
+
+def signed_out_open(cfg: Config) -> bool:
+    """Whether `signed_out` is open for this API host. Every gate calls it."""
+
+    host = api_host(cfg)
+    return host is not None and counts_as_open(host, signed_out_entries().get(host))
+
+
+def mint_held_line(cfg: Config, repo: str) -> MintHeld | None:
+    """The error for a mint that must not be sent, or None. `signed_out` comes before a wait."""
+
+    if signed_out_open(cfg):
+        return MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False)
+    standing = read_mint_wait(cfg)
+    if standing:
+        template = MINT_WAITING_FAILED if standing[1] else MINT_WAITING
+        return MintHeld(template.format(repo=repo, minutes=wait_minutes(standing[0])),
+                        waiting=True)
+    return None
+
+
+def refuse_held_mint(cfg: Config, repo: str) -> None:
+    """Raise MintHeld where a wait stands or `signed_out` is open."""
+
+    held = mint_held_line(cfg, repo)
+    if held is not None:
+        raise held
+
+
+# What the run decides to change in `conditions.json`, written once at its end.
+CONDITION_CHANGES: list[tuple] = []
+
+
+def queue_signed_out(cfg: Config, read_at: float) -> None:
+    """Have the run open `signed_out` for the host, with the time it read the sign-in token."""
+
+    host = api_host(cfg)
+    if host is not None:
+        CONDITION_CHANGES.append(("open", host, read_at, cfg.deadline))
+
+
+def queue_signed_out_close(cfg: Config) -> None:
+    """Have the run delete the host's entry, but only when an unlocked read finds one."""
+
+    host = api_host(cfg)
+    if host is not None and host in signed_out_entries():
+        CONDITION_CHANGES.append(("close", host, 0.0, cfg.deadline))
+
+
+def note_mint_failure(cfg: Config, exc: Exception, read_at: float) -> None:
+    """Write what a failed mint writes. The caller holds the mint's lock.
+
+    A `401` opens `signed_out`. A `429`, a `408`, a 5xx, no answer and an
+    answer with no token write the wait. Any other 4xx writes neither.
+    """
+
+    if isinstance(exc, ApiError):
+        if exc.status == 401:
+            queue_signed_out(cfg, read_at)
+        elif exc.status == 429:
+            write_mint_wait(cfg, wait_seconds(exc), failed=False)
+        elif exc.status == 408 or (exc.status is not None and exc.status >= 500):
+            write_mint_wait(cfg, wait_seconds(exc), failed=True)
+    elif isinstance(exc, (TransportError, NoTokenInAnswer, OSError)):
+        write_mint_wait(cfg, MINT_WAIT_DEFAULT, failed=True)
+
+
+def flush_conditions() -> None:
+    """Write the run's changes to `conditions.json` once, under `conditions.lock`.
+
+    The lock is waited for CONDITIONS_LOCK_WAIT seconds, or until the sooner
+    deadline of a change. A lock not had, a file that cannot be written and
+    a lock that another run took over skip the write, and none is said. The
+    write drops an ignored entry for each host it names. No request is sent
+    and no other lock is taken while this one is held.
+    """
+
+    changes = list(CONDITION_CHANGES)
+    CONDITION_CHANGES.clear()
+    if not changes:
+        return
+    bound = time.monotonic() + CONDITIONS_LOCK_WAIT
+    for _, _, _, deadline in changes:
+        if deadline is not None:
+            bound = min(bound, deadline)
+    lock = config_home() / CONDITIONS_LOCK
+    try:
+        stamp = take_mint_lock(lock, bound, CONDITIONS_LOCK_STALE)
+    except (MintLockLate, MintLockUnwritten):
+        return
+    try:
+        path = config_home() / CONDITIONS_FILE
+        state = read_state_file(path)
+        opened = state.get("open") if isinstance(state.get("open"), dict) else {}
+        changed = False
+        for kind, host, read_at, _ in changes:
+            entry = opened.get(host)
+            if kind == "open":
+                kept = entry if counts_as_open(host, entry) else {}
+                opened[host] = {"opened_at": kept.get("opened_at", time.time()),
+                                "read_at": read_at, "told_at": kept.get("told_at")}
+                changed = True
+            elif host in opened:
+                del opened[host]
+                changed = True
+        for host in {change[1] for change in changes}:
+            if host in opened and not counts_as_open(host, opened[host]):
+                del opened[host]
+                changed = True
+        state["open"] = opened
+        if changed and lock_is_mine(lock, stamp):
+            write_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+    finally:
+        if lock_is_mine(lock, stamp):
+            unlink_lock(lock)
+
+
+def lock_is_mine(path: Path, stamp: str) -> bool:
+    """Whether the lock file at `path` still holds `stamp`."""
+
+    try:
+        return path.read_text(encoding="utf-8") == stamp
+    except OSError:
+        return False
 
 
 def recall_lines(body: dict) -> list[dict]:
@@ -3035,6 +3373,8 @@ def mint_unanswered(exc: Exception) -> bool:
     unusable API URL and an answer with no token each pass on their own.
     """
 
+    if isinstance(exc, MintHeld):
+        return exc.waiting
     if isinstance(exc, ApiError):
         return exc.status != 401
     return isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect,
@@ -3046,7 +3386,7 @@ def say_failure(cfg: Config, exc: Exception | None) -> None:
 
     if isinstance(exc, OSError) and not isinstance(exc, CliError):
         exc = CliError(f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}")
-    say(f"semanticly: {exc}")
+    say(str(exc) if getattr(exc, "bare", False) else f"semanticly: {exc}")
 
 
 def provision_status(status: str, branch: str | None = None, message: str | None = None) -> dict:
@@ -3135,9 +3475,10 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
     TOKEN_EXPIRED_LINE before the second call. A refusal the arm does not
     answer, a second expiry, a keychain call or lock that ran late, a re-mint
     that failed for anything but a `401` and a resend with no answer are
-    `unanswered`. A re-mint refused `401`, a stop that stands and a keychain
-    entry that is no token are `no_token`, and so is a token the keychain did
-    not store. No expiry writes a stop. Any other refusal of the second call is
+    `unanswered`, and so is a re-mint held back by a mint wait. A re-mint
+    refused `401`, a stop that stands and a keychain entry that is no token are
+    `no_token`, and so is a token the keychain did not store. An open
+    `signed_out` keeps the token, and the run reports `signed_out`. No expiry writes a stop. Any other refusal of the second call is
     `refused_provision`'s. A second expiry is said without the `login`
     remedy, because the next session start requests a token, and the floor's
     line follows it when the token's record is inside the floor. A refusal
@@ -3170,7 +3511,8 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
         else:
             with_login_remedy(cfg, repo, DEFAULT_SURFACE, refusal)
             say_failure(cfg, refusal)
-        return provision_status("unanswered")
+        return provision_status("signed_out" if getattr(refusal, "signed_out", False)
+                                else "unanswered")
     if deleted:
         say(TOKEN_EXPIRED_LINE.format(repo=repo))
     cfg.token = token
@@ -3199,7 +3541,9 @@ def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str 
     another run, so it is used with no delete and no mint. A road that
     `expiry_road` does not call a default, a token inside EXPIRY_FLOOR and a
     delete that did not take relay with nothing deleted, and the floor sets
-    `refusal.trailer`. Every other case deletes the token and mints as
+    `refusal.trailer`. An open `signed_out` relays the same way, with its line
+    as the `trailer` and `refusal.signed_out` set. Every other case deletes
+    the token and mints as
     `start_mint` does, with no second read of a keychain the delete just
     read back empty. `cfg.reminted` is set where the run takes another run's
     token or stores a new one.
@@ -3217,6 +3561,10 @@ def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str 
         floor = floor_line(cfg, repo)
         if floor:
             refusal.trailer = floor
+            return None, False
+        if signed_out_open(cfg):
+            refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
+            refusal.signed_out = True
             return None, False
         try:
             if not keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline):
@@ -3308,10 +3656,12 @@ def start_mint(cfg: Config, repo: str) -> tuple[str | None, bool]:
 def mint_and_keep(cfg: Config, repo: str) -> tuple[str | None, bool]:
     """`start_mint`'s mint and store, for a caller that holds the lock and knows none is stored.
 
-    It leaves the unscoped token in `cfg.token`. A token the keychain did not
+    It leaves the unscoped token in `cfg.token`. A wait that stands or an open
+    `signed_out` raises MintHeld before any request. A token the keychain did not
     store gives none, says so and writes the mint stop.
     """
 
+    refuse_held_mint(cfg, repo)
     cfg.token = cfg.unscoped or token_for(cfg, None)
     token = request_repo_token(cfg, repo)
     try:
@@ -3861,7 +4211,8 @@ def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = 
     token now held is used with no mint. A deadline that passes, as a lock
     not had, a transport failure or a keychain call cut off, raises
     MINT_LATE, or MINT_LATE_REMEMBER for a fact, and writes no stop. Any
-    other failure raises as it came. With `relay`, a `recall`'s, those two
+    other failure raises as it came. A wait that stands or an open `signed_out`
+    raises MintHeld before any request. With `relay`, a `recall`'s, those two
     messages and MINT_NOT_STORED give way to `refusal`, because they speak
     of an upload.
     """
@@ -3875,6 +4226,7 @@ def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = 
             held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
             if held:
                 return held
+            refuse_held_mint(cfg, repo)
             return mint_and_store(cfg, repo, refusal, remember=remember, relay=relay)
     except (TransportError, KeychainTimeout, MintLockLate) as exc:
         # A transport failure with under MIN_CAP left is the deadline's cut.
@@ -4018,9 +4370,11 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
     The token is read again, because the run that held the lock before this
     one may have stored a new one. A token that is no longer the one the call
     went under is used as it is. A token inside EXPIRY_FLOOR is kept, and the
-    floor's line is the refusal's `trailer`. After the default road's delete
-    the line is `default_arm_line`'s. A refusal relayed where no run replaces
-    the token keeps the remedy.
+    floor's line is the refusal's `trailer`. An open `signed_out` keeps it on
+    either road, and a mint wait keeps it on the file road, each with its own
+    line as the `trailer`. The default road deletes whatever the wait. After
+    the default road's delete the line is `default_arm_line`'s. A refusal
+    relayed where no run replaces the token keeps the remedy.
     """
 
     once = not (recall and refusal.carried)
@@ -4044,6 +4398,14 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
     if floor:
         refusal.trailer = floor
         raise refusal
+    if signed_out_open(cfg):
+        refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
+        raise refusal
+    if road == "file":
+        standing = mint_held_line(cfg, repo)
+        if standing is not None:
+            refusal.trailer = str(standing)
+            raise refusal
     cfg.reminted = True
     try:
         deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)
@@ -4079,11 +4441,12 @@ def default_arm_line(cfg: Config, repo: str) -> str:
     """The line after the default road's delete for `repo`.
 
     A run whose repository came from a default this computer can see says the
-    next session start requests a new token. Any other run prints the short
-    line, with the remedy once `login` has announced another default.
+    next session start requests a new token, unless a mint wait stands, which
+    that session start would meet. Any other run prints the short line, with
+    the remedy once `login` has announced another default.
     """
 
-    if default_seen(cfg, repo):
+    if default_seen(cfg, repo) and not read_mint_wait(cfg):
         return EXPIRED_DEFAULT_LINE.format(repo=repo)
     line = EXPIRED_DEFAULT_HAND_LINE.format(repo=repo)
     if newer_default_announced(cfg, repo):
@@ -4671,9 +5034,11 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     unless the token was minted within EXPIRY_FLOOR. A listing refused that way
     under a token this run requested ends on the floor's line, as the second
     listing does. A later call under a token held before the run keeps the
-    remedy only where no run replaces the token (`with_login_remedy`). On a
-    server with this round the list opens with a row that provisions the
-    person's own branch.
+    remedy only where no run replaces the token (`with_login_remedy`). Where it
+    would send a mint and `signed_out` is open, it sends none, prints the
+    signed-out line for the chosen repository and exits 1. A mint wait does not
+    stop it. On a server with this round the list opens with a row that
+    provisions the person's own branch.
     """
 
     cfg.token = token_for(cfg, None)
@@ -4684,6 +5049,8 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     # Under a standing stop the held token is not used, so init mints and clears the stop.
     stopped = mint_stopped(cfg, repo)
     held = None if stopped else keychain_get(repo, origin=cfg.api_url)
+    if not held and signed_out_open(cfg):
+        raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
     cfg.token = held or mint_repo_token(
         cfg, repo, before=readable_token(cfg, repo) if stopped else None)
     try:
@@ -4695,6 +5062,9 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
             refusal.trailer = floor_line(cfg, repo) or ""
             raise
         cfg.token = token_for(cfg, None)
+        if signed_out_open(cfg) and not floor_line(cfg, repo):
+            refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
+            raise refusal
         cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
         try:
             branches = list_branches(cfg, repo)
@@ -4881,13 +5251,31 @@ def write_semanticly(repo: str) -> None:
 
 
 def request_repo_token(cfg: Config, repo: str) -> str:
-    """Mint `repo`'s token through the exchange under `cfg.token`, the unscoped one."""
+    """Mint `repo`'s token through the exchange under `cfg.token`, the unscoped one.
 
-    _, body = send_json(cfg, "POST", cfg.api_url + CLI_TOKEN_PATH, {"repo": repo})
+    Every caller holds the mint's lock, so the mint writes what it leaves
+    there. A failure writes the wait or opens `signed_out` (`note_mint_failure`),
+    except that a request the run's deadline had already passed for was
+    never sent. An answer with a token clears the wait and deletes the
+    `signed_out` entry when one stands.
+    """
+
+    read_at = cfg.signin_read_at or time.time()
+    sent = cfg.deadline is None or time.monotonic() < cfg.deadline
+    try:
+        _, body = send_json(cfg, "POST", cfg.api_url + CLI_TOKEN_PATH, {"repo": repo})
+    except (ApiError, TransportError, OSError) as exc:
+        if sent or isinstance(exc, ApiError):
+            note_mint_failure(cfg, exc, read_at)
+        raise
     token = body.get("token") if isinstance(body, dict) else None
     if not isinstance(token, str):
-        raise NoTokenInAnswer(f"The exchange answered without a token for `{repo}`.")
+        failure = NoTokenInAnswer(f"The exchange answered without a token for `{repo}`.")
+        note_mint_failure(cfg, failure, read_at)
+        raise failure
     note_repo_token(token)
+    clear_mint_wait(cfg)
+    queue_signed_out_close(cfg)
     return token
 
 
@@ -4914,7 +5302,13 @@ def mint_repo_token(cfg: Config, repo: str, *, before: str | None,
                 if floor:
                     refused.trailer = floor
                     raise refused
-                token = request_repo_token(cfg, repo)
+                try:
+                    token = request_repo_token(cfg, repo)
+                except ApiError as limited:
+                    if limited.status == 429:
+                        limited.trailer = MINT_LIMITED.format(
+                            minutes=wait_minutes(wait_seconds(limited)))
+                    raise
                 keychain_set(repo, token, origin=cfg.api_url)
                 record_mint_time(cfg, repo)
             clear_mint_stop(keychain_account(repo, cfg.api_url))
@@ -5454,16 +5848,25 @@ def exchange(cfg: Config, jwt: str) -> dict:
 
 
 def store_login(cfg: Config, answer: dict) -> None:
-    """The unscoped token to the keychain, then the three config keys.
+    """The unscoped token to the keychain, then the config keys.
 
-    `cfg` takes the token and both console keys, so later calls in this run
-    use them.
+    `signed_in` maps this API host to the time just after the store, and keeps
+    the other hosts' times. The run then deletes the host's `signed_out` entry
+    when one stands, under `conditions.lock` at its end. `cfg` takes the token
+    and both console keys, so later calls in this run use them.
     """
 
     keychain_set(UNSCOPED, answer["token"], origin=cfg.api_url)
+    signed_in_at = time.time()
     console_url = str(answer.get("console_url") or "")
     username = str(answer.get("username") or "")
-    write_config({"api_url": cfg.api_url, "console_url": console_url, "username": username})
+    signed_in = read_config_file().get("signed_in")
+    signed_in = dict(signed_in) if isinstance(signed_in, dict) else {}
+    signed_in[origin_host(cfg.api_url)] = signed_in_at
+    write_config({"api_url": cfg.api_url, "console_url": console_url, "username": username,
+                  "signed_in": signed_in})
+    cfg.signin_read_at = signed_in_at
+    queue_signed_out_close(cfg)
     cfg.token = answer["token"]
     cfg.console_url = console_url.rstrip("/")
     cfg.username = username
@@ -5879,11 +6282,12 @@ def use_utf8_streams() -> None:
 def main(argv: list[str] | None = None) -> int:
     use_utf8_streams()
     REPO_TOKENS.clear()
+    CONDITION_CHANGES.clear()
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
     except CliError as exc:
-        print(f"semanticly: {exc}", file=sys.stderr)
+        print(str(exc) if getattr(exc, "bare", False) else f"semanticly: {exc}", file=sys.stderr)
         if exc.trailer:
             print(exc.trailer, file=sys.stderr)
         return exc.exit_code
@@ -5895,6 +6299,8 @@ def main(argv: list[str] | None = None) -> int:
                                  f"{exc.strerror or exc}")
         print(f"semanticly: {failure}", file=sys.stderr)
         return failure.exit_code
+    finally:
+        flush_conditions()
 
 
 def main_api_url() -> str:
