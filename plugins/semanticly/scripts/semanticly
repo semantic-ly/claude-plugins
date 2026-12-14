@@ -772,7 +772,8 @@ class Config:
     request starts, and none is set by default. `reminted` is set once the
     expiry arm has run, so it runs once per run. `unscoped` is the sign-in
     token the start run's lookup read, kept so a re-mint in the same run
-    reads the keychain once less.
+    reads the keychain once less. `token_held` is set by the start run for the
+    one key of its line that says the run's last `{}` call went under a held token.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -790,6 +791,7 @@ class Config:
         self.unscoped = ""
         self.session = ""
         self.sweep_default = False
+        self.token_held = False
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -2393,7 +2395,7 @@ def record_file_session(session_id: str, repo: str) -> dict | None:
     begin_session(session_id)
     return write_session_repo(session_id, {
         "basis": "file", "level": None, "origin": repo, "provision": None,
-        "reason": None, "repo": repo})
+        "reason": None, "repo": repo, "token_held": None})
 
 
 def injected_repo(session_id: str) -> str | None:
@@ -2926,29 +2928,51 @@ def run_start(session: str) -> int:
         found = {"repo": local[0], "basis": "file", "level": None, "reason": None}
     else:
         found = lookup_or_none(cfg, retry=True)
-    announced, provision = None, None
+    announced, provision, held = None, None, None
     if found["basis"] in DEFAULT_BASES:
         announced = announced_entry(found["repo"], found["level"]) is not None
         provision = start_provision(cfg, found, announced, blocked=failure is not None)
+        held = token_held(cfg, found["repo"])
     origin = session_origin(session, earlier, found)
     write_session_repo(session, {
         "basis": found["basis"], "level": found["level"], "origin": origin,
         "provision": provision["status"] if provision else None,
-        "reason": found["reason"], "repo": found["repo"]})
+        "reason": found["reason"], "repo": found["repo"], "token_held": held})
     if time.monotonic() < deadline:
         clean_session_records()
-    print_resolution(found, announced, provision, origin)
+    print_resolution(found, announced, provision, origin, held)
     return 0
 
 
+def token_held(cfg: Config, repo: str) -> bool:
+    """Whether the run ended holding a token that its last `{}` call went under unrefused.
+
+    `start_provision` sets `cfg.token_held` where the call went. A mint stop
+    that stands as the run ends, whichever run wrote it, makes it False
+    unless the token is SEMANTICLY_TOKEN's. The stop file is read once more,
+    with no request and no keychain call.
+    """
+
+    if not cfg.token_held:
+        return False
+    if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        return True
+    return not mint_stopped(cfg, repo)
+
+
 def print_resolution(found: dict, announced: bool | None, provision: dict | None,
-                     origin: str | None) -> None:
-    """The one JSON line, with its seven keys."""
+                     origin: str | None, held: bool | None = None) -> None:
+    """The one JSON line, with its eight keys.
+
+    `token_held` is True when the run's last `{}` call went under a held token
+    and was not refused `401`, False when no usable token was held, and None
+    under a `.semanticly` file and with no default.
+    """
 
     print(json.dumps({
         "announced": announced, "basis": found["basis"], "level": found["level"],
         "origin": origin, "provision": provision, "reason": found["reason"],
-        "repo": found["repo"]}, sort_keys=True))
+        "repo": found["repo"], "token_held": held}, sort_keys=True))
 
 
 def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
@@ -3047,6 +3071,7 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         return provision_status("reader" if reader else "failed",
                                 message=None if reader else RECORD_REPLACE_FAILED)
     if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        cfg.token_held = True
         return provision_status("reader") if reader else None
     try:
         token, minted = repository_token(cfg, repo)
@@ -3064,6 +3089,7 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     if token is None:
         return provision_status("no_token")
     cfg.token = token
+    cfg.token_held = True
     path = nested_repo_path(repo, "/provision")
     try:
         status, answer = api(cfg, "POST", path, {})
@@ -3114,6 +3140,7 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
 
     global ARM_FROM
     ARM_FROM = len(CAUSES) if CAUSES is not None else None
+    cfg.token_held = False
     try:
         token, deleted = renewed_start_token(cfg, repo, refusal)
     except KeychainTimeout:
@@ -3140,11 +3167,13 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
     if deleted:
         say(TOKEN_EXPIRED_LINE.format(repo=repo))
     cfg.token = token
+    cfg.token_held = True
     try:
         return api(cfg, "POST", path, {})
     except ApiError as exc:
         if exc.code not in EXPIRED_TOKEN_CODES:
             return refused_provision(cfg, repo, exc)
+        cfg.token_held = False
         say_failure(cfg, exc)
         floor = floor_line(cfg, repo) if exc.repo_token else None
         if floor:
@@ -3208,6 +3237,7 @@ def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
         return provision_status("unsupported")
     say_failure(cfg, exc)
     if exc.status == 401:
+        cfg.token_held = False
         set_mint_stop(keychain_account(repo, cfg.api_url), deadline=cfg.deadline)
         return provision_status("no_token")
     if exc.status is not None and exc.status >= 500:
