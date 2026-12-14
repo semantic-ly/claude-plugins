@@ -1,0 +1,1731 @@
+"""Task 4.1, the refusal record (§5.2's block "A refused token that this computer kept").
+
+A refusal under the keychain's token, with a code the arm answers, is recorded
+in `~/.semanticly/refused/<name>.json` before the arm acts. While the record
+stands no request goes under that token, and each call takes the arm from the
+record. The tests patch `EXPIRED_TOKEN_CODES` to hold `missing_scope`, as F-l (j)
+does, and use `token_expired` as a tool error for the code the tree already
+answers. They live in this one file, where the plan names five.
+
+Every expected string is a block of the plan, held line by line in
+`refused_strings.py`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import threading
+import time
+import unittest
+import urllib.parse
+from pathlib import Path
+
+import fakes
+import refused_strings as S
+from test_ingest import (
+    EXPIRED_CODE,
+    EXPIRED_DEFAULT_LINE,
+    HAND_ALONE,
+    HAND_PLAIN,
+    HAND_REPO,
+    LOGIN_REMEDY,
+    MINT,
+    MINT_SIGNED_OUT,
+    MINT_WAITING,
+    MINT_WAITING_FAILED,
+    OLD_SECRET,
+    REMEDY_REPO,
+    REPO,
+    SESSION,
+    TOKEN_REPLACED_LINE,
+    IngestMemoryTests,
+    ExpiryRoadTestCase,
+    cursor_answer,
+    expiry_codes,
+    mint_deadline,
+    refused_with,
+)
+from test_init import BRANCHES_PATH, REPOS, TERMINAL_SENTENCE, InitTestCase
+from test_login import CLI_TOKEN_PATH, LoginTestCase, repo_answer, unscoped_answer
+from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET
+from test_remember import pending
+from test_resolve import ORG_DEFAULT, bound_answer, mint_answer
+from test_semanticly import cli
+
+SCOPE_REFUSAL = fakes.refusal("missing_scope", "This token lacks the `write` scope.")
+ACCEPTED_FACT = fakes.tool_result("F-9 fact:f9f9f9", {
+    "written": [{"id": "F-9", "sha": "f9f9f9"}], "branch": "agent/claude-code/ci"})
+FIVE_MINUTES = 5
+
+
+def lines(block: tuple[str, ...], repo: str = REPO) -> list[str]:
+    """The lines of a plan block, with `{repo}` filled."""
+
+    return [line.format(repo=repo) if "{repo}" in line else line for line in block]
+
+
+OTHER_RUN_SECRET = "slt_repo_other_run_99887766554433221100ffee"
+
+
+def plant_lock(home: Path) -> None:
+    """`mint.lock` as a run that is minting leaves it, taken just now by a process that lives."""
+
+    (home / "mint.lock").write_text(json.dumps({
+        "pid": os.getpid(), "taken_at": time.time(), "nonce": "planted"}), encoding="utf-8")
+
+
+def lock_freed_after(test, seconds: float, action) -> None:
+    """The mint's lock held by another run until `seconds` from now, when `action` runs and the lock goes."""
+
+    plant_lock(test.home)
+
+    def release() -> None:
+        try:
+            action()
+        finally:
+            (test.home / "mint.lock").unlink(missing_ok=True)
+
+    timer = threading.Timer(seconds, release)
+    timer.daemon = True
+    test.addCleanup(timer.cancel)
+    timer.start()
+
+
+def lock_freed_after_the_lookup(test, mount: fakes.FakeMount, action) -> None:
+    """The lock held as above, released one second after the mount's first `list_repos`.
+
+    A run reads the keychain right after its lookup, so it holds no token
+    when `action` runs and waits on the lock while `action` stores one.
+    """
+
+    plant_lock(test.home)
+    answer = mount.script["list_repos"]
+    started: list[bool] = []
+
+    def release() -> None:
+        try:
+            action()
+        finally:
+            (test.home / "mint.lock").unlink(missing_ok=True)
+
+    def lookup(arguments):
+        if not started:
+            started.append(True)
+            timer = threading.Timer(1.0, release)
+            timer.daemon = True
+            test.addCleanup(timer.cancel)
+            timer.start()
+        return answer(arguments) if callable(answer) else answer
+
+    mount.script["list_repos"] = lookup
+
+
+def other_run_stores(home: Path, shim: fakes.KeychainShim, account: str, secret: str,
+                     *, age: float = 7200) -> None:
+    """What another run leaves after it stores `secret` and has it refused.
+
+    The keychain holds `secret`, `mint-times.json` holds its time, and the
+    account's record names that time and stands.
+    """
+
+    shim.put("semanticly", account, secret)
+    path = home / "mint-times.json"
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        state = {}
+    minted = time.time() - age
+    state.setdefault("minted", {})[account] = minted
+    path.write_text(json.dumps(state), encoding="utf-8")
+    (home / "refused").mkdir(exist_ok=True)
+    name = hashlib.sha256(account.encode("utf-8")).hexdigest()[:32]
+    (home / "refused" / f"{name}.json").write_text(json.dumps({
+        "account": account, "minted": minted, "code": "token_expired", "carried": True,
+        "at": time.time()}), encoding="utf-8")
+
+
+class RecordTestCase(ExpiryRoadTestCase):
+    """A file road whose token is held, with helpers that write and read the record."""
+
+    def setUp(self):
+        super().setUp()
+        self.memory = self.home / "projects" / "-Users-someone-app" / "memory"
+        self.memory.mkdir(parents=True)
+        (self.memory / "release.md").write_text(IngestMemoryTests.PROJECT_ENTRY, encoding="utf-8")
+        self.document = self.home / "runbook.md"
+        self.document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+
+    # --- the record's file ---------------------------------------------------
+
+    def record_path(self, mount: fakes.FakeMount) -> Path:
+        name = hashlib.sha256(self.account(mount).encode("utf-8")).hexdigest()[:32]
+        return self.home / "refused" / f"{name}.json"
+
+    def record(self, mount: fakes.FakeMount) -> dict | None:
+        try:
+            return json.loads(self.record_path(mount).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def stamp(self, mount: fakes.FakeMount, when: object) -> None:
+        """`mint-times.json` holding `when` for the repository's account."""
+
+        state = self.times_state()
+        state.setdefault("minted", {})[self.account(mount)] = when
+        (self.home / "mint-times.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def plant_record(self, mount: fakes.FakeMount, *, minted: object = "match",
+                     code: str = "missing_scope", carried: bool = True,
+                     at: float | None = None, account: str | None = None) -> None:
+        """A record as a refusal leaves it. `minted` `"match"` is the time `mint-times.json` holds."""
+
+        if minted == "match":
+            minted = self.times_state().get("minted", {}).get(self.account(mount))
+        self.record_path(mount).parent.mkdir(parents=True, exist_ok=True)
+        self.record_path(mount).write_text(json.dumps({
+            "account": account or self.account(mount), "minted": minted, "code": code,
+            "carried": carried, "at": time.time() if at is None else at}), encoding="utf-8")
+
+    def held_road(self, script: dict | None = None, *, age: float = 60, carried: bool = True,
+                  **record) -> fakes.FakeMount:
+        """A file road holding the old token, minted `age` seconds ago, with a record that stands."""
+
+        mount = self.start(script)
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - age)
+        self.plant_record(mount, carried=carried, **record)
+        return mount
+
+    # --- the calls -----------------------------------------------------------
+
+    def argv(self, call: str, repo: str = REPO) -> list[str]:
+        return {
+            "remember": ["remember", "--repo", repo, self.FACT],
+            "file": ["ingest", "--repo", repo, "--session-id", SESSION, "--file",
+                     str(self.prepared())],
+            "document": ["ingest", "--repo", repo, "--kind", "document", "--file",
+                         str(self.document)],
+            "memory": ["ingest", "--repo", repo, "--session-id", SESSION, "--memory-dir",
+                       str(self.memory)],
+            "transcript": ["ingest", "--repo", repo, "--session-id", SESSION, "--transcript",
+                           str(self.transcript)],
+            "recall": ["recall", "--repo", repo, "refunds"],
+        }[call]
+
+    def held_line(self, call: str) -> str:
+        return (S.REFUSED_HELD_REMEMBER if call == "remember" else S.REFUSED_HELD)[0].format(
+            repo=REPO)
+
+    def under(self, mount: fakes.FakeMount, secret: str) -> list[dict]:
+        """Every request that carried `secret` as its bearer."""
+
+        return [r for r in mount.requests
+                if r["headers"].get("authorization") == f"Bearer {secret}"]
+
+    def files_hold(self, secret: str) -> list[str]:
+        """Which files under the home hold `secret`, 8 characters of it, or a SHA-256 of it."""
+
+        marks = {secret[i:i + 8] for i in range(len(secret) - 7)}
+        for text in (secret, f"{secret}\n"):
+            digest = hashlib.sha256(text.encode()).hexdigest()
+            marks |= {digest, digest[:32], digest[:16]}
+        found = []
+        for path in self.home.rglob("*"):
+            if path.is_file():
+                data = path.read_bytes().decode("utf-8", "replace")
+                if any(mark in data for mark in marks):
+                    found.append(path.name)
+        return found
+
+
+class RecordWriteTests(RecordTestCase):
+    """C-344. What a refusal under the keychain's token writes, and where."""
+
+    def refuse_remember(self, *, age: float = 60, stamp: object = "now") -> fakes.FakeMount:
+        mount = self.start({"remember": SCOPE_REFUSAL})
+        self.hold(mount, OLD_SECRET)
+        if stamp == "now":
+            self.stamp(mount, time.time() - age)
+        elif stamp != "none":
+            self.stamp(mount, stamp)
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            self.run_cli(self.argv("remember"))
+        return mount
+
+    def test_a_refusal_under_the_keychains_token_is_recorded_against_its_mint_time(self):
+        """C-344. Drives a `remember` refused `missing_scope` at the call, inside the floor.
+
+        The file holds exactly `account`, `minted`, `code`, `carried` and `at`.
+        `minted` is the number `mint-times.json` holds, and `carried` is true.
+        No file under the home holds the token, 8 characters of it, or a SHA-256 of it.
+        """
+
+        started = time.time()
+        mount = self.refuse_remember()
+        record = self.record(mount)
+        self.assertIsNotNone(record, "no record was written")
+        self.assertEqual(sorted(record), ["account", "at", "carried", "code", "minted"])
+        self.assertEqual(record["account"], self.account(mount))
+        self.assertEqual(record["code"], "missing_scope")
+        self.assertIs(record["carried"], True)
+        self.assertEqual(record["minted"], self.times_state()["minted"][self.account(mount)])
+        self.assertGreaterEqual(record["at"], started)
+        self.assertEqual(self.files_hold(OLD_SECRET), [], "a file holds the token or a mark of it")
+
+    def test_a_record_names_no_mint_time_when_the_account_has_none(self):
+        """C-344. With no `mint-times.json`, one that does not read, and a boolean time, `minted` is `null`."""
+
+        cases = {"no file": "none", "a file that does not read": "garbage", "a boolean": True}
+        for name, stamp in cases.items():
+            with self.subTest(file=name):
+                (self.home / "mint-times.json").unlink(missing_ok=True)
+                if stamp == "garbage":
+                    (self.home / "mint-times.json").write_text("{not json", encoding="utf-8")
+                    mount = self.start({"remember": SCOPE_REFUSAL})
+                    self.hold(mount, OLD_SECRET)
+                    with expiry_codes(EXPIRED_CODE, "missing_scope"):
+                        self.run_cli(self.argv("remember"))
+                else:
+                    mount = self.refuse_remember(stamp=stamp)
+                record = self.record(mount)
+                self.assertIsNotNone(record, "no record was written")
+                self.assertIsNone(record["minted"])
+
+    def test_a_refusal_that_is_not_the_keychains_or_not_the_arms_writes_no_record(self):
+        """C-344. A refusal under the sign-in token, under `SEMANTICLY_TOKEN`, and a code outside the tuple."""
+
+        with self.subTest(refused="under the sign-in token"), expiry_codes(EXPIRED_CODE, "missing_scope"):
+            mount = self.start({"initialize": refused_with("missing_scope")})
+            self.run_cli(self.argv("recall"))
+            self.assertIsNone(self.record(mount))
+        with self.subTest(refused="under SEMANTICLY_TOKEN"), expiry_codes(EXPIRED_CODE, "missing_scope"):
+            mount = self.start({"remember": SCOPE_REFUSAL})
+            self.hold(mount, OLD_SECRET)
+            os.environ["SEMANTICLY_TOKEN"] = "slt_env_99887766554433221100ffeeddccbb"
+            self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+            self.run_cli(self.argv("remember"))
+            self.assertIsNone(self.record(mount))
+            os.environ.pop("SEMANTICLY_TOKEN", None)
+        with self.subTest(refused="a code outside the tuple"):
+            mount = self.start({"remember": fakes.refusal("insufficient_level", "Read only.")})
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 60)
+            with expiry_codes(EXPIRED_CODE, "missing_scope"):
+                self.run_cli(self.argv("remember"))
+            self.assertIsNone(self.record(mount))
+
+    def test_the_resends_refusal_is_recorded_against_the_new_tokens_time(self):
+        """C-344, finding H1. The first send is refused, the arm stores a new token, and the resend is refused again."""
+
+        mount = self.start({"remember": [SCOPE_REFUSAL, SCOPE_REFUSAL]})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        started = time.time()
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            self.run_cli(self.argv("remember"))
+        record = self.record(mount)
+        self.assertIsNotNone(record, "no record was written")
+        self.assertGreaterEqual(record["minted"], started, "the record names the old token's time")
+        self.assertEqual(record["minted"], self.times_state()["minted"][self.account(mount)])
+
+    def test_a_refusal_met_after_the_arm_ran_in_a_sweep_is_recorded(self):
+        """C-344, finding L5. A sweep takes the arm at its first transcript and is refused at its second.
+
+        The second transcript's refusal is met after `cfg.reminted` is set, and
+        the file holds the new token's time.
+        """
+
+        sweep = self.home / "sweep"
+        sweep.mkdir()
+        for session in ("sa", "sb"):
+            (sweep / f"{session}.jsonl").write_text(
+                json.dumps({"uuid": f"{session}-1", "type": "user", "sessionId": "x",
+                            "cwd": "/Users/someone",
+                            "message": {"role": "user", "content": "one"}}) + "\n", encoding="utf-8")
+        posts = []
+        accepted = fakes.tool_result("Accepted.", {
+            "id": "ib_1", "repo": REPO, "status": "queued", "accepted_through": "u1",
+            "branch": "b", "note": "queued"})
+
+        def ingest(arguments):
+            if "slice" not in arguments:
+                return cursor_answer(None)
+            posts.append(arguments["session_ref"])
+
+            # The first post is refused, its resend under the new token is accepted, and
+            # the second transcript's post under that token is refused.
+
+            return accepted if len(posts) == 2 else SCOPE_REFUSAL
+
+        mount = self.start({"ingest": ingest})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        started = time.time()
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            self.run_cli(["ingest", "--repo", REPO, "--sweep", str(sweep)])
+        record = self.record(mount)
+        self.assertIsNotNone(record, "no record was written")
+        self.assertGreaterEqual(record["minted"], started)
+
+    def test_the_record_is_on_disk_before_the_arm_takes_the_lock(self):
+        """C-344. A run whose lock another process holds has still left the record."""
+
+        mount = self.start({"remember": SCOPE_REFUSAL})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_lock()
+        with expiry_codes(EXPIRED_CODE, "missing_scope"), mint_deadline(1.0):
+            self.run_cli(self.argv("remember"))
+        self.assertIsNotNone(self.record(mount), "the record waited for the lock")
+
+
+class RecordGateTests(RecordTestCase):
+    """C-345. While a record stands, no request goes under the token it names."""
+
+    CALLS = ("remember", "file", "document", "memory")
+
+    def run_call(self, mount: fakes.FakeMount, call: str) -> tuple[int, str]:
+        self.plant_level()
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv(call))
+        return code, err
+
+    def assert_held(self, mount: fakes.FakeMount, call: str, *tail: str) -> None:
+        """The call sent nothing, printed the held line and what follows it, and exited 1."""
+
+        before = len(self.shim.deletes())
+        code, err = self.run_call(mount, call)
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(mount.requests, [], f"the {call} sent a request")
+        self.assertEqual(self.said(err), [self.held_line(call), *tail], err)
+        self.assertEqual(len(self.shim.deletes()), before, "a token was deleted")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def assert_goes(self, mount: fakes.FakeMount, call: str) -> None:
+        code, err = self.run_call(mount, call)
+        self.assertTrue(self.under(mount, OLD_SECRET), f"the {call} sent nothing under the token")
+        self.assertNotIn("refused the token this computer holds", err)
+
+    def test_no_text_goes_under_a_token_the_record_names(self):
+        """C-345. A `remember`, an `ingest --file`, a document and a memory upload send no request at all.
+
+        Each prints `ac-cli-refused-held`, in its `remember` form for a
+        `remember`, exits 1, and leaves the token in the keychain.
+        """
+
+        for call in self.CALLS:
+            with self.subTest(call=call):
+                self.assert_held(self.held_road(), call)
+
+    def test_a_standing_wait_or_signed_out_or_a_held_lock_follows_the_held_line(self):
+        """C-345. Under a mint wait, an open `signed_out` and a lock another process holds, the same calls send nothing."""
+
+        for call in self.CALLS:
+            with self.subTest(call=call, gate="a failed wait"):
+                mount = self.held_road()
+                self.plant_wait(mount, 600, "failed")
+                self.assert_held(mount, call, MINT_WAITING_FAILED.format(repo=REPO, minutes=10))
+            with self.subTest(call=call, gate="a limiting wait"):
+                mount = self.held_road()
+                self.plant_wait(mount, 600)
+                self.assert_held(mount, call, MINT_WAITING.format(repo=REPO, minutes=10))
+            with self.subTest(call=call, gate="signed_out"):
+                mount = self.held_road()
+                self.plant_signed_out(mount)
+                self.assert_held(mount, call, MINT_SIGNED_OUT.format(repo=REPO))
+            with self.subTest(call=call, gate="a lock held by another process"), mint_deadline(1.0):
+                mount = self.held_road(age=7200)
+                self.plant_lock()
+                self.assert_held(mount, call)
+                (self.home / "mint.lock").unlink(missing_ok=True)
+
+    def test_a_transcript_upload_and_a_sweep_send_no_cursor_read_under_the_record(self):
+        """C-345, by D156. Neither sends a cursor read under the held token, and no slice is posted."""
+
+        sweep = self.home / "sweep"
+        sweep.mkdir()
+        (sweep / "sa.jsonl").write_text(
+            json.dumps({"uuid": "sa-1", "type": "user", "sessionId": "x", "cwd": "/",
+                        "message": {"role": "user", "content": "one"}}) + "\n", encoding="utf-8")
+        for name, argv in (("a transcript", self.argv("transcript")),
+                           ("a sweep", ["ingest", "--repo", REPO, "--sweep", str(sweep)])):
+            with self.subTest(upload=name):
+                mount = self.held_road()
+                self.plant_level()
+                mount.requests.clear()
+                self.run_cli(argv)
+                self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the token")
+                self.assertEqual(self.ingest_arguments(mount), [], "a cursor read or a slice went")
+
+    def test_a_recall_goes_under_the_sign_in_token_while_a_record_stands(self):
+        """C-345. A `recall` sends its one request under the sign-in token and prints nothing for it."""
+
+        mount = self.held_road()
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("recall"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the held token")
+        self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
+        self.assertEqual(self.said(err), [])
+
+    def test_a_record_that_names_another_time_or_the_variables_token_holds_nothing_back(self):
+        """C-345. A record for another token's time, and `SEMANTICLY_TOKEN` with the same record, send as today."""
+
+        for call in ("remember", "memory"):
+            with self.subTest(call=call, record="another time"):
+                mount = self.held_road(minted=time.time() - 9999)
+                self.assert_goes(mount, call)
+            with self.subTest(call=call, record="the variable's token"):
+                mount = self.held_road()
+                os.environ["SEMANTICLY_TOKEN"] = "slt_env_99887766554433221100ffeeddccbb"
+                self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+                self.plant_level()
+                mount.requests.clear()
+                code, _, err = self.run_cli(self.argv(call))
+                os.environ.pop("SEMANTICLY_TOKEN", None)
+                self.assertTrue(mount.requests, "nothing was sent under the variable's token")
+                self.assertNotIn("refused the token this computer holds", err)
+
+    def test_a_record_with_no_mint_time_stands_by_derived_statements_151_and_155(self):
+        """C-345. `minted` null holds with no account time, and with a time no later than `at`. A later time ends it."""
+
+        now = time.time()
+        for name, stamp, expected in (("no time for the account", None, "held"),
+                                      ("a time before `at`", now - 100, "held"),
+                                      ("a time after `at`", now + 100, "goes")):
+            with self.subTest(account_time=name):
+                mount = self.start({"remember": ACCEPTED_FACT})
+                self.hold(mount, OLD_SECRET)
+                if stamp is not None:
+                    self.stamp(mount, stamp)
+                self.plant_record(mount, minted=None, at=now)
+                if expected == "held":
+                    self.assert_held(mount, "remember")
+                else:
+                    self.assert_goes(mount, "remember")
+
+    def test_a_record_does_not_lapse_by_age_while_it_stands(self):
+        """C-345, by A38. A record 31 days old whose `minted` matches holds each call, and so does one that names another account."""
+
+        old = time.time() - 31 * 86400
+        for call in self.CALLS:
+            with self.subTest(call=call, record="31 days old and matching"):
+                self.assert_held(self.held_road(at=old), call)
+            with self.subTest(call=call, record="another account"):
+                mount = self.held_road(account="elsewhere.example:acme/support")
+                self.assert_held(mount, call)
+
+    def test_a_record_that_does_not_stand_is_deleted_by_the_next_run_that_reads_it(self):
+        """C-345. A record 31 days old whose usable `minted` differs from the account's time is deleted, and the call goes."""
+
+        mount = self.held_road(minted=time.time() - 12345, at=time.time() - 31 * 86400)
+        self.assert_goes(mount, "remember")
+        self.assertIsNone(self.record(mount), "a record that does not stand was kept")
+
+    def test_a_held_call_writes_nothing(self):
+        """C-346. After a `remember` the record held back, the file's bytes and its modification time are as they were."""
+
+        mount = self.held_road()
+        path = self.record_path(mount)
+        old = time.time() - 500
+        os.utime(path, (old, old))
+        before = path.read_bytes()
+        self.run_call(mount, "remember")
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(path.stat().st_mtime, old)
+
+
+class RecordArmTests(RecordTestCase):
+    """C-346. The arm from the record, and what a `2xx` leaves."""
+
+    def test_the_arm_runs_from_the_record_and_a_2xx_never_clears_it(self):
+        """C-346, the file road. With the token over an hour old the arm deletes it, mints, and sends the fact once.
+
+        No request under the old token holds the fact. The record is gone after
+        the store, and `ac-cli-refused-held` is nowhere on stderr.
+        """
+
+        mount = self.held_road({"remember": ACCEPTED_FACT}, age=7200)
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)])
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the old token")
+        self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {REPO_SECRET}"])
+        self.assertIsNone(self.record(mount), "the store left the record")
+
+    def test_the_default_roads_arm_from_the_record_prints_the_lead_and_its_own_line(self):
+        """C-346 and C-352 row 8. After the default road's delete the run sends no mint and no fact.
+
+        Its stderr is `ac-cli-remember-row-8-after`, which is the resolution
+        line, `ac-cli-remember-unsaved` and `ac-cli-expired-default`.
+        """
+
+        mount = self.under_default(held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_record(mount)
+        mount.requests.clear()
+        code, _, err = self.run_cli(["remember", self.FACT])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual(self.bearers(mount, "remember"), [])
+        self.assertEqual(self.said(err), lines(S.ROW_8_AFTER), err)
+        self.assertIsNone(self.held(mount))
+
+    def test_a_file_road_delete_whose_mint_fails_prints_the_lead_and_the_mints_line(self):
+        """C-346 and C-352 row 9. The fact is not sent, and the held line is nowhere."""
+
+        failures = {
+            "a 503": fakes.http_answer(503, {"error": {"code": "unavailable", "message": "Try again."}}),
+            "a 401": fakes.http_answer(401, {"error": {"code": "invalid_token", "message": "No."}}),
+            "a cut-off connection": fakes.reset(),
+        }
+        for name, answer in failures.items():
+            with self.subTest(mint=name):
+                mount = self.held_road({MINT: answer}, age=7200)
+                mount.requests.clear()
+                code, _, err = self.run_cli(self.argv("remember"))
+                said = self.said(err)
+                self.assertEqual(code, cli.EXIT_API if name != "a cut-off connection" else code, err)
+                self.assertEqual(said[:1], [S.REMEMBER_UNSAVED[0].format(repo=REPO)], err)
+                self.assertNotIn("refused the token this computer holds", err)
+                self.assertEqual(self.bearers(mount, "remember"), [], "the fact was sent")
+                self.assertIsNone(self.held(mount))
+
+    def test_a_2xx_leaves_the_record_as_it_was(self):
+        """C-346, finding H2. A `recall` answered under the sign-in token leaves the file's bytes and time alone."""
+
+        mount = self.held_road()
+        path = self.record_path(mount)
+        old = time.time() - 500
+        os.utime(path, (old, old))
+        before = path.read_bytes()
+        self.run_cli(self.argv("recall"))
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(path.stat().st_mtime, old)
+
+    def test_under_an_open_signed_out_the_default_road_deletes_nothing_and_ends_on_row_3(self):
+        """C-346 and C-352 row 3. The default road keeps the token under an open entry.
+
+        Its stderr is `ac-cli-remember-row-3-default`.
+        """
+
+        mount = self.under_default(held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_record(mount)
+        self.plant_signed_out(mount)
+        mount.requests.clear()
+        code, _, err = self.run_cli(["remember", self.FACT])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.said(err), lines(S.ROW_3_DEFAULT), err)
+        self.assertEqual(self.held(mount), OLD_SECRET)
+
+
+class RecordRecallFlagTests(RecordTestCase):
+    """C-348. A refusal at `initialize` moves `recall` to the sign-in and holds every other call."""
+
+    def refused_at_initialize(self, mount: fakes.FakeMount) -> None:
+        """A `recall` under the held token, refused `token_expired` at `initialize`."""
+
+        mount.script["initialize"] = [refused_with(EXPIRED_CODE), {}]
+        self.run_cli(self.argv("recall"))
+        mount.script["initialize"] = {}
+        mount.requests.clear()
+
+    def test_a_refusal_at_initialize_moves_recall_to_the_sign_in(self):
+        """C-348. Under a mint wait a `recall` refused at `initialize` deletes nothing and writes `carried` false.
+
+        The next `recall` sends its one request under the sign-in token and is
+        answered. A `remember` and a transcript upload send nothing under the
+        held token.
+        """
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_wait(mount, 600, "failed")
+        before = len(self.shim.deletes())
+        self.refused_at_initialize(mount)
+        self.assertEqual(len(self.shim.deletes()), before, "the arm deleted a token under the wait")
+        self.assertEqual(self.mints(mount), [])
+        record = self.record(mount)
+        self.assertIsNotNone(record, "no record was written")
+        self.assertIs(record["carried"], False)
+        code, _, err = self.run_cli(self.argv("recall"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.under(mount, OLD_SECRET), [])
+        self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
+        for call in ("remember", "transcript"):
+            mount.requests.clear()
+            self.plant_level()
+            self.run_cli(self.argv(call))
+            self.assertEqual(self.under(mount, OLD_SECRET), [], f"the {call} sent under the token")
+
+    def test_after_the_waits_end_an_upload_takes_the_arm_and_the_next_recall_goes_under_the_new_token(self):
+        """C-348's last sentence. Once the wait is over, an upload deletes the held token and mints.
+
+        Nothing goes under the old token. The store deletes the record, and the
+        next `recall` goes under the new token.
+        """
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_wait(mount, 600, "failed")
+        self.refused_at_initialize(mount)
+        self.assertIsNotNone(self.record(mount), "no record was written")
+        state = self.times_state()
+        state.pop("wait", None)
+        state.pop("wait_why", None)
+        (self.home / "mint-times.json").write_text(json.dumps(state), encoding="utf-8")
+        self.plant_level()
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("file"))
+        self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the old token")
+        self.assertEqual(len(self.mints(mount)), 1, err)
+        self.assertEqual(self.held(mount), REPO_SECRET)
+        self.assertIsNone(self.record(mount), "the store left the record")
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("recall"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {REPO_SECRET}"])
+
+    def test_a_refusal_that_carried_nothing_does_not_write_over_one_that_did(self):
+        """C-348. A record that stands with `carried` true keeps it when a later refusal carried nothing."""
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+        self.plant_record(mount, carried=True)
+        mount.script["initialize"] = refused_with(EXPIRED_CODE)
+        mount.script["remember"] = ACCEPTED_FACT
+        self.run_cli(self.argv("recall"))
+        self.assertIs(self.record(mount)["carried"], True)
+
+    def test_under_signed_out_the_recall_goes_under_the_sign_in_and_a_refused_sign_in_holds_the_query(self):
+        """C-348, `scope-keeper`'s gap 7. A sign-in the fake takes answers it. One it refuses at `initialize` sees no query."""
+
+        mount = self.held_road(carried=False)
+        self.plant_signed_out(mount)
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("recall"))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
+        mount = self.held_road(carried=False)
+        self.plant_signed_out(mount)
+        mount.script["initialize"] = refused_with(EXPIRED_CODE)
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("recall"))
+        self.assertNotEqual(code, 0)
+        self.assertEqual([sent for sent in mount.wire() if b"refunds" in sent.blob()], [],
+                         "a request held the query")
+
+    def test_no_file_is_written_or_read_under_semanticly_token(self):
+        """C-348. With the variable set, a refusal writes no record and a standing one holds nothing."""
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        os.environ["SEMANTICLY_TOKEN"] = "slt_env_99887766554433221100ffeeddccbb"
+        self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+        mount.script["initialize"] = refused_with(EXPIRED_CODE)
+        self.run_cli(self.argv("recall"))
+        self.assertIsNone(self.record(mount))
+
+
+class RememberNotSentTests(RecordTestCase):
+    """C-352. Each row of §5.2's table "A `remember` that was not sent", by the final bytes.
+
+    A run is one command, so the hand-run and the `/semanticly:remember` runs
+    are one subtest each here, with no terminal on either.
+    """
+
+    UNSAVED = S.REMEMBER_UNSAVED[0].format(repo=REPO)
+    EXPIRED_TOOL_ERROR = "semanticly: token_expired \N{EM DASH} The token has expired."
+
+    def run_remember(self, mount: fakes.FakeMount, *flags: str) -> tuple[int, list[str]]:
+        mount.requests.clear()
+        code, _, err = self.run_cli(["remember", *flags, self.FACT] if not flags else
+                                    ["remember", *flags, self.FACT])
+        return code, self.said(err)
+
+    def refusal_lines(self, block: tuple[str, ...]) -> list[str]:
+        return [self.EXPIRED_TOOL_ERROR if "<the refusal>" in line else line
+                for line in lines(block)]
+
+    def test_a_remember_that_was_not_sent_says_nothing_was_saved_on_the_file_road(self):
+        """C-352, rows 1, 2, 3, 5, 6 and 7 on a `.semanticly` file, and a hand-run `--repo` with no arm."""
+
+        with self.subTest(row=1):
+            code, said = self.run_remember(self.held_road(), "--repo", REPO)
+            self.assertEqual((code, said), (cli.EXIT_API, lines(S.ROW_1)))
+        with self.subTest(row=2):
+            mount = self.held_road()
+            self.plant_wait(mount, 300, "failed")
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertEqual((code, said), (cli.EXIT_API, lines(S.ROW_2)))
+        with self.subTest(row=3):
+            mount = self.held_road()
+            self.plant_signed_out(mount)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertEqual((code, said), (cli.EXIT_API, lines(S.ROW_3)))
+        with self.subTest(row=5):
+            mount = self.held_road(age=7200)
+            self.shim.answer_delete(51, keep=True)
+            self.addCleanup(self.shim.answer_delete, None)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.shim.answer_delete(None)
+            self.assertEqual((code, said), (cli.EXIT_API, lines(S.ROW_1)))
+        with self.subTest(row=6):
+            (self.project / ".semanticly").unlink(missing_ok=True)
+            mount = self.start(resolved=self.OTHER_DEFAULT, bind=None)
+            self.announce(mount, repo="acme/docs")
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 60)
+            self.plant_record(mount)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertEqual((code, said), (cli.EXIT_API, [
+                f"{lines(S.ROW_1)[0]} {REMEDY_REPO.format(repo=REPO)}"]))
+        with self.subTest(row=7), mint_deadline(1.0):
+            mount = self.held_road(age=7200)
+            self.plant_lock()
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertEqual((code, said), (cli.EXIT_API, lines(S.ROW_1)))
+
+    def test_a_remember_that_was_not_sent_says_nothing_was_saved_on_the_default_road(self):
+        """C-352, rows 1, 3, 8, 10 and 12 for a run that resolved the default, with the resolution line first."""
+
+        with self.subTest(row=1):
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 60)
+            self.plant_record(mount)
+            self.assertEqual(self.run_remember(mount), (cli.EXIT_API, lines(S.ROW_1_DEFAULT)))
+        with self.subTest(row=3):
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 60)
+            self.plant_record(mount)
+            self.plant_signed_out(mount)
+            self.assertEqual(self.run_remember(mount), (cli.EXIT_API, lines(S.ROW_3_DEFAULT)))
+        with self.subTest(row=8):
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_record(mount)
+            self.assertEqual(self.run_remember(mount), (cli.EXIT_API, lines(S.ROW_8_AFTER)))
+        with self.subTest(row=10), expiry_codes(EXPIRED_CODE):
+            mount = self.under_default({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")},
+                                       held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.assertEqual(self.run_remember(mount),
+                             (cli.EXIT_API, self.refusal_lines(S.ROW_10_AFTER)))
+        read_gone = 44 if sys.platform == "darwin" else 1
+        with self.subTest(row=12):
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_record(mount)
+
+            # The token is read once, and then another process has deleted it.
+            # ASSUMPTION for cli-developer: `after=1` models one read ahead of the
+            # arm's read under the lock. Move `after` if the build reads the
+            # keychain a different number of times before that read.
+
+            self.shim.answer_read(self.account(mount), read_gone, "", after=1)
+            self.addCleanup(self.shim.answer_read, None)
+            self.assertEqual(self.run_remember(mount), (cli.EXIT_API, lines(S.ROW_12_DEFAULT_AFTER)))
+
+    def test_a_hand_run_remember_for_an_announced_default_ends_on_each_form_of_the_short_line(self):
+        """C-352, `privacy-auditor`'s finding L6. Rows 8 and 10 with `--repo` end on the three forms, with no resolution line."""
+
+        for form, expected in self.HAND_FORMS.items():
+            with self.subTest(row=8, form=form):
+                mount = self.under_default(held=OLD_SECRET, form=form)
+                self.stamp(mount, time.time() - 7200)
+                self.plant_record(mount)
+                code, said = self.run_remember(mount, "--repo", REPO)
+                self.assertEqual((code, said), (cli.EXIT_API, [self.UNSAVED, expected]))
+            with self.subTest(row=10, form=form), expiry_codes(EXPIRED_CODE):
+                mount = self.under_default(
+                    {"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")},
+                    held=OLD_SECRET, form=form)
+                self.stamp(mount, time.time() - 7200)
+                code, said = self.run_remember(mount, "--repo", REPO)
+                self.assertEqual(said, [self.UNSAVED, self.EXPIRED_TOOL_ERROR, expected])
+        with self.subTest(row=12):
+            read_gone = 44 if sys.platform == "darwin" else 1
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_record(mount)
+
+            # ASSUMPTION for cli-developer: `after=1` as in row 12 above.
+
+            self.shim.answer_read(self.account(mount), read_gone, "", after=1)
+            self.addCleanup(self.shim.answer_read, None)
+            self.assertEqual(self.run_remember(mount, "--repo", REPO),
+                             (cli.EXIT_API, lines(S.ROW_12_HAND)))
+
+    def test_a_remember_whose_mint_failed_after_the_delete_prints_the_lead_first(self):
+        """C-352, rows 9 and 11 on the file road. The lead comes first and the mint's own line last."""
+
+        failure = fakes.http_answer(503, {"error": {"code": "unavailable", "message": "Try again."}})
+        with self.subTest(row=9):
+            mount = self.held_road({MINT: failure}, age=7200)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertEqual((code, said[:1]), (cli.EXIT_API, [self.UNSAVED]))
+            self.assertIn("503 unavailable", "".join(said[-1:]))
+        with self.subTest(row=11), expiry_codes(EXPIRED_CODE):
+            mount = self.start({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired."),
+                                MINT: failure})
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertEqual(said[:1], [self.UNSAVED])
+            self.assertIn("503 unavailable", "".join(said[-1:]))
+
+    def test_where_a_gate_kept_the_token_a_refusal_in_this_run_prints_no_lead(self):
+        """C-352, D153. A refusal in this run where the floor kept the token, or the delete did not take, has no lead."""
+
+        with self.subTest(end="the floor kept the token"), expiry_codes(EXPIRED_CODE):
+            mount = self.start({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")})
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 60)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.assertNotIn(self.UNSAVED, said)
+            self.assertEqual(said[:1], [self.EXPIRED_TOOL_ERROR])
+        with self.subTest(end="the delete did not take"), expiry_codes(EXPIRED_CODE):
+            mount = self.start({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")})
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.shim.answer_delete(51, keep=True)
+            code, said = self.run_remember(mount, "--repo", REPO)
+            self.shim.answer_delete(None)
+            self.assertEqual(said, [self.EXPIRED_TOOL_ERROR])
+
+    def test_an_upload_prints_neither_the_lead_nor_the_saved_form(self):
+        """C-352, `privacy-auditor`'s finding F7. A hand-run `ingest --file` in the ends of rows 1 and 8 prints the lines for a sent call."""
+
+        with self.subTest(row=1):
+            mount = self.held_road()
+            mount.requests.clear()
+            code, _, err = self.run_cli(self.argv("file"))
+            self.assertEqual(self.said(err), [S.REFUSED_HELD[0].format(repo=REPO)])
+        with self.subTest(row=8):
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_record(mount)
+            code, _, err = self.run_cli(self.argv("file"))
+            self.assertEqual(self.said(err), [HAND_ALONE])
+
+
+BRANCHES = "GET /v1/repos/acme/support/branches"
+WHOAMI_ROUTE = "GET /v1/whoami"
+
+
+class KeptTokenDuringAWaitTests(RecordTestCase):
+    """C-357. Nothing goes under a refused token this computer kept, and a record that cannot be read or written is no loophole."""
+
+    def refuse_dir(self) -> None:
+        """`~/.semanticly/refused` as a file, so no record can be written."""
+
+        (self.home / "refused").write_text("", encoding="utf-8")
+
+    def test_nothing_goes_under_a_kept_refused_token_during_a_mint_wait(self):
+        """C-357. Under a file with a wait standing and the record standing with `carried` true, four calls send nothing under it.
+
+        A `remember` and a document print the held line and then the wait's
+        line. A `recall` sends its one request under the sign-in token. An
+        upload sends nothing. The keychain holds the same token afterwards.
+        """
+
+        for call in ("remember", "document"):
+            with self.subTest(call=call):
+                mount = self.held_road(age=7200)
+                self.plant_wait(mount, 600, "failed")
+                self.plant_level()
+                mount.requests.clear()
+                self.run_cli(self.argv(call))
+                self.assertEqual(self.under(mount, OLD_SECRET), [])
+                self.assertEqual(self.said(self.last_err), [
+                    self.held_line(call), MINT_WAITING_FAILED.format(repo=REPO, minutes=10)])
+                self.assertEqual(self.held(mount), OLD_SECRET)
+        with self.subTest(call="recall"):
+            mount = self.held_road(age=7200)
+            self.plant_wait(mount, 600, "failed")
+            mount.requests.clear()
+            self.run_cli(self.argv("recall"))
+            self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
+            self.assertEqual(self.under(mount, OLD_SECRET), [])
+        for call in ("memory", "transcript"):
+            with self.subTest(call=call):
+                mount = self.held_road(age=7200)
+                self.plant_wait(mount, 600, "failed")
+                self.plant_level()
+                mount.requests.clear()
+                self.run_cli(self.argv(call))
+                self.assertEqual(self.under(mount, OLD_SECRET), [])
+                self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_a_start_run_under_a_standing_record_sends_no_call_under_the_held_token(self):
+        """C-357, by D156. An announced default with a record standing sends no `{}` call under the token."""
+
+        mount = self.under_default(held=OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+        self.plant_record(mount)
+        mount.requests.clear()
+        self.start_run("c357-start")
+        self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")], [])
+        self.assertEqual(self.under(mount, OLD_SECRET), [])
+
+    def test_a_record_with_carried_false_holds_the_four_calls_back_too(self):
+        """C-357, by A41. The four calls run again with `carried` false and send no `initialize` under the held token."""
+
+        for call in ("remember", "document", "memory", "transcript"):
+            with self.subTest(call=call):
+                mount = self.held_road(age=7200, carried=False)
+                self.plant_wait(mount, 600, "failed")
+                self.plant_level()
+                mount.requests.clear()
+                self.run_cli(self.argv(call))
+                self.assertEqual(self.under(mount, OLD_SECRET), [])
+
+    def test_a_record_that_cannot_be_written_deletes_the_token_it_would_keep(self):
+        """C-357, the owner's item 6. With `refused` unwritable, a `remember` refused `token_expired` deletes the token.
+
+        It prints `ac-cli-remember-unsaved`, `ac-cli-refused-unrecorded` and the
+        wait's line, and the next `remember`, upload and recall send nothing
+        under the old token.
+        """
+
+        self.refuse_dir()
+        mount = self.start({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_wait(mount, 300, "failed")
+        code, _, err = self.run_cli(self.argv("remember"))
+        said = self.said(err)
+        self.assertEqual(said[:1], [S.REMEMBER_UNSAVED[0].format(repo=REPO)], err)
+        self.assertIn(S.REFUSED_UNRECORDED[0].format(repo=REPO), said)
+        self.assertEqual(said[-1:], [MINT_WAITING_FAILED.format(repo=REPO, minutes=5)])
+        self.assertIsNone(self.held(mount), "the token was kept")
+        for call in ("remember", "file", "recall"):
+            mount.requests.clear()
+            self.run_cli(self.argv(call))
+            self.assertEqual(self.under(mount, OLD_SECRET), [], call)
+
+    def test_the_delete_reaches_every_road_where_the_token_would_be_kept(self):
+        """C-357, by A42. The floor on both roads, a lock another process holds, and a road with no arm delete the token.
+
+        `ac-cli-refused-unrecorded` follows the refusal, the floor's line is
+        absent, and a road with no arm ends with the remedy.
+        """
+
+        refusal = fakes.refusal(EXPIRED_CODE, "The token has expired.")
+        unrecorded = S.REFUSED_UNRECORDED[0].format(repo=REPO)
+        with expiry_codes(EXPIRED_CODE):
+            self.refuse_dir()
+            with self.subTest(road="the file road inside the floor"):
+                mount = self.start({"remember": refusal})
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 60)
+                code, _, err = self.run_cli(self.argv("remember"))
+                self.assertIn(unrecorded, self.said(err))
+                self.assertNotIn("which is abnormal", err)
+                self.assertIsNone(self.held(mount))
+            with self.subTest(road="the default road inside the floor"):
+                mount = self.under_default({"remember": refusal}, held=OLD_SECRET)
+                self.stamp(mount, time.time() - 60)
+                code, _, err = self.run_cli(["remember", self.FACT])
+                self.assertIn(unrecorded, self.said(err))
+                self.assertIsNone(self.held(mount))
+            with self.subTest(road="a road with no arm"):
+                (self.project / ".semanticly").unlink(missing_ok=True)
+                mount = self.start({"remember": refusal}, resolved=self.OTHER_DEFAULT, bind=None)
+                self.announce(mount, repo="acme/docs")
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 60)
+                code, _, err = self.run_cli(self.argv("remember"))
+                self.assertEqual(self.said(err)[-1], f"{unrecorded} {REMEDY_REPO.format(repo=REPO)}")
+                self.assertIsNone(self.held(mount))
+            with self.subTest(road="a lock another process holds"), mint_deadline(1.0):
+                mount = self.start({"remember": refusal})
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 7200)
+                self.plant_lock()
+                self.run_cli(self.argv("remember"))
+                self.assertIsNone(self.held(mount))
+                (self.home / "mint.lock").unlink(missing_ok=True)
+
+    def test_a_signed_out_does_not_keep_a_token_whose_refusal_cannot_be_recorded(self):
+        """C-354, A42's subtest. With `signed_out` open and `refused` unwritable, the token is deleted on each road.
+
+        stderr is `ac-cli-unrecorded-signed-out` for a posted file,
+        `ac-cli-remember-unrecorded-signed-out` for a `remember` under a file
+        and `…-default` for one that resolved a default, filled with the refusal.
+        """
+
+        tool_error = "semanticly: token_expired \N{EM DASH} The token has expired."
+        http_error = "semanticly: 401 token_expired \N{EM DASH} The token has expired."
+
+        def fill(block, refusal=tool_error):
+            return [refusal if "<the refusal>" in line else line.format(repo=REPO)
+                    if "{repo}" in line else line for line in block]
+
+        self.refuse_dir()
+        with expiry_codes(EXPIRED_CODE):
+            with self.subTest(call="a posted file"):
+                mount = self.start({"initialize": refused_with(EXPIRED_CODE, "The token has expired.")})
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 7200)
+                self.plant_signed_out(mount)
+                self.run_cli(self.argv("file"))
+                self.assertEqual(self.said(self.last_err), fill(S.UNRECORDED_SIGNED_OUT, http_error))
+                self.assertIsNone(self.held(mount), "the token was kept")
+            with self.subTest(call="a remember under a file"):
+                mount = self.start({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")})
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 7200)
+                self.plant_signed_out(mount)
+                self.run_cli(self.argv("remember"))
+                self.assertEqual(self.said(self.last_err), fill(S.REMEMBER_UNRECORDED_SIGNED_OUT))
+                self.assertIsNone(self.held(mount))
+            with self.subTest(call="a remember that resolved a default"):
+                mount = self.under_default({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")},
+                                           held=OLD_SECRET)
+                self.stamp(mount, time.time() - 7200)
+                self.plant_signed_out(mount)
+                self.run_cli(["remember", self.FACT])
+                self.assertEqual(self.said(self.last_err),
+                                 fill(S.REMEMBER_UNRECORDED_SIGNED_OUT_DEFAULT))
+                self.assertIsNone(self.held(mount))
+
+    def test_a_record_that_does_not_read_holds_every_call_and_prints_the_unread_line(self):
+        """C-357, by A44. Bytes that are no JSON, a record with `minted` missing, and a path that cannot be read hold the calls.
+
+        A call that ends with the token held prints `ac-cli-refused-unread`, in
+        its `remember` form for a `remember`.
+        """
+
+        def broken(mount, how):
+            path = self.record_path(mount)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if how == "no json":
+                path.write_text("{not json", encoding="utf-8")
+            elif how == "minted missing":
+                path.write_text(json.dumps({"account": self.account(mount), "code": "missing_scope",
+                                            "carried": True, "at": time.time()}), encoding="utf-8")
+            else:
+                path.mkdir()
+
+        for how in ("no json", "minted missing", "a read that is refused"):
+            for call in ("remember", "document", "memory"):
+                with self.subTest(file=how, call=call):
+                    mount = self.start()
+                    self.hold(mount, OLD_SECRET)
+                    self.stamp(mount, time.time() - 60)
+                    broken(mount, how)
+                    self.plant_level()
+                    mount.requests.clear()
+                    self.run_cli(self.argv(call))
+                    self.assertEqual(self.under(mount, OLD_SECRET), [])
+                    form = S.REFUSED_UNREAD[1 if call == "remember" else 0].format(repo=REPO)
+                    self.assertEqual(self.said(self.last_err), [form])
+        with self.subTest(case="a token stored after the file's time"):
+            mount = self.start({"remember": ACCEPTED_FACT})
+            self.hold(mount, OLD_SECRET)
+            broken(mount, "no json")
+            old = time.time() - 5000
+            os.utime(self.record_path(mount), (old, old))
+            self.stamp(mount, time.time() - 60)
+            self.run_cli(self.argv("remember"))
+            self.assertTrue(self.under(mount, OLD_SECRET), "a newer token was held back")
+
+    def test_a_record_that_names_the_wrong_kinds_of_value_holds_the_calls(self):
+        """C-357, unread case 4 and the wrong kinds. `minted` as a string, `carried` as a number and `at` as a string each hold."""
+
+        wrong = {"minted as a string": {"minted": "yesterday"}, "carried as a number": {"carried": 1},
+                 "at as a string": {"at": "now"}}
+        for name, change in wrong.items():
+            with self.subTest(record=name):
+                mount = self.start()
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 60)
+                self.plant_record(mount)
+                body = json.loads(self.record_path(mount).read_text(encoding="utf-8"))
+                self.record_path(mount).write_text(json.dumps({**body, **change}), encoding="utf-8")
+                mount.requests.clear()
+                self.run_cli(self.argv("remember"))
+                self.assertEqual(self.under(mount, OLD_SECRET), [])
+
+    def test_a_start_runs_refused_provision_inside_the_floor_writes_the_record(self):
+        """C-357, finding M1. A `{}` call refused under the keychain's token inside the floor writes the record, `carried` true.
+
+        The next memory upload and transcript upload send nothing under it.
+        """
+
+        refused = {"token_expired": EXPIRED_CODE, "missing_scope": "missing_scope"}
+        for name, code in refused.items():
+            with self.subTest(code=name), expiry_codes(EXPIRED_CODE, "missing_scope"):
+                mount = self.under_default(
+                    {"POST /v1/repos/acme/support/provision": fakes.http_answer(
+                        401 if code == EXPIRED_CODE else 403,
+                        {"error": {"code": code, "message": "Refused."}})}, held=OLD_SECRET)
+                self.stamp(mount, time.time() - 60)
+                self.start_run(f"c357-{name}")
+                record = self.record(mount)
+                self.assertIsNotNone(record, "the start run wrote no record")
+                self.assertIs(record["carried"], True)
+                for call in ("memory", "transcript"):
+                    self.plant_level()
+                    mount.requests.clear()
+                    self.run_cli(self.argv(call))
+                    self.assertEqual(self.under(mount, OLD_SECRET), [], call)
+
+    def test_a_store_for_another_repository_leaves_the_record_standing(self):
+        """C-357, finding 1. A store for another repository rewrites `mint-times.json`, and the calls are still held."""
+
+        mount = self.held_road()
+        other = cli.keychain_account("acme/other", mount.url)
+        state = self.times_state()
+        state["minted"][other] = time.time()
+        (self.home / "mint-times.json").write_text(json.dumps(state), encoding="utf-8")
+        mount.requests.clear()
+        self.run_cli(self.argv("remember"))
+        self.assertEqual(self.under(mount, OLD_SECRET), [])
+
+
+class BranchReadsUnderARecordTests(RecordTestCase):
+    """C-357 and C-358. `export`, `whoami` and `init` read nothing under a token the record names, or one behind a stop."""
+
+    def whoami_mount(self) -> fakes.FakeMount:
+        mount = self.under_default({WHOAMI_ROUTE: fakes.http_answer(
+            200, {"agent": None, "org": "acme", "scopes": ["read"], "token": "dana-cli"}),
+            BRANCHES: fakes.http_answer(200, {"branches": []})}, held=REPO_SECRET)
+        return mount
+
+    def branch_reads(self, mount: fakes.FakeMount) -> list[dict]:
+        return [r for r in mount.requests if r["path"].endswith("/branches")]
+
+    def test_whoami_sends_no_branch_read_under_a_refused_token_and_says_so(self):
+        """C-357, finding 4. With a record standing `whoami` prints `branch —` and `ac-cli-whoami-refused` and exits 0."""
+
+        mount = self.whoami_mount()
+        self.stamp(mount, time.time() - 60)
+        self.plant_record(mount)
+        mount.requests.clear()
+        code, out, err = self.run_cli(["whoami"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.branch_reads(mount), [])
+        self.assertIn("branch —", out)
+        self.assertEqual(self.said(err), [S.WHOAMI_REFUSED[0].format(repo=REPO)])
+
+    def test_whoami_with_a_record_that_does_not_read_prints_the_second_line_and_reads_no_branch(self):
+        """C-357, the sixteenth pass. An unreadable record gives the second line of `ac-cli-whoami-refused`.
+
+        The plain form prints `branch —` and exits 0. With `--json`,
+        `resolution.branch` is null and the code is 0. No branch read goes out.
+        """
+
+        mount = self.whoami_mount()
+        self.stamp(mount, time.time() - 60)
+        self.plant_record(mount)
+        self.record_path(mount).write_text("{not json", encoding="utf-8")
+        second = [S.WHOAMI_REFUSED[1].format(repo=REPO)]
+        with self.subTest(form="plain"):
+            mount.requests.clear()
+            code, out, err = self.run_cli(["whoami"])
+            self.assertEqual(code, 0, err)
+            self.assertIn("branch —", out)
+            self.assertEqual(self.said(err), second)
+            self.assertEqual(self.branch_reads(mount), [])
+        with self.subTest(form="json"):
+            mount.requests.clear()
+            code, out, err = self.run_cli(["whoami", "--json"])
+            self.assertEqual(code, 0, err)
+            self.assertIsNone(json.loads(out)["resolution"]["branch"])
+            self.assertEqual(self.said(err), second)
+            self.assertEqual(self.branch_reads(mount), [])
+
+    def test_no_branch_read_goes_under_a_token_behind_a_stop(self):
+        """C-358. With a mint stop standing and the keychain holding the token, `whoami` and `init` read no branch list under it.
+
+        `whoami` prints `branch —`. With no stop the read goes, and under
+        `SEMANTICLY_TOKEN` it goes under the variable's token.
+        """
+
+        mount = self.whoami_mount()
+        self.plant_stop(mount)
+        mount.requests.clear()
+        code, out, err = self.run_cli(["whoami"])
+        self.assertEqual(self.branch_reads(mount), [], "`whoami` read a branch list behind a stop")
+        self.assertIn("branch —", out)
+        with self.subTest(case="no stop"):
+            self.stop_path().unlink()
+            mount.requests.clear()
+            self.run_cli(["whoami"])
+            self.assertEqual(len(self.branch_reads(mount)), 1)
+
+    def test_export_goes_under_the_sign_in_token_while_a_record_stands(self):
+        """C-357, the owner's answer on `export`. The `GET` goes under the sign-in token, with its `--topic`."""
+
+        mount = self.held_road({"GET /v1/repos/acme%2Fsupport/facts": fakes.http_answer(
+            200, {"repo": "support", "ref": "main", "branch": "main", "facts": [],
+                  "has_more": False})})
+        mount.requests.clear()
+        self.run_cli(["export", "--repo", REPO, "--topic", "billing"])
+        self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the held token")
+
+
+class NoMarkGoesUnderARefusedTokenTests(RecordTestCase):
+    """P-36, at the CLI. A planted mark never rides under a token Semantic.ly refused, across the next runs."""
+
+    def test_no_planted_mark_goes_under_a_token_semanticly_refused(self):
+        """P-36. A fact, a file, a document, a memory entry and a prompt each carry a mark and are refused at the call.
+
+        The first run of each is refused `missing_scope` inside the floor.
+        Across the five next runs of each, no request under that token holds a
+        mark, and a prompt's mark goes under the sign-in token alone.
+        """
+
+        marks = {"remember": "zq7factmark", "file": "zq7filemark", "document": "zq7docmark",
+                 "memory": "zq7memorymark", "recall": "zq7promptmark"}
+        self.prepared().write_text(json.dumps([{"uuid": "u1", "role": "user", "content": [
+            {"type": "text", "text": marks["file"]}]}]), encoding="utf-8")
+        self.document.write_text(f"# Runbook\n\n{marks['document']}\n", encoding="utf-8")
+        (self.memory / "release.md").write_text(
+            IngestMemoryTests.PROJECT_ENTRY.replace("Refunds", marks["memory"]), encoding="utf-8")
+        refusal = SCOPE_REFUSAL
+        mount = self.start({"remember": refusal, "ingest": refusal, "recall": refusal})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+        self.plant_level()
+        argv = {"remember": ["remember", "--repo", REPO, marks["remember"]],
+                "recall": ["recall", "--repo", REPO, marks["recall"]],
+                **{k: self.argv(k) for k in ("file", "document", "memory")}}
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            for call, words in argv.items():
+                self.run_cli(words)
+            mount.requests.clear()
+            mount.script["recall"] = fakes.tool_result("", {"lines": [], "text": "", "level": "write"})
+            for _ in range(5):
+                for call, words in argv.items():
+                    self.run_cli(words)
+        under_old = [r for r in mount.requests
+                     if r["headers"].get("authorization") == f"Bearer {OLD_SECRET}"]
+        for request in under_old:
+            for name, mark in marks.items():
+                self.assertNotIn(mark.encode(), request["raw"], f"{name}'s mark went under the token")
+        self.assertEqual(self.files_hold(OLD_SECRET), [])
+
+
+class InitUnderARecordTests(InitTestCase):
+    """C-357 and C-358, `init`. A record turns a held token into one `init` does not trust."""
+
+    def account(self) -> str:
+        return f"{os.environ['SEMANTICLY_API_URL'].removeprefix('http://')}:{REPO}"
+
+    def hold_with_a_record(self, age: float) -> None:
+        cli.keychain_set(REPO, OLD_SECRET)
+        (self.home / "mint-times.json").write_text(json.dumps({"minted": {
+            self.account(): time.time() - age}}), encoding="utf-8")
+        name = hashlib.sha256(self.account().encode()).hexdigest()[:32]
+        (self.home / "refused").mkdir(exist_ok=True)
+        (self.home / "refused" / f"{name}.json").write_text(json.dumps({
+            "account": self.account(), "minted": time.time() - age, "code": "missing_scope",
+            "carried": True, "at": time.time()}), encoding="utf-8")
+
+    def test_init_mints_before_it_reads_a_branch_while_a_record_stands(self):
+        """C-357, the owner's answer on A43. `init` treats the held token as not held and mints through `mint_repo_token`.
+
+        Its branch read goes under the new token.
+        """
+
+        mount = self.mount()
+        self.sign_in(repo_token=False)
+        self.hold_with_a_record(7200)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, 0, err)
+        order = [r["path"] for r in mount.requests
+                 if r["path"] in ("/mcp/cli-token", BRANCHES_PATH)]
+        self.assertEqual(order[:2], ["/mcp/cli-token", BRANCHES_PATH], "a branch read came first")
+        for request in self.requests_to(mount, "GET", BRANCHES_PATH):
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+
+    def test_init_deletes_the_record_when_it_stores_a_token(self):
+        """C-357, statement 118. The mint `init` makes while a record stands is stored, and the store deletes the file."""
+
+        self.mount()
+        self.sign_in(repo_token=False)
+        self.hold_with_a_record(7200)
+        name = hashlib.sha256(self.account().encode()).hexdigest()[:32]
+        self.assertTrue((self.home / "refused" / f"{name}.json").exists())
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cli.keychain_get(REPO), REPO_SECRET, "no token was stored")
+        self.assertFalse((self.home / "refused" / f"{name}.json").exists(), "the store left the record")
+
+    def test_init_mints_over_a_token_another_run_stored_while_it_waited_when_a_record_stands(self):
+        """C-357, statement 152. `mint_repo_token` treats a token another run stored, with a record standing, as the one before.
+
+        It mints, and the branch read goes under the new token. Nothing goes
+        under the token the other run stored.
+        """
+
+        mount = self.mount()
+        self.sign_in(repo_token=False)
+        lock_freed_after_the_lookup(self, mount, lambda: other_run_stores(
+            self.home, self.shim, self.account(), OTHER_RUN_SECRET))
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, 0, err)
+        under_other = [r for r in mount.requests
+                       if r["headers"].get("authorization") == f"Bearer {OTHER_RUN_SECRET}"]
+        self.assertEqual(under_other, [], "a request went under the token another run stored")
+        self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+        reads = self.requests_to(mount, "GET", BRANCHES_PATH)
+        self.assertEqual([r["headers"]["authorization"] for r in reads], [f"Bearer {REPO_SECRET}"])
+
+    def test_init_inside_the_floor_reads_nothing_and_prints_the_held_line(self):
+        """C-357. Inside the floor `init` prints `ac-cli-refused-held`, sends no mint and no branch read, and writes no file."""
+
+        mount = self.mount()
+        self.sign_in(repo_token=False)
+        self.hold_with_a_record(60)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, 1, err)
+        self.assertIn(S.REFUSED_HELD[0].format(repo=REPO), err)
+        self.assertNotIn("had expired", err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+        self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [])
+        self.assertFalse(self.marker().exists())
+
+    def test_no_branch_read_goes_under_a_token_behind_a_stop(self):
+        """C-358, `init`. With a mint stop standing and the token held, `init` with no terminal reads no branch list.
+
+        It prints `TERMINAL_SENTENCE`. With no stop the read goes as today.
+        """
+
+        mount = self.mount()
+        self.sign_in(repo_token=True)
+        (self.home / "mint-stop.json").write_text(json.dumps({"stops": {
+            self.account(): {"written_at": time.time()}}}), encoding="utf-8")
+        code, out, err = self.run_cli(["init", "--repo", REPO])
+        self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [],
+                         "`init` read a branch list behind a stop")
+        self.assertIn(TERMINAL_SENTENCE, out)
+        (self.home / "mint-stop.json").unlink()
+        self.run_cli(["init", "--repo", REPO])
+        self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1)
+
+    def test_init_with_no_terminal_reads_no_branch_list_while_a_record_stands(self):
+        """C-357. `init_read_only` treats the token as not held, prints `TERMINAL_SENTENCE` and reads nothing under it."""
+
+        mount = self.mount()
+        self.sign_in(repo_token=False)
+        self.hold_with_a_record(60)
+        code, out, err = self.run_cli(["init", "--repo", REPO])
+        self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [])
+        self.assertIn(TERMINAL_SENTENCE, out)
+
+
+
+
+class TakeoverTestCase(RecordTestCase):
+    """Another run stores a token while this one waits for the lock, or between its read and its arm."""
+
+    def other_run_stores(self, mount: fakes.FakeMount) -> None:
+        other_run_stores(self.home, self.shim, self.account(mount), OTHER_RUN_SECRET)
+
+
+class TokenTakenOverUnderTheLockTests(TakeoverTestCase):
+    """C-357, statement 152. The start run reads the record for a token it finds under the lock."""
+
+    PROVISION = "POST /v1/repos/acme/support/provision"
+    REFUSED = fakes.http_answer(401, {"error": {"code": EXPIRED_CODE, "message": "The token has expired."}})
+
+    def test_a_start_run_that_takes_over_another_runs_token_after_a_refusal_reads_its_record(self):
+        """C-357, `renewed_start_token`. Another run stores a token with a record standing before the arm reads the keychain.
+
+        The start run sends no `{}` under that token, and takes the arm from the
+        record, which deletes it and mints.
+        """
+
+        holder: dict = {}
+
+        def refused(body):
+            self.other_run_stores(holder["mount"])
+            return self.REFUSED
+
+        holder["mount"] = mount = self.under_default(
+            {self.PROVISION: [refused, bound_answer()]}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        mount.requests.clear()
+        self.start_run("c357-takeover-arm")
+        self.assertEqual(self.under(mount, OTHER_RUN_SECRET), [],
+                         "a call went under the token another run stored")
+        self.assertEqual(len(self.mints(mount)), 1, "the arm did not mint over it")
+        self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_start_run_that_finds_another_runs_token_once_it_has_the_lock_reads_its_record(self):
+        """C-357, `start_provision` after `repository_token`. The keychain is empty until another run stores a token under the lock.
+
+        The start run sends no `{}` under that token, because its record stands.
+        """
+
+        mount = self.under_default({self.PROVISION: bound_answer()})
+        lock_freed_after_the_lookup(self, mount, lambda: self.other_run_stores(mount))
+        mount.requests.clear()
+        self.start_run("c357-takeover-lock")
+        self.assertEqual(self.under(mount, OTHER_RUN_SECRET), [],
+                         "a call went under the token another run stored")
+
+
+class RecordReadDuringARunTests(TakeoverTestCase):
+    """C-345 and C-352 row 4. A record or a stop that appears while a run is under way."""
+
+    def test_a_stop_written_after_the_run_read_its_token_keeps_the_token_and_ends_on_the_held_line_with_the_remedy(self):
+        """C-352 row 4. The record held the call, and a stop appears before the arm has the lock.
+
+        The fact is not sent, the token stays, and the line is the `remember`
+        form of `ac-cli-refused-held` with the remedy of statement 95.
+        """
+
+        mount = self.held_road(age=7200)
+        lock_freed_after(self, 1.0, lambda: self.plant_stop(mount))
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(mount.requests, [], "a request went out")
+        self.assertEqual(self.said(err), [
+            f"{S.REFUSED_HELD_REMEMBER[0].format(repo=REPO)} {REMEDY_REPO.format(repo=REPO)}"], err)
+        self.assertEqual(self.held(mount), OLD_SECRET)
+        self.assertEqual(self.shim.deletes(), [])
+
+    def test_a_resend_under_a_token_another_run_stored_reads_the_record_for_it(self):
+        """C-345, finding M1. Run A is refused under T1 while another run stores T2 and a record that stands for T2.
+
+        A sends no fact under T2. A `recall` in its place goes under the
+        sign-in token.
+        """
+
+        with self.subTest(call="remember"):
+            mount = self.start()
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+
+            def refused(arguments):
+                self.other_run_stores(mount)
+                return fakes.refusal(EXPIRED_CODE, "The token has expired.")
+
+            mount.script["remember"] = [refused, ACCEPTED_FACT]
+            self.run_cli(self.argv("remember"))
+            self.assertEqual(self.bearers(mount, "remember")[:1], [f"Bearer {OLD_SECRET}"])
+            self.assertEqual(self.under(mount, OTHER_RUN_SECRET), [],
+                             "a request went under the token another run stored")
+        with self.subTest(call="recall"):
+            mount = self.start()
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            answered = mount.script["recall"]
+
+            def refused(arguments):
+                self.other_run_stores(mount)
+                return fakes.refusal(EXPIRED_CODE, "The token has expired.")
+
+            mount.script["recall"] = [refused, answered]
+            code, _, err = self.run_cli(self.argv("recall"))
+            self.assertEqual(self.bearers(mount, "recall"),
+                             [f"Bearer {OLD_SECRET}", f"Bearer {UNSCOPED_SECRET}"], err)
+            self.assertEqual(self.under(mount, OTHER_RUN_SECRET), [],
+                             "a request went under the token another run stored")
+
+    def test_a_branch_pending_resend_is_not_sent_once_a_record_comes_to_stand(self):
+        """C-357, `send_remember`. The first send is answered `branch_pending`, and a record for the token appears.
+
+        The loop reads the record before it sends again, so the fact goes once.
+        """
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+
+        def pending_then_a_record(arguments):
+            self.plant_record(mount)
+            return pending(0.2)
+
+        mount.script["remember"] = [pending_then_a_record, ACCEPTED_FACT]
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {OLD_SECRET}"],
+                         "the resend went out under the token the record names")
+        self.assertEqual(code, cli.EXIT_API, err)
+
+
+class UnreadStateTests(RecordTestCase):
+    """C-357, statements 148, 151 and 155. A state file that does not read holds, and is never written over."""
+
+    HOWS = ("no JSON", "no object", "past the size cap", "a directory")
+    OTHER = "acme/other"
+
+    def break_times(self, how: str) -> bytes | None:
+        """`mint-times.json` made unreadable as `how` says, and its bytes, or None for a directory."""
+
+        path = self.home / "mint-times.json"
+        if path.is_dir():
+            path.rmdir()
+        path.unlink(missing_ok=True)
+        if how == "a directory":
+            path.mkdir()
+            return None
+        data = {"no JSON": b"{not json", "no object": b"[1, 2]",
+                "past the size cap": b"{" + b" " * cli.STATE_FILE_MAX_BYTES + b"}"}[how]
+        path.write_bytes(data)
+        return data
+
+    def test_a_record_that_reads_stands_while_mint_times_does_not_read(self):
+        """C-357, statement 151. Each kind of unreadable `mint-times.json` leaves the record standing."""
+
+        for how in self.HOWS:
+            for call in ("remember", "document"):
+                with self.subTest(mint_times=how, call=call):
+                    mount = self.start()
+                    self.hold(mount, OLD_SECRET)
+                    self.break_times(how)
+                    self.plant_record(mount, minted=time.time() - 60)
+                    self.plant_level()
+                    mount.requests.clear()
+                    code, _, err = self.run_cli(self.argv(call))
+                    self.assertEqual(self.under(mount, OLD_SECRET), [])
+                    self.assertIn(self.held_line(call), self.said(err))
+
+    def test_another_repositorys_store_leaves_an_unreadable_mint_times_as_it_was(self):
+        """C-357, statement 151. `record_mint_time` skips its write over a file that exists and does not read."""
+
+        for how in self.HOWS:
+            with self.subTest(mint_times=how):
+                mount = self.start(bind=self.OTHER)
+                before = self.break_times(how)
+                mount.requests.clear()
+                code, _, err = self.run_cli(["remember", "--repo", self.OTHER, self.FACT])
+                self.assertEqual(len(self.mints(mount)), 1, err)
+                self.assertEqual(
+                    self.shim.entries().get(("semanticly", cli.keychain_account(self.OTHER, mount.url))),
+                    REPO_SECRET, "no token was stored")
+                path = self.home / "mint-times.json"
+                if before is None:
+                    self.assertTrue(path.is_dir())
+                else:
+                    self.assertEqual(path.read_bytes(), before)
+
+    def test_another_repositorys_store_writes_a_missing_or_an_empty_mint_times(self):
+        """C-357, statement 151. A missing file and a valid `{}` file are each written, with the account's time."""
+
+        for how, data in (("a missing file", None), ("a valid empty object", b"{}")):
+            with self.subTest(mint_times=how):
+                mount = self.start(bind=self.OTHER)
+                path = self.home / "mint-times.json"
+                path.unlink(missing_ok=True)
+                if data is not None:
+                    path.write_bytes(data)
+                self.run_cli(["remember", "--repo", self.OTHER, self.FACT])
+                minted = json.loads(path.read_text(encoding="utf-8")).get("minted", {})
+                self.assertIn(cli.keychain_account(self.OTHER, mount.url), minted)
+
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a closed folder")
+    def test_a_record_whose_modification_time_cannot_be_read_holds_every_token_a_new_one_too(self):
+        """C-357, statement 148's bound. With the folder closed the file's time is unknown.
+
+        A token stored just now is held, and the call prints the unread line in
+        its `remember` form.
+        """
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time())
+        self.plant_record(mount)
+        self.record_path(mount).parent.chmod(0)
+        self.addCleanup(self.record_path(mount).parent.chmod, 0o700)
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the token")
+        self.assertEqual(self.said(err), [S.REFUSED_UNREAD[1].format(repo=REPO)], err)
+
+
+class SignedOutWithARecordTests(RecordTestCase):
+    """C-354's subtest with the record standing, which Task 4.1's red commit holds."""
+
+    def test_with_signed_out_open_and_a_record_standing_a_remember_sends_nothing_on_each_road(self):
+        """C-354, C-352 row 3. A `remember` on each road sends nothing under the token and prints the held line and then `ac-cli-mint-signed-out`.
+
+        No token is deleted, and no mint goes.
+        """
+
+        with self.subTest(road="the file road"):
+            mount = self.held_road(age=7200)
+            self.plant_signed_out(mount)
+            mount.requests.clear()
+            code, _, err = self.run_cli(self.argv("remember"))
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(mount.requests, [], "a request went out")
+            self.assertEqual(self.said(err), lines(S.ROW_3), err)
+            self.assertEqual(self.shim.deletes(), [])
+            self.assertEqual(self.held(mount), OLD_SECRET)
+        with self.subTest(road="the default road"):
+            mount = self.under_default(held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_record(mount)
+            self.plant_signed_out(mount)
+            mount.requests.clear()
+            code, _, err = self.run_cli(["remember", self.FACT])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the token")
+            self.assertEqual(self.mints(mount), [])
+            self.assertEqual(self.bearers(mount, "remember"), [])
+            self.assertEqual(self.said(err), lines(S.ROW_3_DEFAULT), err)
+            self.assertEqual(self.shim.deletes(), [])
+            self.assertEqual(self.held(mount), OLD_SECRET)
+
+
+class LoginUnderARecordTests(LoginTestCase):
+    """C-357. `login --repo` reads the record for a token it takes over, and its store deletes the record."""
+
+    def account(self) -> str:
+        return f"{self.host()}:{REPO}"
+
+    def record_file(self) -> Path:
+        name = hashlib.sha256(self.account().encode("utf-8")).hexdigest()[:32]
+        return self.home / "refused" / f"{name}.json"
+
+    def mount_for_login(self) -> fakes.FakeMount:
+        mount = self.login_mount(self.authkit())
+        self.sign_in(repo_token=False)
+        self.marker().write_text(f"{REPO}\n", encoding="utf-8")
+        return mount
+
+    def repo_mints(self, mount: fakes.FakeMount) -> list[dict]:
+        return [r["body"] for r in self.requests_to(mount, "POST", CLI_TOKEN_PATH) if r["body"]]
+
+    def test_login_with_a_repo_mints_over_a_token_another_run_stored_when_a_record_stands(self):
+        """C-357, statement 152. The token another run stored is `before` for `mint_repo_token` when its record stands.
+
+        `login` mints, and no request goes under the other run's token.
+        """
+
+        mount = self.mount_for_login()
+        lock_freed_after_the_lookup(self, mount, lambda: other_run_stores(
+            self.home, self.shim, self.account(), OTHER_RUN_SECRET))
+        code, _, err = self.run_tty(["login", "--repo", REPO], typed="2\n")
+        self.assertEqual(code, 0, err)
+        under_other = [r for r in mount.requests
+                       if r["headers"].get("authorization") == f"Bearer {OTHER_RUN_SECRET}"]
+        self.assertEqual(under_other, [], "a request went under the token another run stored")
+        self.assertEqual(self.repo_mints(mount), [{"repo": REPO}])
+
+    def test_login_with_a_repo_deletes_the_record_when_it_stores_a_token(self):
+        """C-357, statement 118. A held token with a record standing is replaced, and the store deletes the file."""
+
+        mount = self.mount_for_login()
+        other_run_stores(self.home, self.shim, self.account(), OLD_SECRET)
+        self.assertTrue(self.record_file().exists())
+        code, _, err = self.run_tty(["login", "--repo", REPO], typed="2\n")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.repo_mints(mount), [{"repo": REPO}])
+        self.assertFalse(self.record_file().exists(), "the store left the record")
