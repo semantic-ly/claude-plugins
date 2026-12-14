@@ -506,4 +506,36 @@ Semantic.ly `remember` tool is shown to you in this session. When it is not,
 stop here. Run no CLI, send nothing and say nothing about saving.""",
     "ac-skill-pending-row-before": r"""| `branch_pending` | Nothing was written, because this connection's branch is still being created. Send the identical call again after the number of seconds in `retry_after_seconds`, and change nothing in it. After three such refusals in a row, stop, tell the person the branch is still being created and nothing was written, and send the call again only when they ask. |""",
     "ac-skill-pending-row-after": r"""| `branch_pending` | Nothing was written, because this connection's branch is still being created. Send the identical call again after the number of seconds the result shows in `retry_after_seconds`, or after five seconds when it shows none, and change nothing in it. After three such refusals in a row, stop, tell the person the branch is still being created and nothing was written, and send the call again only when they ask. |""",
+    "ac-cmd-env-token-before": r"""outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on.""",
+    "ac-cmd-env-token-after": r"""outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on. A line that
+names `SEMANTICLY_TOKEN` gives its step to the person who set that variable,
+so relay it, and never unset, change or work around the variable yourself.""",
+    "ac-init-env-token-before": r"""bind nothing and turn no default on. Never choose either for them, and
+never write or change a `.semanticly` file yourself.""",
+    "ac-init-env-token-after": r"""bind nothing and turn no default on. Never choose either for them, and
+never write or change a `.semanticly` file yourself. A line that names
+`SEMANTICLY_TOKEN` gives its step to the person who set that variable, so
+relay it, and never unset, change or work around the variable yourself.""",
+    "ac-cmd-keychain-before": r"""outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on. A line that
+names `SEMANTICLY_TOKEN` gives its step to the person who set that variable,
+so relay it, and never unset, change or work around the variable yourself.""",
+    "ac-cmd-keychain-after": r"""outside Claude Code. A `!` command inside Claude Code does not count, because
+there `login` and `init` bind nothing and turn no default on. A line that
+names `SEMANTICLY_TOKEN` gives its step to the person who set that variable,
+so relay it, and never unset, change or work around the variable yourself.
+A line that names this computer's keychain gives its step to the person, so
+relay it, and never read, change, unlock or delete a keychain entry yourself.""",
+    "ac-init-keychain-before": r"""bind nothing and turn no default on. Never choose either for them, and
+never write or change a `.semanticly` file yourself. A line that names
+`SEMANTICLY_TOKEN` gives its step to the person who set that variable, so
+relay it, and never unset, change or work around the variable yourself.""",
+    "ac-init-keychain-after": r"""bind nothing and turn no default on. Never choose either for them, and
+never write or change a `.semanticly` file yourself. A line that names
+`SEMANTICLY_TOKEN` gives its step to the person who set that variable, so
+relay it, and never unset, change or work around the variable yourself.
+A line that names this computer's keychain gives its step to the person, so
+relay it, and never read, change, unlock or delete a keychain entry yourself.""",
 }
