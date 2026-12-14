@@ -843,7 +843,7 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
     def test_provision_reports_each_of_its_seven_statuses(self):
         """Drives the start run over each answer of the `{}` call and each way it is not made."""
 
-        refused_mint = fakes.http_answer(403, MISSING_SCOPE)
+        refused_mint = fakes.http_answer(401, UNAUTHORIZED)
         cases = (
             ("bound", {}, {}, "bound", "agents/dana", None),
             ("pending", {f"POST {PROVISION_PATH}": fakes.http_answer(
@@ -932,7 +932,7 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         """Drives the start run into a refused mint, a `422` and a `500`."""
 
         cases = (
-            ("a refused mint", {"POST /mcp/cli-token": fakes.http_answer(403, MISSING_SCOPE)},
+            ("a refused mint", {"POST /mcp/cli-token": fakes.http_answer(401, UNAUTHORIZED)},
              {"repo_token": False}, "no_token"),
             ("a 422", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {},
              "failed"),

@@ -2107,11 +2107,22 @@ class ExpiryRoadTestCase(CaptureMintTestCase):
             self.assertEqual(self.mints(mount), [])
 
     def check_default_line(self, tool: str) -> None:
-        """After a default-road delete the run prints the line that says the token was refused."""
+        """After a default-road delete the run prints the line that says the token was refused.
+
+        The run is one the CLI can see came from a default. A `remember`
+        resolves the default itself, and a hook's run names a session whose
+        record holds the repository under `org_default`.
+        """
 
         with self.subTest(tool=tool):
-            mount = self.road(DEFAULT_ROAD, [refused_with(EXPIRED_CODE), {}])
-            code, _, err = self.run_cli(self.commands(REPO)[tool])
+            if tool == "remember":
+                mount = self.default_mount([{}, refused_with(EXPIRED_CODE), {}])
+                argv = self.commands(None)[tool]
+            else:
+                mount = self.default_mount([refused_with(EXPIRED_CODE), {}])
+                self.session_record(mount)
+                argv = self.session_argv(tool)
+            code, _, err = self.run_cli(argv)
             self.assertIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), self.said(err), err)
             self.assertNotIn("had expired", err)
             self.assertIsNone(self.held(mount), "the refused token is still held")
@@ -2149,20 +2160,24 @@ class ExpiryScopeTests(ExpiryRoadTestCase):
                 self.assertEqual(self.held(mount), OLD_SECRET)
 
     def test_a_hook_shaped_run_on_the_default_road_deletes_mints_nothing_and_ends_on_the_arm_s_line(self):
-        """N4. Drives `--repo REPO` with no `.semanticly` and an announced entry, for each tool.
+        """N4. Drives a run the CLI can see came from a default, for each tool.
 
-        Every hook passes `--repo`, so the default road is found from the
-        announcement alone. The token is deleted, nothing is minted, and the
-        arm's line is last. `recall` is refused at `initialize` and its
+        A hook passes `--repo` and its session, and the session's record holds
+        the repository under `org_default`. A `remember` is no hook's, so it
+        resolves the default itself. The token is deleted, nothing is minted,
+        and the whole line is last. `recall` is refused at `initialize` and its
         sign-in resend is accepted, so the line is last there too.
         """
 
-        for tool, argv in self.commands(REPO).items():
+        for tool in ("ingest", "remember", "recall"):
             with self.subTest(tool=tool):
-                (self.project / ".semanticly").unlink(missing_ok=True)
-                mount = self.start({"initialize": [fakes.http_answer(401, EXPIRED), {}]},
-                                   resolved=ORG_DEFAULT, repo_token=True, bind=None)
-                self.announce(mount)
+                if tool == "remember":
+                    mount = self.default_mount([{}, refused_with(EXPIRED_CODE), {}])
+                    argv = self.commands(None)[tool]
+                else:
+                    mount = self.default_mount([refused_with(EXPIRED_CODE), {}])
+                    self.session_record(mount)
+                    argv = self.session_argv(tool)
                 before = len(self.shim.deletes())
                 code, _, err = self.run_cli(argv)
                 self.assertIsNone(self.held(mount), "the expired token is still held")
@@ -2333,11 +2348,10 @@ class IngestRefusalRoadTests(ExpiryRoadTestCase):
         self.check_default_line("ingest")
         self.check_default_line("remember")
         with self.subTest(code="missing_scope"), expiry_codes(EXPIRED_CODE, "missing_scope"):
-            mount = self.start({"remember": fakes.refusal("missing_scope",
-                                                         "This token lacks the `write` scope.")},
-                               resolved=ORG_DEFAULT, repo_token=True, bind=None)
-            self.announce(mount)
-            code, _, err = self.run_cli(self.commands(REPO)["remember"])
+            mount = self.default_mount([{}])
+            mount.script["remember"] = fakes.refusal("missing_scope",
+                                                     "This token lacks the `write` scope.")
+            code, _, err = self.run_cli(self.commands(None)["remember"])
             self.assertEqual(code, cli.EXIT_API, err)
             self.assertEqual(self.said(err)[-1], EXPIRED_DEFAULT_LINE.format(repo=REPO), err)
             self.assertNotIn("had expired", err)

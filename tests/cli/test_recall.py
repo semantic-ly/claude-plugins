@@ -912,8 +912,9 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
 
         self.check_default_line("recall")
         with self.subTest(resend="refused too"):
-            self.road(DEFAULT_ROAD, refused_with(EXPIRED_CODE))
-            code, out, err = self.run_cli(self.commands(REPO)["recall"])
+            mount = self.default_mount(refused_with(EXPIRED_CODE))
+            self.session_record(mount)
+            code, out, err = self.run_cli(self.session_argv("recall"))
             self.assertEqual((code, out), (cli.EXIT_API, ""), err)
             said = self.said(err)
             self.assertEqual(said[0], EXPIRED_DEFAULT_LINE.format(repo=REPO), err)

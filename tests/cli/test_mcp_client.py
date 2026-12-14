@@ -200,11 +200,13 @@ class RefusalTests(McpTestCase):
         self.assertEqual(caught.exception.payload, envelope)
         self.assertEqual(mount.rpc_methods()[-1], "DELETE", "the session closes on a refusal")
 
-    def test_a_401_says_run_login(self):
-        """Drives the opener's HTTP error arm and `ApiError`'s remedy (Review Focus 2).
+    def test_a_401_under_semanticly_token_ends_on_its_sentence_and_names_no_login(self):
+        """Drives the opener's HTTP error arm and `ApiError`'s ending (Review Focus 2, row 26).
 
-        The mount's 401 reaches `mcp_call`, and `whoami`'s reaches `main`'s
-        stderr. Both name `invalid_token` and `semanticly login`.
+        The token is `SEMANTICLY_TOKEN`, which `login` does not replace. The
+        mount's 401 reaches `mcp_call`, and `whoami`'s reaches `main`'s stderr.
+        Both name `invalid_token` and end on the sentence for the variable.
+        The remedy under the sign-in token is C-250's.
         """
 
         mount = self.mount({
@@ -216,14 +218,16 @@ class RefusalTests(McpTestCase):
         self.assertEqual(caught.exception.exit_code, cli.EXIT_API)
         self.assertEqual(caught.exception.payload, INVALID_TOKEN)
         self.assertIn("invalid_token", str(caught.exception))
-        self.assertIn("semanticly login", str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(f" {plan().ENV_TOKEN_REFUSED}"))
+        self.assertNotIn("semanticly login", str(caught.exception))
         self.assertEqual(len(mount.requests), 1, "no session opened, so none closes")
 
         os.environ["SEMANTICLY_API_URL"] = mount.url
         code, _, err = self.run_cli(["whoami"])
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn("invalid_token", err)
-        self.assertIn("semanticly login", err)
+        self.assertIn(plan().ENV_TOKEN_REFUSED, err)
+        self.assertNotIn("semanticly login", err)
         self.assertNotIn("slt_test", err)
 
 

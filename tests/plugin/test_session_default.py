@@ -605,8 +605,8 @@ class EarlierSessionsTests(DefaultTestCase):
                 self.plant_record(origin="acme/other")
             elif name == "a no_token record":
                 self.default(repo_token=False)
-                self.mount.script[MINT] = fakes.http_answer(403, {"error": {
-                    "code": "missing_scope", "message": "No."}})
+                self.mount.script[MINT] = fakes.http_answer(401, {"error": {
+                    "code": "invalid_token", "message": "No."}})
 
         for name in ("a reader", "an empty directory", "a later session", "a failed branch",
                      "capture off", "a foreign session", "a no_token record"):
@@ -687,8 +687,8 @@ class CauseTests(DefaultTestCase):
 
         def no_token():
             self.default(repo_token=False)
-            self.mount.script[MINT] = fakes.http_answer(403, {"error": {
-                "code": "missing_scope", "message": "No."}})
+            self.mount.script[MINT] = fakes.http_answer(401, {"error": {
+                "code": "invalid_token", "message": "No."}})
 
         rows = (
             ("row 3a, unannounced", lambda: self.default(announced=False),
