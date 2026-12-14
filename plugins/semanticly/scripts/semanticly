@@ -593,6 +593,14 @@ class NoTokenInAnswer(CliError):
     """A mint the server answered with no token. Exits 2."""
 
 
+class RefusedRedirect(CliError):
+    """An API answer that redirected, which the CLI never follows. Exits 2."""
+
+
+class UnusableApiUrl(CliError):
+    """A request the HTTP library could not make or read for the configured URL. Exits 2."""
+
+
 class MintUnanswered(CliError):
     """A mint that failed for anything but a `401`. `cause` is the failure. Exits 2."""
 
@@ -1872,7 +1880,7 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
         if 300 <= exc.code < 400:
             target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
             exc.close()
-            raise CliError(
+            raise RefusedRedirect(
                 f"{where} answered {exc.code} redirecting to {target}. The "
                 "API does not redirect, and following one would hand your token "
                 "to whatever answered. Point SEMANTICLY_API_URL at the API "
@@ -1892,7 +1900,7 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
         # A malformed base URL lands here rather than as a URLError — an
         # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
         # traceback in a hook log would print the whole configured URL.
-        raise CliError(
+        raise UnusableApiUrl(
             f"{where} is not a usable API URL: {type(exc).__name__}. "
             "Check SEMANTICLY_API_URL."
         ) from exc
@@ -2992,13 +3000,14 @@ def mint_unanswered(exc: Exception) -> bool:
     """Whether a failed mint leaves a later session start to request the token.
 
     A mint refused `401` is the sign-in's failure, and `login` repairs it. A
-    refusal with another status, a request with no answer and an answer with
-    no token each pass on their own.
+    refusal with another status, a request with no answer, a redirect, an
+    unusable API URL and an answer with no token each pass on their own.
     """
 
     if isinstance(exc, ApiError):
         return exc.status != 401
-    return isinstance(exc, (TransportError, NoTokenInAnswer, OSError))
+    return isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect,
+                            UnusableApiUrl, OSError))
 
 
 def say_failure(cfg: Config, exc: Exception | None) -> None:
@@ -4085,7 +4094,8 @@ def newer_default_announced(cfg: Config, repo: str) -> bool:
     oldest = datetime.min
     own, newest = oldest, oldest
     for key, entry in read_announced().items():
-        if not (isinstance(key, str) and key.startswith(prefix) and isinstance(entry, dict)):
+        other = key[len(prefix):] if isinstance(key, str) and key.startswith(prefix) else ""
+        if not (REPO_RULE.fullmatch(other) and isinstance(entry, dict)):
             continue
         try:
             at = datetime.strptime(str(entry.get("at")), "%Y-%m-%dT%H:%M:%SZ")
