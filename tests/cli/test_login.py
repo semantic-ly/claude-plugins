@@ -1224,7 +1224,7 @@ class LoginMintLockTests(LoginTestCase):
 
         def list_repos(arguments):
             lookups.append(arguments)
-            if len(lookups) == 2:
+            if len(lookups) == 1:
                 timer = threading.Timer(1.0, released.set)
                 timer.daemon = True
                 timer.start()
@@ -1259,19 +1259,21 @@ class LoginMintLockTests(LoginTestCase):
         return mint
 
     @staticmethod
-    def release_after_second_lookup(released: threading.Event, answer: dict):
-        """A `list_repos` that answers `answer` and sets `released` a second after its second call.
+    def release_after_lookup(released: threading.Event, answer: dict, nth: int = 1):
+        """A `list_repos` that answers `answer` and sets `released` a second after its `nth` call.
 
-        The other run sends the first. The command under test sends the
-        second and then reads the keychain before the other run's token is
-        stored, so it waits on the lock while it is.
+        A capture mint sends no list read since D147, so the command under
+        test sends the first. A start run, the other run in one test, sends a
+        lookup first, so that test names the second. The command then reads the
+        keychain before the other run's token is stored, so it waits on the
+        lock while it is.
         """
 
         lookups: list[object] = []
 
         def list_repos(arguments):
             lookups.append(arguments)
-            if len(lookups) == 2:
+            if len(lookups) == nth:
                 timer = threading.Timer(1.0, released.set)
                 timer.daemon = True
                 timer.start()
@@ -1283,7 +1285,7 @@ class LoginMintLockTests(LoginTestCase):
         """C-229. Drives `init_interactive` → `mint_repo_token`'s read once the lock is had."""
 
         released = threading.Event()
-        mount = self.lock_mount(self.held_mint(released), self.release_after_second_lookup(
+        mount = self.lock_mount(self.held_mint(released), self.release_after_lookup(
             released, fakes.tool_result("", REPOS)))
         other = self.holder()
         self.await_repo_mint(mount, other)
@@ -1311,8 +1313,8 @@ class LoginMintLockTests(LoginTestCase):
         released = threading.Event()
         mount = self.login_mount(
             self.authkit(), mints=self.held_mint(released),
-            list_repos=self.release_after_second_lookup(
-                released, fakes.repos_answer(default_rows(), ORG_DEFAULT)),
+            list_repos=self.release_after_lookup(
+                released, fakes.repos_answer(default_rows(), ORG_DEFAULT), nth=2),
             **{f"POST {PROVISION_PATH}": provision_route([provision_bound("agents/tester")])})
         self.sign_in(repo_token=False)
         (self.home / "announced.json").write_text(json.dumps({"announced": {

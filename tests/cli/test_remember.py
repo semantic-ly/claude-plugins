@@ -18,6 +18,7 @@ from test_ingest import (
     EXPIRED_CODE,
     MINT,
     OLD_SECRET,
+    TOKEN_REPLACED_LINE,
     CaptureMintTestCase,
     ExpiryRoadTestCase,
     expiry_codes,
@@ -294,7 +295,7 @@ class RememberMintTests(CaptureMintTestCase):
         mount = self.start({"remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
         code, out, err = self.remember()
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "remember"])
+        self.assertEqual(self.sequence(mount), ["mint", "remember"])
         [mint] = self.mints(mount)
         self.assertEqual(mint["body"], {"repo": REPO})
         self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {REPO_SECRET}"])
@@ -310,7 +311,7 @@ class RememberMintTests(CaptureMintTestCase):
         self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
         self.assertEqual(self.said(err), [
             f"semanticly: {contract.MINT_NOT_STORED_REMEMBER.format(repo=REPO)}"])
-        self.assertEqual(self.sequence(mount), ["list_repos", "mint"])
+        self.assertEqual(self.sequence(mount), ["mint"])
         self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
         self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
 
@@ -350,9 +351,9 @@ class RememberMintTests(CaptureMintTestCase):
         with expiry_codes(EXPIRED_CODE):
             code, out, err = self.remember()
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)])
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
-        self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])
+        self.assertEqual(self.sequence(mount), ["remember", "mint", "remember"])
         self.assertEqual(self.bearers(mount, "remember"),
                          [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
         refused, resent = (c["arguments"] for c in self.tool_calls(mount)
@@ -371,11 +372,11 @@ class RememberMintTests(CaptureMintTestCase):
         said = self.said(err)
         self.assertEqual(len(said), 3, err)
         self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
-        self.assertEqual(said[1], contract.TOKEN_EXPIRED_LINE.format(repo=REPO))
+        self.assertEqual(said[1], TOKEN_REPLACED_LINE.format(repo=REPO))
         self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(len(self.shim.deletes()), 1)
-        self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])
+        self.assertEqual(self.sequence(mount), ["remember", "mint", "remember"])
 
 
 class RememberRefusalRoadTests(ExpiryRoadTestCase):
@@ -395,6 +396,11 @@ class RememberRefusalRoadTests(ExpiryRoadTestCase):
         """G-n. Drives a refusal of the variable's token, which `login` cannot repair."""
 
         self.check_env_refusal("remember")
+
+    def test_a_remember_refused_expired_under_a_file_that_names_the_default_replaces_its_token(self):
+        """F-l (a). Drives `remember` under each default basis, with one mint and no read before it."""
+
+        self.check_replaced("remember")
 
     def test_a_remember_refused_invalid_token_keeps_the_remedy_and_replaces_nothing(self):
         """G-p, a guard. Drives a revoked repository token, which `login` repairs."""

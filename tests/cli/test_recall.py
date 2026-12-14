@@ -34,6 +34,7 @@ from test_ingest import (
     LOGIN_REMEDY,
     MINT,
     OLD_SECRET,
+    TOKEN_REPLACED_LINE,
     USERNAME,
     CaptureMintTestCase,
     ConcurrentRunsTestCase,
@@ -559,7 +560,7 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.hold(mount, OLD_SECRET)
         code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)])
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(self.initialize_bearers(mount),
@@ -605,7 +606,7 @@ class RecallExpiryTests(RecallExpiryTestCase):
         said = self.said(err)
         self.assertEqual(len(said), 3, err)
         self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
-        self.assertEqual(said[1], contract.TOKEN_EXPIRED_LINE.format(repo=REPO))
+        self.assertEqual(said[1], TOKEN_REPLACED_LINE.format(repo=REPO))
         self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.shim.deletes()), 1, "a second token was deleted")
         self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
@@ -980,6 +981,11 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
                 self.assertEqual(self.said(err), [
                     HAND_ALONE, f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}"], err)
                 self.assertEqual(err.count("semanticly login"), 1, err)
+
+    def test_a_recall_refused_expired_under_a_file_that_names_the_default_replaces_its_token(self):
+        """F-l (a). Drives `recall` under each default basis, with one mint and no read before it."""
+
+        self.check_replaced("recall")
 
     def test_the_default_roads_line_says_the_token_was_refused(self):
         """C-351. Drives the default road's delete for `recall`, and a resend that is refused too.

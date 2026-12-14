@@ -1219,7 +1219,7 @@ class CaptureMintTests(ProofTestCase):
         self.bind()
 
     def test_the_mint_request_carries_the_repository_name_and_nothing_else(self):
-        """P-23. Drives a whole session, then reads the bytes of each mint and the list before it."""
+        """P-23, narrowed to P-26. Drives a whole session, then reads the bytes of each mint. No read ahead of it."""
 
         self.file_bound()
         self.session()
@@ -1232,9 +1232,8 @@ class CaptureMintTests(ProofTestCase):
         lookups = [r for r in self.mount.requests[:first]
                    if (r["body"] or {}).get("method") == "tools/call"
                    and r["body"]["params"]["name"] == "list_repos"]
-        self.assertTrue(lookups, "no `list_repos` read came before the mint")
-        self.assertEqual(lookups[-1]["body"]["params"]["arguments"], {})
-        for request in [*minted, lookups[-1]]:
+        self.assertEqual(lookups, [], "a `list_repos` read came before the capture mint (D147)")
+        for request in minted:
             blob = b"\n".join([request["target"].encode(), *(
                 value.encode() for value in request["header_values"]), request["raw"]])
             for mark in MARKS:
