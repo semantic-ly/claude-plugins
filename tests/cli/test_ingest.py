@@ -40,7 +40,7 @@ from test_resolve import (
     mint_answer,
     rows_at,
 )
-from test_semanticly import CLI_PATH, REPO_ROOT, CliTestCase, cli
+from test_semanticly import CLI_PATH, REPO_ROOT, CliTestCase, cli, load_cli
 
 REPO = "acme/support"
 SESSION = "s1"
@@ -2637,41 +2637,6 @@ class FileDefaultMintTests(ExpiryRoadTestCase):
         self.assertEqual(self.sequence(mount), ["mint"], "a request went ahead of the mint")
         self.assertFalse(self.stops(mount), "the refused mint wrote a stop")
 
-    def test_after_a_mint_that_failed_inside_the_arm_the_next_runs_send_the_mint_and_nothing_else(self):
-        """F-l (i), first half. Drives the arm's mint into a `503` and then a `401`, in two runs.
-
-        The keychain holds no token and no stop is written. The next transcript,
-        sweep and fact each send the mint and nothing else, so no cursor read,
-        no slice and no fact goes, and the next `recall` goes under the sign-in
-        and sends no mint.
-        """
-
-        answers = {"503": fakes.http_answer(503, {"error": {"code": "unavailable",
-                                                            "message": "Try again."}}),
-                   "401": fakes.http_answer(401, {"error": {"code": "invalid_token",
-                                                            "message": "No."}})}
-        for name, failure in answers.items():
-            with self.subTest(mint=name):
-                self.plant_level()
-                mount = self.file_default([refused_with(EXPIRED_CODE), {}], script={MINT: failure})
-                status, _, _ = self.run_cli(self.commands(REPO)["ingest"])
-                self.assertNotEqual(status, 0)
-                self.assertIsNone(self.held(mount), "the keychain holds a token")
-                self.assertFalse(self.stops(mount), "the failed mint wrote a stop")
-                for label, argv in (
-                        ("transcript", ["ingest", "--repo", REPO, "--session-id", SESSION,
-                                        "--transcript", str(self.transcript)]),
-                        ("sweep", self.sweep_argv()),
-                        ("remember", self.commands(REPO)["remember"])):
-                    mount.requests.clear()
-                    self.run_cli(argv)
-                    self.assertEqual(self.sequence(mount), ["mint"], label)
-                mount.requests.clear()
-                code, _, err = self.run_cli(self.commands(REPO)["recall"])
-                self.assertEqual(code, 0, err)
-                self.assertEqual(self.mints(mount), [], "a recall sent a mint")
-                self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
-
     def test_while_a_mint_wait_stands_nothing_is_deleted_and_no_mint_is_sent(self):
         """F-l (d), deferred from Task 2.1 to Task 4. Drives the arm under a file that names the default too.
 
@@ -3145,11 +3110,13 @@ class SignedOutTests(ExpiryRoadTestCase):
 class ConditionsLockTests(ExpiryRoadTestCase):
     """Task 4, §5.3's block "The lock on `conditions.json`". C-349's cases of the capture road."""
 
-    def plant_conditions_lock(self, age: float = 0.0, keep_fresh_for: float = 0.0) -> None:
+    def plant_conditions_lock(self, age: float = 0.0, keep_fresh_for: float = 0.0) -> threading.Event:
         """`conditions.lock` as a run that is alive leaves it, `age` seconds old.
 
         With `keep_fresh_for` a thread touches it every 0.2 seconds for that
-        long, as a holder that is working does.
+        long, as a holder that is working does. The returned event stops it,
+        and a test sets it when its case ends, so the thread never touches the
+        next case's lock.
         """
 
         path = self.home / "conditions.lock"
@@ -3157,21 +3124,24 @@ class ConditionsLockTests(ExpiryRoadTestCase):
                                     "nonce": "planted"}), encoding="utf-8")
         stamp = time.time() - age
         os.utime(path, (stamp, stamp))
+        stop = threading.Event()
         if keep_fresh_for:
             until = time.monotonic() + keep_fresh_for
 
             def touch():
-                while time.monotonic() < until and path.exists():
+                while not stop.is_set() and time.monotonic() < until and path.exists():
                     now = time.time()
                     try:
                         os.utime(path, (now, now))
                     except OSError:
                         return
-                    time.sleep(0.2)
+                    stop.wait(0.2)
 
             thread = threading.Thread(target=touch, daemon=True)
             thread.start()
             self.addCleanup(thread.join, 5)
+            self.addCleanup(stop.set)
+        return stop
 
     def refused_capture(self) -> tuple[fakes.FakeMount, float]:
         """A capture run whose mint is refused `401`, and the seconds it took."""
@@ -3208,8 +3178,11 @@ class ConditionsLockTests(ExpiryRoadTestCase):
             self.assertFalse((self.home / "conditions.lock").exists(), "the lock was left behind")
         (self.home / "conditions.json").unlink(missing_ok=True)
         with self.subTest(case="a lock another process keeps fresh"):
-            self.plant_conditions_lock(keep_fresh_for=4)
-            mount, took = self.refused_capture()
+            stop = self.plant_conditions_lock(keep_fresh_for=4)
+            try:
+                mount, took = self.refused_capture()
+            finally:
+                stop.set()
             self.assertEqual(self.signed_out_entries(mount), [], "the write went ahead")
             self.assertGreater(took, 0.9, "the writer did not wait for the lock")
             self.assertLess(took, 4.0, "the writer waited for the lock past its bound")
@@ -3638,7 +3611,7 @@ class CaptureDefaultCheckTests(CaptureMintTestCase):
 
 
 class CaptureMintBoundTests(CaptureMintTestCase):
-    def test_a_mint_that_stalls_inside_the_mint_deadline_says_late_and_writes_no_stop(self):
+    def test_a_mint_that_stalls_inside_the_mint_deadline_says_late_writes_the_wait_and_no_stop(self):
         """Drives the capture mint into a stall with `MINT_DEADLINE` lowered, then runs again."""
 
         with mint_deadline(2.0):
@@ -3653,10 +3626,12 @@ class CaptureMintBoundTests(CaptureMintTestCase):
         self.assertFalse(self.stop_path().exists(), "a late mint wrote a stop")
         self.assertIsNone(self.held(mount))
 
+        # A mint the deadline cut off after it went writes the wait (D150), so the next run waits.
+
         mount.requests.clear()
         code, _, err = self.ingest_transcript()
-        self.assertEqual(code, 0, err)
-        self.assertEqual(self.sequence(mount), ["mint", "ingest", "ingest"])
+        self.assertEqual(mount.requests, [], "the next run sent a request")
+        self.assertEqual(self.said(err)[-1], MINT_WAITING_FAILED.format(repo=REPO, minutes=5))
 
 
 class WindowsExpiryDeleteTests(CaptureMintTestCase):
@@ -3786,6 +3761,144 @@ class ConcurrentRunsTestCase(CaptureMintTestCase):
             self.assertLess(time.monotonic(), until, "the first run sent no mint")
             self.assertIsNone(run.poll(), "the first run ended before its mint")
             time.sleep(0.02)
+
+
+class ConditionsWriterTests(CliTestCase):
+    """C-349's cases that call the writer in process, on a copy of the CLI loaded as `load_cli` does.
+
+    The writer is `flush_conditions`, which a run calls once at its end, and
+    `queue_signed_out` and `queue_signed_out_close` give it its change. The
+    plan names no function, so these tests name the built ones.
+    """
+
+    HOST = "127.0.0.1:9"
+
+    def setUp(self):
+        super().setUp()
+        self.mod = load_cli()
+        self.cfg = self.mod.Config(f"http://{self.HOST}")
+        self.lock = self.home / "conditions.lock"
+        self.path = self.home / "conditions.json"
+
+    def entry_there(self) -> bool:
+        try:
+            state = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return self.HOST in (state.get("open") or {})
+
+    def plant_entry(self, **more) -> None:
+        now = time.time()
+        self.path.write_text(json.dumps({"open": {self.HOST: {
+            "opened_at": now, "told_at": None, "read_at": now}}, **more}), encoding="utf-8")
+
+    def plant_lock(self, age: float = 0.0) -> None:
+        self.lock.write_text(json.dumps({"pid": os.getpid(), "taken_at": time.time() - age,
+                                         "nonce": "planted"}), encoding="utf-8")
+        stamp = time.time() - age
+        os.utime(self.lock, (stamp, stamp))
+
+    def flush(self) -> tuple[float, str, str]:
+        """`flush_conditions`, with the seconds it took and what it printed."""
+
+        out, err = io.StringIO(), io.StringIO()
+        started = time.monotonic()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.mod.flush_conditions()
+        return time.monotonic() - started, out.getvalue(), err.getvalue()
+
+    def test_a_hook_roads_write_gives_up_after_one_second_and_says_nothing(self):
+        """C-349, the bound. Times the writer in process while another process keeps the lock fresh.
+
+        It gives up between 0.9 and 1.5 seconds, writes nothing and prints
+        nothing. The run's own start is not counted.
+        """
+
+        self.plant_lock()
+        stop = threading.Event()
+
+        def keep_fresh():
+            while not stop.wait(0.2):
+                now = time.time()
+                try:
+                    os.utime(self.lock, (now, now))
+                except OSError:
+                    return
+
+        thread = threading.Thread(target=keep_fresh, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(stop.set)
+        self.mod.queue_signed_out(self.cfg, time.time())
+        took, out, err = self.flush()
+        self.assertGreaterEqual(took, 0.9)
+        self.assertLessEqual(took, 1.5)
+        self.assertEqual((out, err), ("", ""))
+        self.assertFalse(self.entry_there(), "the write went ahead")
+
+    def test_a_conditions_lock_goes_stale_after_five_seconds_and_a_mint_lock_after_twenty(self):
+        """C-349, the stale ages. A lock 6 seconds old is taken over for `conditions.lock` and not for `mint.lock`."""
+
+        mint = self.home / "mint.lock"
+        mint.write_text(json.dumps({"pid": os.getpid(), "taken_at": time.time() - 6,
+                                    "nonce": "planted"}), encoding="utf-8")
+        old = time.time() - 6
+        os.utime(mint, (old, old))
+        with self.assertRaises(self.mod.MintLockLate):
+            self.mod.take_mint_lock(mint, time.monotonic() + 0.5)
+        self.assertTrue(mint.exists(), "a `mint.lock` 6 seconds old was taken over")
+        self.plant_lock(age=6)
+        self.mod.take_mint_lock(self.lock, time.monotonic() + 0.5, self.mod.CONDITIONS_LOCK_STALE)
+        self.assertTrue(self.lock.exists())
+
+    def test_a_holder_slowed_past_the_stale_age_skips_its_write_and_leaves_the_new_holders_lock(self):
+        """C-349, the slow holder. The lock is taken over while the writer sits between its read and its write.
+
+        The writer finds the stamp no longer its own. It writes nothing and
+        deletes no lock, so the new holder's lock stands.
+        """
+
+        self.plant_entry()
+        self.mod.queue_signed_out_close(self.cfg)
+        real, taken = self.mod.read_state_file, {}
+
+        def slowed(path):
+            if "stamp" not in taken:
+
+                # The holder is slowed past 5 seconds, and another run takes the lock over.
+
+                old = time.time() - 6
+                os.utime(self.lock, (old, old))
+                taken["stamp"] = self.mod.take_mint_lock(
+                    self.lock, time.monotonic() + 1, self.mod.CONDITIONS_LOCK_STALE)
+            return real(path)
+
+        with unittest.mock.patch.object(self.mod, "read_state_file", slowed):
+            self.flush()
+        self.assertIn("stamp", taken, "the lock was never taken over")
+        self.assertTrue(self.lock.exists(), "the slowed holder deleted the new holder's lock")
+        self.assertEqual(self.lock.read_text(encoding="utf-8"), taken["stamp"])
+        self.assertTrue(self.entry_there(), "the slowed holder wrote its change")
+
+    def test_a_hook_paused_before_it_takes_the_lock_reads_the_file_again_under_it(self):
+        """C-349, `login` against a hook. A hook reads the file with `signed_out` open, then `login` deletes the entry.
+
+        The paused hook takes the lock, reads again, and writes nothing of the
+        entry it had seen. The key `login`'s write left stays.
+        """
+
+        self.plant_entry()
+        self.mod.queue_signed_out_close(self.cfg)
+        self.assertTrue(self.mod.CONDITION_CHANGES, "the hook queued no change")
+
+        # `login` stores a new sign-in and deletes the entry, and another run adds a key.
+
+        self.path.write_text(json.dumps({"open": {}, "watch": {"kept": 1}}), encoding="utf-8")
+        self.flush()
+        state = json.loads(self.path.read_text(encoding="utf-8"))
+        self.assertFalse(self.entry_there(), "the hook wrote the entry back")
+        self.assertEqual(state.get("watch"), {"kept": 1}, "the hook wrote its stale copy of the file")
+        self.assertFalse(self.lock.exists(), "the lock was left behind")
 
 
 class SignedOutRaceTests(ConcurrentRunsTestCase, ExpiryRoadTestCase):

@@ -236,13 +236,14 @@ class LoginTestCase(InitTestCase):
 
 
 class LoginTests(LoginTestCase):
-    def test_login_stores_the_unscoped_token_and_writes_three_config_keys(self):
+    def test_login_stores_the_unscoped_token_and_writes_its_config_keys(self):
         """Drives `cmd_login` → `authkit_sign_in` → `exchange` → `store_login`, then the lookup."""
 
         authkit = self.authkit()
         mount = self.login_mount(authkit)
         cli.write_config({"prompt_recall": False})
 
+        started = time.time()
         code, out, err = self.run_cli(["login"])
 
         self.assertEqual(code, 0, err)
@@ -254,8 +255,15 @@ class LoginTests(LoginTestCase):
         self.assertIsNone(mints[0]["body"], "the unscoped mint carries an empty body")
         self.assertEqual(self.shim.entries(),
                          {("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET})
-        self.assertEqual(self.config(), {"api_url": mount.url, "console_url": CONSOLE,
-                                         "username": "tester", "prompt_recall": False})
+        config = self.config()
+
+        # C-353: `login` also writes `signed_in`, a map from this host to the time it succeeded.
+
+        signed_in = config.pop("signed_in", None)
+        self.assertEqual(list(signed_in or {}), [self.host()])
+        self.assertGreaterEqual(signed_in[self.host()], started)
+        self.assertEqual(config, {"api_url": mount.url, "console_url": CONSOLE,
+                                  "username": "tester", "prompt_recall": False})
         [lookup] = tool_calls(mount)
         self.assertEqual((lookup["name"], lookup["arguments"]), ("list_repos", {}))
         self.assertEqual(lookup["bearer"], f"Bearer {UNSCOPED_SECRET}")
