@@ -17,6 +17,8 @@ import json
 import secrets
 import shutil
 import stat
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -1271,6 +1273,47 @@ class CaptureMintTests(ProofTestCase):
         self.assertIn(f"No token for `{REPO}`", "".join(said),
                       "the Cowork capture never reached the token step")
         self.assertEqual(mints(self.mount), [])
+
+class UnansweredStartTests(ProofTestCase):
+    """A session whose start left no token for its default sends no request from any capture path."""
+
+    def plant_level(self) -> None:
+        """The level a session-start recall records, so the capture gate is open."""
+
+        injected = self.record_path("injected.json")
+        injected.parent.mkdir(parents=True, exist_ok=True)
+        injected.write_text(json.dumps({"repo": REPO, "level": "write", "standing": [],
+                                        "fact_ids": []}), encoding="utf-8")
+
+    def test_a_session_whose_start_was_unanswered_with_no_token_held_sends_no_request_at_all(self):
+        """G-s. Drives the capture hooks and a `remember`, each with `--repo` for the default.
+
+        The record says `unanswered`, and the keychain holds the sign-in token
+        alone. Not one request reaches the mount, whichever path runs.
+        """
+
+        self.sign_in()
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.plant_record(provision="unanswered")
+        self.plant_level()
+        before = len(self.mount.requests)
+        for name, event in (("ingest", "PreCompact"), ("ingest", "SessionEnd"),
+                            ("memory", "PreCompact"), ("memory", "SessionEnd"), ("sweep", "SessionStart")):
+            with self.subTest(hook=name, event=event):
+                self.fire(name, event=event)
+                self.assertEqual(len(self.mount.requests), before,
+                                 f"the {name} hook sent a request: {self.mount.requests[before:]}")
+        with self.subTest(command="remember"):
+            done = subprocess.run(
+                [sys.executable, str(self.plugin_root / "scripts" / "semanticly"), "remember",
+                 "--repo", REPO, f"A fact about {PROMPT_MARK}."],
+                env=self.hook_env(), cwd=str(self.project), capture_output=True, text=True,
+                timeout=60)
+            self.assertNotEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(len(self.mount.requests), before,
+                             f"remember sent a request: {self.mount.requests[before:]}")
+
 
 if __name__ == "__main__":
     unittest.main()

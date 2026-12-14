@@ -19,7 +19,9 @@ from test_ingest import (
     MINT,
     OLD_SECRET,
     CaptureMintTestCase,
+    ExpiryRoadTestCase,
     expiry_codes,
+    floor_lines,
     mint_deadline,
 )
 from test_mcp_client import McpTestCase
@@ -366,8 +368,43 @@ class RememberMintTests(CaptureMintTestCase):
         with expiry_codes(EXPIRED_CODE):
             code, out, err = self.remember()
         self.assertEqual((code, out), (cli.EXIT_API, ""))
-        self.assertIn(EXPIRED_CODE, err)
-        self.assertEqual(err.count(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), 1)
+        said = self.said(err)
+        self.assertEqual(len(said), 3, err)
+        self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
+        self.assertEqual(said[1], contract.TOKEN_EXPIRED_LINE.format(repo=REPO))
+        self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(len(self.shim.deletes()), 1)
         self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])
+
+
+class RememberRefusalRoadTests(ExpiryRoadTestCase):
+    """`remember` against a mount that refuses its token, on the roads of §5.2's table of places."""
+
+    def test_inside_the_floor_a_remember_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(self):
+        """G-b. Drives the arm's floor check under a file and under an announced default."""
+
+        self.check_floor("remember")
+
+    def test_a_second_expiry_in_a_remember_ends_on_the_floors_line_after_the_arms_own(self):
+        """G-c. Drives the arm once, then a refusal of the token it stored seconds before."""
+
+        self.check_second_expiry("remember")
+
+    def test_a_remember_refused_under_semanticly_token_ends_on_its_sentence_for_both_codes(self):
+        """G-n. Drives a refusal of the variable's token, which `login` cannot repair."""
+
+        self.check_env_refusal("remember")
+
+    def test_a_remember_refused_invalid_token_keeps_the_remedy_and_replaces_nothing(self):
+        """G-p, a guard. Drives a revoked repository token, which `login` repairs."""
+
+        self.check_revoked("remember")
+
+    def test_a_hand_run_repo_prints_the_default_roads_line_without_its_second_sentence(self):
+        """C-356. Drives `remember --repo` under an announced default.
+
+        The arm's line is the run's last line. Task 4.1 adds the lead before it.
+        """
+
+        self.check_hand_run("remember")

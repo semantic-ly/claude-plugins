@@ -22,15 +22,25 @@ from pathlib import Path
 import contract
 import fakes
 from test_ingest import (
+    DEFAULT_ROAD,
+    ENV_TOKEN_REFUSED,
     EXPIRED,
+    EXPIRED_CODE,
     EXPIRED_DEFAULT_LINE,
-    EXPIRY_FLOOR_LINE,
+    FILE_ROAD,
+    HAND_ALONE,
+    HAND_PLAIN,
     LOGIN_REMEDY,
     MINT,
     OLD_SECRET,
     CaptureMintTestCase,
     ConcurrentRunsTestCase,
+    ExpiryRoadTestCase,
+    expiry_codes,
+    floor_lines,
     mint_deadline,
+    refused_with,
+    refusal_text,
 )
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET, McpTestCase
 from test_resolve import ORG_DEFAULT, DefaultTestCase, mint_answer
@@ -590,8 +600,11 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.hold(mount, OLD_SECRET)
         code, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
         self.assertEqual((code, out), (cli.EXIT_API, ""), err)
-        self.assertIn(contract.TOKEN_EXPIRED, err)
-        self.assertEqual(err.count(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), 1)
+        said = self.said(err)
+        self.assertEqual(len(said), 3, err)
+        self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
+        self.assertEqual(said[1], contract.TOKEN_EXPIRED_LINE.format(repo=REPO))
+        self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.shim.deletes()), 1, "a second token was deleted")
         self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
         self.assertEqual(self.recalls(mount), [], "a query was sent under a refused token")
@@ -600,8 +613,9 @@ class RecallExpiryTests(RecallExpiryTestCase):
     def test_no_arm_fires_for_semanticly_token_or_for_an_unrecorded_cowork_repository(self):
         """C-274. Drives `cmd_recall` where `mint_allowed` refuses, for both roads.
 
-        Each refusal is relayed with the `login` remedy. The keychain's token
-        is kept, and no mint is sent.
+        Each refusal is relayed with the `login` remedy, and the one under
+        `SEMANTICLY_TOKEN` ends on its own sentence. The keychain's token is
+        kept, and no mint is sent.
         """
 
         roads = {
@@ -625,7 +639,11 @@ class RecallExpiryTests(RecallExpiryTestCase):
                                                "refunds"])
                 self.assertEqual((code, out), (cli.EXIT_API, ""), err)
                 self.assertIn(contract.TOKEN_EXPIRED, err)
-                self.assertIn(LOGIN_REMEDY, err)
+                if road == "SEMANTICLY_TOKEN":
+                    self.assertTrue(self.said(err)[-1].endswith(f" {ENV_TOKEN_REFUSED}"), err)
+                    self.assertNotIn("semanticly login", err)
+                else:
+                    self.assertIn(LOGIN_REMEDY, err)
                 self.assertEqual(self.shim.deletes(), [], "the token was deleted")
                 self.assertEqual(self.mints(mount), [], "a mint was sent")
                 self.assertEqual(self.held(mount), OLD_SECRET)
@@ -731,7 +749,8 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
             code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
             self.assertEqual(code, cli.EXIT_API, err)
             self.assertIn(contract.TOKEN_EXPIRED, err)
-            self.assertEqual(self.last_line(err), EXPIRY_FLOOR_LINE.format(repo=REPO))
+            self.assertNotIn("semanticly login", err)
+            self.assertIn(self.last_line(err), floor_lines(REPO, 60, 62))
         with self.subTest(road="the default road"):
             (self.project / ".semanticly").unlink(missing_ok=True)
             mount = self.start({"initialize": self.expiries(False, True, True)},
@@ -803,6 +822,103 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
                 self.assertIn(contract.TOKEN_EXPIRED, self.last_line(err))
                 for said in (contract.MINT_NOT_STORED, contract.MINT_LATE):
                     self.assertNotIn(said.format(repo=REPO), err)
+
+
+class RecallRefusalRoadTests(ExpiryRoadTestCase):
+    """`recall` against a mount that refuses its token, on the roads of §5.2's table of places."""
+
+    def test_inside_the_floor_a_recall_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(self):
+        """G-b. Drives the arm's floor check under a file and under an announced default."""
+
+        self.check_floor("recall")
+
+    def test_a_second_expiry_in_a_recall_ends_on_the_floors_line_after_the_arms_own(self):
+        """G-c. Drives the arm once, then a refusal of the token it stored seconds before."""
+
+        self.check_second_expiry("recall")
+
+    def test_a_recall_refused_under_semanticly_token_ends_on_its_sentence_for_both_codes(self):
+        """G-n. Drives a refusal of the variable's token, which `login` cannot repair."""
+
+        self.check_env_refusal("recall")
+
+    def test_a_recall_refused_invalid_token_keeps_the_remedy_and_replaces_nothing(self):
+        """G-p, a guard. Drives a revoked repository token, which `login` repairs."""
+
+        self.check_revoked("recall")
+
+    def test_a_recall_on_a_road_with_no_arm_keeps_the_remedy_in_the_form_the_record_gives(self):
+        """G-o. Drives a Cowork run, a hand-run `--repo` and a file naming another repository."""
+
+        self.check_no_road_remedy(
+            "recall",
+            ("a Cowork run", "a hand-run --repo", "a file naming another repository"),
+            tuple(self.RECORDS))
+
+    def test_a_recall_with_no_repository_token_goes_under_the_sign_in_and_ends_with_the_remedy(self):
+        """G-o. Drives a hand-run `--repo` where the keychain holds the sign-in token alone."""
+
+        mount = self.start({"initialize": refused_with(EXPIRED_CODE)},
+                           resolved=self.OTHER_DEFAULT, bind=None)
+        self.announce(mount, repo="acme/docs")
+        self.mint_times(mount, time.time() - 7200)
+        code, out, err = self.run_cli(self.commands(REPO)["recall"])
+        self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+        self.assertEqual(self.refused_by_code(err, EXPIRED_CODE),
+                         f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}")
+        self.assertEqual(self.shim.deletes(), [])
+        self.assertEqual(self.mints(mount), [])
+
+    def test_a_recall_keeps_the_remedy_under_a_stop_and_drops_it_while_another_run_holds_the_lock(self):
+        """G-u. Drives the two causes of row 6 that differ, a stop that stands and a lock not had."""
+
+        self.check_stop_and_lock("recall")
+
+    def test_a_hand_run_repo_prints_the_default_roads_line_without_its_second_sentence(self):
+        """C-356. Drives `recall --repo` under an announced default, with no session named."""
+
+        self.check_hand_run("recall")
+
+    def test_a_recall_prints_the_whole_line_where_the_cli_can_see_the_default_and_the_short_one_where_it_cannot(self):
+        """C-356. Drives `recall --repo --session` over each state of the session's record."""
+
+        self.check_session_record("recall")
+        with self.subTest(tool="recall", case="no --repo"):
+            self.check_resolved_default("recall")
+
+    def test_a_recall_whose_resend_is_refused_too_prints_the_short_line_ahead_of_it_with_no_remedy(self):
+        """C-356. Drives a hand-run `recall` whose resend under the sign-in token is refused.
+
+        The sign-in's refusal carries the remedy, so the short line holds none
+        of its own, even where a newer default makes the remedy apply to it.
+        """
+
+        for form in ("alone", "plain"):
+            with self.subTest(form=form):
+                self.default_mount(refused_with(EXPIRED_CODE), form)
+                code, out, err = self.run_cli(self.commands(REPO)["recall"])
+                self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+                self.assertEqual(self.said(err), [
+                    HAND_ALONE, f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}"], err)
+                self.assertEqual(err.count("semanticly login"), 1, err)
+
+    def test_the_default_roads_line_says_the_token_was_refused(self):
+        """C-351. Drives the default road's delete for `recall`, and a resend that is refused too.
+
+        The line is the after-bytes of D152, and no stderr line says the token
+        had expired. A resend under the sign-in token that the server refuses
+        too still prints the line, ahead of that refusal.
+        """
+
+        self.check_default_line("recall")
+        with self.subTest(resend="refused too"):
+            self.road(DEFAULT_ROAD, refused_with(EXPIRED_CODE))
+            code, out, err = self.run_cli(self.commands(REPO)["recall"])
+            self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+            said = self.said(err)
+            self.assertEqual(said[0], EXPIRED_DEFAULT_LINE.format(repo=REPO), err)
+            self.assertEqual(said[-1], f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}", err)
+            self.assertNotIn("had expired", err)
 
 
 class RecallExpiryLockTests(ConcurrentRunsTestCase, RecallExpiryTestCase):

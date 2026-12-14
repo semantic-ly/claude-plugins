@@ -423,6 +423,27 @@ class LoginWithRepoTests(LoginTestCase):
         self.assertEqual(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH), [],
                          "login binds the CLI's connection alone")
 
+    def test_a_token_expired_on_the_listing_or_the_binding_after_the_mint_holds_no_remedy(self):
+        """G-q. Drives `login_choose`'s listing and `bind_cli` under the token `login` has just stored.
+
+        The person has just run `login`, so a line that sends them to it again
+        repairs nothing.
+        """
+
+        expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
+                                                    "message": "The token has expired."}})
+        refusal = "semanticly: 401 token_expired \N{EM DASH} The token has expired."
+        for name, route in (("the listing", f"GET {BRANCHES_PATH}"),
+                            ("the binding", f"PUT {BINDING_PATH}")):
+            with self.subTest(refused=name):
+                self.login_mount(self.authkit(), **{route: expired})
+
+                code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual([line for line in err.splitlines()
+                                  if line.startswith("semanticly")], [refusal], err)
+
     def test_a_semanticly_file_names_the_repository(self):
         """Drives `named_repo` inside `cmd_login` from the project's marker."""
 

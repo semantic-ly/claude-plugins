@@ -29,6 +29,7 @@ from proof import (
 )
 from strings import (
     CAPTURE_OFF,
+    HOOK_LOG_EXPIRED_DEFAULT_HAND,
     ROW_14,
     ROW_15,
     ROW_17,
@@ -93,6 +94,43 @@ class RecordHooks(ProofTestCase):
     def posts(self) -> list[dict]:
         return [c["arguments"] for c in self.tool_calls()
                 if c["name"] == "ingest" and "slice" in c["arguments"]]
+
+
+class ExpiredDefaultTests(RecordHooks):
+    """C-356's hook-log rows. The hook's run finds its session record gone when the arm reads it."""
+
+    def test_a_capture_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `ingest.sh` under a default whose token the server refuses as expired.
+
+        The record is deleted as the refused request arrives, so the CLI cannot
+        see that the repository came from a default. The log's one line is the
+        short line, with the remedy when a newer default is announced.
+        """
+
+        forms = ("alone", "repo", "plain")
+        for form, expected in zip(forms, HOOK_LOG_EXPIRED_DEFAULT_HAND):
+            with self.subTest(form=form):
+                self.reset()
+                self.ready()
+                entries = json.loads((self.sem / "announced.json").read_text(encoding="utf-8"))
+                [(key, entry)] = entries["announced"].items()
+                if form != "alone":
+                    newer = key.rsplit(":", 1)[0] + ":acme/docs"
+                    entries["announced"][newer] = {**entry, "at": "2026-12-01T10:00:00Z"}
+                    (self.sem / "announced.json").write_text(json.dumps(entries), encoding="utf-8")
+                if form == "repo":
+                    (self.sem / "mint-times.json").write_text(json.dumps({"minted": {
+                        cli.keychain_account(REPO, self.origin): time.time() - 7200}}),
+                        encoding="utf-8")
+
+                def refused(arguments):
+                    self.record_path().unlink(missing_ok=True)
+                    return fakes.http_answer(401, {"error": {
+                        "code": "token_expired", "message": "The token has expired."}})
+
+                self.mount.script["initialize"] = refused
+                result = self.fire("ingest", event="SessionEnd")
+                self.assertEqual(result.stderr.strip(), expected)
 
 
 class PromptTests(RecordHooks):

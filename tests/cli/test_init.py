@@ -21,6 +21,7 @@ from unittest import mock
 
 import contract
 import fakes
+from test_ingest import LOGIN_REMEDY, floor_lines
 from test_resolve import ORG_DEFAULT, USERNAME, DefaultTestCase
 from test_semanticly import REPO_ROOT, CliTestCase, cli
 
@@ -37,6 +38,7 @@ CLAUDE_CODE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
 TERMINAL_SENTENCE = "The branch list needs `semanticly init` or `semanticly login` in a terminal."
 CONSOLE = "http://console.test"
 
+EXPIRED_REFUSAL = "semanticly: 401 token_expired \N{EM DASH} The token has expired."
 BRANCHES_PATH = "/v1/repos/acme/support/branches"
 BINDING_PATH = "/v1/repos/acme/support/binding"
 CLIENT_BINDING_PATH = "/v1/repos/acme/support/client-binding"
@@ -201,6 +203,16 @@ class InitTestCase(CliTestCase):
 
     def marker(self):
         return self.project / ".semanticly"
+
+    def expired_answer(self) -> dict:
+        return fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
+                                                 "message": "The token has expired."}})
+
+    @staticmethod
+    def said(err: str) -> list[str]:
+        """The `semanticly` lines of stderr, without a 3.15 `ResourceWarning`."""
+
+        return [line for line in err.splitlines() if line.startswith("semanticly")]
 
     def requests_to(self, mount: fakes.FakeMount, method: str, path: str) -> list[dict]:
         return [r for r in mount.requests if r["method"] == method and r["path"] == path]
@@ -428,13 +440,98 @@ class InteractiveInitTests(InitTestCase):
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
         self.assertEqual(code, cli.EXIT_API, err)
-        self.assertIn(contract.TOKEN_EXPIRED, err)
+        said = self.said(err)
+        self.assertEqual(len(said), 2, err)
+        self.assertEqual(said[0], EXPIRED_REFUSAL)
+        self.assertIn(said[1], floor_lines("acme/support", 60, 62),
+                      "the floor's line is not the last")
+        self.assertFalse((self.home / "mint-stop.json").exists(), "the floor wrote a stop")
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [],
                          "a mint was sent inside the floor")
         self.assertEqual(self.shim.deletes(), [], "the token was deleted inside the floor")
         self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
         self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1)
         self.assertFalse(self.marker().exists())
+
+    def test_a_listing_refused_twice_ends_on_the_floors_line_after_one_mint(self):
+        """G-l. Drives `init_interactive`'s second listing under the token `init` stored seconds before.
+
+        Both listings are refused `token_expired`, so one mint goes and no
+        third token is requested. The refusal holds no remedy and the floor's
+        line comes last. A first listing under a token `init` itself requested,
+        with none held before, is the same case.
+        """
+
+        cases = {"a token held before": True, "no token held before": False}
+        for name, held in cases.items():
+            with self.subTest(case=name):
+                self.marker().unlink(missing_ok=True)
+                mount = self.mount(**{f"GET {BRANCHES_PATH}": self.expired_answer()})
+                self.sign_in(repo_token=False)
+                if held:
+                    cli.keychain_set("acme/support", OLD_SECRET)
+
+                code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+                self.assertEqual(code, cli.EXIT_API, err)
+                said = self.said(err)
+                self.assertEqual(len(said), 2, err)
+                self.assertEqual(said[0], EXPIRED_REFUSAL)
+                self.assertIn(said[1], floor_lines("acme/support", 0, 2))
+                self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+                self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)),
+                                 2 if held else 1)
+                self.assertFalse(self.marker().exists())
+                self.assertFalse((self.home / "mint-stop.json").exists())
+
+    def test_init_with_no_repo_flag_re_mints_an_expired_token_and_goes_on_to_the_branch_prompt(self):
+        """G-m. Drives C-257's run with the repository picked at the prompt, and again under a file."""
+
+        for name in ("the repository picked at the prompt", "a file naming the repository"):
+            with self.subTest(case=name):
+                self.marker().unlink(missing_ok=True)
+                if name.startswith("a file"):
+                    self.marker().write_text("acme/support\n", encoding="utf-8")
+                branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+                mount = self.mount(**{f"GET {BRANCHES_PATH}": [self.expired_answer(), branches]})
+                self.sign_in(repo_token=False)
+                cli.keychain_set("acme/support", OLD_SECRET)
+
+                code, out, err = self.run_tty(["init"], typed="1\n1\n")
+
+                self.assertEqual(code, 0, err)
+                mints = self.requests_to(mount, "POST", "/mcp/cli-token")
+                self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}])
+                self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 2)
+                self.assertIn("Branch", out)
+                self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
+
+    def test_a_later_call_of_init_follows_the_four_cases_for_a_token_held_before_and_none_for_a_stored_one(self):
+        """G-q. Drives `init_interactive`'s binding call, refused `token_expired`.
+
+        A token the run stored needs no remedy. A token held before the run
+        needs none in a project whose file names the repository, because a
+        hook's run replaces it. With `--repo` for a repository on no road, the
+        remedy stays.
+        """
+
+        cases = {
+            "a token the run stored": (False, False, f"{EXPIRED_REFUSAL}"),
+            "a token held before, a file names it": (True, True, f"{EXPIRED_REFUSAL}"),
+            "a token held before, no road": (True, False, f"{EXPIRED_REFUSAL} {LOGIN_REMEDY}"),
+        }
+        for name, (held, filed, expected) in cases.items():
+            with self.subTest(case=name):
+                self.marker().unlink(missing_ok=True)
+                if filed:
+                    self.marker().write_text("acme/support\n", encoding="utf-8")
+                self.mount(**{f"PUT {BINDING_PATH}": self.expired_answer()})
+                self.sign_in(repo_token=held)
+
+                code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err), [expected], err)
 
     def test_a_repo_flag_naming_no_write_row_is_refused(self):
         """Drives `init_interactive`'s preselect against the `write` and `admin` rows."""
@@ -663,6 +760,29 @@ class ReadOnlyInitTests(InitTestCase):
         self.assertIn(f"{CONSOLE}/acme/support/connections", out)
         self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [])
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+
+    def test_a_listing_refused_with_no_terminal_keeps_the_remedy_on_no_road_and_drops_it_under_a_file(self):
+        """G-u. Drives `init_read_only`'s listing, refused `token_expired`, with and without a file.
+
+        With `--repo` for a repository on no road no run replaces the token,
+        so the remedy stays. In a project whose file names the repository the
+        next hook run does, so it holds none.
+        """
+
+        cases = {"no road": (False, f"{EXPIRED_REFUSAL} {LOGIN_REMEDY}"),
+                 "a file names the repository": (True, EXPIRED_REFUSAL)}
+        for name, (filed, expected) in cases.items():
+            with self.subTest(case=name):
+                self.marker().unlink(missing_ok=True)
+                if filed:
+                    self.marker().write_text("acme/support\n", encoding="utf-8")
+                self.mount(**{f"GET {BRANCHES_PATH}": self.expired_answer()})
+                self.sign_in(repo_token=True)
+
+                code, _, err = self.run_cli(["init", "--repo", "acme/support"])
+
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err), [expected], err)
 
     def test_semanticly_token_forces_the_read_only_run(self):
         """Drives `cmd_init`'s choice with a terminal on both streams."""

@@ -33,6 +33,7 @@ from proof import (
 )
 from strings import (
     CAPTURE_OFF,
+    EXPIRY_FLOOR_AFTER,
     FOREIGN,
     LOOKUP_SENTENCE,
     MEMORY_SENTENCE,
@@ -64,6 +65,7 @@ from strings import (
 from test_session_start import (
     COWORK_PROJECT_DIR,
     REPO,
+    cli,
     context,
     line,
     writes,
@@ -390,6 +392,76 @@ class FileFailureTests(DefaultTestCase):
         self.assertTrue(self.tool_names(), "the start run never ran")
         self.assertFalse(self.record_path().exists(), "a record stands after the helper failed")
         self.later_hooks_send_nothing()
+
+
+class ExpiryStartTests(DefaultTestCase):
+    """G-r. The start run's re-mint arm, as the hook's log and the session message tell it."""
+
+    EXPIRED = {"error": {"code": "token_expired", "message": "The token has expired."}}
+
+    def expired_first(self, mint: dict | None = None) -> None:
+        """A default whose first `{}` call is refused `token_expired`, and whose mint answers `mint`."""
+
+        self.default()
+        self.mount.script[PROVISION] = [fakes.http_answer(401, self.EXPIRED), bound()]
+        if mint is not None:
+            self.mount.script[MINT] = mint
+
+    @staticmethod
+    def logged(line: str) -> str:
+        """`line` as the hook logs it, with its own prefix in the place of the CLI's."""
+
+        return line.removeprefix("semanticly: ")
+
+    def test_after_a_re_mint_that_is_stored_the_log_holds_the_arms_line_and_the_message_does_not(self):
+        """Item 6, row 35. Drives a re-mint that the keychain stores.
+
+        The hook's one log line carries `TOKEN_EXPIRED_LINE`. Neither
+        `systemMessage` nor `additionalContext` says the token had expired.
+        """
+
+        self.expired_first()
+        result, out = self.start()
+        self.assertIn(self.logged(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), result.stderr)
+        self.assertNotIn("had expired", json.dumps(out))
+
+    def test_inside_the_floor_the_log_holds_the_floors_line_and_the_message_does_not(self):
+        """Items 4 and 5, row 12. Drives an expiry for a token recorded a minute old.
+
+        The log's line is the floor's. The message holds neither "abnormal"
+        nor the remedy.
+        """
+
+        self.expired_first()
+        account = cli.keychain_account(REPO, self.origin)
+        (self.sem / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+        result, out = self.start()
+        lines = {self.logged(EXPIRY_FLOOR_AFTER.format(repo=REPO, age=age))
+                 for age in range(60, 63)}
+        self.assertTrue(any(line in result.stderr for line in lines), result.stderr)
+        self.assertNotIn("abnormal", json.dumps(out))
+        self.assertNotIn("semanticly login", json.dumps(out))
+
+    def test_after_a_re_mint_answered_503_the_message_does_not_send_the_person_to_login(self):
+        """Item 3, row 15. Drives a re-mint the server answers `503`.
+
+        No token is held, but `login` repairs nothing, so the message holds no
+        step.
+        """
+
+        self.expired_first(fakes.http_answer(503, {"error": {"code": "internal",
+                                                              "message": "Oops."}}))
+        _, out = self.start()
+        self.assertNotIn("Run `semanticly login` in a terminal.", self.system(out) or "")
+
+    def test_after_a_re_mint_refused_401_the_message_holds_the_no_token_sentence(self):
+        """Item 3's exception, row 14. Drives a re-mint under a sign-in the server refuses."""
+
+        self.expired_first(fakes.http_answer(401, {"error": {
+            "code": "invalid_token", "message": "That token is unknown, expired, or revoked."}}))
+        _, out = self.start()
+        self.assertIn(fill(NO_TOKEN, REPO), self.system(out) or "")
 
 
 class UnannouncedTests(DefaultTestCase):

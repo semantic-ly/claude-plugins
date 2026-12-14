@@ -92,6 +92,24 @@ FOREIGN = "This session is not uploaded to {org}/{slug}, because it started unde
 NO_TOKEN = ("Nothing is uploaded from this session, because this machine holds no token for "
             "{org}/{slug}. Run `semanticly login` in a terminal.")
 
+# §5.2's `ac-cli-expiry-floor-after`, which the start run's last stderr line holds after a
+# second expiry or inside the floor. `{age}` is whole seconds.
+EXPIRY_FLOOR_AFTER = (
+    "semanticly: Semantic.ly said the token for `{repo}` had expired {age} seconds after "
+    "its request, which is abnormal, so the token was kept and no new one was requested."
+)
+
+# §5.2's `ac-hook-log-expired-default-hand`, the three rows `ingest.sh` writes for the short
+# line, in the order alone, repo, plain.
+HOOK_LOG_EXPIRED_DEFAULT_HAND = (
+    "semanticly[ingest]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain.",
+    "semanticly[ingest]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login --repo=acme/support`.",
+    "semanticly[ingest]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login`.",
+)
+
 # §6.262 to §6.265. Sentence 12b is Task 15.13's 15-12b-after, and 12c is the fix round's H1.
 HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
           "fact on this connection's bound branch that nobody has reviewed.")
