@@ -277,8 +277,8 @@ SESSION_WITH_REPO = (
 )
 SESSION_NEEDS_ID = "`--session` needs a session id."
 
-# The capture mint's one bound, in seconds, on the default check, the mint
-# and the keychain calls together. Tests lower it in process.
+# The capture mint's one bound, in seconds, on the mint and the keychain
+# calls together. Tests lower it in process.
 MINT_DEADLINE = 10.0
 
 # One `recall` run's bound, in seconds, on every request, keychain call and
@@ -318,6 +318,13 @@ MINT_LATE_REMEMBER = (
 TOKEN_EXPIRED_LINE = (
     "semanticly: the token for `{repo}` had expired, so it was deleted from the keychain and "
     "one new token was requested."
+)
+
+# What the file road's arm says once it has stored the new token. The start
+# run says TOKEN_EXPIRED_LINE.
+TOKEN_REPLACED_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, so one new token was requested "
+    "and stored in its place."
 )
 EXPIRED_DEFAULT_LINE = (
     "semanticly: Semantic.ly refused the token for `{repo}`, so it was deleted from the "
@@ -3880,25 +3887,20 @@ def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = 
 
 def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool,
                    relay: bool = False) -> str:
-    """The unscoped token, the default check, the mint and the store, in that order.
+    """The unscoped token, the mint and the store, in that order.
 
-    A `list_repos` that names `repo` as a default raises `refusal`, because
-    only `login` and session start mint a default's token. An answer with no
-    `resolved` is an old server and goes on. A mint the server refuses with
-    a 4xx outside MINT_RETRY_STATUSES, and a store the keychain refused,
-    write the mint stop. A store the keychain refused raises `refusal` under
-    `relay`, and MINT_NOT_STORED otherwise. The caller holds the mint's lock.
+    The mint is the one request, and it goes for a default's repository too,
+    because a `.semanticly` file is a sufficient basis. A mint the server
+    refuses with a 4xx outside MINT_RETRY_STATUSES, and a store the keychain
+    refused, write the mint stop. A store the keychain refused raises
+    `refusal` under `relay`, and MINT_NOT_STORED otherwise. The caller holds
+    the mint's lock.
     """
 
     unscoped = token_for(cfg, None)
     previous, cfg.token = cfg.token, unscoped
     try:
         try:
-            resolved = repos_body(cfg).get("resolved")
-            if (isinstance(resolved, dict) and resolved.get("repo") == repo
-                    and resolved.get("repo_basis") in DEFAULT_BASES):
-                restore_login_remedy(cfg, repo, refusal)
-                raise refusal
             token = mint_or_stop(cfg, repo)
         except OSError as exc:
             raise TransportError(
@@ -4057,8 +4059,16 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
             raise refusal
         cfg.token = ""
         return line
-    cfg.token = capture_mint(cfg, repo, refusal, remember=remember, relay=recall)
-    line = TOKEN_EXPIRED_LINE.format(repo=repo)
+    try:
+        cfg.token = capture_mint(cfg, repo, refusal, remember=remember, relay=recall)
+    except ApiError as failed:
+
+        # A call that carried its query is not sent again, so its first refusal is the answer.
+
+        if once or failed.status == 401:
+            raise
+        raise refusal from failed
+    line = TOKEN_REPLACED_LINE.format(repo=repo)
     if not once:
         refusal.trailer = line
         raise refusal
