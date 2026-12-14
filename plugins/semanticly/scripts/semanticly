@@ -2770,8 +2770,9 @@ def sign_in_account(cfg: Config) -> str:
 def read_mint_wait(cfg: Config) -> tuple[float, bool] | None:
     """`(seconds left, written by a failure)` for a wait that stands, or None.
 
-    A value that is no usable time is none, and a wait never reads as longer
-    than MINT_WAIT_MAX.
+    A value that is no usable time is none, and so is an end more than
+    MINT_WAIT_MAX ahead, which no run of the plugin writes. Such a wait counts
+    as over, so no hook road is held for longer than MINT_WAIT_MAX.
     """
 
     try:
@@ -2784,10 +2785,10 @@ def read_mint_wait(cfg: Config) -> tuple[float, bool] | None:
     if isinstance(ends, bool) or not isinstance(ends, (int, float)) or not math.isfinite(ends):
         return None
     left = ends - time.time()
-    if left <= 0:
+    if left <= 0 or left > MINT_WAIT_MAX:
         return None
     failed = isinstance(why, dict) and why.get(account) == "failed"
-    return min(left, MINT_WAIT_MAX), failed
+    return left, failed
 
 
 def write_mint_wait(cfg: Config, seconds: float, *, failed: bool) -> None:
@@ -2872,16 +2873,24 @@ def counts_as_open(host: str, entry: object) -> bool:
     return signed_in is None or entry["read_at"] >= signed_in
 
 
-def signed_out_entries() -> dict:
+def signed_out_entry(host: str) -> dict | None:
+    """The `signed_out` entry of `conditions.json` for `host`, from `open[host]["signed_out"]`.
+
+    The scope of a host holds every condition open for it. An entry with its
+    keys straight under the host, which no build writes, reads as none.
+    """
+
     opened = read_state_file(config_home() / CONDITIONS_FILE).get("open")
-    return opened if isinstance(opened, dict) else {}
+    scope = opened.get(host) if isinstance(opened, dict) else None
+    entry = scope.get("signed_out") if isinstance(scope, dict) else None
+    return entry if isinstance(entry, dict) else None
 
 
 def signed_out_open(cfg: Config) -> bool:
     """Whether `signed_out` is open for this API host. Every gate calls it."""
 
     host = api_host(cfg)
-    return host is not None and counts_as_open(host, signed_out_entries().get(host))
+    return host is not None and counts_as_open(host, signed_out_entry(host))
 
 
 def mint_held_line(cfg: Config, repo: str) -> MintHeld | None:
@@ -2921,7 +2930,7 @@ def queue_signed_out_close(cfg: Config) -> None:
     """Have the run delete the host's entry, but only when an unlocked read finds one."""
 
     host = api_host(cfg)
-    if host is not None and host in signed_out_entries():
+    if host is not None and signed_out_entry(host) is not None:
         CONDITION_CHANGES.append(("close", host, 0.0, cfg.deadline))
 
 
@@ -2939,7 +2948,8 @@ def note_mint_failure(cfg: Config, exc: Exception, read_at: float) -> None:
             write_mint_wait(cfg, wait_seconds(exc), failed=False)
         elif exc.status == 408 or (exc.status is not None and exc.status >= 500):
             write_mint_wait(cfg, wait_seconds(exc), failed=True)
-    elif isinstance(exc, (TransportError, NoTokenInAnswer, OSError)):
+    elif isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect, UnusableApiUrl,
+                          OSError)):
         write_mint_wait(cfg, MINT_WAIT_DEFAULT, failed=True)
 
 
@@ -2971,20 +2981,45 @@ def flush_conditions() -> None:
         state = read_state_file(path)
         opened = state.get("open") if isinstance(state.get("open"), dict) else {}
         changed = False
+
+        def scope_of(host: str) -> dict:
+            scope = opened.get(host)
+            return scope if isinstance(scope, dict) else {}
+
+        def keep(host: str, scope: dict) -> None:
+            """Store `host`'s scope, or drop it once it holds nothing."""
+
+            if scope:
+                opened[host] = scope
+            else:
+                opened.pop(host, None)
+
         for kind, host, read_at, _ in changes:
-            entry = opened.get(host)
+            scope = scope_of(host)
+            entry = scope.get("signed_out")
             if kind == "open":
                 kept = entry if counts_as_open(host, entry) else {}
-                opened[host] = {"opened_at": kept.get("opened_at", time.time()),
-                                "read_at": read_at, "told_at": kept.get("told_at")}
+                scope["signed_out"] = {"opened_at": kept.get("opened_at", time.time()),
+                                       "read_at": read_at, "told_at": kept.get("told_at")}
+                keep(host, scope)
                 changed = True
-            elif host in opened:
-                del opened[host]
+            elif "signed_out" in scope:
+                del scope["signed_out"]
+                keep(host, scope)
                 changed = True
         for host in {change[1] for change in changes}:
-            if host in opened and not counts_as_open(host, opened[host]):
-                del opened[host]
+            scope = scope_of(host)
+            if "signed_out" in scope and not counts_as_open(host, scope["signed_out"]):
+                del scope["signed_out"]
                 changed = True
+            for stray in ("opened_at", "read_at", "told_at"):
+
+                # The keys of a `signed_out` entry that stood straight under the host.
+
+                if stray in scope:
+                    del scope[stray]
+                    changed = True
+            keep(host, scope)
         state["open"] = opened
         if changed and lock_is_mine(lock, stamp):
             write_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
@@ -4421,15 +4456,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
             raise refusal
         cfg.token = ""
         return line
-    try:
-        cfg.token = capture_mint(cfg, repo, refusal, remember=remember, relay=recall)
-    except ApiError as failed:
-
-        # A call that carried its query is not sent again, so its first refusal is the answer.
-
-        if once or failed.status == 401:
-            raise
-        raise refusal from failed
+    cfg.token = capture_mint(cfg, repo, refusal, remember=remember, relay=recall)
     line = TOKEN_REPLACED_LINE.format(repo=repo)
     if not once:
         refusal.trailer = line
@@ -5264,7 +5291,7 @@ def request_repo_token(cfg: Config, repo: str) -> str:
     sent = cfg.deadline is None or time.monotonic() < cfg.deadline
     try:
         _, body = send_json(cfg, "POST", cfg.api_url + CLI_TOKEN_PATH, {"repo": repo})
-    except (ApiError, TransportError, OSError) as exc:
+    except (ApiError, TransportError, RefusedRedirect, UnusableApiUrl, OSError) as exc:
         if sent or isinstance(exc, ApiError):
             note_mint_failure(cfg, exc, read_at)
         raise
