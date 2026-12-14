@@ -18,6 +18,7 @@ import stat
 import subprocess
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 from proof import (
@@ -46,12 +47,14 @@ from strings import (
     ROW_16,
     ROW_17,
     ROW_24,
+    ROW_NO_TOKEN_HELD,
     SENTENCE_12A,
     SENTENCE_12B,
     SENTENCE_12C,
     SENTENCE_12D,
     SENTENCE_A,
     SENTENCE_B,
+    SIGNED_OUT_SENTENCE,
     UNANNOUNCED_LINE,
     VARIANT_1,
     VARIANT_2,
@@ -61,6 +64,7 @@ from strings import (
     contract,
     default_header,
     fill,
+    logged,
 )
 from test_session_start import (
     COWORK_PROJECT_DIR,
@@ -1102,6 +1106,50 @@ class TokenHeldMessageTests(DefaultTestCase):
             "code": "invalid_token", "message": "No."}})
         _, out = self.start()
         self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)])
+
+
+class SignedOutMessageTests(DefaultTestCase):
+    """H-140's subtest for the status `signed_out`, with `sv-4` read from the contract's fixture."""
+
+    def open_entry(self) -> None:
+        host = urllib.parse.urlsplit(self.origin).netloc
+        now = time.time()
+        (self.sem / "conditions.json").write_text(json.dumps({"open": {host: {
+            "opened_at": now, "told_at": None, "read_at": now}}}), encoding="utf-8")
+
+    def test_a_token_kept_under_an_open_signed_out_gets_the_contracts_sentence(self):
+        """Drives a start run whose `{}` call is refused under a held token, with `signed_out` open.
+
+        The message is variant 2, or variant 4 with per-prompt recall off, and
+        then the contract's sentence in the place of the `no token` sentence.
+        A later `ingest.sh` run sends nothing and logs the D155 row.
+        """
+
+        for recall_on in (True, False):
+            with self.subTest(recall=recall_on):
+                self.reset()
+                self.default(config=None if recall_on else {"prompt_recall": False})
+                self.mount.script[PROVISION] = fakes.http_answer(401, {"error": {
+                    "code": "token_expired", "message": "The token has expired."}})
+                self.open_entry()
+                _, out = self.start()
+                variant = VARIANT_2 if recall_on else VARIANT_4
+                self.assertEqual(self.lines(out)[:2], [fill(variant, REPO), SIGNED_OUT_SENTENCE])
+                self.assertNotIn(fill(NO_TOKEN, REPO), self.system(out))
+        with self.subTest(case="a later capture hook"):
+            before = len(self.mount.requests)
+            result = self.fire("ingest", event="SessionEnd")
+            self.assertEqual(result.stderr, logged(ROW_NO_TOKEN_HELD, "ingest"))
+            self.assertEqual(len(self.mount.requests), before)
+
+    def test_no_token_held_under_an_open_signed_out_keeps_the_no_token_sentence(self):
+        """Drives a start run that would have sent a first mint, with `signed_out` open."""
+
+        self.default(repo_token=False)
+        self.open_entry()
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)])
+        self.assertNotIn(SIGNED_OUT_SENTENCE, self.system(out))
 
 
 class CapTests(DefaultTestCase):

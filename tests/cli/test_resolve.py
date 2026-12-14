@@ -14,6 +14,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import math
 import os
 import socket
 import struct
@@ -1631,6 +1632,177 @@ class TokenHeldTests(ResolveRepoTestCase):
         old = self.plant("g-x-old")
         self.assertNotIn("token_held", old)
         self.assertEqual(cli.read_session_repo("g-x-old")["repo"], REPO)
+
+
+class StartRunMintWaitTests(ResolveRepoTestCase):
+    """Task 4, §5.3. The start run's mint under a wait, after a failure, and under `signed_out`."""
+
+    def netloc(self, mount: fakes.FakeMount) -> str:
+        return urllib.parse.urlsplit(mount.url).netloc
+
+    def plant_wait(self, mount: fakes.FakeMount, seconds: float, why: str | None = None) -> None:
+        state = {"wait": {f"{self.netloc(mount)}:*": time.time() + seconds}}
+        if why:
+            state["wait_why"] = {f"{self.netloc(mount)}:*": why}
+        (self.home / "mint-times.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def wait_of(self, mount: fakes.FakeMount) -> tuple[float | None, str | None]:
+        try:
+            state = json.loads((self.home / "mint-times.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, None
+        account = f"{self.netloc(mount)}:*"
+        return state.get("wait", {}).get(account), state.get("wait_why", {}).get(account)
+
+    def plant_open(self, mount: fakes.FakeMount) -> None:
+        now = time.time()
+        (self.home / "conditions.json").write_text(json.dumps({"open": {self.netloc(mount): {
+            "opened_at": now, "told_at": None, "read_at": now}}}), encoding="utf-8")
+
+    def open_entries(self, mount: fakes.FakeMount) -> list:
+        try:
+            state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return [v for k, v in (state.get("open") or {}).items() if self.netloc(mount) in k]
+
+    def fresh(self, script: dict | None = None) -> fakes.FakeMount:
+        """A default announced, with no token held, so the run would mint."""
+
+        mount = self.start_mount(script, repo_token=False)
+        self.announce(mount)
+        return mount
+
+    def stale(self, script: dict | None = None) -> fakes.FakeMount:
+        """A held old token whose `{}` call is refused `token_expired`."""
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(401, EXPIRED),
+                                  **(script or {})})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        return mount
+
+    def test_the_start_run_reports_unanswered_for_a_limited_mint(self):
+        """C-264. A `429` and a standing wait each report `unanswered` and write no stop.
+
+        A `503` and a dropped connection write the wait and report `unanswered`
+        too. A `401`, and an open `signed_out`, each report `no_token` with
+        `token_held` `false`, and the second sends no mint.
+        """
+
+        limited = fakes.http_answer(429, {"error": {"code": "rate_limited", "message": "Slow."},
+                                          "retry_after_seconds": 60}, {"Retry-After": "60"})
+        failing = fakes.http_answer(503, {"error": {"code": "internal", "message": "Oops."}})
+        for name, answer in (("a 429", limited), ("a 503", failing), ("a dropped connection", fakes.reset())):
+            with self.subTest(mint=name):
+                mount = self.fresh({"POST /mcp/cli-token": answer})
+                line, err = self.start(f"c264-{name}".replace(" ", "-"))
+                self.assertEqual(line["provision"]["status"], "unanswered")
+                self.assertFalse((self.home / "mint-stop.json").exists(), "the mint wrote a stop")
+                self.assertIsNotNone(self.wait_of(mount)[0], "no wait was written")
+        with self.subTest(mint="a standing wait"):
+            mount = self.fresh()
+            self.plant_wait(mount, 600)
+            line, err = self.start("c264-wait")
+            self.assertEqual(line["provision"]["status"], "unanswered")
+            self.assertEqual(self.mints(mount), [])
+        refused = fakes.http_answer(401, {"error": {"code": "invalid_token", "message": "No."}})
+        with self.subTest(mint="a 401, then an open signed_out"):
+            mount = self.fresh({"POST /mcp/cli-token": refused})
+            line, _ = self.start("c264-401")
+            self.assertEqual((line["provision"]["status"], line["token_held"]), ("no_token", False))
+            self.assertEqual(len(self.open_entries(mount)), 1, "no `signed_out` entry was opened")
+            mount.requests.clear()
+            line, _ = self.start("c264-open")
+            self.assertEqual((line["provision"]["status"], line["token_held"]), ("no_token", False))
+            self.assertEqual(self.mints(mount), [], "a mint was sent under an open entry")
+
+    def test_a_standing_wait_prints_its_line_in_the_start_run(self):
+        """C-263, the start run. Each kind of wait prints its own line and sends no mint."""
+
+        for why, template in ((None, plan().MINT_WAITING), ("failed", plan().MINT_WAITING_FAILED)):
+            with self.subTest(why=why):
+                mount = self.fresh()
+                self.plant_wait(mount, 600, why)
+                _, err = self.start(f"c263-{why}")
+                self.assertEqual(self.mints(mount), [])
+                self.assertEqual(self.said(err), [template.format(repo=REPO, minutes=10)])
+
+    def test_a_mint_that_met_a_5xx_or_no_answer_writes_the_wait(self):
+        """C-341, the start run's mint. Each failure writes the wait with `wait_why` `failed` and no stop.
+
+        The next start run sends no mint and prints `ac-cli-mint-waiting-failed`.
+        """
+
+        gone = {"error": {"code": "unavailable", "message": "Try again."}}
+        cases = {
+            "a 503 with Retry-After 120": (fakes.http_answer(503, gone, {"Retry-After": "120"}), 120),
+            "a 503 with none": (fakes.http_answer(503, gone), 300),
+            "a 503 with Retry-After 7200": (fakes.http_answer(503, gone, {"Retry-After": "7200"}), 3600),
+            "a reset connection": (fakes.reset(), 300),
+            "a 408": (fakes.http_answer(408, {"error": {"code": "request_timeout",
+                                                         "message": "Slow."}}), 300),
+            "an answer with no token": (fakes.http_answer(201, {"repo": REPO}), 300),
+        }
+        for name, (answer, seconds) in cases.items():
+            with self.subTest(failure=name):
+                mount = self.fresh({"POST /mcp/cli-token": answer})
+                self.start(f"c341-{name}".replace(" ", "-"))
+                end, why = self.wait_of(mount)
+                self.assertIsNotNone(end, "no wait was written")
+                self.assertAlmostEqual(end - time.time(), seconds, delta=15)
+                self.assertEqual(why, "failed")
+                self.assertFalse((self.home / "mint-stop.json").exists())
+                mount.requests.clear()
+                _, err = self.start(f"c341-again-{name}".replace(" ", "-"))
+                self.assertEqual(self.mints(mount), [], "the next start run sent a mint")
+                self.assertEqual(self.said(err), [plan().MINT_WAITING_FAILED.format(
+                    repo=REPO, minutes=math.ceil((seconds - 5) / 60))])
+
+    def test_a_mint_refused_401_opens_signed_out_and_no_hook_road_mints(self):
+        """C-342, the start run. A `401` opens the entry, and a lookup refused `401` opens none.
+
+        Under an open entry a run with no token sends no mint and reports
+        `no_token`. A run that reads a token sends its `{}` call as today.
+        """
+
+        with self.subTest(case="no token held"):
+            mount = self.fresh()
+            self.plant_open(mount)
+            line, _ = self.start("c342-none")
+            self.assertEqual(self.mints(mount), [])
+            self.assertEqual((line["provision"]["status"], line["token_held"]), ("no_token", False))
+        with self.subTest(case="a token held"):
+            mount = self.start_mount()
+            self.announce(mount)
+            self.plant_open(mount)
+            line, _ = self.start("c342-held")
+            self.assertEqual(len(self.provisions(mount)), 1, "the `{}` call was not sent")
+            self.assertEqual(line["provision"]["status"], "bound")
+        with self.subTest(case="a lookup refused 401"):
+            mount = self.start_mount({"initialize": fakes.http_answer(401, UNAUTHORIZED)})
+            self.announce(mount)
+            self.start("c342-lookup")
+            self.assertEqual(self.open_entries(mount), [], "a lookup opened `signed_out`")
+
+    def test_no_arm_deletes_a_token_while_signed_out_is_open(self):
+        """C-354, the start run. With a token held the status is `signed_out` and `token_held` `false`.
+
+        The `{}` call is refused `token_expired`, and the run deletes nothing,
+        sends no mint, prints the one line, and leaves the keychain's token.
+        With no token held the status is `no_token`.
+        """
+
+        mount = self.stale()
+        self.plant_open(mount)
+        line, err = self.start("c354-held")
+        self.assertEqual(line["provision"]["status"], "signed_out")
+        self.assertIs(line["token_held"], False)
+        self.assertEqual(self.said(err), [plan().MINT_SIGNED_OUT.format(repo=REPO)])
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual(self.shim.deletes(), [])
+        self.assertEqual(self.shim.entries()[("semanticly", f"{self.netloc(mount)}:{REPO}")],
+                         OLD_SECRET)
 
 
 class ClosedPortTests(ResolveRepoTestCase):

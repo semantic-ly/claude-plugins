@@ -21,7 +21,7 @@ from unittest import mock
 
 import contract
 import fakes
-from test_ingest import LOGIN_REMEDY, floor_lines
+from test_ingest import LOGIN_REMEDY, MINT_LIMITED, MINT_SIGNED_OUT, floor_lines
 from test_resolve import ORG_DEFAULT, USERNAME, DefaultTestCase
 from test_semanticly import REPO_ROOT, CliTestCase, cli
 
@@ -803,6 +803,110 @@ class ReadOnlyInitTests(InitTestCase):
         self.assertEqual(branches["headers"]["authorization"], f"Bearer {CI_SECRET}")
         self.assertIn(GUIDANCE, out)
         self.assertIn(f"{CONSOLE}/acme/support/connections", out)
+
+
+class InitMintWaitAndSignedOutTests(InitTestCase):
+    """Task 4, §5.3 steps 5 and 12. `init` mints through a wait and never through an open `signed_out`."""
+
+    def host(self) -> str:
+        return os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+
+    def plant_open(self) -> None:
+        now = time.time()
+        (self.home / "conditions.json").write_text(json.dumps({"open": {self.host(): {
+            "opened_at": now, "told_at": None, "read_at": now}}}), encoding="utf-8")
+
+    def entry_stands(self) -> bool:
+        try:
+            state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        return any(self.host() in key for key in (state.get("open") or {}))
+
+    def test_login_closes_signed_out_and_init_does_not_mint_through_it(self):
+        """C-343, the `init` half. With the entry open and no token held, `init` sends its read and no mint.
+
+        It prints `ac-cli-mint-signed-out` with the chosen repository, exits 1,
+        writes no `.semanticly`, sends no branch request and leaves the entry
+        open. Where the listing was refused `token_expired` and the re-mint is
+        next, the listing's refusal prints first with no remedy and the line
+        is last. With a usable token, `init` sends no mint and goes on.
+        """
+
+        line = MINT_SIGNED_OUT.format(repo="acme/support")
+        with self.subTest(case="no token held"):
+            mount = self.mount()
+            self.sign_in(repo_token=False)
+            self.plant_open()
+            code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+            self.assertEqual(code, 1, err)
+            self.assertEqual(self.said(err)[-1], line)
+            self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+            self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [])
+            self.assertEqual(self.puts(mount), [])
+            self.assertFalse(self.marker().exists())
+            self.assertTrue(self.entry_stands(), "`init` closed the entry")
+        with self.subTest(case="a listing refused token_expired"):
+            mount = self.mount(**{f"GET {BRANCHES_PATH}": self.expired_answer()})
+            self.sign_in(repo_token=False)
+            cli.keychain_set("acme/support", OLD_SECRET)
+            self.plant_open()
+            code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+            self.assertEqual(code, 1, err)
+            said = self.said(err)
+            self.assertEqual(said[0], EXPIRED_REFUSAL)
+            self.assertEqual(said[-1], line)
+            self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+            self.assertFalse(self.marker().exists())
+        with self.subTest(case="a usable token"):
+            mount = self.mount()
+            self.sign_in(repo_token=True)
+            self.plant_open()
+            code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+            self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
+
+    def test_a_list_read_refused_401_in_init_opens_no_signed_out_entry(self):
+        """C-342, by the owner's "D151: no". Drives `init`'s `list_repos` read refused `401`.
+
+        It prints the refusal with the remedy and sends no mint. Only a mint
+        refused `401` opens the entry.
+        """
+
+        mount = self.mount(initialize=fakes.http_answer(401, {"error": {
+            "code": "invalid_token", "message": "The sign-in is refused."}}))
+        self.sign_in(repo_token=False)
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+        self.assertNotEqual(code, 0, err)
+        self.assertIn(LOGIN_REMEDY, err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+        self.assertFalse(self.entry_stands(), "a list read opened `signed_out`")
+
+    def test_login_and_init_in_a_terminal_mint_through_a_wait(self):
+        """C-265, the `init` half. `init` sends its mint while a wait stands, and a `429` ends on `ac-cli-mint-limited`."""
+
+        with self.subTest(case="a wait stands"):
+            mount = self.mount()
+            self.sign_in(repo_token=False)
+            (self.home / "mint-times.json").write_text(json.dumps({
+                "wait": {f"{self.host()}:*": time.time() + 600}}), encoding="utf-8")
+            code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+            left = json.loads((self.home / "mint-times.json").read_text(encoding="utf-8"))
+            self.assertEqual(left.get("wait", {}), {}, "the wait stands after a success")
+        with self.subTest(case="a 429"):
+            self.marker().unlink(missing_ok=True)
+            limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
+                                                        "message": "Too many tokens."},
+                                              "retry_after_seconds": 120}, {"Retry-After": "120"})
+            self.mount(**{"POST /mcp/cli-token": limited})
+            self.sign_in(repo_token=False)
+            code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+            self.assertNotEqual(code, 0, err)
+            self.assertIn("429 rate_limited", err)
+            self.assertIn(MINT_LIMITED.format(minutes=2), err)
 
 
 # --- `init` against a server with this round -----------------------------

@@ -402,6 +402,15 @@ class RememberRefusalRoadTests(ExpiryRoadTestCase):
 
         self.check_replaced("remember")
 
+    def test_a_remember_refused_under_a_held_token_deletes_nothing_while_signed_out_is_open(self):
+        """C-342 and C-354. Drives a file-road `remember` under an open entry, which sends no mint and no second call.
+
+        The `ac-cli-remember-unsaved` lead is added with Task 4.1, so the line
+        asserted here is the arm's alone.
+        """
+
+        self.check_signed_out_arm("remember")
+
     def test_a_remember_refused_invalid_token_keeps_the_remedy_and_replaces_nothing(self):
         """G-p, a guard. Drives a revoked repository token, which `login` repairs."""
 

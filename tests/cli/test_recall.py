@@ -858,6 +858,11 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
             ("a Cowork run", "a hand-run --repo", "a file naming another repository"),
             tuple(self.RECORDS))
 
+    def test_a_recall_refused_under_a_held_token_deletes_nothing_while_signed_out_is_open(self):
+        """C-342 and C-354. Drives a file-road `recall` under an open entry, which sends no mint and no second call."""
+
+        self.check_signed_out_arm("recall")
+
     def test_a_recall_with_no_repository_token_goes_under_the_sign_in_and_ends_with_the_remedy(self):
         """G-o. Drives a hand-run `--repo` where the keychain holds the sign-in token alone."""
 

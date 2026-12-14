@@ -13,6 +13,7 @@ import contextlib
 import hashlib
 import io
 import json
+import math
 import os
 import signal
 import subprocess
@@ -1097,6 +1098,23 @@ HAND_PLAIN = (
     "from the keychain. Run `semanticly login`."
 )
 LOGIN_REMEDY = "Run `semanticly login`."
+# §5.3's three lines of the mint wait and its sign-in. `{minutes}` is the wait in minutes, rounded up.
+MINT_WAITING = (
+    "semanticly: Semantic.ly is limiting token requests for this account, so no token "
+    "was requested for `{repo}`. Requests start again in about {minutes} minutes."
+)
+MINT_WAITING_FAILED = (
+    "semanticly: the last token request to Semantic.ly failed, so no token was requested "
+    "for `{repo}`. Requests start again in about {minutes} minutes."
+)
+MINT_LIMITED = (
+    "Semantic.ly is limiting token requests for your account. Run the command again in "
+    "about {minutes} minutes."
+)
+MINT_SIGNED_OUT = (
+    "semanticly: Semantic.ly refused this computer's sign-in at the last token request, "
+    "so no token was requested for `{repo}`. Run `semanticly login`."
+)
 
 
 def expiry_codes(*codes: str):
@@ -1439,7 +1457,7 @@ class CaptureMintTests(CaptureMintTestCase):
         self.assertIn(NO_REPO_TOKEN, err)
         self.assertEqual(mount.requests, [])
 
-    def test_a_mint_or_a_store_past_the_deadline_says_so_writes_no_stop_and_the_next_run_mints(self):
+    def test_a_mint_or_a_store_past_the_deadline_says_so_writes_no_stop_and_the_next_run_follows_what_it_wrote(self):
         """C-184. Drives steps 3 and 9 with `MINT_DEADLINE` lowered, a stalled mint and a slow store."""
 
         for late in ("the mint", "the keychain store"):
@@ -1463,6 +1481,14 @@ class CaptureMintTests(CaptureMintTestCase):
                 self.shim.slow_store(None)
                 mount.requests.clear()
                 code, _, err = self.ingest_transcript()
+                if late == "the mint":
+
+                    # A request the run's own deadline cut off after it went writes the wait.
+
+                    self.assertEqual(mount.requests, [], "the next run sent a request")
+                    self.assertEqual(self.said(err)[-1],
+                                     MINT_WAITING_FAILED.format(repo=REPO, minutes=5))
+                    continue
                 self.assertEqual(code, 0, err)
                 self.assertEqual(self.sequence(mount), ["mint", "ingest", "ingest"])
                 self.assertEqual(self.held(mount), REPO_SECRET)
@@ -1715,7 +1741,7 @@ class ExpiryTests(CaptureMintTestCase):
         self.assertEqual(self.held(mount), OLD_SECRET)
 
 
-    def test_a_remint_that_fails_after_the_delete_leaves_no_token_and_the_next_run_mints(self):
+    def test_a_remint_that_fails_after_the_delete_leaves_no_token_and_the_next_run_waits(self):
         """Drives the arm's delete, then a re-mint that ends late."""
 
         expired = [cursor_answer(None), fakes.http_answer(401, EXPIRED), cursor_answer(None),
@@ -1741,13 +1767,14 @@ class ExpiryTests(CaptureMintTestCase):
                 self.assertIsNone(self.held(mount), "a token was left after the failed re-mint")
                 self.assertFalse(self.stops(mount), "the failed re-mint wrote a stop")
 
+                # The cut-off mint wrote the wait, so the next run sends no mint.
+
                 mount.requests.clear()
                 with expiry_codes(EXPIRED_CODE):
                     code, _, err = self.ingest_transcript()
-                self.assertEqual(code, 0, err)
-                self.assertEqual(self.sequence(mount), ["mint", "ingest", "ingest"])
-                self.assertEqual(self.held(mount), REPO_SECRET)
-                self.shim.forget("semanticly", self.account(mount))
+                self.assertEqual(mount.requests, [], "the next run sent a request")
+                self.assertEqual(self.said(err)[-1],
+                                 MINT_WAITING_FAILED.format(repo=REPO, minutes=5))
 
 SERVER_MESSAGE = "The token has expired. See https://console.semantic.ly/tokens."
 FILE_ROAD = "a file"
@@ -2020,6 +2047,111 @@ class ExpiryRoadTestCase(CaptureMintTestCase):
                 self.assertEqual(len(self.mints(mount)), 1)
                 self.assertEqual(self.held(mount), REPO_SECRET)
                 self.shim.forget("semanticly", self.account(mount))
+
+    # --- Task 4: the mint wait and `signed_out`
+
+    @staticmethod
+    def minutes(seconds: float) -> int:
+        """`{minutes}` of a wait with `seconds` to run, rounded up and at least 1."""
+
+        return max(1, math.ceil(seconds / 60))
+
+    def host_of(self, mount: fakes.FakeMount) -> str:
+        return urllib.parse.urlsplit(mount.url).netloc
+
+    def signin_account(self, mount: fakes.FakeMount) -> str:
+        """The keychain account of the sign-in token, which keys the wait."""
+
+        return f"{self.host_of(mount)}:*"
+
+    def times_state(self) -> dict:
+        try:
+            return json.loads((self.home / "mint-times.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def plant_wait(self, mount: fakes.FakeMount, seconds: float = 600, why: str | None = None) -> None:
+        """A wait for the sign-in's account that ends in `seconds`, with the key `wait_why` when `why`."""
+
+        state = self.times_state()
+        account = self.signin_account(mount)
+        state.setdefault("wait", {})[account] = time.time() + seconds
+        state.setdefault("wait_why", {}).pop(account, None)
+        if why:
+            state["wait_why"][account] = why
+        (self.home / "mint-times.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def read_wait(self, mount: fakes.FakeMount) -> tuple[float | None, str | None]:
+        """The end of the wait for the sign-in's account, and why it was written."""
+
+        state, account = self.times_state(), self.signin_account(mount)
+        return (state.get("wait", {}).get(account), state.get("wait_why", {}).get(account))
+
+    def assert_wait(self, mount: fakes.FakeMount, seconds: float, why: str | None) -> None:
+        end, written_why = self.read_wait(mount)
+        self.assertIsNotNone(end, "no wait was written")
+        self.assertAlmostEqual(end - time.time(), seconds, delta=15)
+        self.assertEqual(written_why, why)
+        self.assertFalse(self.stops(mount), "the wait came with a stop")
+
+    def conditions(self) -> dict:
+        try:
+            return json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def signed_out_entries(self, mount: fakes.FakeMount) -> list[dict]:
+        """The `open` entries of `conditions.json` for this API host.
+
+        The plan keys the entry by the API host and leaves the form of an
+        `open` key to Task 14, so any key that holds the host is read.
+        """
+
+        return [entry for key, entry in (self.conditions().get("open") or {}).items()
+                if self.host_of(mount) in key and isinstance(entry, dict)]
+
+    def plant_signed_out(self, mount: fakes.FakeMount, read_at: float | None = None) -> None:
+        """An open `signed_out` entry for the host, whose `read_at` is now unless given."""
+
+        now = time.time()
+        state = self.conditions()
+        state.setdefault("open", {})[self.host_of(mount)] = {
+            "opened_at": now, "told_at": None, "read_at": now if read_at is None else read_at}
+        (self.home / "conditions.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def start_run(self, session: str = "w-1") -> tuple[dict, str]:
+        """The session-start run, as its JSON line and its stderr."""
+
+        code, out, err = self.run_cli(["resolve-repo", f"--session={session}"])
+        self.assertEqual(code, 0, err)
+        return json.loads(out), err
+
+    def under_default(self, script: dict | None = None, *, held: str | None = None,
+                      form: str = "alone") -> fakes.FakeMount:
+        """A default announced as `form`, with no file, and the repository's token `held` if given."""
+
+        (self.project / ".semanticly").unlink(missing_ok=True)
+        mount = self.start(script or {}, resolved=ORG_DEFAULT, bind=None)
+        self.announce_as(mount, form)
+        if held:
+            self.hold(mount, held)
+        return mount
+
+    def check_signed_out_arm(self, tool: str) -> None:
+        """C-342 and C-354. A refusal under a held token, with `signed_out` open, deletes nothing on the file road."""
+
+        mount = self.start({"initialize": refused_with(EXPIRED_CODE)})
+        self.hold(mount, OLD_SECRET)
+        self.plant_signed_out(mount)
+        before = len(self.shim.deletes())
+        mount.requests.clear()
+        code, out, err = self.run_cli(self.commands(REPO)[tool])
+        self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+        self.assertEqual(self.said(err)[-1], MINT_SIGNED_OUT.format(repo=REPO))
+        self.assertEqual(len(self.shim.deletes()), before, "the arm deleted a token")
+        self.assertEqual(self.mints(mount), [], "a mint was sent")
+        self.assertEqual(len(mount.requests), 1, "a second request was sent")
+        self.assertEqual(self.held(mount), OLD_SECRET)
 
     def check_floor(self, tool: str) -> None:
         """Inside the floor nothing is deleted or minted, and the floor's line ends the run."""
@@ -2540,6 +2672,88 @@ class FileDefaultMintTests(ExpiryRoadTestCase):
                 self.assertEqual(self.mints(mount), [], "a recall sent a mint")
                 self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
 
+    def test_while_a_mint_wait_stands_nothing_is_deleted_and_no_mint_is_sent(self):
+        """F-l (d), deferred from Task 2.1 to Task 4. Drives the arm under a file that names the default too.
+
+        The wait is each of the two kinds, so the line is the first or the
+        failed one. The token stays and the call is not sent again.
+        """
+
+        for why, template in ((None, MINT_WAITING), ("failed", MINT_WAITING_FAILED)):
+            with self.subTest(why=why):
+                mount = self.file_default(refused_with(EXPIRED_CODE))
+                self.plant_wait(mount, 600, why)
+                before = len(self.shim.deletes())
+                mount.requests.clear()
+                status, _, err = self.run_cli(self.commands(REPO)["ingest"])
+                self.assertEqual(status, cli.EXIT_API, err)
+                self.assertEqual(len(self.shim.deletes()), before, "a token was deleted")
+                self.assertEqual(self.mints(mount), [], "a mint was sent")
+                self.assertEqual(self.said(err)[-1], template.format(repo=REPO, minutes=10))
+                self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_a_sign_in_the_server_refuses_opens_signed_out_at_the_capture_mint(self):
+        """F-l (h), the `signed_out` half deferred to Task 4. The `401` is the first refusal under a dead sign-in."""
+
+        mount = self.file_default(held=None, script={MINT: fakes.http_answer(401, {"error": {
+            "code": "invalid_token", "message": "The sign-in is no longer good."}})})
+        self.plant_level()
+        self.run_cli(["ingest", "--repo", REPO, "--session-id", SESSION,
+                      "--transcript", str(self.transcript)])
+        self.assertEqual(self.sequence(mount), ["mint"])
+        self.assertEqual(len(self.signed_out_entries(mount)), 1, "no `signed_out` entry was opened")
+
+    def test_after_a_mint_that_failed_inside_the_arm_the_wait_and_signed_out_hold_the_next_runs(self):
+        """F-l (i), second half, deferred to Task 4. Drives the arm's mint into a `503`, a `401` and a dropped connection.
+
+        After each the keychain holds no token and no stop is written. After
+        the `503` and the drop the next transcript, sweep and `remember` send
+        no request and print `ac-cli-mint-waiting-failed`. After the `401`
+        they send none and print `ac-cli-mint-signed-out`. The next `recall`
+        goes under the sign-in and sends no mint. With the sign-in refused
+        too, that `recall` is refused at `initialize` and no request holds its query.
+        """
+
+        failures = {
+            "503": (fakes.http_answer(503, {"error": {"code": "unavailable",
+                                                      "message": "Try again."}}),
+                    MINT_WAITING_FAILED.replace("{minutes}", "5")),
+            "401": (fakes.http_answer(401, {"error": {"code": "invalid_token", "message": "No."}}),
+                    MINT_SIGNED_OUT),
+            "a dropped connection": (fakes.reset(), MINT_WAITING_FAILED.replace("{minutes}", "5")),
+        }
+        for name, (failure, line) in failures.items():
+            with self.subTest(mint=name):
+                for leftover in ("conditions.json", "mint-times.json"):
+                    (self.home / leftover).unlink(missing_ok=True)
+                self.plant_level()
+                mount = self.file_default([refused_with(EXPIRED_CODE), {}], script={MINT: failure})
+                self.run_cli(self.commands(REPO)["ingest"])
+                self.assertIsNone(self.held(mount), "the keychain holds a token")
+                self.assertFalse(self.stops(mount), "the failed mint wrote a stop")
+                for label, argv in (
+                        ("transcript", ["ingest", "--repo", REPO, "--session-id", SESSION,
+                                        "--transcript", str(self.transcript)]),
+                        ("sweep", self.sweep_argv()),
+                        ("remember", self.commands(REPO)["remember"])):
+                    mount.requests.clear()
+                    self.run_cli(argv)
+                    self.assertEqual(mount.requests, [], label)
+                    self.assertEqual(self.said(self.last_err)[-1], line.format(repo=REPO), label)
+                mount.requests.clear()
+                code, _, err = self.run_cli(self.commands(REPO)["recall"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.mints(mount), [])
+                self.assertEqual(self.bearers(mount, "recall"), [f"Bearer {UNSCOPED_SECRET}"])
+        with self.subTest(sign_in="refused too"):
+            mount = self.file_default(refused_with(EXPIRED_CODE), held=None)
+            self.plant_signed_out(mount)
+            mount.requests.clear()
+            status, _, err = self.run_cli(self.commands(REPO)["recall"])
+            self.assertNotEqual(status, 0, err)
+            self.assertEqual([sent for sent in mount.wire() if b"refunds" in sent.blob()], [],
+                             "a request held the query")
+
     def test_a_refusal_of_missing_scope_or_wrong_repo_is_replaced_once_the_tuple_holds_it(self):
         """F-l (j). Drives `403 missing_scope` and `403 wrong_repo` with `EXPIRED_TOKEN_CODES` patched."""
 
@@ -2587,6 +2801,459 @@ class FileDefaultMintTests(ExpiryRoadTestCase):
         self.assertEqual(self.tool_names(mount), ["list_repos"])
         self.assertEqual(self.mints(mount), [])
         self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")], [])
+
+
+class MintWaitTests(ExpiryRoadTestCase):
+    """Task 4, §5.3 steps 1 to 8. What a mint that failed writes, and what the roads do under it."""
+
+    OTHER = "acme/other"
+
+    def limited(self, seconds: object = None, header: str | None = None) -> dict:
+        body = {"error": {"code": "rate_limited", "message": "Too many tokens were requested."}}
+        if seconds is not None:
+            body["retry_after_seconds"] = seconds
+        return fakes.http_answer(429, body, {"Retry-After": header} if header else None)
+
+    def capture_run(self, mount: fakes.FakeMount) -> tuple[int, str, str]:
+        self.record_level(mount)
+        mount.requests.clear()
+        return self.ingest_transcript()
+
+    def second_project_runs(self, mount: fakes.FakeMount, line: str) -> None:
+        """An upload, a sweep and a `remember` for another repository send nothing and end on `line`."""
+
+        (self.project / ".semanticly").write_text(self.OTHER + "\n", encoding="utf-8")
+        sweep = self.home / "sweep"
+        sweep.mkdir(exist_ok=True)
+        (sweep / "sa.jsonl").write_text(json.dumps(row("sa-1", "user", "one")) + "\n",
+                                        encoding="utf-8")
+        for label, argv in (
+                ("upload", self.commands(self.OTHER)["ingest"]),
+                ("sweep", ["ingest", "--repo", self.OTHER, "--sweep", str(sweep)]),
+                ("remember", self.commands(self.OTHER)["remember"])):
+            with self.subTest(second_project=label):
+                mount.requests.clear()
+                self.run_cli(argv)
+                self.assertEqual(mount.requests, [], f"the {label} sent a request")
+                self.assertEqual(self.said(self.last_err)[-1], line.format(repo=self.OTHER))
+
+    def test_a_429_on_a_mint_writes_the_wait_from_the_body_then_the_header(self):
+        """C-262. Drives the capture mint into a `429` that names its seconds in the body, in the header, or as a date.
+
+        The body wins over the header. With no number in the body the header
+        gives whole seconds, and a date-form header gives the default.
+        """
+
+        cases = {
+            "the body": (self.limited(45, "99"), 45),
+            "the header": (self.limited(None, "120"), 120),
+            "a date-form header": (self.limited(None, "Wed, 21 Oct 2026 07:28:00 GMT"), 300),
+        }
+        for name, (answer, seconds) in cases.items():
+            with self.subTest(wait=name):
+                mount = self.start({MINT: answer})
+                code, out, err = self.capture_run(mount)
+                self.assertNotEqual(code, 0, err)
+                self.assert_wait(mount, seconds, None)
+
+    def test_no_hook_road_mints_while_the_wait_stands(self):
+        """C-263. Drives the capture mint, the expiry arm and the start run under a standing wait.
+
+        Each sends no mint and ends on `ac-cli-mint-waiting`. A wait that a 5xx
+        or a missing answer wrote ends on `ac-cli-mint-waiting-failed` in its
+        place. The arm deletes nothing. A file with no `wait_why` entry reads
+        as the first.
+        """
+
+        for why, template in ((None, MINT_WAITING), ("failed", MINT_WAITING_FAILED)):
+            line = template.format(repo=REPO, minutes=10)
+            with self.subTest(road="the capture mint", why=why):
+                mount = self.start()
+                self.plant_wait(mount, 600, why)
+                code, out, err = self.capture_run(mount)
+                self.assertEqual(mount.requests, [], "a request was sent")
+                self.assertEqual(self.said(err)[-1], line)
+            with self.subTest(road="the expiry arm", why=why):
+                mount = self.start({"initialize": refused_with(EXPIRED_CODE)})
+                self.hold(mount, OLD_SECRET)
+                self.plant_wait(mount, 600, why)
+                before = len(self.shim.deletes())
+                code, out, err = self.run_cli(self.commands(REPO)["ingest"])
+                self.assertEqual(len(self.shim.deletes()), before, "the arm deleted a token")
+                self.assertEqual(self.mints(mount), [], "a mint was sent")
+                self.assertEqual(self.said(err)[-1], line)
+                self.assertEqual(self.held(mount), OLD_SECRET)
+            with self.subTest(road="the start run", why=why):
+                mount = self.under_default()
+                self.plant_wait(mount, 600, why)
+                mount.requests.clear()
+                _, err = self.start_run(f"c263-{why}")
+                self.assertEqual(self.mints(mount), [], "a mint was sent")
+                self.assertEqual(self.said(err), [line])
+
+    def test_a_wait_never_passes_an_hour_and_defaults_to_five_minutes(self):
+        """C-266. Drives a `429` whose number is above 3,600, absent, zero, negative or a boolean."""
+
+        cases = {"above an hour": (7200, 3600), "no number": (None, 300), "zero": (0, 300),
+                 "a negative": (-5, 300), "a boolean": (True, 300)}
+        for name, (number, seconds) in cases.items():
+            with self.subTest(number=name):
+                mount = self.start({MINT: self.limited(number)})
+                self.capture_run(mount)
+                self.assert_wait(mount, seconds, None)
+
+    def test_a_mint_that_met_a_5xx_or_no_answer_writes_the_wait(self):
+        """C-341, capture mint. Drives each failure step 7 names, then a second project and the wait's end.
+
+        Each writes the wait with `wait_why` `failed` and no stop. The next
+        upload, sweep and `remember` in a second project send no mint and end
+        on `ac-cli-mint-waiting-failed`. After the wait's end the next run mints.
+        """
+
+        gone = {"error": {"code": "unavailable", "message": "Try again."}}
+        cases = {
+            "a 503 with Retry-After 120": (fakes.http_answer(503, gone, {"Retry-After": "120"}), 120),
+            "a 503 with none": (fakes.http_answer(503, gone), 300),
+            "a 503 with Retry-After 7200": (fakes.http_answer(503, gone, {"Retry-After": "7200"}), 3600),
+            "a reset connection": (fakes.reset(), 300),
+            "a 408": (fakes.http_answer(408, {"error": {"code": "request_timeout",
+                                                         "message": "Slow."}}), 300),
+            "an answer with no token": (fakes.http_answer(201, {"repo": REPO}), 300),
+        }
+        for name, (answer, seconds) in cases.items():
+            with self.subTest(failure=name):
+                mount = self.start({MINT: [answer, mint_answer()]})
+                self.capture_run(mount)
+                self.assert_wait(mount, seconds, "failed")
+                self.second_project_runs(mount, MINT_WAITING_FAILED.replace(
+                    "{minutes}", str(self.minutes(seconds))))
+                self.plant_wait(mount, -5, "failed")
+                (self.project / ".semanticly").write_text(REPO + "\n", encoding="utf-8")
+                mount.requests.clear()
+                code, _, err = self.ingest_transcript()
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.sequence(mount)[0], "mint", "no mint after the wait's end")
+                self.shim.forget("semanticly", self.account(mount))
+        with self.subTest(failure="a request the run's own deadline cut off"), mint_deadline(2.0):
+            mount = self.start({MINT: fakes.stalled(mint_answer())})
+            self.capture_run(mount)
+            self.assert_wait(mount, 300, "failed")
+
+    def test_a_mint_that_was_never_sent_writes_no_wait(self):
+        """C-341. Drives a lock that another run holds, and a keychain read that failed ahead of the mint."""
+
+        with self.subTest(never_sent="a lock not had"), mint_deadline(1.0):
+            mount = self.start()
+            self.record_level(mount)
+            self.plant_lock()
+            self.ingest_transcript()
+            self.assertEqual(self.mints(mount), [])
+            self.assertIsNone(self.read_wait(mount)[0], "a wait was written")
+        with self.subTest(never_sent="a keychain read that failed"):
+            (self.home / "mint.lock").unlink(missing_ok=True)
+            mount = self.start()
+            self.record_level(mount)
+            self.shim.answer_read(self.account(mount), 1, "locked")
+            self.addCleanup(self.shim.answer_read, None)
+            self.ingest_transcript()
+            self.assertEqual(self.mints(mount), [])
+            self.assertIsNone(self.read_wait(mount)[0], "a wait was written")
+
+    def test_a_default_road_arm_deletes_under_a_wait_and_ends_on_the_short_line(self):
+        """C-354, under a mint wait. Drives the default road with the repository the newest default.
+
+        The upload and the `remember` delete the token and send nothing after
+        the refusal. `recall` deletes it too. No line of the wait prints. With
+        a newer default announced the line carries the remedy.
+        """
+
+        for form in ("alone", "plain"):
+            for tool in ("ingest", "remember", "recall"):
+                with self.subTest(tool=tool, form=form):
+                    mount = self.under_default(held=OLD_SECRET, form=form)
+                    mount.script["initialize"] = [refused_with(EXPIRED_CODE), {}]
+                    self.plant_wait(mount, 600, "failed")
+                    before = len(self.shim.deletes())
+                    self.run_cli(self.commands(REPO)[tool])
+                    expected = HAND_ALONE if form == "alone" else HAND_PLAIN
+                    self.assert_arm_line(self.last_err, expected, mount, before)
+                    self.assertNotIn("Requests start again", self.last_err)
+
+    def test_a_file_road_arm_deletes_nothing_under_a_wait(self):
+        """C-354, under a mint wait on the file road. The arm deletes nothing and the wait's line ends the run."""
+
+        mount = self.start({"initialize": refused_with(EXPIRED_CODE)})
+        self.hold(mount, OLD_SECRET)
+        self.plant_wait(mount, 600, None)
+        before = len(self.shim.deletes())
+        self.run_cli(self.commands(REPO)["ingest"])
+        self.assertEqual(len(self.shim.deletes()), before)
+        self.assertEqual(self.said(self.last_err)[-1], MINT_WAITING.format(repo=REPO, minutes=10))
+
+
+class SignedOutTests(ExpiryRoadTestCase):
+    """Task 4, §5.3 steps 9, 10, 13 and 14. A mint refused `401` opens `signed_out`, and `login` ends it."""
+
+    def refused_mint(self, code: str) -> dict:
+        return fakes.http_answer(401, {"error": {"code": code, "message": "The sign-in is refused."}})
+
+    def test_a_mint_refused_401_opens_signed_out_and_no_hook_road_mints(self):
+        """C-342, the capture road. Drives a capture mint refused `401` with each code.
+
+        The run sends exactly the mint and prints its refusal with the remedy.
+        It writes an `open` entry with `told_at` null and no stop and no wait.
+        After it an upload, a sweep and a `remember`, for this repository and
+        for a second one, send nothing and end on `ac-cli-mint-signed-out`.
+        """
+
+        for code_name in ("invalid_token", "token_expired"):
+            with self.subTest(code=code_name):
+                (self.home / "conditions.json").unlink(missing_ok=True)
+                (self.project / ".semanticly").write_text(REPO + "\n", encoding="utf-8")
+                mount = self.start({MINT: self.refused_mint(code_name)})
+                self.record_level(mount)
+                mount.requests.clear()
+                code, out, err = self.ingest_transcript()
+                self.assertEqual(self.said(err), [
+                    f"{refusal_text(code_name, 'The sign-in is refused.')} {LOGIN_REMEDY}"], err)
+                self.assertEqual(self.sequence(mount), ["mint"], "the run sent more than its mint")
+                entries = self.signed_out_entries(mount)
+                self.assertEqual(len(entries), 1, "no `signed_out` entry was opened")
+                self.assertIsNone(entries[0]["told_at"])
+                self.assertFalse(self.stops(mount), "the refusal wrote a stop")
+                self.assertIsNone(self.read_wait(mount)[0], "the refusal wrote a wait")
+                sweep = self.home / "sweep"
+                sweep.mkdir(exist_ok=True)
+                (sweep / "sa.jsonl").write_text(json.dumps(row("sa-1", "user", "one")) + "\n",
+                                                encoding="utf-8")
+                for repo in (REPO, "acme/other"):
+                    (self.project / ".semanticly").write_text(repo + "\n", encoding="utf-8")
+                    for label, argv in (("upload", self.commands(repo)["ingest"]),
+                                        ("sweep", ["ingest", "--repo", repo, "--sweep", str(sweep)]),
+                                        ("remember", self.commands(repo)["remember"])):
+                        with self.subTest(repo=repo, run=label):
+                            mount.requests.clear()
+                            self.run_cli(argv)
+                            self.assertEqual(mount.requests, [])
+                            self.assertEqual(self.said(self.last_err)[-1],
+                                             MINT_SIGNED_OUT.format(repo=repo))
+
+    def test_a_refusal_under_a_held_token_deletes_nothing_while_signed_out_is_open(self):
+        """C-342 and C-354, the file road. Drives an upload refused `token_expired` under an open entry.
+
+        It deletes nothing, sends no mint and no second call, and ends on
+        `ac-cli-mint-signed-out` after the refusal, which holds no remedy.
+        """
+
+        mount = self.start({"initialize": refused_with(EXPIRED_CODE)})
+        self.hold(mount, OLD_SECRET)
+        self.plant_signed_out(mount)
+        before = len(self.shim.deletes())
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.commands(REPO)["ingest"])
+        self.assertEqual(code, cli.EXIT_API, err)
+        said = self.said(err)
+        self.assertEqual(said[0], refusal_text(EXPIRED_CODE))
+        self.assertEqual(said[-1], MINT_SIGNED_OUT.format(repo=REPO))
+        self.assertEqual(len(self.shim.deletes()), before)
+        self.assertEqual(self.mints(mount), [])
+        self.assertEqual(len(mount.requests), 1, "a second call was sent")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_no_arm_deletes_a_token_while_signed_out_is_open_on_the_default_road(self):
+        """C-354, the default road. An upload and a `remember` delete nothing, and a `recall` sends no second request.
+
+        `ac-cli-expired-default` is nowhere on stderr. With an entry that
+        `login`'s time makes stale, the arm deletes as with no entry.
+        """
+
+        for tool in ("ingest", "remember", "recall"):
+            with self.subTest(tool=tool):
+                mount = self.under_default(held=OLD_SECRET)
+                mount.script["initialize"] = [refused_with(EXPIRED_CODE), {}]
+                self.plant_signed_out(mount)
+                before = len(self.shim.deletes())
+                mount.requests.clear()
+                self.run_cli(self.commands(REPO)[tool])
+                self.assertEqual(len(self.shim.deletes()), before, "the arm deleted a token")
+                self.assertNotIn("had been", self.last_err)
+                self.assertNotIn(EXPIRED_DEFAULT_LINE.format(repo=REPO), self.last_err)
+                self.assertEqual(self.said(self.last_err)[-1], MINT_SIGNED_OUT.format(repo=REPO))
+                self.assertEqual(len([r for r in mount.requests
+                                      if (r["body"] or {}).get("method") == "initialize"]), 1,
+                                 "a second request was sent")
+                self.assertEqual(self.held(mount), OLD_SECRET)
+        with self.subTest(case="an entry that login's time makes stale"):
+            mount = self.under_default(held=OLD_SECRET)
+            mount.script["initialize"] = [refused_with(EXPIRED_CODE), {}]
+            now = time.time()
+            self.plant_signed_out(mount, read_at=now - 100)
+            (self.home / "config.json").write_text(json.dumps({
+                "username": USERNAME, "signed_in": {self.host_of(mount): now}}), encoding="utf-8")
+            before = len(self.shim.deletes())
+            self.run_cli(self.commands(REPO)["recall"])
+            self.assertEqual(len(self.shim.deletes()), before + 1, "a stale entry held the arm")
+
+    def test_a_signed_out_entry_from_before_login_is_ignored_and_removed(self):
+        """C-353, the capture road's side. Drives entries by their `read_at` against `signed_in`.
+
+        An entry whose `read_at` is earlier than `signed_in` is ignored, so the
+        next run sends its mint. With no `signed_in` an entry with a usable
+        `read_at` counts as open, and one with no `read_at`, a boolean or a
+        string is ignored. With `signed_in` an hour ahead a new entry is ignored.
+        """
+
+        now = time.time()
+        cases = {
+            "read before login": (now - 50, {"signed_in": "host:now"}, False),
+            "read after login": (now, {"signed_in": "host:before"}, True),
+            "no signed_in": (now, {}, True),
+            "no read_at": (None, {}, False),
+            "a boolean read_at": (True, {}, False),
+            "a string read_at": ("yesterday", {}, False),
+            "signed_in an hour ahead": (now, {"signed_in": "host:ahead"}, False),
+        }
+        for name, (read_at, config, open_) in cases.items():
+            with self.subTest(entry=name):
+                mount = self.start()
+                self.record_level(mount)
+                host = self.host_of(mount)
+                times = {"host:now": now, "host:before": now - 500, "host:ahead": now + 3600}
+                state = {"username": USERNAME}
+                if config:
+                    state["signed_in"] = {host: times[config["signed_in"]]}
+                (self.home / "config.json").write_text(json.dumps(state), encoding="utf-8")
+                entry = {"opened_at": now, "told_at": None}
+                if read_at is not None:
+                    entry["read_at"] = read_at
+                (self.home / "conditions.json").write_text(
+                    json.dumps({"open": {host: entry}}), encoding="utf-8")
+                mount.requests.clear()
+                code, _, err = self.ingest_transcript()
+                if open_:
+                    self.assertEqual(self.mints(mount), [])
+                    self.assertEqual(self.said(err)[-1], MINT_SIGNED_OUT.format(repo=REPO))
+                else:
+                    self.assertEqual(len(self.mints(mount)), 1, err)
+                    self.assertNotIn("Semantic.ly refused this computer's sign-in", err)
+                    self.assertEqual(self.signed_out_entries(mount), [],
+                                     "the locked writer left an ignored entry")
+                self.shim.forget("semanticly", self.account(mount))
+                (self.home / "conditions.json").unlink(missing_ok=True)
+
+
+class ConditionsLockTests(ExpiryRoadTestCase):
+    """Task 4, §5.3's block "The lock on `conditions.json`". C-349's cases of the capture road."""
+
+    def plant_conditions_lock(self, age: float = 0.0, keep_fresh_for: float = 0.0) -> None:
+        """`conditions.lock` as a run that is alive leaves it, `age` seconds old.
+
+        With `keep_fresh_for` a thread touches it every 0.2 seconds for that
+        long, as a holder that is working does.
+        """
+
+        path = self.home / "conditions.lock"
+        path.write_text(json.dumps({"pid": os.getpid(), "taken_at": time.time() - age,
+                                    "nonce": "planted"}), encoding="utf-8")
+        stamp = time.time() - age
+        os.utime(path, (stamp, stamp))
+        if keep_fresh_for:
+            until = time.monotonic() + keep_fresh_for
+
+            def touch():
+                while time.monotonic() < until and path.exists():
+                    now = time.time()
+                    try:
+                        os.utime(path, (now, now))
+                    except OSError:
+                        return
+                    time.sleep(0.2)
+
+            thread = threading.Thread(target=touch, daemon=True)
+            thread.start()
+            self.addCleanup(thread.join, 5)
+
+    def refused_capture(self) -> tuple[fakes.FakeMount, float]:
+        """A capture run whose mint is refused `401`, and the seconds it took."""
+
+        mount = self.start({MINT: refused_with("invalid_token")})
+        self.record_level(mount)
+        started = time.monotonic()
+        code, _, err = self.ingest_transcript()
+        self.refused_status = code
+        return mount, time.monotonic() - started
+
+    def test_conditions_json_is_written_under_its_own_lock(self):
+        """C-349. Drives the write that opens `signed_out` against `conditions.lock`.
+
+        No request is sent under the lock, and the lock is gone afterwards. A
+        lock another process keeps fresh makes the write give up after about a
+        second, with nothing written and nothing printed. A lock 6 seconds old
+        is taken over. One 3 seconds old is not.
+        """
+
+        with self.subTest(case="no request under the lock"):
+            seen = []
+            mount = self.start()
+
+            def mint(body):
+                seen.append((self.home / "conditions.lock").exists())
+                return refused_with("invalid_token")
+
+            mount.script[MINT] = mint
+            self.record_level(mount)
+            self.ingest_transcript()
+            self.assertEqual(seen, [False], "a request was sent under the lock")
+            self.assertEqual(len(self.signed_out_entries(mount)), 1)
+            self.assertFalse((self.home / "conditions.lock").exists(), "the lock was left behind")
+        (self.home / "conditions.json").unlink(missing_ok=True)
+        with self.subTest(case="a lock another process keeps fresh"):
+            self.plant_conditions_lock(keep_fresh_for=4)
+            mount, took = self.refused_capture()
+            self.assertEqual(self.signed_out_entries(mount), [], "the write went ahead")
+            self.assertGreater(took, 0.9, "the writer did not wait for the lock")
+            self.assertLess(took, 4.0, "the writer waited for the lock past its bound")
+            self.assertEqual(self.refused_status, cli.EXIT_API, "the exit code changed")
+            (self.home / "conditions.lock").unlink(missing_ok=True)
+        with self.subTest(case="a lock 6 seconds old"):
+            self.plant_conditions_lock(age=6)
+            mount, _ = self.refused_capture()
+            self.assertEqual(len(self.signed_out_entries(mount)), 1, "the lock was not taken over")
+            self.assertFalse((self.home / "conditions.lock").exists())
+        (self.home / "conditions.json").unlink(missing_ok=True)
+        with self.subTest(case="a lock 3 seconds old"):
+            self.plant_conditions_lock(age=3)
+            mount, _ = self.refused_capture()
+            self.assertEqual(self.signed_out_entries(mount), [], "a lock 3 seconds old was taken")
+            (self.home / "conditions.lock").unlink(missing_ok=True)
+
+    def test_a_mint_answered_with_a_token_leaves_conditions_json_alone_when_it_holds_no_entry(self):
+        """C-349, delete only when present. Drives a mint that succeeds over a file with no `signed_out` entry.
+
+        The file's bytes and its modification time stay, and no lock is taken.
+        """
+
+        mount = self.start()
+        self.record_level(mount)
+        path = self.home / "conditions.json"
+        path.write_text(json.dumps({"open": {}, "watch": {}}), encoding="utf-8")
+        old = time.time() - 1000
+        os.utime(path, (old, old))
+        before = path.read_bytes()
+        seen = []
+        script = mount.script[MINT]
+
+        def mint(body):
+            seen.append((self.home / "conditions.lock").exists())
+            return script
+
+        mount.script[MINT] = mint
+        code, _, err = self.ingest_transcript()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(seen, [False])
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(path.stat().st_mtime, old, "the file was rewritten")
+        self.assertFalse((self.home / "conditions.lock").exists())
 
 
 class MintRecordTests(CaptureMintTestCase):
@@ -3121,6 +3788,80 @@ class ConcurrentRunsTestCase(CaptureMintTestCase):
             time.sleep(0.02)
 
 
+class SignedOutRaceTests(ConcurrentRunsTestCase, ExpiryRoadTestCase):
+    """C-353, the race and its other order. `login`'s time and the entry's `read_at`.
+
+    The tests write `signed_in` into `config.json` where `login` would, which
+    is what the gate reads. `test_login.py` holds that `login` writes it.
+    """
+
+    def entries(self, mount: fakes.FakeMount) -> list:
+        try:
+            state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        host = urllib.parse.urlsplit(mount.url).netloc
+        return [v for k, v in (state.get("open") or {}).items() if host in k]
+
+    def sign_in_at(self, mount: fakes.FakeMount, when: float) -> None:
+        host = urllib.parse.urlsplit(mount.url).netloc
+        state = json.loads((self.home / "config.json").read_text(encoding="utf-8"))
+        state["signed_in"] = {host: when}
+        (self.home / "config.json").write_text(json.dumps(state), encoding="utf-8")
+
+    def test_a_signed_out_entry_from_a_hook_that_read_the_old_sign_in_is_ignored(self):
+        """C-353, the race. A hook reads the sign-in token and sends its mint, and `login` stores a new one.
+
+        The server then answers the held mint `401`, and the hook writes its
+        entry with a `read_at` earlier than `signed_in`. The next runs send
+        their mint, and none prints the signed-out line.
+        """
+
+        release, reached = threading.Event(), threading.Event()
+        mount = self.start()
+
+        def mint(body):
+            reached.set()
+            release.wait(30)
+            return refused_with("invalid_token")
+
+        mount.script[MINT] = mint
+        self.record_level(mount)
+        run = self.spawn("ingest", "--repo", REPO, "--session-id", SESSION,
+                         "--transcript", str(self.transcript))
+        self.assertTrue(reached.wait(30), "the hook's mint never reached the mount")
+        self.sign_in_at(mount, time.time())
+        release.set()
+        self.finish(run)
+        mount.script[MINT] = mint_answer()
+        for label, argv in (("upload", self.commands(REPO)["ingest"]),
+                            ("remember", self.commands(REPO)["remember"])):
+            with self.subTest(next_run=label):
+                self.shim.forget("semanticly", self.account(mount))
+                mount.requests.clear()
+                code, _, err = self.run_cli(argv)
+                self.assertEqual(len(self.mints(mount)), 1, err)
+                self.assertNotIn("Semantic.ly refused this computer's sign-in", err)
+        self.assertEqual(self.entries(mount), [], "an ignored entry stands after a locked write")
+
+    def test_a_refusal_of_a_sign_in_read_after_login_opens_an_entry_the_next_run_honours(self):
+        """C-353, the other order. A run that reads the token after `login` and is refused `401` writes a standing entry."""
+
+        mount = self.start({MINT: refused_with("invalid_token")})
+        self.record_level(mount)
+        self.sign_in_at(mount, time.time() - 5)
+        self.ingest_transcript()
+        entries = self.entries(mount)
+        self.assertEqual(len(entries), 1, "no `signed_out` entry was opened")
+        entry = entries[0]
+        host = urllib.parse.urlsplit(mount.url).netloc
+        signed_in = json.loads((self.home / "config.json").read_text(encoding="utf-8"))["signed_in"][host]
+        self.assertGreaterEqual(entry["read_at"], signed_in)
+        mount.requests.clear()
+        self.ingest_transcript()
+        self.assertEqual(mount.requests, [], "the next run sent a request")
+
+
 class ConcurrentMintTests(ConcurrentRunsTestCase):
     """Capture runs in their own processes, as PreCompact and SessionEnd start them together."""
 
@@ -3570,11 +4311,16 @@ class MintRefusalStopTests(CaptureMintTestCase):
                 self.assertIn(NO_REPO_TOKEN, err)
                 self.assertEqual(mount.requests, [], "a run after a refused mint sent a request")
 
-    def test_a_mint_refused_with_a_401_408_or_429_relays_it_writes_no_stop_and_the_next_run_mints(self):
-        """Drives `mint_or_stop` over each status of MINT_RETRY_STATUSES, then runs again."""
+    def test_a_mint_refused_with_a_401_or_408_writes_no_stop_and_the_next_run_sends_no_mint(self):
+        """C-267, changed by the owner's item 5. Drives `mint_or_stop` over a `401` and a `408`, then runs again.
 
-        for status, code_name in ((401, "invalid_token"), (408, "request_timeout"),
-                                  (429, "rate_limited")):
+        Neither writes a stop. After the `401` the next run sends no mint and
+        ends on `ac-cli-mint-signed-out`. After the `408` it sends none until
+        the wait ends, and ends on `ac-cli-mint-waiting-failed`. The `429`
+        subtest is C-263's.
+        """
+
+        for status, code_name in ((401, "invalid_token"), (408, "request_timeout")):
             with self.subTest(status=status):
                 refused = fakes.http_answer(status, {"error": {
                     "code": code_name, "message": f"Refused with {status}."}})
@@ -3583,21 +4329,25 @@ class MintRefusalStopTests(CaptureMintTestCase):
                 code, out, err = self.ingest_transcript()
                 self.assertNotEqual(code, 0, err)
                 self.assertEqual(out, "")
-                [line] = self.said(err)
-                self.assertIn(code_name, line)
+                self.assertIn(code_name, self.said(err)[0])
                 self.assertFalse(self.stops(mount), f"a {status} wrote a stop")
                 self.assertIsNone(self.held(mount))
                 self.assertEqual(self.ingest_arguments(mount), [])
 
                 mount.requests.clear()
-                code, _, err = self.ingest_transcript()
-                self.assertEqual(code, 0, err)
-                self.assertEqual(self.sequence(mount), ["mint", "ingest", "ingest"])
-                self.assertEqual(self.held(mount), REPO_SECRET)
-                self.shim.forget("semanticly", self.account(mount))
+                code, out, err = self.ingest_transcript()
+                self.assertEqual(mount.requests, [], "the next run sent a request")
+                if status == 401:
+                    self.assertEqual(self.said(err)[-1], MINT_SIGNED_OUT.format(repo=REPO))
+                else:
+                    self.assertEqual(self.said(err)[-1],
+                                     MINT_WAITING_FAILED.format(repo=REPO, minutes=5))
 
-    def test_a_mint_that_fails_with_a_5xx_or_a_reset_writes_no_stop_and_the_next_run_mints(self):
-        """Drives `request_repo_token` into a 503 and into a reset connection, then runs again."""
+    def test_a_mint_that_fails_with_a_5xx_or_a_reset_writes_no_stop_and_the_next_run_sends_no_mint(self):
+        """Drives `request_repo_token` into a 503 and into a reset connection, then runs again.
+
+        Each writes the wait, so the next run sends no mint and says why.
+        """
 
         unavailable = fakes.http_answer(503, {"error": {"code": "unavailable",
                                                         "message": "Try again."}})
@@ -3613,9 +4363,9 @@ class MintRefusalStopTests(CaptureMintTestCase):
 
                 mount.requests.clear()
                 code, _, err = self.ingest_transcript()
-                self.assertEqual(code, 0, err)
-                self.assertEqual(self.sequence(mount), ["mint", "ingest", "ingest"])
-                self.assertEqual(self.held(mount), REPO_SECRET)
+                self.assertEqual(mount.requests, [], "the next run sent a request")
+                self.assertEqual(self.said(err)[-1],
+                                 MINT_WAITING_FAILED.format(repo=REPO, minutes=5))
 
 
 class LocalChecksBeforeTheMintTests(CaptureMintTestCase):
