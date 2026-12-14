@@ -2355,6 +2355,41 @@ class IngestRefusalRoadTests(ExpiryRoadTestCase):
 
         self.check_stop_and_lock("ingest")
 
+    def test_a_hand_run_repo_prints_the_default_roads_line_without_its_second_sentence(self):
+        """C-356. Drives `ingest --repo` under an announced default, with no session named.
+
+        The short line ends at "from the keychain." in each of its three
+        forms. `login` is named once at most, and never on the refusal's line.
+        """
+
+        self.check_hand_run("ingest")
+
+    def test_an_ingest_prints_the_whole_line_where_the_cli_can_see_the_default_and_the_short_one_where_it_cannot(self):
+        """C-356. Drives `ingest --repo --session-id` over each state of the session's record.
+
+        A record that holds the repository under `org_default` keeps the whole
+        line. A record that is gone, and one that names another repository, give
+        the short line. A run with no `--repo` resolved the default itself.
+        """
+
+        self.check_session_record("ingest")
+        with self.subTest(tool="ingest", case="no --repo"):
+            self.check_resolved_default("ingest")
+
+    def test_a_sweep_under_default_prints_the_whole_line(self):
+        """C-356. Drives `ingest --sweep --under-default`, which a hook passes with its session."""
+
+        mount = self.default_mount([refused_with(EXPIRED_CODE), {}])
+        self.session_record(mount, "main-session")
+        sweep = self.home / "sweep"
+        sweep.mkdir()
+        (sweep / "sa.jsonl").write_text(json.dumps(row("sa-1", "user", "one")) + "\n",
+                                        encoding="utf-8")
+        before = len(self.shim.deletes())
+        self.run_cli(["ingest", "--repo", REPO, "--under-default", "--session-id", "main-session",
+                      "--sweep", str(sweep)])
+        self.assert_arm_line(self.last_err, EXPIRED_DEFAULT_LINE.format(repo=REPO), mount, before)
+
     def test_a_mint_refused_401_inside_the_arm_is_relayed_with_the_remedy_and_writes_no_stop(self):
         """G-e. Drives the arm's mint under the sign-in token, refused with each code.
 
