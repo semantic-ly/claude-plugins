@@ -1115,7 +1115,8 @@ class SignedOutMessageTests(DefaultTestCase):
         host = urllib.parse.urlsplit(self.origin).netloc
         now = time.time()
         (self.sem / "conditions.json").write_text(json.dumps({"open": {host: {
-            "opened_at": now, "told_at": None, "read_at": now}}}), encoding="utf-8")
+            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
+            encoding="utf-8")
 
     def test_a_token_kept_under_an_open_signed_out_gets_the_contracts_sentence(self):
         """Drives a start run whose `{}` call is refused under a held token, with `signed_out` open.

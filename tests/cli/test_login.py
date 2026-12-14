@@ -568,15 +568,18 @@ class LoginMintWaitAndSignedOutTests(LoginTestCase):
     def plant_open(self, read_at: float | None = None, **other) -> None:
         now = time.time()
         (self.home / "conditions.json").write_text(json.dumps({"open": {self.host(): {
-            "opened_at": now, "told_at": None,
-            "read_at": now if read_at is None else read_at}}, **other}), encoding="utf-8")
+            "signed_out": {"opened_at": now, "told_at": None,
+                           "read_at": now if read_at is None else read_at}}}, **other}),
+            encoding="utf-8")
 
     def open_entries(self) -> list:
         try:
             state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return []
-        return [v for k, v in (state.get("open") or {}).items() if self.host() in k]
+        scope = (state.get("open") or {}).get(self.host())
+        entry = scope.get("signed_out") if isinstance(scope, dict) else None
+        return [entry] if isinstance(entry, dict) else []
 
     def refused_mint(self, answer: dict) -> list:
         return [unscoped_answer(), answer]
@@ -628,7 +631,9 @@ class LoginMintWaitAndSignedOutTests(LoginTestCase):
             self.assertNotEqual(code, 0, err)
             self.assertIn("401 invalid_token", err)
             self.assertIn(LOGIN_REMEDY, err)
-            [entry] = self.open_entries()
+            entries = self.open_entries()
+            self.assertEqual(len(entries), 1, "no `signed_out` entry stands")
+            entry = entries[0]
             self.assertGreater(entry["read_at"], time.time() - 50, "the old entry stands")
             self.assertGreaterEqual(entry["read_at"], self.signed_in_time())
 
@@ -681,6 +686,23 @@ class LoginMintWaitAndSignedOutTests(LoginTestCase):
                 text = (self.home / "config.json").read_text(encoding="utf-8")
                 for secret in (UNSCOPED_SECRET, REPO_SECRET, JWT):
                     self.assertNotIn(secret, text)
+
+    def test_no_token_is_left_in_any_file_under_the_home_by_login(self):
+        """T1. Drives a `login --repo` that succeeds, then reads every file under the home.
+
+        `config.json` holds `signed_in` and no token. No file holds the sign-in
+        token, the repository's token or the AuthKit JWT.
+        """
+
+        self.login_mount(self.authkit())
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+        self.assertEqual(code, 0, err)
+        self.assertIn("signed_in", self.config())
+        for path in self.home.rglob("*"):
+            if path.is_file():
+                data = path.read_bytes()
+                for secret in (UNSCOPED_SECRET, REPO_SECRET, JWT):
+                    self.assertNotIn(secret.encode(), data, f"a token is in {path.name}")
 
     def test_login_deletes_nothing_without_the_lock(self):
         """C-349, `login`'s case. A lock another process keeps fresh makes `login` wait a second and leave the file be."""

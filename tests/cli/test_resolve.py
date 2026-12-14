@@ -1657,14 +1657,17 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
     def plant_open(self, mount: fakes.FakeMount) -> None:
         now = time.time()
         (self.home / "conditions.json").write_text(json.dumps({"open": {self.netloc(mount): {
-            "opened_at": now, "told_at": None, "read_at": now}}}), encoding="utf-8")
+            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
+            encoding="utf-8")
 
     def open_entries(self, mount: fakes.FakeMount) -> list:
         try:
             state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return []
-        return [v for k, v in (state.get("open") or {}).items() if self.netloc(mount) in k]
+        scope = (state.get("open") or {}).get(self.netloc(mount))
+        entry = scope.get("signed_out") if isinstance(scope, dict) else None
+        return [entry] if isinstance(entry, dict) else []
 
     def fresh(self, script: dict | None = None) -> fakes.FakeMount:
         """A default announced, with no token held, so the run would mint."""
@@ -1758,6 +1761,34 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
                 self.assertEqual(self.mints(mount), [], "the next start run sent a mint")
                 self.assertEqual(self.said(err), [plan().MINT_WAITING_FAILED.format(
                     repo=REPO, minutes=math.ceil((seconds - 5) / 60))])
+
+    def test_a_mint_answered_with_a_refused_redirect_or_an_unusable_answer_writes_the_wait(self):
+        """L1, the start run. Drives a mint answered `302` and one whose answer `http.client` cannot read.
+
+        Each writes the wait for 300 seconds with `wait_why` `failed`, reports
+        `unanswered`, and the next start run sends no mint and prints
+        `ac-cli-mint-waiting-failed`.
+        """
+
+        cases = {
+            "a refused redirect": fakes.http_answer(302, None, {"Location": "http://elsewhere.test/mint"}),
+            "an unusable answer": fakes.http_answer(201, {"repo": REPO},
+                                                    {"Transfer-Encoding": "chunked"}),
+        }
+        for name, answer in cases.items():
+            with self.subTest(answer=name):
+                mount = self.fresh({"POST /mcp/cli-token": answer})
+                line, _ = self.start(f"l1-{name}".replace(" ", "-"))
+                self.assertEqual(line["provision"]["status"], "unanswered")
+                end, why = self.wait_of(mount)
+                self.assertIsNotNone(end, "no wait was written")
+                self.assertAlmostEqual(end - time.time(), 300, delta=15)
+                self.assertEqual(why, "failed")
+                mount.requests.clear()
+                _, err = self.start(f"l1-again-{name}".replace(" ", "-"))
+                self.assertEqual(self.mints(mount), [], "the next start run sent a mint")
+                self.assertEqual(self.said(err), [plan().MINT_WAITING_FAILED.format(
+                    repo=REPO, minutes=5)])
 
     def test_a_mint_refused_401_opens_signed_out_and_no_hook_road_mints(self):
         """C-342, the start run. A `401` opens the entry, and a lookup refused `401` opens none.

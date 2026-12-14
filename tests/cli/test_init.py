@@ -814,14 +814,16 @@ class InitMintWaitAndSignedOutTests(InitTestCase):
     def plant_open(self) -> None:
         now = time.time()
         (self.home / "conditions.json").write_text(json.dumps({"open": {self.host(): {
-            "opened_at": now, "told_at": None, "read_at": now}}}), encoding="utf-8")
+            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
+            encoding="utf-8")
 
     def entry_stands(self) -> bool:
         try:
             state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return False
-        return any(self.host() in key for key in (state.get("open") or {}))
+        scope = (state.get("open") or {}).get(self.host())
+        return isinstance(scope, dict) and isinstance(scope.get("signed_out"), dict)
 
     def test_login_closes_signed_out_and_init_does_not_mint_through_it(self):
         """C-343, the `init` half. With the entry open and no token held, `init` sends its read and no mint.
