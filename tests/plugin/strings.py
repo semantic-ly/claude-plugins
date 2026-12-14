@@ -110,6 +110,26 @@ HOOK_LOG_EXPIRED_DEFAULT_HAND = (
     "so it was deleted from the keychain. Run `semanticly login`.",
 )
 
+# §5.2's `ac-hook-log-expired-default-hand-memory`, in the order alone, repo, plain.
+HOOK_LOG_EXPIRED_DEFAULT_HAND_MEMORY = (
+    "semanticly[memory]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain.",
+    "semanticly[memory]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login --repo=acme/support`.",
+    "semanticly[memory]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login`.",
+)
+
+# §5.2's `ac-hook-log-expired-default-hand-prompt`, in the order alone, repo, plain.
+HOOK_LOG_EXPIRED_DEFAULT_HAND_PROMPT = (
+    "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain.",
+    "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login --repo=acme/support`.",
+    "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login`.",
+)
+
 # §6.262 to §6.265. Sentence 12b is Task 15.13's 15-12b-after, and 12c is the fix round's H1.
 HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
           "fact on this connection's bound branch that nobody has reviewed.")

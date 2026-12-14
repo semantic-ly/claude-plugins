@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import unittest.mock
+import urllib.parse
 from pathlib import Path
 
 import contract
@@ -33,6 +34,7 @@ from test_ingest import (
     LOGIN_REMEDY,
     MINT,
     OLD_SECRET,
+    USERNAME,
     CaptureMintTestCase,
     ConcurrentRunsTestCase,
     ExpiryRoadTestCase,
@@ -885,6 +887,83 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
         self.check_session_record("recall")
         with self.subTest(tool="recall", case="no --repo"):
             self.check_resolved_default("recall")
+
+    def hand_run_with(self, keys: dict[str, str]) -> None:
+        """A hand-run `recall --repo` whose `announced.json` holds `keys`, which the run reads."""
+
+        mount = self.default_mount([refused_with(EXPIRED_CODE), {}])
+        self.announce_keys(mount, {key.format(own=self.account_key(mount),
+                                              host=urllib.parse.urlsplit(mount.url).netloc,
+                                              name=USERNAME): at
+                                   for key, at in keys.items()})
+        before = len(self.shim.deletes())
+        self.run_cli(self.commands(REPO)["recall"])
+        self.arm = (mount, before)
+
+    OWN, OLDER, NEWER_AT = "2026-11-26T18:04:11Z", "2026-11-20T09:00:00Z", "2026-12-01T10:00:00Z"
+
+    def test_a_newer_entry_of_another_name_another_host_or_another_port_is_no_newer_default(self):
+        """C-356, statement 139. Drives a hand-run `recall` over entries it must not read.
+
+        The run reads the entries of its sign-in name and API host alone. A
+        later entry for another name, another host, or the same host on
+        another port leaves the short line without a remedy.
+        """
+
+        others = {
+            "another sign-in name": "someone@{host}:acme/docs",
+            "another host": "{name}@elsewhere.test:8443:acme/docs",
+            "another port": "{name}@127.0.0.1:1:acme/docs",
+        }
+        for name, key in others.items():
+            with self.subTest(entry=name):
+                self.hand_run_with({"{own}": self.OWN, key: self.NEWER_AT})
+                mount, before = self.arm
+                self.assert_arm_line(self.last_err, HAND_ALONE, mount, before)
+
+    def test_the_newer_default_check_does_not_read_another_port_of_a_host_with_no_port(self):
+        """C-356, statement 139. Calls `newer_default_announced` for an API URL with no port.
+
+        No mount serves port 80, so the run cannot be driven end to end. The
+        prefix of the run's account ends at the host, so an entry for the same
+        host on port 8443 must not read as an entry of this host. A control
+        entry on the host itself does count.
+        """
+
+        os.environ["SEMANTICLY_API_URL"] = "http://api.example"
+        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}),
+                                               encoding="utf-8")
+        cfg = cli.Config("http://api.example")
+
+        def announced(**newer: str) -> None:
+            entries = {f"{USERNAME}@api.example:{REPO}": {"at": self.OWN}}
+            entries.update({key: {"at": self.NEWER_AT} for key in newer.values()})
+            (self.home / "announced.json").write_text(json.dumps({"announced": entries}),
+                                                      encoding="utf-8")
+
+        announced(port=f"{USERNAME}@api.example:8443:acme/docs")
+        self.assertFalse(cli.newer_default_announced(cfg, REPO))
+        announced(host=f"{USERNAME}@api.example:acme/docs")
+        self.assertTrue(cli.newer_default_announced(cfg, REPO))
+
+    def test_an_announced_time_that_does_not_parse_counts_as_the_oldest(self):
+        """C-356, statement 139. Drives a hand-run `recall` over each side of the comparison.
+
+        The run's own entry with no usable `at` is older than any other entry,
+        so the remedy prints. Another entry with no usable `at` is older than
+        the run's own, and an equal `at` is no newer, so neither prints one.
+        """
+
+        cases = {
+            "the run's own at does not parse": ("not a time", self.NEWER_AT, HAND_PLAIN),
+            "another entry's at does not parse": (self.OWN, "not a time", HAND_ALONE),
+            "the two are equal": (self.OWN, self.OWN, HAND_ALONE),
+        }
+        for name, (own, other, expected) in cases.items():
+            with self.subTest(case=name):
+                self.hand_run_with({"{own}": own, "{name}@{host}:acme/docs": other})
+                mount, before = self.arm
+                self.assert_arm_line(self.last_err, expected, mount, before)
 
     def test_a_recall_whose_resend_is_refused_too_prints_the_short_line_ahead_of_it_with_no_remedy(self):
         """C-356. Drives a hand-run `recall` whose resend under the sign-in token is refused.

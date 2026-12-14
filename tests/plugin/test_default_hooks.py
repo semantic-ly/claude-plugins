@@ -30,6 +30,8 @@ from proof import (
 from strings import (
     CAPTURE_OFF,
     HOOK_LOG_EXPIRED_DEFAULT_HAND,
+    HOOK_LOG_EXPIRED_DEFAULT_HAND_MEMORY,
+    HOOK_LOG_EXPIRED_DEFAULT_HAND_PROMPT,
     ROW_14,
     ROW_15,
     ROW_17,
@@ -99,17 +101,16 @@ class RecordHooks(ProofTestCase):
 class ExpiredDefaultTests(RecordHooks):
     """C-356's hook-log rows. The hook's run finds its session record gone when the arm reads it."""
 
-    def test_a_capture_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
-        """Drives `ingest.sh` under a default whose token the server refuses as expired.
+    def check_rows(self, hook: str, rows: tuple[str, ...], **fire) -> None:
+        """Run `hook` under a default whose token the server refuses once as expired.
 
         The record is deleted as the refused request arrives, so the CLI cannot
-        see that the repository came from a default. The log's one line is the
-        short line, with the remedy when a newer default is announced.
+        see that the repository came from a default. The hook's one log line is
+        the short line, with the remedy when a newer default is announced.
         """
 
-        forms = ("alone", "repo", "plain")
-        for form, expected in zip(forms, HOOK_LOG_EXPIRED_DEFAULT_HAND):
-            with self.subTest(form=form):
+        for form, expected in zip(("alone", "repo", "plain"), rows):
+            with self.subTest(hook=hook, form=form):
                 self.reset()
                 self.ready()
                 entries = json.loads((self.sem / "announced.json").read_text(encoding="utf-8"))
@@ -122,15 +123,34 @@ class ExpiredDefaultTests(RecordHooks):
                     (self.sem / "mint-times.json").write_text(json.dumps({"minted": {
                         cli.keychain_account(REPO, self.origin): time.time() - 7200}}),
                         encoding="utf-8")
+                seen = []
 
                 def refused(arguments):
+                    if seen:
+                        return {}
+                    seen.append(True)
                     self.record_path().unlink(missing_ok=True)
                     return fakes.http_answer(401, {"error": {
                         "code": "token_expired", "message": "The token has expired."}})
 
                 self.mount.script["initialize"] = refused
-                result = self.fire("ingest", event="SessionEnd")
+                result = self.fire(hook, **fire)
                 self.assertEqual(result.stderr.strip(), expected)
+
+    def test_a_capture_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `ingest.sh`."""
+
+        self.check_rows("ingest", HOOK_LOG_EXPIRED_DEFAULT_HAND, event="SessionEnd")
+
+    def test_the_memory_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `memory.sh`, which writes the run's last line after its own prefix."""
+
+        self.check_rows("memory", HOOK_LOG_EXPIRED_DEFAULT_HAND_MEMORY, event="SessionEnd")
+
+    def test_the_prompt_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `prompt-recall.sh`. The recall goes again under the sign-in and is answered."""
+
+        self.check_rows("prompt", HOOK_LOG_EXPIRED_DEFAULT_HAND_PROMPT)
 
 
 class PromptTests(RecordHooks):

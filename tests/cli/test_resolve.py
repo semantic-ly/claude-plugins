@@ -1344,6 +1344,13 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             "503": fakes.http_answer(503, {"error": {"code": "internal", "message": "Oops."}}),
             "a dropped connection": fakes.reset(),
             "an answer with no token": fakes.http_answer(201, {"repo": REPO}),
+            "a redirect": fakes.http_answer(302, None, {"Location": "http://elsewhere.test/mint"}),
+
+            # A chunked answer whose body is no chunk stream raises an `HTTPException`,
+            # which the CLI words as an unusable API URL.
+
+            "an unusable answer": fakes.http_answer(201, {"repo": REPO},
+                                                    {"Transfer-Encoding": "chunked"}),
         }
         for group in ("a re-mint", "a first mint"):
             for name, answer in failures.items():

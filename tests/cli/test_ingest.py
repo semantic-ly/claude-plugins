@@ -1846,6 +1846,19 @@ class ExpiryRoadTestCase(CaptureMintTestCase):
         if form == "repo":
             self.mint_times(mount, time.time() - 7200)
 
+    def announce_keys(self, mount: fakes.FakeMount, keys: dict[str, str]) -> None:
+        """`announced.json` holding exactly `keys`, each as `account:repo` with its `at`."""
+
+        entry = {"statements": 1, "variant": "write"}
+        (self.home / "announced.json").write_text(json.dumps({"announced": {
+            key: {"at": at, **entry} for key, at in keys.items()}}), encoding="utf-8")
+        (self.home / "mint-times.json").unlink(missing_ok=True)
+
+    def account_key(self, mount: fakes.FakeMount, repo: str = REPO) -> str:
+        """The key `login` writes for `repo` under this sign-in name and API host."""
+
+        return f"{USERNAME}@{urllib.parse.urlsplit(mount.url).netloc}:{repo}"
+
     def default_mount(self, initialize, form: str = "alone", *,
                       resolved: object = ORG_DEFAULT) -> fakes.FakeMount:
         """A default announced in the form `form`, with no `.semanticly` and its token held."""
