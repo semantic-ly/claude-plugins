@@ -551,9 +551,9 @@ class RecallExpiryTests(RecallExpiryTestCase):
     def test_an_expired_recall_under_a_file_re_mints_and_recalls_once_more(self):
         """C-253. Drives `cmd_recall` around the refused `initialize` into the expiry arm.
 
-        The first session opens under the old token and is refused, the mint's
-        own lookup opens the second, and the recall opens the third under the
-        new token, so the query goes once.
+        The first session opens under the old token and is refused. The mint
+        sends no read ahead of it, so the recall opens the second under the new
+        token, and the query goes once.
         """
 
         mount = self.start({"initialize": self.expiries(True, False)})
@@ -564,8 +564,8 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(self.initialize_bearers(mount),
-                         [f"Bearer {OLD_SECRET}", f"Bearer {UNSCOPED_SECRET}",
-                          f"Bearer {REPO_SECRET}"])
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        self.assertEqual(self.sequence(mount), ["mint", "recall"])
         [recall] = self.recalls(mount)
         self.assertEqual(recall["bearer"], f"Bearer {REPO_SECRET}")
         self.assertEqual(recall["arguments"]["query"], "refunds")
@@ -599,7 +599,7 @@ class RecallExpiryTests(RecallExpiryTestCase):
     def test_a_second_expiry_in_one_run_is_relayed(self):
         """C-258. Drives the arm twice in one `recall`. It runs once and never loops."""
 
-        mount = self.start({"initialize": self.expiries(True, False, True)})
+        mount = self.start({"initialize": self.expiries(True, True)})
         self.hold(mount, OLD_SECRET)
         code, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
         self.assertEqual((code, out), (cli.EXIT_API, ""), err)

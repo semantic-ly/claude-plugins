@@ -1139,6 +1139,8 @@ class CaptureMintTestCase(DefaultTestCase):
             MINT: mint_answer(),
             "recall": fakes.tool_result("", {"lines": [], "text": "", "level": "write"}),
             "ingest": [cursor_answer(None), fakes.tool_result("Accepted.", ACCEPTED)],
+            "remember": fakes.tool_result("F-9 fact:f9f9f9", {
+                "written": [{"id": "F-9", "sha": "f9f9f9"}], "branch": "agent/claude-code/ci"}),
             **(script or {}),
         }, resolved=resolved, repo_token=repo_token)
         if bind is not None:
@@ -2035,11 +2037,15 @@ class ExpiryRoadTestCase(CaptureMintTestCase):
                 self.assertEqual(self.mints(mount), [], "a mint was sent")
 
     def check_second_expiry(self, tool: str) -> None:
-        """A second expiry after the arm's re-mint ends on the floor's line, or on the arm's own."""
+        """A second expiry after the arm's re-mint ends on the floor's line, or on the arm's own.
+
+        The arm's mint sends no read ahead of it, so the run opens one session
+        for the refused call and one for the call sent again.
+        """
 
         refused = refused_with(EXPIRED_CODE)
         with self.subTest(tool=tool, record="written"):
-            mount = self.road(FILE_ROAD, [refused, {}, refused])
+            mount = self.road(FILE_ROAD, [refused, refused])
             code, out, err = self.run_cli(self.commands(REPO)[tool])
             self.assertEqual((code, out), (cli.EXIT_API, ""), err)
             said = self.said(err)
@@ -2055,7 +2061,7 @@ class ExpiryRoadTestCase(CaptureMintTestCase):
 
             (self.home / "mint-times.json").unlink()
             (self.home / "mint-times.json").mkdir()
-            mount = self.road(FILE_ROAD, [refused, {}, refused])
+            mount = self.road(FILE_ROAD, [refused, refused])
             code, out, err = self.run_cli(self.commands(REPO)[tool])
             self.assertEqual((code, out), (cli.EXIT_API, ""), err)
             self.assertEqual(self.said(err), [refusal_text(EXPIRED_CODE),
