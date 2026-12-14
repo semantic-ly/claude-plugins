@@ -59,4 +59,8 @@ repository and the branch themselves, either at that console link or by
 running `semanticly init` in their own terminal, outside Claude Code. A `!`
 command inside Claude Code does not count, because there `login` and `init`
 bind nothing and turn no default on. Never choose either for them, and
-never write or change a `.semanticly` file yourself.
+never write or change a `.semanticly` file yourself. A line that names
+`SEMANTICLY_TOKEN` gives its step to the person who set that variable, so
+relay it, and never unset, change or work around the variable yourself.
+A line that names this computer's keychain gives its step to the person, so
+relay it, and never read, change, unlock or delete a keychain entry yourself.

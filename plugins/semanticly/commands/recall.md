@@ -60,5 +60,9 @@ so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
 do not take that step yourself. The step needs the person's own terminal,
 outside Claude Code. A `!` command inside Claude Code does not count, because
-there `login` and `init` bind nothing and turn no default on.
+there `login` and `init` bind nothing and turn no default on. A line that
+names `SEMANTICLY_TOKEN` gives its step to the person who set that variable,
+so relay it, and never unset, change or work around the variable yourself.
+A line that names this computer's keychain gives its step to the person, so
+relay it, and never read, change, unlock or delete a keychain entry yourself.
 When nothing matches, say so instead of answering from the conversation.
