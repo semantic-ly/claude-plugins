@@ -117,6 +117,8 @@ LOG_ROWS = {
     "read": "this session holds `read` on `{repo}`; nothing captured",
     "foreign": "this session started under another repository than `{repo}`; nothing captured",
     "no_token": "this machine holds no token for `{repo}`; nothing captured",
+    "no_token_held": ("session start found no usable token for `{repo}` on this machine; "
+                      "nothing captured"),
     "no_fresh_record": ("session start left no fresh record for this session within {seconds} "
                         "seconds; nothing swept"),
     "aged": ("this session's record is more than 7 days old, so nothing is sent until its next "
@@ -240,7 +242,7 @@ def answer_for(row: str = "", **fields) -> dict:
     """An answer that sends nothing. `row` names its log row, and the fields override the rest."""
 
     return {"repo": "", "send": False, "basis": "none", "level": "", "foreign": False,
-            "why": row, "provision": None, "row": row, "note": "", **fields}
+            "why": row, "provision": None, "row": row, "note": "", "token_held": None, **fields}
 
 
 def start_answer(cli, found: dict) -> dict | None:
@@ -262,7 +264,8 @@ def start_answer(cli, found: dict) -> dict | None:
     answer = answer_for(
         repo=repo, send=True, basis=basis, provision=provision,
         level=found.get("level") if found.get("level") in cli.LEVELS else "",
-        foreign=basis != "file" and isinstance(origin, str) and origin != repo)
+        foreign=basis != "file" and isinstance(origin, str) and origin != repo,
+        token_held=found.get("token_held") if isinstance(found.get("token_held"), bool) else None)
     if basis == "file":
         return answer
     if found.get("announced") is not True or (provision or {}).get("status") == "unannounced":
@@ -373,8 +376,10 @@ def decide(cli, record: dict, mode: str) -> dict:
     """The answer a session record gives a hook, by the rules of §6.12, §6.41 and §6.43.
 
     Rows are checked in the order unannounced, failed, then the rows of a
-    capture hook or the sweep. A sweep passes a foreign session on, because
-    the CLI passes over its transcript.
+    capture hook or the sweep. Those are read, foreign, `no_token_held`,
+    `no_token` and pending. A sweep passes a foreign session on, because the
+    CLI passes over its transcript. Only a `token_held` of false holds a
+    capture back. True, null and no key send as before.
     """
 
     repo = record.get("repo")
@@ -385,6 +390,7 @@ def decide(cli, record: dict, mode: str) -> dict:
     answer = answer_for(repo=repo, send=False, basis=record["basis"],
                         level=level if level in cli.LEVELS else "",
                         foreign=record.get("origin") != repo,
+                        token_held=record.get("token_held"),
                         provision={"branch": None, "message": None, "status": provision})
     if provision == "unannounced" or cli.announced_entry(repo, level) is None:
         answer["row"] = "unannounced"
@@ -395,6 +401,8 @@ def decide(cli, record: dict, mode: str) -> dict:
             answer["row"] = "read"
         elif answer["foreign"] and mode == "capture":
             answer["row"] = "foreign"
+        elif record.get("token_held") is False:
+            answer["row"] = "no_token_held"
         elif provision == "no_token":
             answer["row"] = "no_token"
         elif provision != "pending":
@@ -538,6 +546,7 @@ def context_line(cli, answer: dict, transcript: str, until: float = float("inf")
         "prompt_recall": cli.prompt_recall_setting()[0],
         "provision": answer["provision"],
         "repo": repo,
+        "token_held": answer.get("token_held"),
         "why": answer["why"],
     }, sort_keys=True)
 

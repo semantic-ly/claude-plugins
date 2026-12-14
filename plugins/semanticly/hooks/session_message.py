@@ -170,7 +170,8 @@ def default_output(ctx: dict, body: object) -> dict:
     level = ctx.get("level")
     asked_read = isinstance(body, dict) and body.get("level") == "read"
     uploads = (level in ("write", "admin") and not asked_read and capture_on
-               and not ctx.get("foreign") and status != "no_token")
+               and not ctx.get("foreign") and status != "no_token"
+               and ctx.get("token_held") is True)
     if uploads:
         variant, upload_parts = ("variant 1" if recall_on else "variant 3"), [say("memory", ctx)]
     else:
