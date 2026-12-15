@@ -2411,11 +2411,13 @@ class KeychainCapTests(RecordTestCase):
     person_started = SecondFixRoundTests.person_started
     refuse_dir = FailClosedAfterTheArmTests.refuse_dir
 
-    def hang_in_the_step(self) -> None:
+    def hang_in_the_step(self, locked: bool = False) -> None:
         """Every keychain call inside the record's write or the fail-closed delete hangs, as a keychain that never answers.
 
         A call waits out its bound as `run_keychain_tool` does. The cap and
-        the tool's own limit are lowered for the test.
+        the tool's own limit are lowered for the test. With `locked`, each
+        such call answers at once as a locked keychain does instead: it exits
+        1 and the entry stays.
         """
 
         inside = [0]
@@ -2425,6 +2427,8 @@ class KeychainCapTests(RecordTestCase):
         def tool(argv, stdin, deadline=None):
             if not inside[0]:
                 return real_tool(argv, stdin, deadline)
+            if locked:
+                return subprocess.CompletedProcess(argv, 1, "", "User interaction is not allowed.")
             left = cli.KEYCHAIN_TIMEOUT if deadline is None else min(
                 cli.KEYCHAIN_TIMEOUT, deadline - time.monotonic())
             if left <= 0:
@@ -2557,3 +2561,151 @@ class KeychainCapTests(RecordTestCase):
 
         self.assertGreaterEqual(cli.FAIL_CLOSED_PERSON_CAP - cli.KEYCHAIN_TIMEOUT, 10)
         self.assertLess(cli.RECALL_DEADLINE + cli.FAIL_CLOSED_PERSON_CAP + 10, 120)
+
+
+class FourthFixRoundTests(RecordTestCase):
+    """C-357, Task 4.1's fourth fix round (the owner's answers of 2026-12-15 on the reviews of `613454b`).
+
+    `privacy-auditor`'s L1, Info 1 and Info 3. The keychain line ends a start
+    run the person started, which reports `unanswered`. The arm's own deletes
+    read back strictly. A locked keychain prints nothing new, and the gate's
+    line follows the keychain line where the floor's does not.
+    """
+
+    SLOW = KeychainCapTests.SLOW
+    CAP = KeychainCapTests.CAP
+    TOOL_LIMIT = KeychainCapTests.TOOL_LIMIT
+    PROVISION = StartRunFailClosedTests.PROVISION
+    REFUSED = StartRunFailClosedTests.REFUSED
+    DELETED = "deleted from the keychain"
+
+    hook_started = SecondFixRoundTests.hook_started
+    person_started = SecondFixRoundTests.person_started
+    refuse_dir = FailClosedAfterTheArmTests.refuse_dir
+    hang_in_the_step = KeychainCapTests.hang_in_the_step
+    no_arm = KeychainCapTests.no_arm
+
+    def test_the_keychain_line_ends_a_start_run_the_person_started(self):
+        """L1. A hand-run start run whose record cannot be written and whose keychain does not answer in the step.
+
+        The keychain line is the run's one line, with the `--repo` remedy
+        where a stop leaves no run to replace the token, and the run reports
+        `unanswered`, whatever status the delete would have reported.
+        """
+
+        self.person_started()
+        self.hang_in_the_step()
+        with self.subTest(gate="an open signed_out"):
+            mount = self.under_default({self.PROVISION: self.REFUSED}, held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_signed_out(mount)
+            self.refuse_dir()
+            line, err = self.start_run("slow-signed-out")
+            self.assertEqual(line["provision"]["status"], "unanswered", err)
+            self.assertEqual(self.said(err), [self.SLOW])
+        with self.subTest(gate="a stop another run wrote"):
+            holder: dict = {}
+
+            def refused(body):
+                self.plant_stop(holder["mount"])
+                return self.REFUSED
+
+            holder["mount"] = mount = self.under_default({self.PROVISION: refused}, held=OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.refuse_dir()
+            line, err = self.start_run("slow-stop")
+            self.assertEqual(line["provision"]["status"], "unanswered", err)
+            self.assertEqual(self.said(err), [f"{self.SLOW} {REMEDY_REPO.format(repo=REPO)}"])
+
+    def fail_read_back(self) -> None:
+        """Every delete exits 0 and keeps the entry, and every keychain read after a delete fails as a locked keychain's does."""
+
+        self.shim.answer_delete(0, keep=True)
+        real_tool, deleted = cli.run_keychain_tool, [False]
+
+        def tool(argv, stdin, deadline=None):
+            if deleted[0] and ("find-generic-password" in argv or "lookup" in argv):
+                return subprocess.CompletedProcess(argv, 1, "", "User interaction is not allowed.")
+            done = real_tool(argv, stdin, deadline)
+            if "delete-generic-password" in argv or "clear" in argv:
+                deleted[0] = True
+            return done
+
+        patcher = unittest.mock.patch.object(cli, "run_keychain_tool", tool)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_an_arms_delete_whose_read_back_fails_does_not_say_the_token_was_deleted(self):
+        """Info 1, `renewed_start_token`. The default road's arm in the start run, with a read-back a locked keychain fails.
+
+        The token is still in the keychain, so no line says it was deleted,
+        and no new token is requested.
+        """
+
+        mount = self.under_default({self.PROVISION: self.REFUSED}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.fail_read_back()
+        line, err = self.start_run("read-back-start")
+        self.assertNotIn(self.DELETED, err)
+        self.assertEqual(self.mints(mount), [], err)
+        self.assertEqual(self.shim.entries().get(("semanticly", self.account(mount))), OLD_SECRET)
+
+    def test_a_remembers_arm_whose_read_back_fails_does_not_say_the_token_was_deleted(self):
+        """Info 1, `renewed_after_expiry`. The default road's arm in a `remember`, with a read-back a locked keychain fails."""
+
+        mount = self.under_default({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")},
+                                   held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.fail_read_back()
+        with expiry_codes(EXPIRED_CODE):
+            code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertNotIn(self.DELETED, err)
+        self.assertNotEqual(code, 0, err)
+        self.assertEqual(self.mints(mount), [], err)
+
+    def test_a_locked_keychain_in_the_step_prints_nothing_new(self):
+        """Info 3. In a run the person started, the step's keychain answers as a locked one does, at once.
+
+        That is no timeout, so neither the keychain line nor the unrecorded
+        line prints, and the token stays, as the double fault of §14.3.
+        """
+
+        self.person_started()
+        self.refuse_dir()
+        self.hang_in_the_step(locked=True)
+        mount = self.no_arm(True)
+        with expiry_codes(EXPIRED_CODE):
+            code, _, err = self.run_cli(self.argv("remember"))
+        self.assertNotIn(self.SLOW, err)
+        self.assertNotIn(S.REFUSED_UNRECORDED[0].format(repo=REPO), err)
+        self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_the_gate_line_follows_the_keychain_line_and_the_floor_line_does_not(self):
+        """Info 3. `end_arm` under an open `signed_out`, and inside the floor, in a run the person started.
+
+        The signed-out line follows the keychain line. Inside the floor the
+        keychain line is the last, with no floor line after it.
+        """
+
+        self.person_started()
+        self.refuse_dir()
+        self.hang_in_the_step()
+        refusal = fakes.refusal(EXPIRED_CODE, "The token has expired.")
+        with self.subTest(gate="an open signed_out"):
+            mount = self.start({"remember": refusal})
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 7200)
+            self.plant_signed_out(mount)
+            with expiry_codes(EXPIRED_CODE):
+                code, _, err = self.run_cli(self.argv("remember"))
+            said = self.said(err)
+            self.assertEqual(said[-2:], [self.SLOW, cli.MINT_SIGNED_OUT.format(repo=REPO)], err)
+        with self.subTest(gate="inside the floor"):
+            mount = self.start({"remember": refusal})
+            self.hold(mount, OLD_SECRET)
+            self.stamp(mount, time.time() - 60)
+            with expiry_codes(EXPIRED_CODE):
+                code, _, err = self.run_cli(self.argv("remember"))
+            said = self.said(err)
+            self.assertEqual(said[-1], self.SLOW, err)
+            self.assertNotIn("which is abnormal", err)
