@@ -282,14 +282,23 @@ class RecordWriteTests(RecordTestCase):
         for name, stamp in cases.items():
             with self.subTest(file=name):
                 (self.home / "mint-times.json").unlink(missing_ok=True)
-                if stamp == "garbage":
-                    (self.home / "mint-times.json").write_text("{not json", encoding="utf-8")
-                    mount = self.start({"remember": SCOPE_REFUSAL})
-                    self.hold(mount, OLD_SECRET)
-                    with expiry_codes(EXPIRED_CODE, "missing_scope"):
-                        self.run_cli(self.argv("remember"))
-                else:
-                    mount = self.refuse_remember(stamp=stamp)
+                (self.home / "mint.lock").unlink(missing_ok=True)
+
+                # A token with no time is replaced at once, and the resend's refusal
+                # is recorded against the new time. A lock another run holds keeps
+                # the arm from its delete, so the first record is the one left.
+
+                self.plant_lock()
+                with mint_deadline(1.0):
+                    if stamp == "garbage":
+                        (self.home / "mint-times.json").write_text("{not json", encoding="utf-8")
+                        mount = self.start({"remember": SCOPE_REFUSAL})
+                        self.hold(mount, OLD_SECRET)
+                        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+                            self.run_cli(self.argv("remember"))
+                    else:
+                        mount = self.refuse_remember(stamp=stamp)
+                (self.home / "mint.lock").unlink(missing_ok=True)
                 record = self.record(mount)
                 self.assertIsNotNone(record, "no record was written")
                 self.assertIsNone(record["minted"])
@@ -393,14 +402,17 @@ class RecordGateTests(RecordTestCase):
         code, _, err = self.run_cli(self.argv(call))
         return code, err
 
-    def assert_held(self, mount: fakes.FakeMount, call: str, *tail: str) -> None:
-        """The call sent nothing, printed the held line and what follows it, and exited 1."""
+    def unread_line(self, call: str) -> str:
+        return S.REFUSED_UNREAD[1 if call == "remember" else 0].format(repo=REPO)
+
+    def assert_held(self, mount: fakes.FakeMount, call: str, *tail: str, line: str | None = None) -> None:
+        """The call sent nothing, printed the held line (or `line`) and what follows it, and exited 1."""
 
         before = len(self.shim.deletes())
         code, err = self.run_call(mount, call)
         self.assertEqual(code, cli.EXIT_API, err)
         self.assertEqual(mount.requests, [], f"the {call} sent a request")
-        self.assertEqual(self.said(err), [self.held_line(call), *tail], err)
+        self.assertEqual(self.said(err), [line or self.held_line(call), *tail], err)
         self.assertEqual(len(self.shim.deletes()), before, "a token was deleted")
         self.assertEqual(self.held(mount), OLD_SECRET)
 
@@ -490,10 +502,16 @@ class RecordGateTests(RecordTestCase):
                 self.assertNotIn("refused the token this computer holds", err)
 
     def test_a_record_with_no_mint_time_stands_by_derived_statements_151_and_155(self):
-        """C-345. `minted` null holds with no account time, and with a time no later than `at`. A later time ends it."""
+        """C-345. `minted` null stands with no account time, and with a time no later than `at`. A later time ends it.
+
+        A token with no time counts as old (statements 125 and 134), so while
+        the record stands nothing goes under it and the arm replaces it, and
+        the call goes once under the new token. A time 100 seconds old is inside
+        the floor, so the token is kept and the call is held.
+        """
 
         now = time.time()
-        for name, stamp, expected in (("no time for the account", None, "held"),
+        for name, stamp, expected in (("no time for the account", None, "replaced"),
                                       ("a time before `at`", now - 100, "held"),
                                       ("a time after `at`", now + 100, "goes")):
             with self.subTest(account_time=name):
@@ -504,11 +522,20 @@ class RecordGateTests(RecordTestCase):
                 self.plant_record(mount, minted=None, at=now)
                 if expected == "held":
                     self.assert_held(mount, "remember")
+                elif expected == "replaced":
+                    self.run_call(mount, "remember")
+                    self.assertEqual(self.under(mount, OLD_SECRET), [], "a request went under the old token")
+                    self.assertEqual(len(self.mints(mount)), 1)
+                    self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {REPO_SECRET}"])
                 else:
                     self.assert_goes(mount, "remember")
 
     def test_a_record_does_not_lapse_by_age_while_it_stands(self):
-        """C-345, by A38. A record 31 days old whose `minted` matches holds each call, and so does one that names another account."""
+        """C-345, by A38. A record 31 days old whose `minted` matches holds each call.
+
+        One that names another account counts as unread by statement 148's case
+        4, so it holds each call and prints `ac-cli-refused-unread`.
+        """
 
         old = time.time() - 31 * 86400
         for call in self.CALLS:
@@ -516,7 +543,7 @@ class RecordGateTests(RecordTestCase):
                 self.assert_held(self.held_road(at=old), call)
             with self.subTest(call=call, record="another account"):
                 mount = self.held_road(account="elsewhere.example:acme/support")
-                self.assert_held(mount, call)
+                self.assert_held(mount, call, line=self.unread_line(call))
 
     def test_a_record_that_does_not_stand_is_deleted_by_the_next_run_that_reads_it(self):
         """C-345. A record 31 days old whose usable `minted` differs from the account's time is deleted, and the call goes."""
@@ -841,7 +868,8 @@ class RememberNotSentTests(RecordTestCase):
         for form, expected in self.HAND_FORMS.items():
             with self.subTest(row=8, form=form):
                 mount = self.under_default(held=OLD_SECRET, form=form)
-                self.stamp(mount, time.time() - 7200)
+                if form != "plain":
+                    self.stamp(mount, time.time() - 7200)
                 self.plant_record(mount)
                 code, said = self.run_remember(mount, "--repo", REPO)
                 self.assertEqual((code, said), (cli.EXIT_API, [self.UNSAVED, expected]))
@@ -849,7 +877,8 @@ class RememberNotSentTests(RecordTestCase):
                 mount = self.under_default(
                     {"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")},
                     held=OLD_SECRET, form=form)
-                self.stamp(mount, time.time() - 7200)
+                if form != "plain":
+                    self.stamp(mount, time.time() - 7200)
                 code, said = self.run_remember(mount, "--repo", REPO)
                 self.assertEqual(said, [self.UNSAVED, self.EXPIRED_TOOL_ERROR, expected])
         with self.subTest(row=12):
@@ -1326,12 +1355,13 @@ class InitUnderARecordTests(InitTestCase):
 
     def hold_with_a_record(self, age: float) -> None:
         cli.keychain_set(REPO, OLD_SECRET)
+        minted = time.time() - age
         (self.home / "mint-times.json").write_text(json.dumps({"minted": {
-            self.account(): time.time() - age}}), encoding="utf-8")
+            self.account(): minted}}), encoding="utf-8")
         name = hashlib.sha256(self.account().encode()).hexdigest()[:32]
         (self.home / "refused").mkdir(exist_ok=True)
         (self.home / "refused" / f"{name}.json").write_text(json.dumps({
-            "account": self.account(), "minted": time.time() - age, "code": "missing_scope",
+            "account": self.account(), "minted": minted, "code": "missing_scope",
             "carried": True, "at": time.time()}), encoding="utf-8")
 
     def test_init_mints_before_it_reads_a_branch_while_a_record_stands(self):
@@ -1581,7 +1611,11 @@ class UnreadStateTests(RecordTestCase):
         return data
 
     def test_a_record_that_reads_stands_while_mint_times_does_not_read(self):
-        """C-357, statement 151. Each kind of unreadable `mint-times.json` leaves the record standing."""
+        """C-357, statement 151. Each kind of unreadable `mint-times.json` leaves the record standing.
+
+        Nothing goes under the old token. It has no usable time, so the arm
+        replaces it and the call goes once under the new one.
+        """
 
         for how in self.HOWS:
             for call in ("remember", "document"):
@@ -1593,8 +1627,14 @@ class UnreadStateTests(RecordTestCase):
                     self.plant_level()
                     mount.requests.clear()
                     code, _, err = self.run_cli(self.argv(call))
+
+                    # No usable time makes the token old, so the arm replaces it and the
+                    # call goes once, under the new token.
+
+                    tool = "remember" if call == "remember" else "ingest"
                     self.assertEqual(self.under(mount, OLD_SECRET), [])
-                    self.assertIn(self.held_line(call), self.said(err))
+                    self.assertEqual(len(self.mints(mount)), 1, err)
+                    self.assertEqual(set(self.bearers(mount, tool)), {f"Bearer {REPO_SECRET}"}, err)
 
     def test_another_repositorys_store_leaves_an_unreadable_mint_times_as_it_was(self):
         """C-357, statement 151. `record_mint_time` skips its write over a file that exists and does not read."""
@@ -1729,3 +1769,75 @@ class LoginUnderARecordTests(LoginTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.repo_mints(mount), [{"repo": REPO}])
         self.assertFalse(self.record_file().exists(), "the store left the record")
+
+
+class StartRunFailClosedTests(RecordTestCase):
+    """C-357 and C-354, A42. A start run whose `{}` refusal cannot be recorded deletes the token it would keep."""
+
+    PROVISION = "POST /v1/repos/acme/support/provision"
+    REFUSED = fakes.http_answer(401, {"error": {"code": EXPIRED_CODE, "message": "The token has expired."}})
+    UNRECORDED = S.REFUSED_UNRECORDED[0].format(repo=REPO)
+
+    def run_blocked(self, mount: fakes.FakeMount, name: str) -> tuple[dict, list[str]]:
+        """A start run with `refused` a file, so its record cannot be written."""
+
+        (self.home / "refused").write_text("", encoding="utf-8")
+        line, err = self.start_run(name)
+        return line, self.said(err)
+
+    def test_inside_the_floor_the_start_run_deletes_the_token_and_says_it_could_not_record_the_refusal(self):
+        """Status `unanswered`, `token_held` false, the unrecorded line alone, no floor line, and the token deleted."""
+
+        mount = self.under_default({self.PROVISION: self.REFUSED}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+        line, said = self.run_blocked(mount, "fc-floor")
+        self.assertEqual(line["provision"]["status"], "unanswered")
+        self.assertIs(line["token_held"], False)
+        self.assertEqual(said, [self.UNRECORDED])
+        self.assertIsNone(self.held(mount), "the token was kept")
+
+    def test_under_an_open_signed_out_the_start_run_deletes_the_token_and_prints_the_unrecorded_line_alone(self):
+        """The owner's answer of 2026-12-14. The run's one stderr line is `ac-cli-refused-unrecorded`, compared whole.
+
+        The status is `signed_out`, so the session message carries the
+        `signed_out` sentence. The token is deleted.
+        """
+
+        mount = self.under_default({self.PROVISION: self.REFUSED}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.plant_signed_out(mount)
+        line, said = self.run_blocked(mount, "fc-signed-out")
+        self.assertEqual(line["provision"]["status"], "signed_out")
+        self.assertEqual(said, [self.UNRECORDED])
+        self.assertIsNone(self.held(mount), "the token was kept")
+
+    def test_a_second_expiry_after_the_arms_mint_deletes_the_new_token_too_and_sends_one_mint(self):
+        """Status `unanswered`, the unrecorded line, the token deleted, and one mint sent."""
+
+        mount = self.under_default({self.PROVISION: self.REFUSED}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        line, said = self.run_blocked(mount, "fc-second")
+        self.assertEqual(line["provision"]["status"], "unanswered")
+        self.assertEqual(said[-1:], [self.UNRECORDED])
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertIsNone(self.held(mount), "the token was kept")
+
+    def test_a_stop_another_run_wrote_after_the_start_run_read_its_token_ends_on_the_unrecorded_line_with_the_remedy(self):
+        """Status `no_token`, the unrecorded line with the `login` remedy, and the token deleted.
+
+        A stop at session start sends no `{}`, so the stop is written by the
+        `{}` answer, as another run's would be between the read and the arm.
+        """
+
+        holder: dict = {}
+
+        def refused(body):
+            self.plant_stop(holder["mount"])
+            return self.REFUSED
+
+        holder["mount"] = mount = self.under_default({self.PROVISION: refused}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        line, said = self.run_blocked(mount, "fc-stop")
+        self.assertEqual(line["provision"]["status"], "no_token")
+        self.assertEqual(said[-1:], [f"{self.UNRECORDED} {REMEDY_REPO.format(repo=REPO)}"])
+        self.assertIsNone(self.held(mount), "the token was kept")

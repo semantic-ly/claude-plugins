@@ -1143,6 +1143,22 @@ class SignedOutMessageTests(DefaultTestCase):
             self.assertEqual(result.stderr, logged(ROW_NO_TOKEN_HELD, "ingest"))
             self.assertEqual(len(self.mount.requests), before)
 
+    def test_a_token_deleted_because_its_refusal_could_not_be_recorded_still_gets_the_contracts_sentence(self):
+        """Drives the A42 fail-closed delete in the start run, with `signed_out` open and `refused` unwritable.
+
+        The start run's status is `signed_out`, so the message is variant 2
+        and then the contract's sentence, and the `no token` sentence is absent.
+        """
+
+        self.default()
+        self.mount.script[PROVISION] = fakes.http_answer(401, {"error": {
+            "code": "token_expired", "message": "The token has expired."}})
+        self.open_entry()
+        (self.sem / "refused").write_text("", encoding="utf-8")
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), SIGNED_OUT_SENTENCE])
+        self.assertNotIn(fill(NO_TOKEN, REPO), self.system(out))
+
     def test_no_token_held_under_an_open_signed_out_keeps_the_no_token_sentence(self):
         """Drives a start run that would have sent a first mint, with `signed_out` open."""
 

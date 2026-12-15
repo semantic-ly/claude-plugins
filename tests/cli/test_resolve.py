@@ -1369,12 +1369,48 @@ class StartRunExpiryTests(ResolveRepoTestCase):
                     self.assertEqual(len(self.empty_calls(mount)), 0 if group == "a first mint"
                                      else 1, "a `{}` call followed the failed mint")
 
+    def refused_while_another_run_stores(self, holder: dict):
+        """A first `{}` answer `token_expired`, beside another run that stores a token a second later.
+
+        The start run has written its record of the refusal by then. The other
+        run holds the mint's lock until it has stored `OTHER_RUN_SECRET` and its
+        mint time, so the time is later than the record's and the record does
+        not stand for that token (statement 155).
+        """
+
+        (self.home / "mint.lock").write_text(json.dumps({
+            "pid": os.getpid(), "taken_at": time.time(), "nonce": "planted"}), encoding="utf-8")
+
+        def store() -> None:
+            account = f"{holder['mount'].url.removeprefix('http://')}:{REPO}"
+            self.shim.put("semanticly", account, OTHER_RUN_SECRET)
+            path = self.home / "mint-times.json"
+            try:
+                state = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                state = {}
+            state.setdefault("minted", {})[account] = time.time()
+            path.write_text(json.dumps(state), encoding="utf-8")
+            (self.home / "mint.lock").unlink(missing_ok=True)
+
+        def refused(body):
+            timer = threading.Timer(1.0, store)
+            timer.daemon = True
+            self.addCleanup(timer.cancel)
+            timer.start()
+            return fakes.http_answer(401, EXPIRED)
+
+        return refused
+
     def test_a_token_another_run_stored_is_used_and_a_delete_that_does_not_take_relays_no_remedy(self):
         """G-j. Drives the arm's read of the keychain after a refused `{}` call.
 
-        Another run's token is used with no delete, no mint and no line. A
-        delete that does not take relays the first refusal with no remedy. An
-        arm that reports no line leaves the run's one line to a file read's note.
+        A token another run stored with no mint time is one the first refusal's
+        record stands for, so the arm deletes it and mints, and the run says
+        TOKEN_EXPIRED_LINE (statements 125, 134 and 155). A token stored with a
+        later mint time is used, in the test after this one. A delete that does
+        not take relays the first refusal with no remedy. An arm that reports no
+        line leaves the run's one line to a file read's note.
         """
 
         with self.subTest(case="another run stored a token"):
@@ -1387,12 +1423,19 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
             holder["mount"] = mount = self.expired_start(first=refused)
             line, err = self.start("g-j-stored")
+
+            # The first refusal wrote a record, and the stored token has no mint
+            # time, so the record stands for it (statements 154 and 155). Nothing
+            # goes under it, and the arm replaces it.
+
             self.assertEqual(line["provision"]["status"], "bound")
-            self.assertEqual(self.said(err), [], err)
-            self.assertEqual(self.shim.deletes(), [], "the other run's token was deleted")
-            self.assertEqual(self.mints(mount), [], "a mint was sent")
+            self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)], err)
+            [deleted] = self.shim.deletes()
+            account = f"{mount.url.removeprefix('http://')}:{REPO}"
+            self.assertIn(account, deleted["argv"], "the delete named another account")
+            self.assertEqual(len(self.mints(mount)), 1)
             self.assertEqual([r["headers"]["authorization"] for r in self.empty_calls(mount)],
-                             [f"Bearer {OLD_SECRET}", f"Bearer {OTHER_RUN_SECRET}"])
+                             [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
         with self.subTest(case="a delete that does not take"):
             mount = self.expired_start()
             self.shim.answer_delete(51, keep=True)
@@ -1406,18 +1449,35 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         with self.subTest(case="a note from a file read, and no line from the arm"):
             holder = {}
 
-            def refused_with_a_note(body):
-                self.shim.put("semanticly", f"{holder['mount'].url.removeprefix('http://')}:{REPO}",
-                              OTHER_RUN_SECRET)
-                return fakes.http_answer(401, EXPIRED)
+            # The other run stores its token and a mint time later than the record's
+            # `at`, so the record does not stand and the arm uses the token silently.
 
-            holder["mount"] = mount = self.expired_start(first=refused_with_a_note)
+            holder["mount"] = mount = self.expired_start(
+                first=self.refused_while_another_run_stores(holder))
             self.stop_path().write_text(" " * (cli.STATE_FILE_MAX_BYTES + 10), encoding="utf-8")
             line, err = self.start("g-j-note")
             self.assertEqual(line["provision"]["status"], "bound")
             [said] = self.said(err)
             self.assertIn("mint-stop.json", said)
             self.assertIn("was not read", said)
+
+    def test_a_token_another_run_stored_after_the_refusal_was_recorded_is_used(self):
+        """G-j with statement 155. Another run stores a token and its mint time after the first refusal was recorded.
+
+        The time is later than the record's `at`, so the record does not stand
+        for it. The token is used with no delete, no mint and no line.
+        """
+
+        holder: dict = {}
+        holder["mount"] = mount = self.expired_start(
+            first=self.refused_while_another_run_stores(holder))
+        line, err = self.start("g-j-stored-late")
+        self.assertEqual(line["provision"]["status"], "bound")
+        self.assertEqual(self.said(err), [], err)
+        self.assertEqual(self.shim.deletes(), [], "the other run's token was deleted")
+        self.assertEqual(self.mints(mount), [], "a mint was sent")
+        self.assertEqual([r["headers"]["authorization"] for r in self.empty_calls(mount)],
+                         [f"Bearer {OLD_SECRET}", f"Bearer {OTHER_RUN_SECRET}"])
 
     def test_a_lookup_refused_under_semanticly_token_ends_on_its_sentence_for_both_codes(self):
         """G-n. Drives the start run's lookup under the variable's token.
