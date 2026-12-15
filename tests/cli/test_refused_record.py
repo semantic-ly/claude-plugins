@@ -21,6 +21,8 @@ import threading
 import time
 import unittest
 import unittest.mock
+import subprocess
+import types
 import urllib.parse
 from pathlib import Path
 
@@ -1956,7 +1958,8 @@ class FailClosedAfterTheArmTests(RecordTestCase):
         """Low 2. The arm from a standing record deletes the token, and a stop stands by the time it would mint.
 
         The stand-in refusal never reaches stderr as an empty line. The run
-        ends on "No token for `acme/support`." and sends no mint.
+        ends on "No token for `acme/support`." with statement 95's remedy,
+        exits 1 and sends no mint.
         """
 
         mount = self.held_road(age=7200)
@@ -1969,9 +1972,145 @@ class FailClosedAfterTheArmTests(RecordTestCase):
 
         with unittest.mock.patch.object(cli, "keychain_delete", delete_then_stop):
             code, _, err = self.run_cli(self.argv("remember"))
-        self.assertNotEqual(code, 0, err)
         self.assertNotIn("", [line.strip() for line in err.splitlines()], repr(err))
-        said = self.said(err)
-        self.assertTrue(said, repr(err))
-        self.assertTrue(said[-1].startswith(f"semanticly: No token for `{REPO}`."), said)
+
+        # The second fix round: under the stop no later run requests a token, so
+        # the line carries statement 95's remedy, and the run exits 1 as the
+        # record's other ends do.
+
+        self.assertEqual(self.said(err)[-1:], [
+            f"semanticly: No token for `{REPO}`. {REMEDY_REPO.format(repo=REPO)}"], err)
+        self.assertEqual(code, cli.EXIT_API, err)
         self.assertEqual(self.mints(mount), [], err)
+
+
+class SecondFixRoundTests(RecordTestCase):
+    """C-357, the second fix round of Task 4.1 (the owner's answers of 2026-12-15).
+
+    `privacy-auditor`'s findings 1 and 2 on `aed2049`, and `hook-reviewer`'s
+    findings on `cc94e49`.
+    """
+
+    STEP = 0.08
+
+    def slow_keychain(self, store: dict, deadlines: list):
+        """A keychain tool that takes STEP seconds a call and times out as `run_keychain_tool` does."""
+
+        def run(argv, stdin, deadline=None):
+            deadlines.append(deadline)
+            left = cli.KEYCHAIN_TIMEOUT if deadline is None else min(
+                cli.KEYCHAIN_TIMEOUT, deadline - time.monotonic())
+            if left < self.STEP:
+                if deadline is not None:
+                    raise cli.KeychainTimeout(cli.KEYCHAIN_SLOW)
+                return None
+            time.sleep(self.STEP)
+            if "find-generic-password" in argv:
+                return subprocess.CompletedProcess(argv, 0 if store["v"] else 44, store["v"] or "", "")
+            store["v"] = None
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        return run
+
+    def test_the_fail_closed_delete_takes_at_each_time_left_and_never_runs_unbounded(self):
+        """`privacy-auditor`'s finding 1. A slow keychain, at 0.05, 0.15 and 0.25 seconds left and with no deadline.
+
+        The read, the delete and the read-back share one allowance that ends
+        FAIL_CLOSED_ALLOWANCE past the later of the run's deadline and the
+        delete's start. Each case deletes the token, and no keychain call goes
+        without a deadline, so a Credential Manager call is bounded too.
+        """
+
+        for left in (0.05, 0.15, 0.25, None):
+            with self.subTest(time_left=left):
+                store, deadlines = {"v": OLD_SECRET}, []
+                started = time.monotonic()
+                cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET,
+                                            deadline=None if left is None else started + left)
+                with unittest.mock.patch.object(cli, "run_keychain_tool",
+                                                self.slow_keychain(store, deadlines)), \
+                        unittest.mock.patch.object(cli, "keychain_backend",
+                                                   lambda: "/usr/bin/security"):
+                    deleted = cli.fail_closed_delete(cfg, REPO)
+                self.assertTrue(deleted, deadlines)
+                self.assertIsNone(store["v"], "the refused token was kept")
+                self.assertNotIn(None, deadlines, "a keychain call ran with no bound")
+                bound = max(started + (left or 0), started) + cli.FAIL_CLOSED_ALLOWANCE
+                self.assertLessEqual(max(deadlines), bound + 0.05, deadlines)
+
+    def test_a_no_token_arm_under_a_stop_carries_the_remedy_and_exits_1(self):
+        """`privacy-auditor`'s finding 2, `no_token_arm`. A run from the record finds no token and a stop stands at the mint.
+
+        The line is "No token for `<repo>`." with statement 95's remedy, and the run exits 1.
+        """
+
+        mount = self.start()
+        self.stamp(mount, time.time() - 7200)
+        self.plant_stop(mount)
+        cfg = cli.load_config()
+        with unittest.mock.patch.object(cli, "mint_allowed", lambda *args: True), \
+                self.assertRaises(cli.CliError) as raised:
+            cli.no_token_arm(cfg, REPO, cli.DEFAULT_SURFACE, remember=False, recall=False)
+        message = getattr(raised.exception, "lines", None) or [str(raised.exception)]
+        self.assertEqual([line.removeprefix("semanticly: ") for line in "\n".join(message).splitlines()],
+                         [f"No token for `{REPO}`. {REMEDY_REPO.format(repo=REPO)}"])
+        self.assertEqual(raised.exception.exit_code, cli.EXIT_API)
+
+    def test_a_late_refusal_of_a_replaced_token_writes_no_record_for_the_new_one(self):
+        """`hook-reviewer`'s Medium. Another run replaces the token while this run's call is in flight.
+
+        The call's `token_expired` answer comes back after the other run has
+        stored its token and mint time. No record is written for the new token,
+        and the next call goes under it.
+        """
+
+        holder: dict = {}
+
+        def refused(arguments):
+            account = self.account(holder["mount"])
+            self.shim.put("semanticly", account, OTHER_RUN_SECRET)
+            self.stamp(holder["mount"], time.time())
+            return fakes.refusal(EXPIRED_CODE, "The token has expired.")
+
+        holder["mount"] = mount = self.start({"remember": [refused, ACCEPTED_FACT]})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.run_cli(self.argv("remember"))
+        self.assertIsNone(self.record(mount), "a record was written for the other run's token")
+        self.assertEqual(self.held(mount), OTHER_RUN_SECRET)
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {OTHER_RUN_SECRET}"], err)
+
+    def test_a_deeply_nested_state_file_reads_as_one_that_does_not_read(self):
+        """`hook-reviewer`'s Info. A record, and a `mint-times.json`, of nested brackets under the size cap.
+
+        Neither escapes as a traceback. The record counts as one that does not
+        read, so it holds the call and prints `ac-cli-refused-unread` (statement
+        148). With `mint-times.json` so, the record stands (statement 151).
+        """
+
+        nested = b"[" * 200_000
+        self.assertLess(len(nested), cli.STATE_FILE_MAX_BYTES)
+        with self.subTest(file="the record"):
+            mount = self.held_road()
+            self.record_path(mount).write_bytes(nested)
+            self.plant_level()
+            mount.requests.clear()
+            code, _, err = self.run_cli(self.argv("remember"))
+            self.assertNotIn("Traceback", err)
+            self.assertNotIn("RecursionError", err)
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(self.under(mount, OLD_SECRET), [])
+            self.assertIn(S.REFUSED_UNREAD[1].format(repo=REPO), self.said(err))
+        with self.subTest(file="mint-times.json"):
+            mount = self.start()
+            self.hold(mount, OLD_SECRET)
+            self.plant_record(mount, minted=time.time() - 60)
+            (self.home / "mint-times.json").write_bytes(nested)
+            self.plant_level()
+            mount.requests.clear()
+            code, _, err = self.run_cli(self.argv("document"))
+            self.assertNotIn("Traceback", err)
+            self.assertNotIn("RecursionError", err)
+            self.assertEqual(self.under(mount, OLD_SECRET), [])
