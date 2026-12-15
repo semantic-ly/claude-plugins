@@ -3895,10 +3895,7 @@ def start_fail_closed(cfg: Config, repo: str, refusal: ApiError, *,
 
     if not cfg.unrecorded or getattr(refusal, "from_record", False):
         return False
-    try:
-        if not keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline):
-            return False
-    except CliError:
+    if not fail_closed_delete(cfg, repo):
         return False
     line = REFUSED_UNRECORDED.format(repo=repo)
     if remedy and no_run_replaces(cfg, repo, DEFAULT_SURFACE):
@@ -4388,6 +4385,8 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     holds for every file. Any other refusal, or an unreadable transcript,
     skips that session with one line on stderr, so one bad file never starves
     the sessions sorted after it. The exit is 1 when any session was skipped.
+    A refusal whose record could not be written, so that its token was
+    deleted (`fail_closed_after_arm`), ends the sweep too.
 
     Under a default (`under_default`) a transcript that belongs to another
     repository is passed over with no request and no output. With
@@ -4419,7 +4418,7 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
             body = resent_on_expiry(cfg, repo, surface, lambda: transcript_tail(
                 cfg, repo, session, transcript, surface))
         except ApiError as exc:
-            if sweep_stops_on(exc):
+            if sweep_stops_on(exc) or getattr(exc, "deleted_unrecorded", False):
                 raise
             skipped += 1
             print(f"semanticly: session `{session}` was skipped — {exc}", file=sys.stderr)
@@ -4721,7 +4720,10 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
         line = arm_from_record(cfg, repo, surface, remember=remember, recall=recall)
     except ApiError as refusal:
         write_refusal_record(cfg, repo, refusal)
-        if refusal.code not in EXPIRED_TOKEN_CODES or cfg.reminted:
+        if refusal.code not in EXPIRED_TOKEN_CODES:
+            raise
+        if cfg.reminted:
+            fail_closed_after_arm(cfg, repo, refusal)
             raise
         with mint_window(cfg):
             line = answer_expiry(cfg, repo, surface, refusal, remember=remember, recall=recall)
@@ -4738,6 +4740,9 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
         again = isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES
         if isinstance(exc, ApiError):
             write_refusal_record(cfg, repo, exc)
+            if again and fail_closed_after_arm(cfg, repo, exc):
+                exc.trailer = "\n".join(part for part in (line, exc.trailer) if part)
+                raise
         bare = default_road_line(line, repo)
         if again and bare:
 
@@ -4786,6 +4791,51 @@ def arm_from_record(cfg: Config, repo: str, surface: str, *, remember: bool,
     raise HeldBack([first, *trailer])
 
 
+def fail_closed_delete(cfg: Config, repo: str) -> bool:
+    """Delete the refused token where its record could not be written. True only when it is gone.
+
+    The delete removes the token only while the keychain still holds the one
+    the call went under (`cfg.token`). A token another run stored in the
+    meantime is not the refused one, so it is left, and the run goes on as one
+    holding a token that has not been refused (the owner's answer of 2026-12-15
+    on `privacy-auditor`'s Low 1). The read and the delete run under the run's
+    deadline while time is left. Once it has passed, as after a lock another
+    process held, they run under KEYCHAIN_TIMEOUT alone, so the delete A42
+    asks for on that road still takes.
+    """
+
+    left = cfg.deadline is not None and cfg.deadline - time.monotonic() > MIN_CAP
+    deadline = cfg.deadline if left else None
+    try:
+        held = keychain_get(repo, origin=cfg.api_url, deadline=deadline, strict=True)
+        if not held or held != cfg.token:
+            return False
+        return keychain_delete(repo, origin=cfg.api_url, deadline=deadline)
+    except CliError:
+        return False
+
+
+def fail_closed_after_arm(cfg: Config, repo: str, refusal: ApiError) -> bool:
+    """Fail closed for a refusal met after the arm, at the resend or at a sweep's next transcript.
+
+    Where the refusal's record could not be written, the token is deleted as
+    `fail_closed_delete` allows, and the lines are the lead of a `remember`,
+    the refusal and then `ac-cli-refused-unrecorded`, which is the refusal's
+    `trailer`. The floor's line does not print. `refusal.deleted_unrecorded`
+    is set, so a sweep ends there and sends nothing more under a token that is
+    gone. False, with nothing said, where the record was written or the
+    delete did not take.
+    """
+
+    if not cfg.unrecorded or not fail_closed_delete(cfg, repo):
+        return False
+    say_lead(cfg, repo)
+    refusal.drop_remedy()
+    refusal.trailer = REFUSED_UNRECORDED.format(repo=repo)
+    refusal.deleted_unrecorded = True
+    return True
+
+
 def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: str = "", *,
             gate: bool = True, remedy: bool = False):
     """End the arm with the token kept and `refusal` relayed, which this function raises.
@@ -4798,11 +4848,7 @@ def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: st
     """
 
     if cfg.unrecorded and not getattr(refusal, "from_record", False):
-        try:
-            deleted = keychain_delete(repo, origin=cfg.api_url)
-        except CliError:
-            deleted = False
-        if deleted:
+        if fail_closed_delete(cfg, repo):
             say_lead(cfg, repo)
             line = REFUSED_UNRECORDED.format(repo=repo)
             if remedy and no_run_replaces(cfg, repo, surface):
@@ -4923,8 +4969,13 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
             raise refusal
         cfg.token = token_for(cfg, None)
         return line
+    # From the record, the refusal is a stand-in with no message, so a mint
+    # that ends on it would print an empty line. It ends on the "No token"
+    # line instead, as `no_token_arm` does.
+
+    relayed = NoWriteToken(f"No token for `{repo}`.") if from_record else refusal
     try:
-        cfg.token = capture_mint(cfg, repo, refusal, remember=remember, relay=recall)
+        cfg.token = capture_mint(cfg, repo, relayed, remember=remember, relay=recall)
     except CliError:
         say_lead(cfg, repo)
         raise
