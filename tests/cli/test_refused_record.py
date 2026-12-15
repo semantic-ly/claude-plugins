@@ -1993,18 +1993,20 @@ class SecondFixRoundTests(RecordTestCase):
 
     STEP = 0.08
 
-    def slow_keychain(self, store: dict, deadlines: list):
-        """A keychain tool that takes STEP seconds a call and times out as `run_keychain_tool` does."""
+    def slow_keychain(self, store: dict, deadlines: list, step: float | None = None):
+        """A keychain tool that takes `step` seconds a call, STEP by default, and times out as `run_keychain_tool` does."""
+
+        step = self.STEP if step is None else step
 
         def run(argv, stdin, deadline=None):
             deadlines.append(deadline)
             left = cli.KEYCHAIN_TIMEOUT if deadline is None else min(
                 cli.KEYCHAIN_TIMEOUT, deadline - time.monotonic())
-            if left < self.STEP:
+            if left < step:
                 if deadline is not None:
                     raise cli.KeychainTimeout(cli.KEYCHAIN_SLOW)
                 return None
-            time.sleep(self.STEP)
+            time.sleep(step)
             if "find-generic-password" in argv:
                 return subprocess.CompletedProcess(argv, 0 if store["v"] else 44, store["v"] or "", "")
             store["v"] = None
@@ -2012,21 +2014,35 @@ class SecondFixRoundTests(RecordTestCase):
 
         return run
 
-    def test_the_fail_closed_delete_takes_at_each_time_left_and_never_runs_unbounded(self):
-        """`privacy-auditor`'s finding 1. A slow keychain, at 0.05, 0.15 and 0.25 seconds left and with no deadline.
+    def hook_started(self) -> None:
+        """The marker every hook wrapper exports, for the rest of the test."""
+
+        patcher = unittest.mock.patch.dict(os.environ, {cli.HOOK_MARKER: "1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def person_started(self) -> None:
+        patcher = unittest.mock.patch.dict(os.environ)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop(cli.HOOK_MARKER, None)
+
+    def test_the_fail_closed_delete_takes_at_each_time_left_in_a_run_a_hook_started(self):
+        """`privacy-auditor`'s finding 1. A slow keychain, at 0.05, 0.15 and 0.25 seconds left, in a run a hook started.
 
         The read, the delete and the read-back share one allowance that ends
         FAIL_CLOSED_ALLOWANCE past the later of the run's deadline and the
-        delete's start. Each case deletes the token, and no keychain call goes
-        without a deadline, so a Credential Manager call is bounded too.
+        delete's start. Each case deletes the token, and every keychain call
+        has a bound.
         """
 
-        for left in (0.05, 0.15, 0.25, None):
+        self.hook_started()
+        for left in (0.05, 0.15, 0.25):
             with self.subTest(time_left=left):
                 store, deadlines = {"v": OLD_SECRET}, []
                 started = time.monotonic()
                 cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET,
-                                            deadline=None if left is None else started + left)
+                                            deadline=started + left)
                 with unittest.mock.patch.object(cli, "run_keychain_tool",
                                                 self.slow_keychain(store, deadlines)), \
                         unittest.mock.patch.object(cli, "keychain_backend",
@@ -2035,8 +2051,51 @@ class SecondFixRoundTests(RecordTestCase):
                 self.assertTrue(deleted, deadlines)
                 self.assertIsNone(store["v"], "the refused token was kept")
                 self.assertNotIn(None, deadlines, "a keychain call ran with no bound")
-                bound = max(started + (left or 0), started) + cli.FAIL_CLOSED_ALLOWANCE
+                bound = started + left + cli.FAIL_CLOSED_ALLOWANCE
                 self.assertLessEqual(max(deadlines), bound + 0.05, deadlines)
+
+    def test_a_run_a_hook_started_with_no_deadline_gives_up_within_the_allowance(self):
+        """The owner's answer of 2026-12-15. A hook-started run with no deadline, and a keychain of 1.5 seconds a call.
+
+        The run does not hang: it gives up on the delete within about
+        FAIL_CLOSED_ALLOWANCE, and the token stays, as the double fault of §14.3.
+        """
+
+        self.hook_started()
+        store, deadlines = {"v": OLD_SECRET}, []
+        cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET, deadline=None)
+        started = time.monotonic()
+        with unittest.mock.patch.object(cli, "run_keychain_tool",
+                                        self.slow_keychain(store, deadlines, step=1.5)), \
+                unittest.mock.patch.object(cli, "keychain_backend", lambda: "/usr/bin/security"):
+            deleted = cli.fail_closed_delete(cfg, REPO)
+        self.assertLess(time.monotonic() - started, cli.FAIL_CLOSED_ALLOWANCE + 0.3)
+        self.assertFalse(deleted)
+        self.assertEqual(store["v"], OLD_SECRET)
+        self.assertNotIn(None, deadlines, "a keychain call ran with no bound")
+
+    def test_a_run_the_person_started_deletes_through_a_keychain_that_takes_seconds(self):
+        """The owner's answer of 2026-12-15. A run the person started keeps the keychain's own limit.
+
+        A person may be at a macOS keychain prompt, so each of the three calls
+        takes 1.5 seconds, past FAIL_CLOSED_ALLOWANCE, and the token is still
+        deleted, with no deadline and with one that has passed. Each call runs
+        under KEYCHAIN_TIMEOUT alone.
+        """
+
+        self.person_started()
+        for name, deadline in (("no deadline", None), ("a deadline that has passed", 0.0)):
+            with self.subTest(run=name):
+                store, deadlines = {"v": OLD_SECRET}, []
+                cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET,
+                                            deadline=None if deadline is None else time.monotonic())
+                with unittest.mock.patch.object(cli, "run_keychain_tool",
+                                                self.slow_keychain(store, deadlines, step=1.5)), \
+                        unittest.mock.patch.object(cli, "keychain_backend", lambda: "/usr/bin/security"):
+                    deleted = cli.fail_closed_delete(cfg, REPO)
+                self.assertTrue(deleted, deadlines)
+                self.assertIsNone(store["v"], "the refused token was kept")
+                self.assertEqual(deadlines, [None] * len(deadlines))
 
     def test_a_no_token_arm_under_a_stop_carries_the_remedy_and_exits_1(self):
         """`privacy-auditor`'s finding 2, `no_token_arm`. A run from the record finds no token and a stop stands at the mint.
@@ -2114,3 +2173,134 @@ class SecondFixRoundTests(RecordTestCase):
             self.assertNotIn("Traceback", err)
             self.assertNotIn("RecursionError", err)
             self.assertEqual(self.under(mount, OLD_SECRET), [])
+
+
+class LateRefusalRecordTests(RecordTestCase):
+    """C-357, `privacy-auditor`'s audit of the second fix round at `e94948b`.
+
+    A late refusal skips its record only where the keychain reads another
+    token and the account has a usable time, which is that token's. A keychain
+    that reads no entry while the refused token stays, and a `mint-times.json`
+    that holds no time for the account, both keep the record. The keychain
+    read ahead of the record is bounded, and the fail-closed allowance fits
+    inside each hook's limit.
+    """
+
+    READ_GONE = 44 if sys.platform == "darwin" else 1
+
+    def test_a_keychain_that_reads_no_entry_while_the_token_stays_keeps_the_record(self):
+        """M1. A locked or denied keychain answers "no entry" from the refusal on, while the refused token stays.
+
+        The record is written, and once the keychain reads again the next call
+        sends nothing under the refused token.
+        """
+
+        holder: dict = {}
+
+        def refused(arguments):
+            self.shim.answer_read(self.account(holder["mount"]), self.READ_GONE, "")
+            return fakes.refusal(EXPIRED_CODE, "The token has expired.")
+
+        self.addCleanup(self.shim.answer_read, None)
+        holder["mount"] = mount = self.start({"remember": [refused, ACCEPTED_FACT]})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.run_cli(self.argv("remember"))
+        self.shim.answer_read(None)
+        self.assertIsNotNone(self.record(mount), "no record was written for the refused token")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+        mount.requests.clear()
+        self.run_cli(self.argv("remember"))
+        self.assertEqual(self.under(mount, OLD_SECRET), [], "a call went under the refused token")
+
+    def test_a_late_refusal_with_no_time_for_the_account_keeps_the_record_for_an_untimed_token(self):
+        """L1, row 19's rule (statement 155) where `mint-times.json` holds only another account.
+
+        Another run stores a token with no time while the call is in flight.
+        The record names `minted` null and stands for that token, so the next
+        call sends nothing under it, and goes under the token the arm mints.
+        """
+
+        holder: dict = {}
+
+        def refused(arguments):
+            self.shim.put("semanticly", self.account(holder["mount"]), OTHER_RUN_SECRET)
+            return fakes.refusal(EXPIRED_CODE, "The token has expired.")
+
+        holder["mount"] = mount = self.start({"remember": [refused, ACCEPTED_FACT, ACCEPTED_FACT]})
+        self.hold(mount, OLD_SECRET)
+        (self.home / "mint-times.json").write_text(json.dumps(
+            {"minted": {"elsewhere.example:acme/other": time.time()}}), encoding="utf-8")
+        self.run_cli(self.argv("remember"))
+        record = self.record(mount)
+        self.assertIsNotNone(record, "no record was written")
+        self.assertIsNone(record["minted"])
+        mount.requests.clear()
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(self.under(mount, OTHER_RUN_SECRET), [], err)
+        self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {REPO_SECRET}"], err)
+
+    def test_the_keychain_read_ahead_of_the_record_follows_who_started_the_run(self):
+        """L2, with the owner's answers of 2026-12-15. In a hook-started run the record's keychain read is bounded.
+
+        By the run's deadline where it has one, and by FAIL_CLOSED_ALLOWANCE
+        where it has none. In a run the person started it keeps the keychain's
+        own limit, as the fail-closed delete does there.
+        """
+
+        mount = self.start()
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        cfg = cli.load_config()
+        cfg.token = OLD_SECRET
+        cfg.deadline = None
+        cli.note_repo_token(OLD_SECRET)
+        self.addCleanup(cli.REPO_TOKENS.discard, OLD_SECRET)
+        refusal = cli.ApiError(401, {"error": {"code": EXPIRED_CODE, "message": "expired"}}, OLD_SECRET)
+        seen, real_get = [], cli.keychain_get
+
+        def get(*args, **kwargs):
+            seen.append(kwargs.get("deadline"))
+            return real_get(*args, **kwargs)
+
+        with unittest.mock.patch.object(cli, "keychain_get", get):
+            with unittest.mock.patch.dict(os.environ, {cli.HOOK_MARKER: "1"}):
+                with self.subTest(run="a hook's, with no deadline"):
+                    cfg.deadline = None
+                    started = time.monotonic()
+                    cli.write_refusal_record(cfg, REPO, refusal)
+                    self.assertEqual(len(seen), 1)
+                    self.assertIsNotNone(seen[0], "the read ran with no bound")
+                    self.assertLessEqual(seen[0], started + cli.FAIL_CLOSED_ALLOWANCE + 0.05)
+                with self.subTest(run="a hook's, with a deadline"):
+                    seen.clear()
+                    cfg.deadline = time.monotonic() + 5
+                    cli.write_refusal_record(cfg, REPO, refusal)
+                    self.assertEqual(seen, [cfg.deadline], "the read was not bounded by the run's deadline")
+            os.environ.pop(cli.HOOK_MARKER, None)
+            for name, deadline in (("no deadline", None), ("a deadline", 5.0)):
+                with self.subTest(run=f"the person's, with {name}"):
+                    seen.clear()
+                    cfg.deadline = None if deadline is None else time.monotonic() + deadline
+                    cli.write_refusal_record(cfg, REPO, refusal)
+                    self.assertEqual(seen, [None], "the read did not keep the keychain's own limit")
+
+    def test_the_allowance_fits_inside_each_hooks_limit(self):
+        """L3. The prompt hook's timeout and the session-start helper's kill each exceed the deadline plus the allowance."""
+
+        hooks = json.loads((Path(__file__).resolve().parents[2] / "plugins" / "semanticly" / "hooks"
+                            / "hooks.json").read_text(encoding="utf-8"))
+        [prompt] = [h for m in hooks["hooks"]["UserPromptSubmit"] for h in m["hooks"]]
+        self.assertLess(cli.RECALL_DEADLINE + cli.FAIL_CLOSED_ALLOWANCE, prompt["timeout"])
+        self.assertLess(cli.FAIL_CLOSED_ALLOWANCE, cli.START_DEADLINE_MARGIN)
+
+    def test_every_hook_wrapper_exports_the_marker_before_it_runs_python(self):
+        """The CLI knows a hook started it by the marker each wrapper exports, ahead of finding Python."""
+
+        hooks = Path(__file__).resolve().parents[2] / "plugins" / "semanticly" / "hooks"
+        line = f"export {cli.HOOK_MARKER}=1"
+        for name in ("session-start.sh", "sweep.sh", "prompt-recall.sh", "ingest.sh", "memory.sh"):
+            with self.subTest(hook=name):
+                text = (hooks / name).read_text(encoding="utf-8")
+                self.assertIn(line, text.splitlines())
+                self.assertLess(text.index(line), text.index("find-python.sh"))
