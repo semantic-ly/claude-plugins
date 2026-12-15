@@ -1,0 +1,113 @@
+TRIGGER-exit 1797358656733 tag=exit-a-env0
+async start 1797358657237 tag=exit-a-env0
+sync start 1797358657238 tag=exit-a-env0
+EXIT-claude-reaped status=0 1797358658968 tag=exit-a-env0
+async end 1797358662287 tag=exit-a-env0
+async child-end 1797358664279 tag=exit-a-env0
+TRIGGER-exit 1797358689193 tag=exit-b-env0
+async start 1797358689821 tag=exit-b-env0
+sync start 1797358689821 tag=exit-b-env0
+EXIT-claude-reaped status=0 1797358691615 tag=exit-b-env0
+async end 1797358694862 tag=exit-b-env0
+async child-end 1797358696862 tag=exit-b-env0
+TRIGGER-sighup 1797358721834 tag=sighup-a-env0
+async start 1797358722242 tag=sighup-a-env0
+sync start 1797358722243 tag=sighup-a-env0
+EXIT-claude-reaped status=33024 1797358724089 tag=sighup-a-env0
+async end 1797358727284 tag=sighup-a-env0
+async child-end 1797358729285 tag=sighup-a-env0
+TRIGGER-sighup 1797358754281 tag=sighup-b-env0
+async start 1797358754762 tag=sighup-b-env0
+sync start 1797358754763 tag=sighup-b-env0
+EXIT-claude-reaped status=33024 1797358756604 tag=sighup-b-env0
+async end 1797358759801 tag=sighup-b-env0
+async child-end 1797358761811 tag=sighup-b-env0
+TRIGGER-ptyclose 1797358786824 tag=ptyclose-a-env0
+async start 1797358786979 tag=ptyclose-a-env0
+sync start 1797358786979 tag=ptyclose-a-env0
+EXIT-claude-reaped status=0 1797358789056 tag=ptyclose-a-env0
+async end 1797358792021 tag=ptyclose-a-env0
+async child-end 1797358794020 tag=ptyclose-a-env0
+TRIGGER-ptyclose 1797358819255 tag=ptyclose-b-env0
+sync start 1797358819467 tag=ptyclose-b-env0
+async start 1797358819467 tag=ptyclose-b-env0
+EXIT-claude-reaped status=0 1797358821694 tag=ptyclose-b-env0
+async end 1797358824516 tag=ptyclose-b-env0
+async child-end 1797358826515 tag=ptyclose-b-env0
+TRIGGER-p-launch 1797358831751 tag=p-a-env0
+async start 1797358836868 tag=p-a-env0
+sync start 1797358836870 tag=p-a-env0
+EXIT-p-returned 1797358838938 tag=p-a-env0
+async end 1797358841907 tag=p-a-env0
+async child-end 1797358843908 tag=p-a-env0
+TRIGGER-p-launch 1797358849001 tag=p-b-env0
+async start 1797358853841 tag=p-b-env0
+sync start 1797358853842 tag=p-b-env0
+EXIT-p-returned 1797358856012 tag=p-b-env0
+async end 1797358858882 tag=p-b-env0
+async child-end 1797358860890 tag=p-b-env0
+TRIGGER-exit 1797358886195 tag=exit-a-env10
+async start 1797358886645 tag=exit-a-env10
+sync start 1797358886646 tag=exit-a-env10
+async end 1797358891703 tag=exit-a-env10
+sync end 1797358891704 tag=exit-a-env10
+EXIT-claude-reaped status=0 1797358891968 tag=exit-a-env10
+async child-end 1797358893693 tag=exit-a-env10
+sync child-end 1797358893693 tag=exit-a-env10
+TRIGGER-exit 1797358922185 tag=exit-b-env10
+sync start 1797358922708 tag=exit-b-env10
+async start 1797358922710 tag=exit-b-env10
+sync end 1797358927748 tag=exit-b-env10
+async end 1797358927753 tag=exit-b-env10
+EXIT-claude-reaped status=0 1797358928036 tag=exit-b-env10
+sync child-end 1797358929751 tag=exit-b-env10
+async child-end 1797358929751 tag=exit-b-env10
+TRIGGER-sighup 1797358958274 tag=sighup-a-env10
+async start 1797358958703 tag=sighup-a-env10
+sync start 1797358958703 tag=sighup-a-env10
+async end 1797358963744 tag=sighup-a-env10
+sync end 1797358963749 tag=sighup-a-env10
+EXIT-claude-reaped status=33024 1797358964027 tag=sighup-a-env10
+async child-end 1797358965743 tag=sighup-a-env10
+sync child-end 1797358965747 tag=sighup-a-env10
+TRIGGER-sighup 1797358994312 tag=sighup-b-env10
+sync start 1797358994746 tag=sighup-b-env10
+async start 1797358994746 tag=sighup-b-env10
+sync end 1797358999796 tag=sighup-b-env10
+async end 1797358999796 tag=sighup-b-env10
+EXIT-claude-reaped status=33024 1797359000083 tag=sighup-b-env10
+sync child-end 1797359001796 tag=sighup-b-env10
+async child-end 1797359001797 tag=sighup-b-env10
+TRIGGER-ptyclose 1797359030338 tag=ptyclose-a-env10
+async start 1797359030497 tag=ptyclose-a-env10
+sync start 1797359030497 tag=ptyclose-a-env10
+sync end 1797359035548 tag=ptyclose-a-env10
+async end 1797359035548 tag=ptyclose-a-env10
+EXIT-claude-reaped status=0 1797359036117 tag=ptyclose-a-env10
+async child-end 1797359037545 tag=ptyclose-a-env10
+sync child-end 1797359037545 tag=ptyclose-a-env10
+TRIGGER-ptyclose 1797359066364 tag=ptyclose-b-env10
+async start 1797359066536 tag=ptyclose-b-env10
+sync start 1797359066537 tag=ptyclose-b-env10
+sync end 1797359071586 tag=ptyclose-b-env10
+async end 1797359071586 tag=ptyclose-b-env10
+EXIT-claude-reaped status=33024 1797359072173 tag=ptyclose-b-env10
+sync child-end 1797359073582 tag=ptyclose-b-env10
+async child-end 1797359073583 tag=ptyclose-b-env10
+TRIGGER-p-launch 1797359082242 tag=p-a-env10
+async start 1797359087367 tag=p-a-env10
+sync start 1797359087368 tag=p-a-env10
+async end 1797359092420 tag=p-a-env10
+sync end 1797359092420 tag=p-a-env10
+EXIT-p-returned 1797359092849 tag=p-a-env10
+sync child-end 1797359094423 tag=p-a-env10
+async child-end 1797359094423 tag=p-a-env10
+TRIGGER-p-launch 1797359102922 tag=p-b-env10
+async start 1797359107927 tag=p-b-env10
+sync start 1797359107927 tag=p-b-env10
+sync end 1797359112972 tag=p-b-env10
+async end 1797359112972 tag=p-b-env10
+EXIT-p-returned 1797359113389 tag=p-b-env10
+sync child-end 1797359114972 tag=p-b-env10
+async child-end 1797359114972 tag=p-b-env10
+DONE

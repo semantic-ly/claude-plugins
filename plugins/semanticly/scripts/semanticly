@@ -241,13 +241,18 @@ MIN_CAP = 0.1
 # Its keychain read, delete and read-back end this long past the run's
 # deadline, or past the delete's start where the run has none or it has
 # passed, so the delete A42 asks for still takes after a late lock, and no
-# hook waits on a keychain longer. A run the person started keeps the
-# keychain's own limit, KEYCHAIN_TIMEOUT a call, because they may be at a
-# macOS keychain prompt (the owner's answers of 2026-12-15).
+# hook waits on this step's keychain calls longer. The hook's other keychain
+# calls keep the run's own bound. A run the person started keeps the
+# keychain's own limit, KEYCHAIN_TIMEOUT a call of a keychain tool, because
+# they may be at a macOS keychain prompt; the Windows Credential Manager runs
+# in-process there with no limit (the owner's answers of 2026-12-15).
 FAIL_CLOSED_ALLOWANCE = 1.0
 
 # The marker every hook wrapper exports before it runs Python, so the CLI and
-# each child it starts know a hook started the run. Its value is "1".
+# each child it starts know a hook started the run. Its value is "1". A person
+# or a model can set it on a run of their own. That run then takes a hook's
+# bounds for the fail-closed step, which can leave a refused token with no
+# record (the double fault of §14.3), and nothing more is sent.
 HOOK_MARKER = "SEMANTICLY_FROM_HOOK"
 
 # What the start run reports in `provision.message` when it could not delete
@@ -295,8 +300,9 @@ SESSION_NEEDS_ID = "`--session` needs a session id."
 MINT_DEADLINE = 10.0
 
 # One `recall` run's bound, in seconds, on every request, keychain call and
-# lock wait it makes, the expiry arm and its resend included. The prompt
-# hook's cap is 10 seconds.
+# lock wait it makes, the expiry arm and its resend included. The fail-closed
+# step alone may pass it, as `cmd_recall` says. The prompt hook's cap is 10
+# seconds.
 RECALL_DEADLINE = 8.0
 
 # The `error.code`s that name an expired token, which the expiry arm answers.
@@ -1344,13 +1350,15 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
 
 
 def keychain_delete(scope: str, *, origin: str | None = None,
-                    deadline: float | None = None) -> bool:
+                    deadline: float | None = None, strict: bool = False) -> bool:
     """Delete the stored token for `scope`. True only when a read-back finds none.
 
     No secret goes on argv. A tool's run that `nothing_found` reads as no
     match, and the Credential Manager's ERROR_NOT_FOUND, go on to the
     read-back, which decides, because a locked collection can keep an item
-    whatever the tool says.
+    whatever the tool says. With `strict` the read-back is `keychain_get`'s
+    strict read, so one that times out or fails raises KeychainUnread rather
+    than counting as no entry.
     """
 
     tool = keychain_backend()
@@ -1370,7 +1378,7 @@ def keychain_delete(scope: str, *, origin: str | None = None,
             return False
         if done.returncode != 0 and not nothing_found(tool, done):
             return False
-    return keychain_get(scope, origin=origin, deadline=deadline) is None
+    return keychain_get(scope, origin=origin, deadline=deadline, strict=strict) is None
 
 
 def nothing_found(tool: str, done: subprocess.CompletedProcess) -> bool:
@@ -4127,7 +4135,11 @@ def cmd_recall(args: argparse.Namespace) -> int:
     answer after it, and `print_recall` decides what reaches stdout. Under
     `--json` a refusal prints its envelope on stdout too, so a hook reads one
     JSON document whatever the answer. Every request of the run, the expiry
-    arm and its resend included, ends within RECALL_DEADLINE of its start.
+    arm and its resend included, ends within RECALL_DEADLINE of its start. The
+    one exception is the fail-closed step, where the refusal's record could
+    not be written: in a run a hook started it takes FAIL_CLOSED_ALLOWANCE past
+    the deadline, and in a run the person started it keeps the keychain's own
+    limit.
     """
 
     cfg = load_config()
@@ -4868,9 +4880,12 @@ def fail_closed_delete(cfg: Config, repo: str) -> bool:
     with none, the read, the delete and its read-back share one bound,
     FAIL_CLOSED_ALLOWANCE past the run's deadline, or past this call's start
     where the run has none or it has passed, so the delete A42 asks for still
-    takes after a late lock and no hook waits on a keychain longer. A run the
-    person started keeps the keychain's own limit (the owner's answers of
-    2026-12-15 on the auditor's finding 1).
+    takes after a late lock and no hook waits on this step's keychain calls
+    longer. A run the person started keeps the keychain's own limit (the
+    owner's answers of 2026-12-15 on the auditor's finding 1). The read-back is
+    strict, so one that times out or that a locked keychain fails is a delete
+    that did not take, and nothing says the token was deleted
+    (`privacy-auditor`'s Low 1 on `769a13f`).
     """
 
     deadline = None
@@ -4881,7 +4896,7 @@ def fail_closed_delete(cfg: Config, repo: str) -> bool:
         held = keychain_get(repo, origin=cfg.api_url, deadline=deadline, strict=True)
         if not held or held != cfg.token:
             return False
-        return keychain_delete(repo, origin=cfg.api_url, deadline=deadline)
+        return keychain_delete(repo, origin=cfg.api_url, deadline=deadline, strict=True)
     except CliError:
         return False
 
