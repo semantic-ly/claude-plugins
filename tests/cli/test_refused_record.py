@@ -13,6 +13,7 @@ Every expected string is a block of the plan, held line by line in
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -2304,3 +2305,81 @@ class LateRefusalRecordTests(RecordTestCase):
                 text = (hooks / name).read_text(encoding="utf-8")
                 self.assertIn(line, text.splitlines())
                 self.assertLess(text.index(line), text.index("find-python.sh"))
+
+
+class ThirdFixRoundTests(RecordTestCase):
+    """C-357, the third fix round of Task 4.1 (the owner's answers of 2026-12-15).
+
+    `privacy-auditor`'s Lows 1 and 2 on `769a13f`. A delete counts as taken
+    only when a strict read-back finds no entry, and a record's keychain read
+    cut off at the run's deadline writes the record.
+    """
+
+    hook_started = SecondFixRoundTests.hook_started
+    person_started = SecondFixRoundTests.person_started
+
+    def test_a_read_back_that_does_not_read_is_a_delete_that_did_not_take(self):
+        """Low 1. In a run the person started, the delete's read-back times out, or a locked keychain fails it.
+
+        The token is still in the keychain, so the delete has not taken: the
+        fail-closed delete answers False, and nothing says the token was
+        deleted.
+        """
+
+        self.person_started()
+        locked = subprocess.CompletedProcess([], 1, "", "User interaction is not allowed.")
+        for name, read_back in (("a read-back that timed out", None),
+                                ("a read-back a locked keychain failed", locked)):
+            with self.subTest(read_back=name):
+                finds = []
+
+                def run(argv, stdin, deadline=None):
+                    if "find-generic-password" in argv:
+                        finds.append(argv)
+                        if len(finds) == 1:
+                            return subprocess.CompletedProcess(argv, 0, OLD_SECRET, "")
+                        return read_back
+                    return subprocess.CompletedProcess(argv, 0, "", "")
+
+                cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET,
+                                            deadline=None)
+                with unittest.mock.patch.object(cli, "run_keychain_tool", run), \
+                        unittest.mock.patch.object(cli, "keychain_backend",
+                                                   lambda: "/usr/bin/security"):
+                    deleted = cli.fail_closed_delete(cfg, REPO)
+                self.assertEqual(len(finds), 2, "the delete was not read back")
+                self.assertFalse(deleted, "a read-back that did not read counted as a delete")
+
+    def test_a_record_read_cut_off_at_the_deadline_writes_the_record(self):
+        """Low 2. In a run a hook started, the keychain read ahead of the record is cut off.
+
+        The keychain holds another run's token and the account has a usable
+        time, so a read that answered would skip the record. A read cut off at
+        the run's deadline, or not started because the deadline has passed,
+        cannot say which token is held, so the record is written.
+        """
+
+        self.hook_started()
+        cli.note_repo_token(OLD_SECRET)
+        self.addCleanup(cli.REPO_TOKENS.discard, OLD_SECRET)
+        refusal = cli.ApiError(401, {"error": {"code": EXPIRED_CODE, "message": "expired"}}, OLD_SECRET)
+
+        def cut_off(*args, **kwargs):
+            raise cli.KeychainTimeout(cli.KEYCHAIN_SLOW)
+
+        for name, left, get in (("a read cut off", 5.0, cut_off),
+                                ("a deadline that has passed", -1.0, None)):
+            with self.subTest(read=name):
+                mount = self.start()
+                self.hold(mount, OTHER_RUN_SECRET)
+                self.stamp(mount, time.time() - 60)
+                cfg = cli.load_config()
+                cfg.token = OLD_SECRET
+                cfg.deadline = time.monotonic() + left
+                patch = (unittest.mock.patch.object(cli, "keychain_get", get) if get
+                         else contextlib.nullcontext())
+                with patch:
+                    self.assertTrue(cli.write_refusal_record(cfg, REPO, refusal))
+                record = self.record(mount)
+                self.assertIsNotNone(record, "a read cut off skipped the record")
+                self.assertEqual(record["code"], EXPIRED_CODE)
