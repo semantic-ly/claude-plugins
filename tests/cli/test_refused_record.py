@@ -2076,12 +2076,13 @@ class SecondFixRoundTests(RecordTestCase):
         self.assertNotIn(None, deadlines, "a keychain call ran with no bound")
 
     def test_a_run_the_person_started_deletes_through_a_keychain_that_takes_seconds(self):
-        """The owner's answer of 2026-12-15. A run the person started keeps the keychain's own limit.
+        """The owner's answers of 2026-12-15. A run the person started has FAIL_CLOSED_PERSON_CAP, not the allowance.
 
         A person may be at a macOS keychain prompt, so each of the three calls
         takes 1.5 seconds, past FAIL_CLOSED_ALLOWANCE, and the token is still
         deleted, with no deadline and with one that has passed. Each call runs
-        under KEYCHAIN_TIMEOUT alone.
+        under the cap from the step's start, whatever the run's deadline (item 4
+        of the third fix round, which replaced KEYCHAIN_TIMEOUT alone).
         """
 
         self.person_started()
@@ -2090,13 +2091,15 @@ class SecondFixRoundTests(RecordTestCase):
                 store, deadlines = {"v": OLD_SECRET}, []
                 cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET,
                                             deadline=None if deadline is None else time.monotonic())
+                started = time.monotonic()
                 with unittest.mock.patch.object(cli, "run_keychain_tool",
                                                 self.slow_keychain(store, deadlines, step=1.5)), \
                         unittest.mock.patch.object(cli, "keychain_backend", lambda: "/usr/bin/security"):
                     deleted = cli.fail_closed_delete(cfg, REPO)
                 self.assertTrue(deleted, deadlines)
                 self.assertIsNone(store["v"], "the refused token was kept")
-                self.assertEqual(deadlines, [None] * len(deadlines))
+                self.assertNotIn(None, deadlines, "a keychain call ran with no bound")
+                self.assertLessEqual(max(deadlines), started + cli.FAIL_CLOSED_PERSON_CAP + 0.05)
 
     def test_a_no_token_arm_under_a_stop_carries_the_remedy_and_exits_1(self):
         """`privacy-auditor`'s finding 2, `no_token_arm`. A run from the record finds no token and a stop stands at the mint.
@@ -2245,8 +2248,9 @@ class LateRefusalRecordTests(RecordTestCase):
         """L2, with the owner's answers of 2026-12-15. In a hook-started run the record's keychain read is bounded.
 
         By the run's deadline where it has one, and by FAIL_CLOSED_ALLOWANCE
-        where it has none. In a run the person started it keeps the keychain's
-        own limit, as the fail-closed delete does there.
+        where it has none. In a run the person started it opens the step's
+        bound, FAIL_CLOSED_PERSON_CAP, whatever the run's deadline (item 4 of
+        the third fix round, which replaced the keychain's own limit).
         """
 
         mount = self.start()
@@ -2283,8 +2287,13 @@ class LateRefusalRecordTests(RecordTestCase):
                 with self.subTest(run=f"the person's, with {name}"):
                     seen.clear()
                     cfg.deadline = None if deadline is None else time.monotonic() + deadline
+                    started = time.monotonic()
                     cli.write_refusal_record(cfg, REPO, refusal)
-                    self.assertEqual(seen, [None], "the read did not keep the keychain's own limit")
+                    self.assertEqual(len(seen), 1)
+                    self.assertIsNotNone(seen[0], "the read ran with no bound")
+                    self.assertLessEqual(seen[0], started + cli.FAIL_CLOSED_PERSON_CAP + 0.05)
+                    self.assertGreaterEqual(seen[0], started + cli.FAIL_CLOSED_PERSON_CAP - 1,
+                                            "the read took the run's deadline, not the cap")
 
     def test_the_allowance_fits_inside_each_hooks_limit(self):
         """L3. The prompt hook's timeout and the session-start helper's kill each exceed the deadline plus the allowance."""
@@ -2383,3 +2392,168 @@ class ThirdFixRoundTests(RecordTestCase):
                 record = self.record(mount)
                 self.assertIsNotNone(record, "a read cut off skipped the record")
                 self.assertEqual(record["code"], EXPIRED_CODE)
+
+
+class KeychainCapTests(RecordTestCase):
+    """C-357, Task 4.1's third fix round, item 4 (the owner's answers of 2026-12-15 on `hook-reviewer`'s Low at `769a13f`).
+
+    In a run the person started, the fail-closed step's keychain calls share
+    FAIL_CLOSED_PERSON_CAP. Where it is reached, the run prints
+    `ac-cli-refused-keychain-slow`, with REMEDY_REPO after it only where that
+    remedy repairs the case. A run a hook started prints nothing new.
+    """
+
+    SLOW = S.REFUSED_KEYCHAIN_SLOW[0].format(repo=REPO)
+    CAP = 1.0
+    TOOL_LIMIT = 2.0
+
+    hook_started = SecondFixRoundTests.hook_started
+    person_started = SecondFixRoundTests.person_started
+    refuse_dir = FailClosedAfterTheArmTests.refuse_dir
+
+    def hang_in_the_step(self) -> None:
+        """Every keychain call inside the record's write or the fail-closed delete hangs, as a keychain that never answers.
+
+        A call waits out its bound as `run_keychain_tool` does. The cap and
+        the tool's own limit are lowered for the test.
+        """
+
+        inside = [0]
+        real_tool, real_write, real_delete = (cli.run_keychain_tool, cli.write_refusal_record,
+                                              cli.fail_closed_delete)
+
+        def tool(argv, stdin, deadline=None):
+            if not inside[0]:
+                return real_tool(argv, stdin, deadline)
+            left = cli.KEYCHAIN_TIMEOUT if deadline is None else min(
+                cli.KEYCHAIN_TIMEOUT, deadline - time.monotonic())
+            if left <= 0:
+                raise cli.KeychainTimeout(cli.KEYCHAIN_SLOW)
+            time.sleep(left)
+            if deadline is not None:
+                raise cli.KeychainTimeout(cli.KEYCHAIN_SLOW)
+            return None
+
+        def within(real):
+            def run(*args, **kwargs):
+                inside[0] += 1
+                try:
+                    return real(*args, **kwargs)
+                finally:
+                    inside[0] -= 1
+            return run
+
+        for name, value in (("run_keychain_tool", tool),
+                            ("write_refusal_record", within(real_write)),
+                            ("fail_closed_delete", within(real_delete)),
+                            ("KEYCHAIN_TIMEOUT", self.TOOL_LIMIT)):
+            patcher = unittest.mock.patch.object(cli, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = unittest.mock.patch.object(cli, "FAIL_CLOSED_PERSON_CAP", self.CAP, create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def no_arm(self, stamped: bool):
+        (self.project / ".semanticly").unlink(missing_ok=True)
+        mount = self.start({"remember": fakes.refusal(EXPIRED_CODE, "The token has expired.")},
+                           resolved=self.OTHER_DEFAULT, bind=None)
+        self.announce(mount, repo="acme/docs")
+        self.hold(mount, OLD_SECRET)
+        if stamped:
+            self.stamp(mount, time.time() - 7200)
+        return mount
+
+    def test_the_cap_reached_on_a_road_with_no_arm_prints_the_line_and_the_remedy_that_repairs(self):
+        """A road with no arm, a record that cannot be written and a keychain that never answers, in a run the person started.
+
+        The run ends within the cap, prints `ac-cli-refused-keychain-slow`
+        last, and adds REMEDY_REPO only where a mint time makes that the
+        remedy. The plain `semanticly login` would not replace the token here,
+        so with no mint time no remedy follows.
+        """
+
+        self.person_started()
+        self.refuse_dir()
+        self.hang_in_the_step()
+        for stamped, last in ((True, f"{self.SLOW} {REMEDY_REPO.format(repo=REPO)}"),
+                              (False, self.SLOW)):
+            with self.subTest(mint_time=stamped):
+                mount = self.no_arm(stamped)
+                started = time.monotonic()
+                with expiry_codes(EXPIRED_CODE):
+                    code, _, err = self.run_cli(self.argv("remember"))
+                self.assertLess(time.monotonic() - started, self.CAP + 3.0, err)
+                said = self.said(err)
+                self.assertEqual(said[-1], last, err)
+                self.assertEqual(sum(self.SLOW in line for line in said), 1, err)
+                self.assertNotIn(S.REFUSED_UNRECORDED[0].format(repo=REPO), said)
+                self.assertNotEqual(code, 0, err)
+
+    def test_the_cap_reached_at_the_resend_prints_the_line_with_no_remedy(self):
+        """A `remember` refused at the first send and at the resend, with `refused` unwritable and a keychain that never answers in the step.
+
+        The resend went under a token this run minted, so no remedy follows
+        (statement 94). The line is the run's last.
+        """
+
+        self.person_started()
+        self.refuse_dir()
+        self.hang_in_the_step()
+        mount = self.start({"remember": [SCOPE_REFUSAL, SCOPE_REFUSAL]})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            code, _, err = self.run_cli(self.argv("remember"))
+        said = self.said(err)
+        self.assertEqual(said[:1], [S.REMEMBER_UNSAVED[0].format(repo=REPO)], err)
+        self.assertEqual(said[-1:], [self.SLOW], err)
+        self.assertEqual(code, cli.EXIT_API, err)
+
+    def test_a_run_a_hook_started_prints_nothing_new(self):
+        """The same road with no arm, started by a hook. The allowance ends the step and no new line prints."""
+
+        self.hook_started()
+        self.refuse_dir()
+        self.hang_in_the_step()
+        self.no_arm(True)
+        with expiry_codes(EXPIRED_CODE):
+            code, _, err = self.run_cli(self.argv("remember"))
+        self.assertNotIn(self.SLOW, err)
+        self.assertNotIn("may still be in the keychain", err)
+
+    def test_one_answered_prompt_fits_inside_the_cap(self):
+        """The first call waits most of the cap, as a prompt the person answers, and the delete still takes.
+
+        Every call is bounded by the cap from the step's start.
+        """
+
+        self.person_started()
+        store, deadlines, calls = {"v": OLD_SECRET}, [], []
+
+        def run(argv, stdin, deadline=None):
+            deadlines.append(deadline)
+            calls.append(argv)
+            time.sleep(0.55 if len(calls) == 1 else 0.02)
+            if "find-generic-password" in argv:
+                return subprocess.CompletedProcess(argv, 0 if store["v"] else 44, store["v"] or "", "")
+            store["v"] = None
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        cfg = types.SimpleNamespace(api_url="https://api.example", token=OLD_SECRET, deadline=None)
+        started = time.monotonic()
+        with unittest.mock.patch.object(cli, "run_keychain_tool", run), \
+                unittest.mock.patch.object(cli, "keychain_backend", lambda: "/usr/bin/security"), \
+                unittest.mock.patch.object(cli, "FAIL_CLOSED_PERSON_CAP", 0.9, create=True):
+            deleted = cli.fail_closed_delete(cfg, REPO)
+        self.assertTrue(deleted, deadlines)
+        self.assertIsNone(store["v"])
+        self.assertNotIn(None, deadlines, "a keychain call ran with no bound")
+        self.assertLessEqual(max(deadlines), started + 0.9 + 0.05)
+        self.assertFalse(getattr(cfg, "fail_closed_slow", False))
+
+    def test_the_cap_leaves_room_for_one_prompt_and_ends_a_recall_under_the_bash_tools_limit(self):
+        """The real numbers. A prompt answered at the keychain tool's limit leaves 10 seconds or more, and a `recall` ends well under 120."""
+
+        self.assertGreaterEqual(cli.FAIL_CLOSED_PERSON_CAP - cli.KEYCHAIN_TIMEOUT, 10)
+        self.assertLess(cli.RECALL_DEADLINE + cli.FAIL_CLOSED_PERSON_CAP + 10, 120)

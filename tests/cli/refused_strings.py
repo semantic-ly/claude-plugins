@@ -20,6 +20,9 @@ REMEMBER_UNSAVED = (
 REFUSED_UNRECORDED = (
     "semanticly: Semantic.ly refused the token for `{repo}`, and the plugin could not record that, so it was deleted from the keychain.",
 )
+REFUSED_KEYCHAIN_SLOW = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, and the plugin could not record that. The OS keychain did not answer in time, so the token may still be in the keychain.",
+)
 REFUSED_UNREAD = (
     "semanticly: the plugin could not read its record of a refused token for `{repo}`, so nothing was sent.",
     "semanticly: the plugin could not read its record of a refused token for `{repo}`, so nothing was saved.",
