@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.parse
 from pathlib import Path
 
@@ -273,7 +274,8 @@ class RecordWriteTests(RecordTestCase):
         self.assertIs(record["carried"], True)
         self.assertEqual(record["minted"], self.times_state()["minted"][self.account(mount)])
         self.assertGreaterEqual(record["at"], started)
-        self.assertEqual(self.files_hold(OLD_SECRET), [], "a file holds the token or a mark of it")
+        for secret in (OLD_SECRET, REPO_SECRET):
+            self.assertEqual(self.files_hold(secret), [], "a file holds a token or a mark of one")
 
     def test_a_record_names_no_mint_time_when_the_account_has_none(self):
         """C-344. With no `mint-times.json`, one that does not read, and a boolean time, `minted` is `null`."""
@@ -1344,7 +1346,8 @@ class NoMarkGoesUnderARefusedTokenTests(RecordTestCase):
         for request in under_old:
             for name, mark in marks.items():
                 self.assertNotIn(mark.encode(), request["raw"], f"{name}'s mark went under the token")
-        self.assertEqual(self.files_hold(OLD_SECRET), [])
+        for secret in (OLD_SECRET, REPO_SECRET):
+            self.assertEqual(self.files_hold(secret), [], "a file holds a token or a mark of one")
 
 
 class InitUnderARecordTests(InitTestCase):
@@ -1841,3 +1844,134 @@ class StartRunFailClosedTests(RecordTestCase):
         self.assertEqual(line["provision"]["status"], "no_token")
         self.assertEqual(said[-1:], [f"{self.UNRECORDED} {REMEDY_REPO.format(repo=REPO)}"])
         self.assertIsNone(self.held(mount), "the token was kept")
+
+
+class FailClosedAfterTheArmTests(RecordTestCase):
+    """C-357, `privacy-auditor`'s review of Task 4.1 as built, and the owner's answers of 2026-12-15.
+
+    A refusal met after the arm, at the resend or at a sweep's next
+    transcript, fails closed as the first refusal does. The fail-closed delete
+    removes only the token that was refused. A stand-in refusal never prints
+    an empty line, and no file holds a token the run minted.
+    """
+
+    UNRECORDED = S.REFUSED_UNRECORDED[0].format(repo=REPO)
+
+    def refuse_dir(self) -> None:
+        """`~/.semanticly/refused` as a file, so no record can be written."""
+
+        (self.home / "refused").write_text("", encoding="utf-8")
+
+    def assert_no_file_holds_a_token(self) -> None:
+        for secret in (OLD_SECRET, REPO_SECRET, OTHER_RUN_SECRET):
+            self.assertEqual(self.files_hold(secret), [], "a file holds a token or a mark of one")
+
+    def test_a_resend_refused_with_no_record_written_deletes_the_new_token(self):
+        """Medium. A `remember` refused at the first send and at the resend, with `refused` unwritable.
+
+        The new token is deleted. stderr opens with `ac-cli-remember-unsaved`
+        and ends with `ac-cli-refused-unrecorded`, and the floor's line is absent.
+        """
+
+        self.refuse_dir()
+        mount = self.start({"remember": [SCOPE_REFUSAL, SCOPE_REFUSAL]})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            code, _, err = self.run_cli(self.argv("remember"))
+        said = self.said(err)
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(len(self.mints(mount)), 1, err)
+        self.assertIsNone(self.held(mount), "the resend's token was kept")
+        self.assertEqual(said[:1], [S.REMEMBER_UNSAVED[0].format(repo=REPO)], err)
+        self.assertEqual(said[-1:], [self.UNRECORDED], err)
+        self.assertNotIn("was kept", err)
+        self.assert_no_file_holds_a_token()
+
+    def test_a_sweeps_next_transcript_refused_with_no_record_written_deletes_the_token(self):
+        """Medium. A sweep refused at its first transcript takes the arm, and is refused again at the next.
+
+        With `refused` unwritable, the token the arm stored is deleted, the
+        sweep ends there with nothing posted for the sessions after it, and the
+        run ends with `ac-cli-refused-unrecorded`.
+        """
+
+        sweep = self.home / "sweep"
+        sweep.mkdir()
+        for name in ("sa", "sb", "sc"):
+            (sweep / f"{name}.jsonl").write_text(json.dumps({
+                "uuid": f"{name}-1", "type": "user", "sessionId": "x", "cwd": "/Users/someone",
+                "message": {"role": "user", "content": "one"}}) + "\n", encoding="utf-8")
+        posts = []
+        accepted = fakes.tool_result("Accepted.", {
+            "id": "ib_1", "repo": REPO, "status": "queued", "accepted_through": "u1",
+            "branch": "b", "note": "queued"})
+
+        def ingest(arguments):
+            if "slice" not in arguments:
+                return cursor_answer(None)
+            posts.append(arguments["session_ref"])
+            return accepted if len(posts) == 2 else SCOPE_REFUSAL
+
+        mount = self.start({"ingest": ingest})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        self.refuse_dir()
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--sweep", str(sweep)])
+        self.assertEqual(posts, ["sa", "sa", "sb"], err)
+        self.assertEqual(len(self.mints(mount)), 1, err)
+        self.assertIsNone(self.held(mount), "the arm's token was kept")
+        self.assertEqual(self.said(err)[-1:], [self.UNRECORDED], err)
+        self.assert_no_file_holds_a_token()
+
+    def test_a_token_another_run_stored_is_not_deleted_when_the_record_cannot_be_written(self):
+        """Low 1, the owner's answer of 2026-12-15. Another run stores its token while the call is refused.
+
+        With `refused` unwritable, the fail-closed delete finds the keychain no
+        longer holds the refused token and deletes nothing. The other run's
+        token survives, no mint is sent, and neither `ac-cli-refused-unrecorded`
+        nor any line saying a token was deleted prints.
+        """
+
+        holder: dict = {}
+
+        def refused(arguments):
+            self.shim.put("semanticly", self.account(holder["mount"]), OTHER_RUN_SECRET)
+            return SCOPE_REFUSAL
+
+        self.refuse_dir()
+        holder["mount"] = mount = self.start({"remember": refused})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+            code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(self.held(mount), OTHER_RUN_SECRET, "the other run's token was deleted")
+        self.assertEqual(self.mints(mount), [], err)
+        self.assertNotIn(self.UNRECORDED, err)
+        self.assertNotIn("deleted", err)
+        self.assertEqual(self.shim.deletes(), [], "a delete was sent")
+
+    def test_a_stop_written_after_the_arms_delete_ends_on_the_no_token_line_and_never_an_empty_one(self):
+        """Low 2. The arm from a standing record deletes the token, and a stop stands by the time it would mint.
+
+        The stand-in refusal never reaches stderr as an empty line. The run
+        ends on "No token for `acme/support`." and sends no mint.
+        """
+
+        mount = self.held_road(age=7200)
+        real_delete = cli.keychain_delete
+
+        def delete_then_stop(*args, **kwargs):
+            deleted = real_delete(*args, **kwargs)
+            self.plant_stop(mount)
+            return deleted
+
+        with unittest.mock.patch.object(cli, "keychain_delete", delete_then_stop):
+            code, _, err = self.run_cli(self.argv("remember"))
+        self.assertNotEqual(code, 0, err)
+        self.assertNotIn("", [line.strip() for line in err.splitlines()], repr(err))
+        said = self.said(err)
+        self.assertTrue(said, repr(err))
+        self.assertTrue(said[-1].startswith(f"semanticly: No token for `{REPO}`."), said)
+        self.assertEqual(self.mints(mount), [], err)
