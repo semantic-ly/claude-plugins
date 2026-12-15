@@ -237,6 +237,12 @@ START_CAP = 15.0
 START_DEADLINE_MARGIN = 2.0
 MIN_CAP = 0.1
 
+# The fail-closed delete's own allowance, in seconds. Its keychain read, delete
+# and read-back end this long past the run's deadline, or past the delete's
+# start where the run has no deadline or it has passed, so the delete A42 asks
+# for still takes after a late lock, and no hook's limit is passed by more.
+FAIL_CLOSED_ALLOWANCE = 1.0
+
 # What the start run reports in `provision.message` when it could not delete
 # the session's earlier record.
 RECORD_REPLACE_FAILED = "Semantic.ly could not replace this session's record on this machine."
@@ -664,6 +670,24 @@ class NotSignedIn(CliError):
 
 class NoWriteToken(CliError):
     """No repository token for a write, refused before any request. Exits 2."""
+
+
+class NoTokenFromRecord(CliError):
+    """A run that took the arm from a record and ended with no token. Exits 1.
+
+    Its line is "No token for `<repo>`.", and `restore_login_remedy` adds
+    statement 95's remedy where a stop means no later run requests one. It
+    exits 1, as the record's other ends do (HeldBack), because the run ends on
+    a refusal of the token and not on a usage failure caught before any request.
+    """
+
+    exit_code = EXIT_API
+
+    def __init__(self, repo: str) -> None:
+        super().__init__(f"No token for `{repo}`.")
+
+    def end_with(self, remedy: str) -> None:
+        self.args = (f"{self.args[0]} {remedy}",)
 
 
 class NoTokenInAnswer(CliError):
@@ -2259,7 +2283,7 @@ def read_state_file(path: Path) -> dict:
         return {}
     try:
         parsed = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -3136,7 +3160,7 @@ def read_mint_times() -> tuple[str, dict]:
         return "unreadable", {}
     try:
         parsed = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return "unreadable", {}
     return ("ok", parsed) if isinstance(parsed, dict) else ("unreadable", {})
 
@@ -3168,7 +3192,7 @@ def read_refusal_file(path: Path, account: str) -> dict | None:
         if len(raw) > STATE_FILE_MAX_BYTES:
             return None
         record = json.loads(raw.decode("utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
         return None
     if not isinstance(record, dict):
         return None
@@ -3261,8 +3285,25 @@ def write_refusal_record(cfg: Config, repo: str, refusal: ApiError, *,
         if not carried and existing is not None and existing.record and existing.record["carried"]:
             return True
         status, mint_time = account_mint_time(cfg, repo)
+        at = time.time()
+
+        # A refusal that comes back after another run replaced the token names
+        # the old token, and a usable time read above is then the new token's.
+        # Nothing is recorded in that case, so no record stands for a token
+        # Semantic.ly never refused (`hook-reviewer`'s Medium on `cc94e49`).
+        # With no usable time the record names `minted` null, as before, and
+        # statement 155 lets it stand for a token stored with no time. The time
+        # and `at` are read first, so a token stored after this read has a
+        # later time and the record does not stand for it.
+
+        try:
+            held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+        except CliError:
+            held = cfg.token
+        if held != cfg.token and status == "ok":
+            return True
         body = {"account": account, "minted": mint_time if status == "ok" else None,
-                "code": refusal.code, "carried": carried, "at": time.time()}
+                "code": refusal.code, "carried": carried, "at": at}
         write_atomic(refused_path(cfg, repo), json.dumps(body, indent=2, sort_keys=True) + "\n")
     except CliError:
         return True
@@ -4798,14 +4839,15 @@ def fail_closed_delete(cfg: Config, repo: str) -> bool:
     the call went under (`cfg.token`). A token another run stored in the
     meantime is not the refused one, so it is left, and the run goes on as one
     holding a token that has not been refused (the owner's answer of 2026-12-15
-    on `privacy-auditor`'s Low 1). The read and the delete run under the run's
-    deadline while time is left. Once it has passed, as after a lock another
-    process held, they run under KEYCHAIN_TIMEOUT alone, so the delete A42
-    asks for on that road still takes.
+    on `privacy-auditor`'s Low 1). The read, the delete and its read-back share
+    one bound, FAIL_CLOSED_ALLOWANCE past the run's deadline, or past this
+    call's start where the run has no deadline or it has passed (the owner's
+    answer of 2026-12-15 on the auditor's finding 1). So the delete A42 asks
+    for still takes after a late lock, and no keychain call runs unbounded.
     """
 
-    left = cfg.deadline is not None and cfg.deadline - time.monotonic() > MIN_CAP
-    deadline = cfg.deadline if left else None
+    now = time.monotonic()
+    deadline = max(now if cfg.deadline is None else cfg.deadline, now) + FAIL_CLOSED_ALLOWANCE
     try:
         held = keychain_get(repo, origin=cfg.api_url, deadline=deadline, strict=True)
         if not held or held != cfg.token:
@@ -4973,7 +5015,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
     # that ends on it would print an empty line. It ends on the "No token"
     # line instead, as `no_token_arm` does.
 
-    relayed = NoWriteToken(f"No token for `{repo}`.") if from_record else refusal
+    relayed = NoTokenFromRecord(repo) if from_record else refusal
     try:
         cfg.token = capture_mint(cfg, repo, relayed, remember=remember, relay=recall)
     except CliError:
@@ -4998,7 +5040,7 @@ def no_token_arm(cfg: Config, repo: str, surface: str, *, remember: bool, recall
 
     if mint_allowed(cfg, repo, surface):
         try:
-            cfg.token = capture_mint(cfg, repo, NoWriteToken(f"No token for `{repo}`."),
+            cfg.token = capture_mint(cfg, repo, NoTokenFromRecord(repo),
                                      remember=remember, relay=recall)
         except CliError:
             say_lead(cfg, repo)
@@ -5155,7 +5197,9 @@ def restore_login_remedy(cfg: Config, repo: str, refusal: CliError) -> None:
     time for it. Any other refusal is left as it is.
     """
 
-    if isinstance(refusal, ApiError) and refusal.repo_token and refusal.code == "token_expired":
+    if isinstance(refusal, NoTokenFromRecord):
+        refusal.end_with(login_remedy(cfg, repo))
+    elif isinstance(refusal, ApiError) and refusal.repo_token and refusal.code == "token_expired":
         refusal.end_with(login_remedy(cfg, repo))
 
 
