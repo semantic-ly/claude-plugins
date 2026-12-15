@@ -6,12 +6,16 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 export SESSIONEND_OUT="${1:-$(mktemp -d)}"
 mkdir -p "$SESSIONEND_OUT/proj"
-cat > "$SESSIONEND_OUT/hooks-settings.json" <<JSON
-{"hooks":{"SessionEnd":[{"hooks":[
-{"type":"command","command":"SESSIONEND_OUT='$SESSIONEND_OUT' '$here/hook.sh' async","async":true},
-{"type":"command","command":"SESSIONEND_OUT='$SESSIONEND_OUT' '$here/hook.sh' sync"}
-]}]}}
-JSON
+# The hooks inherit SESSIONEND_OUT from claude's environment. json.dumps and
+# shlex.quote keep a path with quotes or spaces intact.
+python3 - "$here/hook.sh" "$SESSIONEND_OUT/hooks-settings.json" <<'PY'
+import json, shlex, sys
+hook, out = sys.argv[1], sys.argv[2]
+hooks = [{"type": "command", "command": f"{shlex.quote(hook)} async", "async": True},
+         {"type": "command", "command": f"{shlex.quote(hook)} sync"}]
+with open(out, "w") as f:
+    json.dump({"hooks": {"SessionEnd": [{"hooks": hooks}]}}, f)
+PY
 for env in env0 env10; do for m in exit sighup ptyclose p; do for r in a b; do
   python3 "$here/drive.py" "$m" "$m-$r-$env"; sleep 10
 done; done; done

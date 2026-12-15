@@ -19,7 +19,7 @@ This sheet records how Claude Code ends `SessionEnd` hooks, synchronous and asyn
   - `hook.sh` is a throwaway hook. It logs a start line, starts a background child that logs 7 seconds later, sleeps 5 seconds, and then logs an end line.
   - `drive.py` starts one Claude Code session and ends it one of four ways: `/exit`, a SIGHUP to claude, closing the pty, or `claude -p` finishing.
   - `matrix.sh` writes a settings file with two `SessionEnd` hooks, `async` (with `"async": true`) and `sync`. It then runs all four ways twice with the variable unset and twice with it at 10000.
-- It sends no content. Each session gets the prompt "Reply with OK."
+- It sends nothing to Semantic.ly. Each of its 16 sessions sends Claude Code's model the one prompt "Reply with OK.", and nothing else.
 - It runs Claude Code with `--setting-sources project --settings <run>/hooks-settings.json` from an empty folder. So no user hook and no plugin hook runs, the `semanticly` plugin's included.
 
 ## How to run it

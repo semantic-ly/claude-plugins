@@ -89,3 +89,11 @@ while time.time() - t0 < 20:
             time.sleep(0.2)
     except ChildProcessError:
         break
+else:
+    # claude did not exit within 20 seconds: stop it, so no session is left running.
+    log("CLAUDE-STILL-RUNNING-KILLED")
+    try:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    except (ProcessLookupError, ChildProcessError):
+        pass

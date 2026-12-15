@@ -251,8 +251,9 @@ FAIL_CLOSED_ALLOWANCE = 1.0
 # the record's keychain read, then the delete's read, delete and read-back,
 # from the start of that read. Each call still waits KEYCHAIN_TIMEOUT at most,
 # so one keychain prompt answered at that limit leaves 15 seconds for the
-# rest, and a `recall` ends well inside the Bash tool's 120 seconds. Reached,
-# the run prints REFUSED_KEYCHAIN_SLOW (the owner's answers of 2026-12-15 on
+# rest, and a `recall` ends well inside the Bash tool's 120 seconds. Where a
+# call times out in the step, at KEYCHAIN_TIMEOUT or at this cap, the run
+# prints REFUSED_KEYCHAIN_SLOW (the owner's answers of 2026-12-15 on
 # `hook-reviewer`'s Low at `769a13f`).
 FAIL_CLOSED_PERSON_CAP = 45.0
 
@@ -3973,16 +3974,21 @@ def start_fail_closed(cfg: Config, repo: str, refusal: ApiError, *,
     line is the start run's one line, and the session message carries the
     `signed_out` sentence through the status (the owner's item 3 of 2026-12-14). `refusal.fail_closed` is the status the
     run then reports. It is False, and the token stays, where the delete does
-    not take. In a run the person started, a keychain that did not answer
-    within FAIL_CLOSED_PERSON_CAP says `ac-cli-refused-keychain-slow` first.
+    not take. In a run the person started, where a keychain call timed out or
+    FAIL_CLOSED_PERSON_CAP was reached, the run's one line is
+    `ac-cli-refused-keychain-slow` instead, the status is `unanswered`, and
+    it is True, so the caller says nothing more (`privacy-auditor`'s L1 on
+    `613454b`). The token may still be held then.
     """
 
     if not cfg.unrecorded or getattr(refusal, "from_record", False):
         return False
     if not fail_closed_delete(cfg, repo):
-        if getattr(cfg, "fail_closed_slow", False):
-            say(keychain_slow_line(cfg, repo, remedy, DEFAULT_SURFACE))
-        return False
+        if not getattr(cfg, "fail_closed_slow", False):
+            return False
+        say(keychain_slow_line(cfg, repo, remedy, DEFAULT_SURFACE))
+        refusal.fail_closed = "unanswered"
+        return True
     line = REFUSED_UNRECORDED.format(repo=repo)
     if remedy and no_run_replaces(cfg, repo, DEFAULT_SURFACE):
         line += " " + login_remedy(cfg, repo)
@@ -3995,7 +4001,9 @@ def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str 
     """`(token, deleted)` for the `{}` call's second send, found under the mint's lock.
 
     The token is None when the refusal is relayed, and `deleted` is then True
-    when this run deleted the held token and the mint left none. A token the
+    when this run deleted the held token and the mint left none, and where
+    `start_fail_closed` said the keychain line, which ends the run's lines
+    with the token perhaps still held. A token the
     keychain now holds that is not the one the call went under was stored by
     another run, so it is used with no delete and no mint, unless a record
     stands for it, and then the arm goes on with it. A road that
@@ -4037,7 +4045,7 @@ def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str 
             refusal.signed_out = True
             return None, False
         try:
-            if not keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline):
+            if not keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True):
                 return None, False
         except KeychainTimeout:
             raise
@@ -4901,9 +4909,9 @@ def fail_closed_delete(cfg: Config, repo: str) -> bool:
     takes after a late lock and no hook waits on this step's keychain calls
     longer. In a run the person started the calls share FAIL_CLOSED_PERSON_CAP
     from the start of the record's keychain read, or from this call's start
-    where no read opened it. Reached there, `cfg.fail_closed_slow` is set, so
-    the caller prints REFUSED_KEYCHAIN_SLOW (the owner's answers of
-    2026-12-15). The read-back is strict, so one that times out or that a
+    where no read opened it. Where a call times out there, at KEYCHAIN_TIMEOUT
+    or at the cap, `cfg.fail_closed_slow` is set, so the caller prints
+    REFUSED_KEYCHAIN_SLOW (the owner's answers of 2026-12-15). The read-back is strict, so one that times out or that a
     locked keychain fails is a delete that did not take, and nothing says the
     token was deleted (`privacy-auditor`'s Low 1 on `769a13f`).
     """
@@ -4954,8 +4962,8 @@ def fail_closed_after_arm(cfg: Config, repo: str, refusal: ApiError) -> bool:
     the refusal and then `ac-cli-refused-unrecorded`, which is the refusal's
     `trailer`. The floor's line does not print. `refusal.deleted_unrecorded`
     is set, so a sweep ends there and sends nothing more under a token that is
-    gone. Where the keychain did not answer within FAIL_CLOSED_PERSON_CAP in a
-    run the person started, the last line is `ac-cli-refused-keychain-slow`,
+    gone. Where a keychain call timed out, at KEYCHAIN_TIMEOUT or at
+    FAIL_CLOSED_PERSON_CAP, in a run the person started, the last line is `ac-cli-refused-keychain-slow`,
     with no remedy, because this run minted or took the token (statement 94),
     and a sweep ends there too. False, with nothing said, where the record was
     written or the delete did not take.
@@ -4985,8 +4993,8 @@ def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: st
     the lines are the lead of a `remember`, the refusal, `ac-cli-refused-unrecorded`
     and then the trailer, which the floor's line never is (`gate` false). With
     `remedy`, the login remedy follows where no run replaces the token. Where
-    the keychain did not answer within FAIL_CLOSED_PERSON_CAP, in a run the
-    person started, `ac-cli-refused-keychain-slow` takes the unrecorded line's
+    a keychain call timed out, at KEYCHAIN_TIMEOUT or at
+    FAIL_CLOSED_PERSON_CAP, in a run the person started, `ac-cli-refused-keychain-slow` takes the unrecorded line's
     place, with the remedy `keychain_slow_line` allows.
     """
 
@@ -5101,7 +5109,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
         end_arm(cfg, repo, surface, refusal, floor, gate=False)
     cfg.reminted = True
     try:
-        deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)
+        deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
     except CliError:
         deleted = False
     if not deleted:
