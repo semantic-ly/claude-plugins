@@ -43,6 +43,9 @@ if [ ! -x "$cli" ]; then
 fi
 
 py=""
+# Tells the CLI, and each child it starts, that a hook started the run, so a
+# keychain call in its fail-closed delete gets the short allowance (Task 4.1).
+export SEMANTICLY_FROM_HOOK=1
 [ -r "$root/hooks/find-python.sh" ] && . "$root/hooks/find-python.sh"
 if [ -z "$py" ]; then
   note "no Python 3.9 or later is on PATH; nothing captured"
