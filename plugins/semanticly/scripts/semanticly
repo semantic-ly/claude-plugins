@@ -386,7 +386,7 @@ FLOOR_REFUSED_LINE = (
 # the lookup said the person writes in `{repo}` (the owner's Q1 of 2026-12-16).
 MISSING_SCOPE_FRESH_LINE = (
     "semanticly: Semantic.ly refused the new token for `{repo}` for a missing scope, though the "
-    "lookup said you write there, which is abnormal. The hooks send nothing this session."
+    "lookup said you write there, which is abnormal. The hooks send nothing until the next session start."
 )
 
 # The mint's lock file in the config folder, polled every MINT_LOCK_POLL
@@ -1003,6 +1003,7 @@ class Config:
         self.signin_read_at = 0.0
         self.remember = False
         self.refused_note: tuple[str, bool] | None = None
+        self.refused_line: str | None = None
         self.led = False
         self.unrecorded = False
 
@@ -3569,9 +3570,16 @@ def cmd_whoami(args: argparse.Namespace) -> int:
 
 
 def say_whoami_refused(cfg: Config) -> None:
-    """`ac-cli-whoami-refused` on stderr where a record held the branch read back."""
+    """`ac-cli-whoami-refused` on stderr where a record held the branch read back.
 
-    if cfg.refused_note is not None:
+    Where the branch read's refusal could not be recorded and the token was deleted,
+    the line is `ac-cli-refused-unrecorded` and stands in its place, because the
+    token is no longer held (`cfg.refused_line`).
+    """
+
+    if cfg.refused_line is not None:
+        print(cfg.refused_line, file=sys.stderr)
+    elif cfg.refused_note is not None:
         repo, unread = cfg.refused_note
         print((WHOAMI_REFUSED_UNREAD if unread else WHOAMI_REFUSED).format(repo=repo),
               file=sys.stderr)
@@ -3605,8 +3613,10 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
     It is None with no repository token, for a reader the route refuses, and
     when no row is bound. A refusal record that stands for the token sends
     nothing and leaves a note on `cfg` for `whoami`. A refusal of the read
-    that EXPIRED_TOKEN_CODES names is recorded and leaves the same note. The
-    route is read-only, so nothing is created and no token is requested.
+    that EXPIRED_TOKEN_CODES names is recorded and leaves the same note. Where
+    the record cannot be written the token is deleted, and the note is
+    `ac-cli-refused-unrecorded` in the place of the first (`fail_closed_line`).
+    The route is read-only, so nothing is created and no token is requested.
     """
 
     token = repo_token(cfg, repo)
@@ -3627,7 +3637,9 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
 
         if isinstance(exc, ApiError) and exc.repo_token and exc.code in EXPIRED_TOKEN_CODES:
             write_refusal_record(cfg, repo, exc, carried=True)
-            cfg.refused_note = (repo, False)
+            cfg.refused_line = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
+            if cfg.refused_line is None:
+                cfg.refused_note = (repo, False)
         return None
     return next((row["name"] for row in rows if row.get("bound") is True), None)
 
@@ -3845,12 +3857,17 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     stands, and at `write` or above sends the `{}` call and, in the run
     that minted a first token, the connector's call once. A run that
     re-minted after an expiry sends no connector call. A `{}` call refused
-    `token_expired` is sent once more after one re-mint
-    (`resend_after_expiry`). Nothing polls and no failure fails the run. A
+    with a code in EXPIRED_TOKEN_CODES, `token_expired` or `missing_scope`, is
+    sent once more after one re-mint (`resend_after_expiry`), and that re-mint
+    says `ac-cli-token-replaced` after `missing_scope`. Nothing polls and no failure fails the run. A
     keychain call that did not finish or did not read, a mint lock not had by
     the deadline and a lock file not made are `unanswered`, or `reader` for a
     reader, and send no mint. So is a first mint that failed for anything but
-    a `401`, because the next session start requests a token again.
+    a `401`, because the next session start requests a token again. The
+    connector's call, refused with a code in EXPIRED_TOKEN_CODES, writes the
+    refusal record, and where the write fails the token is deleted and
+    `ac-cli-refused-unrecorded` is the run's one line in the place of the
+    refusal's. The `provision` object is as it was (`start_fail_closed`).
     """
 
     repo, reader = found["repo"], found["level"] == "read"
@@ -3915,6 +3932,10 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         try:
             api(cfg, "POST", path, {"client_id": CLAUDE_CODE_CLIENT_ID})
         except (CliError, OSError) as exc:
+            if isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES:
+                write_refusal_record(cfg, repo, exc, carried=True)
+                if cfg.unrecorded and start_fail_closed(cfg, repo, exc, status=outcome["status"]):
+                    return outcome
             say_failure(cfg, exc)
     return outcome
 
@@ -5000,6 +5021,47 @@ def keychain_slow_line(cfg: Config, repo: str, remedy: bool, surface: str) -> st
     return line
 
 
+def fail_closed_line(cfg: Config, repo: str, surface: str, *, remedy: bool = False) -> str | None:
+    """Delete the refused token where its record could not be written, and return the line to say.
+
+    This is `end_arm`'s delete for a record site that is no arm (statement 147,
+    Task 7's second fix round). The line is `ac-cli-refused-unrecorded`, with
+    the login remedy after it only with `remedy`, and only where no run
+    replaces the token. In a run the person started where a keychain call timed
+    out it is `ac-cli-refused-keychain-slow`, with the remedy `keychain_slow_line`
+    allows. It is None, with nothing deleted and nothing said, where the record
+    was written or the delete did not take, and the site ends as it does with a
+    record. The delete follows `fail_closed_delete`'s bounds, so a hook's run
+    spends FAIL_CLOSED_ALLOWANCE on it and a person's run FAIL_CLOSED_PERSON_CAP.
+    """
+
+    if not cfg.unrecorded:
+        return None
+    if fail_closed_delete(cfg, repo):
+        line = REFUSED_UNRECORDED.format(repo=repo)
+        if remedy and no_run_replaces(cfg, repo, surface):
+            line += " " + login_remedy(cfg, repo)
+        return line
+    if getattr(cfg, "fail_closed_slow", False):
+        return keychain_slow_line(cfg, repo, remedy, surface)
+    return None
+
+
+def end_record_site(cfg: Config, repo: str, refusal: ApiError, trailer: str = "", *,
+                    gate: bool = True, remedy: bool = False) -> None:
+    """Where the refusal's record could not be written, end the run as `end_arm` does, which raises.
+
+    A site that is no arm calls this right after `write_refusal_record`. It does
+    nothing where the record was written, so that end stays the site's own.
+    `refusal.site_ended` is set, so `remedy_if_held` adds no second remedy to a
+    refusal `end_arm` has already ended.
+    """
+
+    if cfg.unrecorded:
+        refusal.site_ended = True
+        end_arm(cfg, repo, DEFAULT_SURFACE, refusal, trailer, gate=gate, remedy=remedy)
+
+
 def fail_closed_after_arm(cfg: Config, repo: str, refusal: ApiError) -> bool:
     """Fail closed for a refusal met after the arm, at the resend or at a sweep's next transcript.
 
@@ -5870,6 +5932,14 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
     listing, a `token_expired` is recorded and relayed as it was before this
     round, with no mint and no floor's line (`test_init` and `test_login`'s
     G-q pin that). `missing_scope` takes the arm at every call.
+
+    Where a record cannot be written the token is deleted as the arm deletes it
+    (`end_record_site`, statement 147). The run then requests none, writes no
+    `.semanticly` and prints the refusal and `ac-cli-refused-unrecorded`, with
+    no floor's line, and with the login remedy after the unrecorded line for a
+    `token_expired` after the listing, on a token held before the run, where no
+    run replaces it. Outside every gate `replace_refused_token` deletes it first
+    and then requests its one new token.
     """
 
     try:
@@ -5879,6 +5949,7 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
             raise
         write_refusal_record(cfg, repo, refusal, carried=True)
         if refusal.code == "token_expired" and not listing:
+            end_record_site(cfg, repo, refusal, remedy=held is not None and cfg.token == held)
             raise
         replace_refused_token(cfg, repo, held, refusal)
     try:
@@ -5886,8 +5957,11 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
     except ApiError as again:
         if again.code in EXPIRED_TOKEN_CODES:
             write_refusal_record(cfg, repo, again, carried=True)
+            trailer = ""
             if listing or again.code != "token_expired":
-                again.trailer = floor_line(cfg, repo, again.code) or ""
+                trailer = floor_line(cfg, repo, again.code) or ""
+            end_record_site(cfg, repo, again, trailer, gate=False)
+            again.trailer = trailer
         raise
 
 
@@ -5900,16 +5974,39 @@ def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: Api
     raises its own refusal, which carries its gate's line. At most one mint a
     run, because the token minted here is no longer `held`. `.semanticly` is
     never written on any of these ends.
+
+    Where the record could not be written (`cfg.unrecorded`) the refused token
+    is deleted at once, and no floor's line follows a delete that took. A token
+    this run requested, one inside the floor and an open `signed_out` each end
+    there (`end_record_site`), the last with its line after the unrecorded
+    line. Outside every gate the delete comes first and then the one mint, and
+    a mint that fails is preceded by the line the delete earns. Where the delete
+    does not take the site ends as it does with a record.
     """
 
     if held is None or cfg.token != held:
-        refusal.trailer = floor_line(cfg, repo, refusal.code) or ""
+        trailer = floor_line(cfg, repo, refusal.code) or ""
+        end_record_site(cfg, repo, refusal, trailer, gate=False)
+        refusal.trailer = trailer
         raise refusal
+    lead = None
+    if cfg.unrecorded:
+        floor = floor_line(cfg, repo, refusal.code)
+        if floor:
+            end_record_site(cfg, repo, refusal, floor, gate=False)
+        if signed_out_open(cfg):
+            end_record_site(cfg, repo, refusal, MINT_SIGNED_OUT.format(repo=repo))
+        lead = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
     cfg.token = token_for(cfg, None)
     if signed_out_open(cfg) and not floor_line(cfg, repo, refusal.code):
         refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
         raise refusal
-    cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
+    try:
+        cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
+    except CliError:
+        if lead:
+            print(lead, file=sys.stderr)
+        raise
 
 
 def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
@@ -5941,7 +6038,11 @@ def remedy_if_held(cfg: Config, repo: str, held_before: bool, *, record: bool = 
 
     A token this run requested never does, so `held_before` is False for it.
     With `record`, a refusal with a code in EXPIRED_TOKEN_CODES is recorded
-    first (the owner's M1 of 2026-12-15), for a run that mints nothing.
+    first (the owner's M1 of 2026-12-15), for a run that mints nothing. Where
+    that record cannot be written the token is deleted, and the refusal ends
+    with `ac-cli-refused-unrecorded` and the remedy after it where no run
+    replaces the token (`end_record_site`). A refusal a site has already ended
+    that way gets no second remedy.
     """
 
     try:
@@ -5949,7 +6050,8 @@ def remedy_if_held(cfg: Config, repo: str, held_before: bool, *, record: bool = 
     except ApiError as refusal:
         if record and refusal.code in EXPIRED_TOKEN_CODES:
             write_refusal_record(cfg, repo, refusal, carried=True)
-        if held_before:
+            end_record_site(cfg, repo, refusal, remedy=held_before)
+        if held_before and not getattr(refusal, "site_ended", False):
             with_login_remedy(cfg, repo, DEFAULT_SURFACE, refusal)
         raise
 
@@ -6390,7 +6492,11 @@ def login_default(cfg: Config, found: dict) -> int:
     if level == "read":
         print(BRANCH_READER.format(repo=repo))
         return 0
-    line = provision_both(cfg, repo)
+    try:
+        line = provision_both(cfg, repo)
+    except ApiError as exc:
+        refused_at_login(cfg, repo, exc)
+        raise
     if line is None:
         return login_choose(cfg, repo, own_row=False)
     print(line)
@@ -6456,7 +6562,11 @@ def provision_both(cfg: Config, repo: str) -> str | None:
     refusal of it goes to stderr and ends only its own calls. A `404` or
     `405` with no envelope on the `{}` call answers None, so the caller falls
     back to the existing branches, and the connector's call is never sent
-    after any refusal of the `{}` call.
+    after any refusal of the `{}` call. A connector call refused with a code
+    in EXPIRED_TOKEN_CODES is recorded, and where the record cannot be written
+    the token is deleted and `ac-cli-refused-unrecorded` follows the refusal
+    (`fail_closed_line`). Either way no call goes under that token again, so
+    the loop ends, and the run's exit and its line are as they were.
     """
 
     path = nested_repo_path(repo, "/provision")
@@ -6473,6 +6583,12 @@ def provision_both(cfg: Config, repo: str) -> str | None:
             except CliError as exc:
                 print(f"semanticly: {exc}", file=sys.stderr)
                 connector = False
+                if isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES:
+                    write_refusal_record(cfg, repo, exc, carried=True)
+                    unrecorded = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
+                    if unrecorded:
+                        print(unrecorded, file=sys.stderr)
+                    break
         first = False
         remaining = deadline - time.monotonic()
         if settled or remaining <= 0:
@@ -6791,15 +6907,7 @@ def login_choose(cfg: Config, repo: str, *, own_row: bool) -> int:
     try:
         branches = list_branches(cfg, repo)
     except ApiError as exc:
-        if exc.code in EXPIRED_TOKEN_CODES:
-
-            # M1 (2026-12-15): `login` requested this token moments ago, so the record is
-            # written and no second token is requested. A `missing_scope` ends on the floor's
-            # line. A `token_expired` ends as it did, because G-q of `test_login` pins that.
-
-            write_refusal_record(cfg, repo, exc, carried=True)
-            if exc.code != "token_expired":
-                exc.trailer = floor_line(cfg, repo, exc.code) or ""
+        refused_at_login(cfg, repo, exc)
         if exc.code != "insufficient_level":
             raise
         print_read_only(repo)
@@ -6809,19 +6917,47 @@ def login_choose(cfg: Config, repo: str, *, own_row: bool) -> int:
         print_nothing_bound(cfg, repo)
         return 0
     if own_row and pick == 0:
-        line = provision_both(cfg, repo)
+        try:
+            line = provision_both(cfg, repo)
+        except ApiError as exc:
+            refused_at_login(cfg, repo, exc)
+            raise
         if line is not None:
             print(line)
             return 0
         return login_choose(cfg, repo, own_row=False)
     branch = branches[pick - own_row]["name"]
-    if own_row:
-        bind_both(cfg, repo, branch)
-        print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
-    else:
-        bind_cli(cfg, repo, branch)
-        print_bound(repo, branch)
+    try:
+        if own_row:
+            bind_both(cfg, repo, branch)
+            print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
+        else:
+            bind_cli(cfg, repo, branch)
+            print_bound(repo, branch)
+    except ApiError as exc:
+        refused_at_login(cfg, repo, exc)
+        raise
     return 0
+
+
+def refused_at_login(cfg: Config, repo: str, exc: ApiError) -> None:
+    """End a refusal of a call under the token `login` requested moments ago, as `login` ends it.
+
+    A code in EXPIRED_TOKEN_CODES is recorded, and no second token is requested
+    (M1 of 2026-12-15, and Task 7's second fix round for the provision and binding
+    calls). A `missing_scope` ends on the floor's line. A `token_expired` ends as it
+    did, because G-q of `test_login` pins that. Where the record cannot be written
+    the token is deleted and the refusal ends with `ac-cli-refused-unrecorded` and
+    no floor's line, and no remedy, because this run requested the token
+    (`end_record_site`). Any other code is left for the caller to raise.
+    """
+
+    if exc.code not in EXPIRED_TOKEN_CODES:
+        return
+    write_refusal_record(cfg, repo, exc, carried=True)
+    trailer = "" if exc.code == "token_expired" else floor_line(cfg, repo, exc.code) or ""
+    end_record_site(cfg, repo, exc, trailer, gate=False)
+    exc.trailer = trailer
 
 
 def print_signed_in(cfg: Config) -> None:
