@@ -423,3 +423,60 @@ class RememberRefusalRoadTests(ExpiryRoadTestCase):
         """
 
         self.check_hand_run("remember")
+
+
+READER_HELD = f"semanticly: You read `{REPO}` and do not write there, so nothing was sent.\n"
+
+
+class RememberReaderHoldTests(RememberTestCase):
+    """Release step 1: a reader's `.semanticly` road sends no `remember`.
+
+    The level is the one the last recall on the repository answered, stored
+    per repository in `levels.json`, so a `remember` with no session id reads
+    it too.
+    """
+
+    def setUp(self):
+        super().setUp()
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+
+    def recall_answers(self, level: str) -> None:
+        self.fake.script["recall"] = fakes.tool_result(
+            "", {"lines": [], "text": "", "level": level})
+        code, _, err = self.run_cli(["recall", "--session", "s1", "--standing"])
+        self.assertEqual(code, 0, err)
+
+    def test_a_reader_under_a_file_sends_no_remember(self):
+        """Drives `record_level` from a standing recall, then `cmd_remember`'s hold."""
+
+        self.recall_answers("read")
+        before = len(self.fake.requests)
+        code, out, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", READER_HELD))
+        self.assertEqual(self.fake.requests[before:], [])
+
+    def test_a_recall_that_answers_write_lifts_the_hold(self):
+        """Drives `record_level` over a stored `read`, as the next session start does."""
+
+        self.recall_answers("read")
+        self.recall_answers("write")
+        code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sent()["facts"][0]["body"], "A fact.")
+
+    def test_no_recorded_level_sends_as_today(self):
+        """A missing `levels.json` holds nothing, as a cloned project before its first recall."""
+
+        code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls()[-1]["name"], "remember")
+
+    def test_a_reader_recorded_for_another_repository_does_not_hold(self):
+        """Drives the per-repository key."""
+
+        self.fake.script["recall"] = fakes.tool_result(
+            "", {"lines": [], "text": "", "level": "read"})
+        code, _, err = self.run_cli(["recall", "--repo", "acme/docs", "q"])
+        self.assertEqual(code, 0, err)
+        code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual(code, 0, err)

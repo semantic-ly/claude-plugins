@@ -492,6 +492,35 @@ class IngestSweepTests(IngestTestCase):
         self.assertEqual(self.ingest_calls(),
                          [{"repo": REPO, "session_ref": "sa", "source_surface": "claude-code"}])
 
+    def test_a_reader_under_a_file_sweeps_nothing(self):
+        """Release step 1. Drives `ingest_sweep`'s hold on the level the last recall stored.
+
+        The hook passes `--repo` from the `.semanticly` file and no
+        `--under-default`, so the sweep sends no cursor read and mints nothing.
+        """
+
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+        self.session_file("sa", row("a1", "user", "one"))
+        self.record_level("read")
+        before = len(self.fake.requests)
+        code, out, err = self.sweep()
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""), err)
+        self.assertEqual(err, f"semanticly: You read `{REPO}` and do not write there, "
+                              "so nothing was sent.\n")
+        self.assertEqual(self.fake.requests[before:], [])
+
+    def test_a_writer_recorded_after_a_reader_sweeps_again(self):
+        """Release step 1. Drives the stored level's replacement by the next recall."""
+
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+        self.session_file("sa", row("a1", "user", "one"))
+        self.record_level("read")
+        self.record_level("write")
+        self.answers(cursor_answer(None), fakes.tool_result("Accepted.", ACCEPTED))
+        code, _, err = self.sweep()
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.ingest_calls()), 2)
+
     def test_a_per_file_refusal_skips_that_session_and_the_sweep_goes_on(self):
         """Drives `ingest_sweep`'s skip arm for a refusal `sweep_stops_on` rejects."""
 
