@@ -5963,7 +5963,11 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     repo = choose_repo(rows, (args.repo or "").strip())
     check_semanticly(repo)
     cfg.token, held = init_token(cfg, repo)
-    if next(row["level"] for row in rows if row["repo"] == repo) == "read":
+    level = next(row["level"] for row in rows if row["repo"] == repo)
+    # INIT_READER says nothing is uploaded, so the hold has the level before
+    # any recall has run (privacy-auditor's M1 on release step 1).
+    record_level(cfg, repo, {"level": level})
+    if level == "read":
         write_semanticly(repo)
         print(INIT_READER.format(repo=repo))
         return 0
