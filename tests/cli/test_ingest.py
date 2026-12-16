@@ -582,6 +582,29 @@ class IngestSweepTests(IngestTestCase):
         self.assertNotIn("skipped", err)
         self.assertEqual([c["session_ref"] for c in self.ingest_calls()], ["sa"])
 
+    def test_a_sweep_stops_on_writer_branch_unavailable_with_no_status(self):
+        """C-340 (Task 24). Drives `sweep_stops_on`'s code arm at the cursor read and at the post.
+
+        The refusal arrives as an `isError` result, with no status, so only the
+        code can end the sweep. No later transcript is posted.
+        """
+
+        message = "The writer's branch is not available."
+        cases = {"cursor read": [refusal("writer_branch_unavailable", message)],
+                 "post": [cursor_answer(None), refusal("writer_branch_unavailable", message)]}
+        for where, entries in cases.items():
+            with self.subTest(where=where):
+                self.session_file("sa", row("a1", "user", "one"))
+                self.session_file("sb", row("b1", "user", "two"))
+                before = len(self.ingest_calls())
+                self.answers(*entries)
+                code, out, err = self.sweep()
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(f"writer_branch_unavailable — {message}", err)
+                self.assertNotIn("skipped", err)
+                self.assertEqual([c["session_ref"] for c in self.ingest_calls()[before:]],
+                                 ["sa"] * len(entries))
+
     def test_the_json_flag_prints_one_object_per_line(self):
         """Drives `print_sweep_answer`'s JSON Lines arm."""
 
