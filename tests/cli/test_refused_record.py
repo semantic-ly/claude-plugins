@@ -29,6 +29,7 @@ import urllib.parse
 from datetime import UTC, datetime
 from pathlib import Path
 
+import contract
 import fakes
 import refused_strings as S
 from test_ingest import (
@@ -40,6 +41,7 @@ from test_ingest import (
     HAND_REPO,
     LOGIN_REMEDY,
     MINT,
+    MINT_LIMITED,
     MINT_SIGNED_OUT,
     MINT_WAITING,
     MINT_WAITING_FAILED,
@@ -49,6 +51,7 @@ from test_ingest import (
     SESSION,
     TOKEN_REPLACED_LINE,
     IngestMemoryTests,
+    floor_lines,
     floor_refused_lines,
     ExpiryRoadTestCase,
     cursor_answer,
@@ -2812,18 +2815,24 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
         (self.home / "mint-times.json").write_text(json.dumps({"minted": {
             self.account_name(): time.time() - age}}), encoding="utf-8")
 
-    def test_a_branch_list_refused_missing_scope_writes_the_record_and_sends_nothing_under_the_token_after(self):
-        """Site (a), `init_interactive`'s list, with the token kept inside the floor."""
+    def no_floor_line(self, err: str, low: int = 0, high: int = 70) -> None:
+        self.assertEqual([line for line in self.said(err)
+                          if line in floor_refused_lines(REPO, low, high)], [], err)
 
-        mount = self.mount(**{f"GET {BRANCHES_PATH}": SCOPE_403})
-        self.sign_in(repo_token=False)
-        self.hold_old(60)
+    def test_a_branch_list_refused_missing_scope_inside_the_floor_is_sent_again_under_one_new_token(self):
+        """A52, site (a), `init_interactive`'s list, the token minted a minute ago.
+
+        The record is on disk before the mint, one token is requested, and the list goes again
+        under it. No line of the run is the floor's.
+        """
+
+        mount, on_disk = self.outside_the_floor_run({
+            f"GET {BRANCHES_PATH}": [SCOPE_403, fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})]}, age=60)
         code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
-        self.assertEqual(code, cli.EXIT_API, err)
-        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
-        self.assertFalse(self.marker().exists())
-        self.assert_recorded(mount)
-        self.assert_nothing_goes_under(mount, OLD_SECRET)
+        self.assertEqual(code, 0, err)
+        self.assert_replaced_once(mount, on_disk, BRANCHES_PATH)
+        self.no_floor_line(err)
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{REPO}\n")
 
     def test_a_branch_list_refused_missing_scope_whose_new_token_is_refused_leaves_the_record_and_no_file(self):
         """Site (a), with the mint refused. The old token stays and its record stands."""
@@ -2839,46 +2848,42 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
         self.assertFalse(self.marker().exists())
         self.assert_recorded(mount)
 
-    def test_a_binding_refused_missing_scope_writes_the_record_and_sends_nothing_under_the_token_after(self):
-        """Site (b), `remedy_if_held` around `init_branch`'s `PUT`, with the token kept inside the floor."""
+    def test_a_binding_refused_missing_scope_inside_the_floor_is_sent_again_under_one_new_token(self):
+        """A52, site (b), `remedy_if_held` around `init_branch`'s `PUT`, the token minted a minute ago."""
 
-        mount = self.mount(**{f"PUT {BINDING_PATH}": SCOPE_403})
-        self.sign_in(repo_token=False)
-        self.hold_old(60)
+        mount, on_disk = self.outside_the_floor_run({
+            f"PUT {BINDING_PATH}": [SCOPE_403, init_bound_answer("agents/tester/claude-code")]}, age=60)
         code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
-        self.assertEqual(code, cli.EXIT_API, err)
-        self.assertFalse(self.marker().exists())
-        self.assert_recorded(mount)
-        self.assert_nothing_goes_under(mount, OLD_SECRET)
+        self.assertEqual(code, 0, err)
+        self.assert_replaced_once(mount, on_disk, BINDING_PATH)
+        self.no_floor_line(err)
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{REPO}\n")
 
-    def test_a_provision_call_refused_missing_scope_writes_the_record_and_sends_nothing_under_the_token_after(self):
-        """Site (b), `remedy_if_held` around `provision_both`, with the token kept inside the floor."""
+    def test_a_provision_call_refused_missing_scope_inside_the_floor_is_sent_again_under_one_new_token(self):
+        """A52, site (b), `provision_both`'s `{}` call, the token minted a minute ago."""
 
-        mount = self.new_server(provision=SCOPE_403)
-        self.sign_in(repo_token=False)
-        self.hold_old(60)
+        mount, on_disk = self.outside_the_floor_run({
+            "kind": "new", "provision": [SCOPE_403, provision_bound()]}, age=60)
         code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
-        self.assertEqual(code, cli.EXIT_API, err)
-        self.assertFalse(self.marker().exists())
-        self.assert_recorded(mount)
-        self.assert_nothing_goes_under(mount, OLD_SECRET)
+        self.assertEqual(code, 0, err)
+        self.assert_replaced_once(mount, on_disk, "/v1/repos/acme/support/provision")
+        self.no_floor_line(err)
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{REPO}\n")
 
-    def test_init_held_token_refused_missing_scope_inside_the_floor_prints_the_plugins_line_with_the_remedy(self):
-        """Task 7.1, parts 1 and 2, row 6c. On no road, the line replaces the server's whole refusal and the remedy follows it.
+    def test_init_held_token_refused_missing_scope_inside_the_floor_is_replaced_and_the_run_prints_no_refusal(self):
+        """A52, row 6c. The server's linked refusal at the binding, the token minted a minute ago.
 
-        The token was held before the run and a mint time is recorded, so the remedy is the `--repo`
-        form. The floor's line comes last. No stderr line holds the tokens page.
+        The token is replaced and the binding answered under the new one, so stderr holds no
+        line of the refusal, no tokens page, no remedy and no floor's line.
         """
 
-        mount = self.mount(**{f"PUT {BINDING_PATH}": SCOPE_403_LINKED})
-        self.sign_in(repo_token=False)
-        self.hold_old(60)
+        mount, on_disk = self.outside_the_floor_run({
+            f"PUT {BINDING_PATH}": [SCOPE_403_LINKED, init_bound_answer("agents/tester/claude-code")]},
+            age=60)
         code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
-        self.assertEqual(code, cli.EXIT_API, err)
-        said = self.said(err)
-        self.assertEqual(said[0], f"{SCOPE_REFUSED.format(repo=REPO)} {REMEDY_REPO.format(repo=REPO)}",
-                         err)
-        self.assertIn(said[-1], floor_refused_lines(REPO, 60, 62), err)
+        self.assertEqual(code, 0, err)
+        self.assert_replaced_once(mount, on_disk, BINDING_PATH)
+        self.assertEqual(self.said(err), [], err)
         self.assertNotIn("/-/tokens", err)
 
     def test_init_under_semanticly_token_relays_the_servers_sentence_and_link_and_ends_on_the_variables_line(self):
@@ -2918,8 +2923,8 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
         self.assertTrue([line for line in self.said(err) if "token_expired" in line], err)
         self.assertNotIn("Run `semanticly login", err)
 
-    def outside_the_floor_run(self, script: dict, *, mint=None):
-        """`init` in a terminal over a token minted two hours ago. Returns the mount, what was on disk at each mint, and the run."""
+    def outside_the_floor_run(self, script: dict, *, mint=None, age: float = 7200):
+        """`init` in a terminal over a token minted `age` seconds ago, two hours by default. Returns the mount, what was on disk at each mint, and the run."""
 
         on_disk: list[bool] = []
         holder: list[fakes.FakeMount] = []
@@ -2937,7 +2942,7 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
                 **script, **{"POST /mcp/cli-token": minted})
         holder.append(mount)
         self.sign_in(repo_token=False)
-        self.hold_old(7200)
+        self.hold_old(age)
         return mount, on_disk
 
     def assert_replaced_once(self, mount, on_disk, route: str) -> None:
@@ -3209,30 +3214,60 @@ class InitFailClosedTests(InitTestCase, SiteAssertions):
         code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
         return mount, code, err
 
-    def test_init_deletes_the_token_it_would_keep_inside_the_floor_when_the_refusal_cannot_be_recorded(self):
-        """Q1. Each site's floor end prints the refusal and `ac-cli-refused-unrecorded` and no floor's line, because the token was deleted. It sends no mint and nothing more under the token."""
+    def test_init_deletes_the_token_and_then_requests_one_new_one_inside_the_floor_when_a_missing_scope_cannot_be_recorded(self):
+        """A52, the floor-end test turned. Each site is refused `missing_scope` for a token minted a minute ago.
 
+        The record cannot be written, so the token is deleted first and then the one mint is
+        sent, as it is outside the floor. The mint is refused, so the refusal, the unrecorded
+        line and the mint's line follow, with no floor's line.
+        """
+
+        limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
+                                                     "message": "Too many tokens were requested."}})
         for site, route in self.SITES.items():
             with self.subTest(site=site):
                 self.reset_site_state()
-                mount, code, err = self.run_site(site, SCOPE_403, age=60)
-                self.assertEqual(code, cli.EXIT_API, err)
-                self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+                held_at_mint: list = []
+
+                def mint(_):
+                    held_at_mint.append(cli.keychain_get(REPO))
+                    return limited
+
+                mount, code, err = self.run_site(site, SCOPE_403, age=60,
+                                                 **{"POST /mcp/cli-token": mint})
+                self.assertNotEqual(code, 0)
+                self.assertEqual(held_at_mint, [None], "the mint was not sent once, after the delete")
                 self.assertFalse(self.marker().exists())
-                # No road names the repository, so statement 147 adds statement 95's remedy.
-                self.assert_failed_closed(mount, err, remedy=True, secret=OLD_SECRET, route=route)
+                said = self.said(err)
+                self.assertIn(self.UNRECORDED, said, err)
+                self.assertIn("is limiting token requests", err)
+                self.assertEqual([line for line in said if line in FLOOR_AGES(0, 70)], [], err)
+                self.assertIsNone(cli.keychain_get(REPO), "the refused token was kept")
+                self.assert_last_under(mount, OLD_SECRET, route)
+                self.assert_nothing_goes_under(mount, OLD_SECRET)
 
-    def test_init_fail_closed_after_missing_scope_prints_the_plugins_line_and_never_the_tokens_page(self):
-        """Task 7.1, part 2, row 6g. The refusal's stored text is the plugin's line, so the fail-closed end cannot bring the link back."""
+    def test_init_fail_closed_after_missing_scope_inside_the_floor_prints_the_plugins_line_and_never_the_tokens_page(self):
+        """A52, row 6g turned. The refusal's stored text is the plugin's line, so the end after the delete cannot bring the link back.
 
+        The token was minted a minute ago, so the run deletes it and requests one token, which
+        the server refuses with a 429. The first line is the plugin's, and no line holds the link.
+        """
+
+        limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
+                                                     "message": "Too many tokens were requested."}})
         for site, route in self.SITES.items():
             with self.subTest(site=site):
                 self.reset_site_state()
-                mount, code, err = self.run_site(site, SCOPE_403_LINKED, age=60)
-                self.assertEqual(code, cli.EXIT_API, err)
-                self.assertEqual(self.said(err)[0], SCOPE_REFUSED.format(repo=REPO), err)
+                mount, code, err = self.run_site(site, SCOPE_403_LINKED, age=60,
+                                                 **{"POST /mcp/cli-token": limited})
+                self.assertNotEqual(code, 0, err)
+                said = self.said(err)
+                self.assertEqual(said[0], SCOPE_REFUSED.format(repo=REPO), err)
+                self.assertEqual(said[1], self.UNRECORDED, err)
                 self.assertNotIn("/-/tokens", err)
-                self.assert_failed_closed(mount, err, remedy=True, secret=OLD_SECRET, route=route)
+                self.assertIn("is limiting token requests", err)
+                self.assertIsNone(cli.keychain_get(REPO), "the refused token was kept")
+                self.assert_nothing_goes_under(mount, OLD_SECRET)
 
     def test_init_deletes_the_token_it_would_keep_under_an_open_signed_out_when_the_refusal_cannot_be_recorded(self):
         """Q1. The open `signed_out` end prints the unrecorded line and then `ac-cli-mint-signed-out`, with no mint sent."""
@@ -3435,6 +3470,144 @@ class InitFailClosedTests(InitTestCase, SiteAssertions):
                 self.assert_last_under(mount, OLD_SECRET, self.SITES[site])
                 self.assert_nothing_goes_under(mount, REPO_SECRET)
                 self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+
+class InitMintsThroughTheFloorTests(InitTestCase, SiteAssertions):
+    """A52. `init` in a terminal, after its keychain token is refused `missing_scope`, requests one new token whatever the floor says.
+
+    It does so under the gates `login --repo` has: a terminal, a keychain, `signed_out` not open,
+    the mint lock and the server's cap. Every other refusal code keeps the floor.
+    """
+
+    SITES = InitFailClosedTests.SITES
+    account_name = InitFailClosedTests.account_name
+    hold_old = InitFailClosedTests.hold_old
+    plant_signed_out = InitFailClosedTests.plant_signed_out
+    site_mount = InitFailClosedTests.site_mount
+
+    def run_site(self, site: str, answer, *, age: float = 60, signed_out: bool = False, **overrides):
+        mount = self.site_mount(site, answer, **overrides)
+        self.sign_in(repo_token=False)
+        self.hold_old(age)
+        if signed_out:
+            self.plant_signed_out()
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        return mount, code, err
+
+    def no_floor_line(self, err: str) -> None:
+        self.assertEqual([line for line in self.said(err) if line in FLOOR_AGES(0, 70)], [], err)
+
+    def test_a_token_refused_token_expired_inside_the_floor_is_kept_where_a_missing_scope_would_be_replaced(self):
+        """A52 does not reach another code. The token was minted a minute ago and each site is refused `token_expired`.
+
+        No mint is sent and the token stays. The listing ends on the floor's line, which is the
+        floor for `token_expired`. The provision and binding calls relay the refusal as they did.
+        """
+
+        for site, route in self.SITES.items():
+            with self.subTest(site=site):
+                self.reset_site_state()
+                mount, code, err = self.run_site(site, self.expired_answer())
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [], err)
+                self.assertEqual(cli.keychain_get(REPO), OLD_SECRET)
+                self.assertFalse(self.marker().exists())
+                self.assert_last_under(mount, OLD_SECRET, route)
+                self.assertEqual([line for line in self.said(err) if line in FLOOR_AGES(0, 70)], [],
+                                 "the line for a refused token, said of an expiry")
+                if site == "the branch list":
+                    self.assertIn(self.said(err)[-1], floor_lines(REPO, 60, 62), err)
+
+    def test_a_missing_scope_inside_the_floor_under_an_open_signed_out_sends_no_mint_and_keeps_the_token(self):
+        """A52's gate. With `signed_out` open the token stays, the record is written, and the plugin's line and then the signed-out line end the run.
+
+        No line holds the tokens page or the floor's line. The token was held before the run, so
+        the `login` remedy follows the plugin's line at the provision and binding calls.
+        """
+
+        for site, route in self.SITES.items():
+            with self.subTest(site=site):
+                self.reset_site_state()
+                mount, code, err = self.run_site(site, SCOPE_403_LINKED, signed_out=True)
+                self.assertEqual(code, cli.EXIT_API, err)
+                said = self.said(err)
+                # The listing sits outside `remedy_if_held`, so only the calls after it carry the remedy.
+                remedy = "" if site == "the branch list" else f" {REMEDY_REPO.format(repo=REPO)}"
+                self.assertEqual(said[0], f"{SCOPE_REFUSED.format(repo=REPO)}{remedy}", err)
+                self.assertEqual(said[-1], MINT_SIGNED_OUT.format(repo=REPO), err)
+                self.assertNotIn("/-/tokens", err)
+                self.no_floor_line(err)
+                self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+                self.assertFalse(self.marker().exists())
+                self.assert_recorded(mount)
+                self.assertEqual(cli.keychain_get(REPO), OLD_SECRET)
+                self.assert_last_under(mount, OLD_SECRET, route)
+
+    def test_a_missing_scope_inside_the_floor_whose_mint_lock_another_run_holds_requests_nothing(self):
+        """A52's gate. Another live run holds the lock past this run's wait, so no token is requested.
+
+        The run ends on the lock's line, not the floor's. The record stands and the old token stays.
+        """
+
+        before, after = contract.MINT_LOCK_HELD.format(path="\0", seconds="3", repo=REPO).split("\0")
+        for site, route in self.SITES.items():
+            with self.subTest(site=site):
+                self.reset_site_state()
+                plant_lock(Path(os.environ["SEMANTICLY_HOME"]))
+                with mint_deadline(1.0):
+                    mount, code, err = self.run_site(site, SCOPE_403)
+                self.assertNotEqual(code, 0, err)
+                held = [line for line in self.said(err) if line.startswith(f"semanticly: {before}")]
+                self.assertEqual(len(held), 1, err)
+                self.assertTrue(held[0].endswith(after), held[0])
+                self.no_floor_line(err)
+                self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+                self.assertFalse(self.marker().exists())
+                self.assert_recorded(mount)
+                self.assertEqual(cli.keychain_get(REPO), OLD_SECRET)
+                self.assert_last_under(mount, OLD_SECRET, route)
+
+    def test_a_missing_scope_inside_the_floor_whose_mint_the_server_limits_prints_the_limit_and_asks_once(self):
+        """A52's gate, the server's cap. One mint is sent and answered `429`, so the run ends on the limit's line.
+
+        The floor's line does not follow, since the run did ask. No `.semanticly` is written.
+        """
+
+        limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
+                                                     "message": "Too many tokens were requested."},
+                                          "retry_after_seconds": 120}, {"Retry-After": "120"})
+        for site, route in self.SITES.items():
+            with self.subTest(site=site):
+                self.reset_site_state()
+                mount, code, err = self.run_site(site, SCOPE_403, **{"POST /mcp/cli-token": limited})
+                self.assertNotEqual(code, 0, err)
+                self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+                self.assertIn(f"semanticly: {MINT_LIMITED.format(minutes=2)}", self.said(err), err)
+                self.no_floor_line(err)
+                self.assertFalse(self.marker().exists())
+                self.assert_recorded(mount)
+                self.assert_last_under(mount, OLD_SECRET, route)
+
+
+class HookStartedRunsKeepTheFloorForMissingScopeTests(RecordTestCase):
+    """A52 changes `init` at a terminal alone. A run a hook starts keeps its token inside the floor."""
+
+    def test_an_ingest_refused_missing_scope_inside_the_floor_keeps_the_token_and_requests_none(self):
+        """The file road's `ingest`, with the token minted a minute ago, is refused `missing_scope`.
+
+        No mint is sent, the keychain keeps the token, and the last line is `FLOOR_REFUSED_LINE`.
+        """
+
+        self.prepared().write_text(json.dumps([{"uuid": "u1", "role": "user", "content": [
+            {"type": "text", "text": "Refunds take 30 days."}]}]), encoding="utf-8")
+        mount = self.start({"ingest": SCOPE_REFUSAL})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+        self.plant_level()
+        code, _, err = self.run_cli(self.argv("file"))
+        self.assertEqual(self.mints(mount), [], "a mint went inside the floor")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+        self.assertIn(self.said(err)[-1], floor_refused_lines(REPO, 60, 62), err)
 
 
 class WhoamiFailClosedTests(RecordTestCase, SiteAssertions):

@@ -487,16 +487,17 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1)
         self.assertFalse(self.marker().exists())
 
-    def test_init_in_a_terminal_keeps_a_token_refused_missing_scope_within_the_floor_and_says_it_was_refused(self):
-        """Q2. Drives `list_branches` refused `missing_scope` for a token recorded a minute old.
+    def test_init_in_a_terminal_requests_one_new_token_for_a_listing_refused_missing_scope_inside_the_floor(self):
+        """A52. Drives `list_branches` refused `missing_scope` for a token recorded a minute old.
 
-        The last line is `FLOOR_REFUSED_LINE`, which says Semantic.ly refused the token and
-        holds no word of an expiry. No mint is sent and the token is kept.
+        The run requests one new token whatever the floor says, sends the listing again under
+        it and goes on to the binding. No line of the run is `FLOOR_REFUSED_LINE`.
         """
 
         refused = fakes.http_answer(403, {"error": {"code": "missing_scope",
                                                      "message": "This token lacks the `write` scope."}})
-        mount = self.mount(**{f"GET {BRANCHES_PATH}": refused})
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": [refused, branches]})
         self.sign_in(repo_token=False)
         cli.keychain_set("acme/support", OLD_SECRET)
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
@@ -506,11 +507,15 @@ class InteractiveInitTests(InitTestCase):
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
-        self.assertEqual(code, cli.EXIT_API, err)
-        self.assertIn(self.said(err)[-1], floor_refused_lines("acme/support", 60, 62), err)
-        self.assertNotIn("had expired", err)
-        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
-        self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+        self.assertEqual([r["headers"]["authorization"]
+                          for r in self.requests_to(mount, "GET", BRANCHES_PATH)],
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
+        self.assertEqual([line for line in self.said(err) if line in floor_refused_lines(
+            "acme/support", 0, 70)], [], err)
+        self.assertTrue(self.marker().exists())
 
     def test_a_listing_refused_twice_ends_on_the_floors_line_after_one_mint(self):
         """G-l. Drives `init_interactive`'s second listing under the token `init` stored seconds before.
