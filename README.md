@@ -28,8 +28,10 @@ Semantic.ly in Claude.ai, Claude Code uses that connector instead in VS
 Code, in `claude -p` and in the Agent SDK, as "When you also use
 Semantic.ly in Claude.ai" says.
 Claude can also run `/semanticly:recall` or `/semanticly:remember` itself,
-which sends through the CLI and needs `semanticly login`. In Cowork or a
-Claude.ai chat, the three commands go through the plugin's connector too.
+which sends through the CLI and needs `semanticly login`. It runs
+`/semanticly:remember` by itself only where the session shows it the
+Semantic.ly `remember` tool. In Cowork or a Claude.ai chat, the three
+commands go through the plugin's connector too.
 There they need only the connector's sign-in, and they send under a
 repository you or the project's instructions named, or else the one
 Semantic.ly finds for the connection in the order "Which repository Claude
@@ -107,6 +109,9 @@ The plugin sends later in these cases.
   recorded. When it finds no fresh record within 20 seconds, the earlier
   transcripts wait for the next session start. A session run with
   `claude -p` can end before the background upload finishes.
+- Under a default, the repository's token can expire while a session is
+  open. Tokens last 24 hours. That session's uploads then wait. The next
+  session start requests a new token and uploads them.
 
 The plugin's hooks send nothing from a session in these cases.
 
@@ -169,7 +174,9 @@ without `semanticly init`. That first upload can be the background upload
 of earlier transcripts at a session start, so the token request can go out
 as the session opens, before you type anything. Once you can write to that
 repository, the project's sessions, its earlier transcripts and the project
-and feedback entries of Claude Code's memory for it are uploaded there.
+and feedback entries of Claude Code's memory for it are uploaded there. This
+holds when the file names your organization's default too, before
+`semanticly login` has shown you that default's statements.
 
 A `.semanticly` file sends a project's uploads to another repository, and it
 does not stop them. `"capture": false` stops them. To stop all sending, turn
@@ -194,11 +201,11 @@ into every session.
 
 | When | What is sent | Needs |
 |---|---|---|
-| Each session start | A recall request for the repository, with the session's id and no search text. The facts that come back are added to the session's context. | Either |
-| Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. A prompt longer than 2,000 characters is cut to its first 2,000. You can turn this off. | Either |
+| Each session start | A recall request for the repository, with the session's id and no search text. The facts that come back are added to the session's context. When Semantic.ly says the token this computer holds for the repository has expired, or that it cannot write, the plugin deletes the token. Under a `.semanticly` file it then sends a request for a new token, as "Requests with no prompt and no transcript" says. Under a default it requests none. It sends the recall request once more, under the new token or under your sign-in, only when it was refused before it carried anything. Neither request holds a search text. | Either |
+| Every prompt you submit | The text of the prompt, as a search query, with the session's id and the ids of the facts the session already holds. Claude's apps can put blocks of their own text ahead of your words, such as a `<system-reminder>` block. The plugin first removes every block of the form `<name>…</name>` that the prompt begins with, and the blank space around it, so a block of that form that you typed at the very start is removed too. It sends nothing for a prompt that holds nothing else, or whose first such block never closes. What is left is cut to its first 2,000 characters when it is longer. When Semantic.ly says the token this computer holds for the repository has expired, or that it cannot write, the plugin deletes the token. Under a `.semanticly` file it then sends a request for a new token, and under a default it requests none, as "Requests with no prompt and no transcript" says. It sends the recall request once more, under the new token or under your sign-in, only when it was refused before it carried anything, so an expired token never sends a prompt's text twice. You can turn this off. | Either |
 | Before compaction and at session end | The session transcript since its last upload to the same repository, and the project and feedback entries from Claude Code's own memory directory for the project. The server extracts facts from both. The memory upload is labelled with a hash of Claude Code's folder name for the project, so the local path itself is not sent. You can turn this off. | Either, and write access |
 | Each session start, in the background | The transcript of every earlier session in the project that has not been uploaded yet. This includes sessions from before you installed the plugin. Under a default, the project is whichever project the session is in, and the transcripts listed above are left out. You can turn this off. | Either, and write access |
-| Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through a Semantic.ly connector, the plugin's or the one you connected in Claude.ai. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. | The connector connected and signed in. No `semanticly login` is needed |
+| Whenever Claude decides to, in a Claude Code conversation | Claude's own tool calls through a Semantic.ly connector, the plugin's or the one you connected in Claude.ai. A `recall` carries the search text Claude wrote, and a `remember` carries the facts Claude wrote. A `resolve_terms` carries the text or terms Claude chose, and an `ingest` carries text Claude chose to send. A `list_repos` carries nothing. The skill has Claude recall at the start of a conversation about your work. Neither `"prompt_recall": false` nor `"capture": false` covers these calls. Claude can also run `/semanticly:recall` or `/semanticly:remember` itself, which sends its search text or fact through the CLI, as "Commands" below says, and needs `semanticly login`. It runs `/semanticly:remember` by itself only where the session shows it the Semantic.ly `remember` tool. | The connector connected and signed in. No `semanticly login` is needed |
 
 #### Requests with no prompt and no transcript
 
@@ -208,10 +215,10 @@ name.
 | When | What is sent | Needs |
 |---|---|---|
 | `semanticly login` | Your sign-in. Then a request for the list of repositories you can read. When a default applies and you run `login` in your own terminal, a request for a token for the default repository. When you can also write there, two requests to create your branch, each sent again while the server says the branch is still being created, for up to 60 seconds. In a project with a `.semanticly` file, `login` does what the next row says. | Nothing |
-| `semanticly login --repo`, `semanticly login` in a project with a `.semanticly` file, and `semanticly init`, each in your own terminal | A request for the list of repositories you can read, and a request for a token for the repository you name or pick. Then a request for its branches, and two requests that either bind the CLI and Claude Code to the branch you pick or create a branch of your own. They carry the repository's name, the branch's name and the id of Claude Code's connector. Run without a terminal, `login` sends nothing after your sign-in and binds nothing. | Your sign-in |
+| `semanticly login --repo`, `semanticly login` in a project with a `.semanticly` file, and `semanticly init`, each in your own terminal | A request for the list of repositories you can read, and a request for a token for the repository you name or pick. Then, for a repository you can write to, a request for its branches, and two requests that either bind the CLI and Claude Code to the branch you pick or create a branch of your own. They carry the repository's name, the branch's name and the id of Claude Code's connector. The request that binds Claude Code's connector replaces any branch the connector was bound to for that repository. For a repository you only read, `init` sends no branch request and binds nothing. When Semantic.ly says the token this computer holds has expired, `init` requests a new one and asks for the branches again. After a refusal for a missing write scope, it does the same for the request that was refused. It does neither for a token this computer requested less than an hour before. Run without a terminal, `login` sends nothing after your sign-in and binds nothing. | Your sign-in |
 | Each session start in a project with no `.semanticly` file, while you are signed in | A request for the list of repositories you can read, which also says whether a default applies. It has no arguments, so no session id is in it either. It is sent once at each session start, and a second time only when the first got no answer. The plugin sends it before anything else, so it knows the repository before a prompt or a transcript leaves the machine. | No `.semanticly` file |
-| The same moments, under a default that `semanticly login` showed you | A request for a token for the default repository, at any session start where this machine holds none, whether you read the repository or write to it. When you can write to it, a request to create your branch or to report it, at every session start. With each new token, a second branch request for Claude Code's connector. Under a default that `login` has not shown you, a session start sends the list request alone. When the server refuses the token, or your keychain would not store one, no new token is requested until you run `semanticly login`. | A default |
-| Before an upload from a project whose `.semanticly` file names the repository, by the plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or `/semanticly:remember` writes there | A request for a token for the repository the file names, when this computer holds none. Before it goes, the list request, to check that the repository is not the default that applies to you. It carries the repository's name. No branch request goes with it. A token requested this way may have no branch at first, and Semantic.ly then refuses its uploads and facts for want of a branch until you run `semanticly init` in that project or bind a branch in the console. Nothing is requested in a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, except when it asks you to sign in again or to wait, or after your keychain would not store a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` in your own terminal. | A `.semanticly` file |
+| The same moments, under a default that `semanticly login` showed you | A request for a token for the default repository, at any session start where this machine holds none, whether you read the repository or write to it. When you can write to it, a request to create your branch or to report it, at every session start. When the run requested the repository's first token, a second branch request for Claude Code's connector. A token that replaces an expired one sends none. Under a default that `login` has not shown you, a session start sends the list request alone. A token lasts 24 hours. When Semantic.ly says it has expired or that it cannot write, the session start deletes it and requests a new one, and then sends the branch request a second time. When one of the plugin's hooks, a command or a hand-run CLI call meets the same answer, it deletes the token and requests none, and that session start or the next requests a new one. None of this happens for a token requested less than an hour before, or after Semantic.ly refused your sign-in at a token request. While Semantic.ly has asked the plugin to wait, no new token is requested. You do not need to run `semanticly login` for any of it, except after Semantic.ly refused your sign-in. A recall that met an expired token is sent once more under your sign-in only when it was refused before it carried anything. When the server refuses the token for another reason, or your keychain would not store one, no new token is requested until you run `semanticly login`. | A default |
+| Before an upload from a project whose `.semanticly` file names the repository, by the plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or `/semanticly:remember` writes there. Also after Semantic.ly refuses the token this computer holds for that repository, on an upload, a fact or a recall | A request for a token for the repository the file names, when this computer holds none, or when the plugin has deleted the one it held, as this row says below. It carries the repository's name. No branch request goes with it. A token requested this way may have no branch at first, and Semantic.ly then refuses its uploads and facts for want of a branch until you run `semanticly init` in that project or bind a branch in the console. Nothing is requested in a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, except when it asks you to sign in again or to wait, or after your keychain would not store a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` in your own terminal. A token lasts 24 hours. When Semantic.ly says the token has expired or that it cannot write, the plugin deletes it and requests one new token in the same run. An upload or a fact is then sent again. A recall that met an expired token is sent again only when the refused request had not carried its search text, so an expired token sends no search text twice. It does not do so for a token it requested less than an hour before. Semantic.ly allows each person 20 token requests an hour. After it refuses one for that reason, the plugin's hooks, `semanticly remember` and `semanticly ingest` request none until the time Semantic.ly names has passed, or for five minutes when it names none. They wait the same way after a token request that Semantic.ly answers with an error of its own, or does not answer. `semanticly login` and `semanticly init`, run in your own terminal, send their request through such a wait. After Semantic.ly refuses your sign-in at a token request, the plugin requests no token for any repository until you run `semanticly login`. While the keychain still holds a token that Semantic.ly refused as expired or as unable to write, the plugin records the refusal and sends nothing under it. A recall, the session-start recall among them, and `semanticly export` go under your sign-in. `semanticly whoami` does not read your branch then, and `semanticly init` requests a new token before it reads the branch list. Every other request waits until the plugin has replaced the token. A token you set in `SEMANTICLY_TOKEN` is sent as you set it, whatever Semantic.ly has answered to it. The plugin keeps the time of each token request, and any wait, in `~/.semanticly/mint-times.json`. If that file, or its time for the repository, cannot be read, the hooks neither wait nor hold back a token request, and only Semantic.ly's limit applies. The plugin keeps the refused sign-in in `~/.semanticly/conditions.json`, and the time of your last `semanticly login` in `~/.semanticly/config.json`. For each refused token it keeps a file under `~/.semanticly/refused/`, with Semantic.ly's host and the repository, the reason, the time, the time that token was requested, and whether the refused request had carried anything of yours. None of these holds a token or anything made from one. If a file under `~/.semanticly/refused/` cannot be read, the plugin counts it as a refusal and holds back what it would hold back, and it does the same while `mint-times.json` cannot be read. If the plugin cannot write such a file, it deletes the refused token in place of keeping it. If it can neither record the refusal nor delete the token, later runs may send under that token until Semantic.ly refuses each call, and the plugin has no other guard for that case. If one of the other files cannot be read, the plugin sends as it would with nothing recorded there. | A `.semanticly` file |
 
 #### Commands
 
@@ -220,14 +227,16 @@ In Cowork or a Claude.ai chat they go through the plugin's connector instead,
 as "In Claude.ai, Claude Desktop and Cowork", later in this section, says.
 
 Claude can also run one of these commands itself, without your asking, and
-it then sends what the command sends when you run it.
+it then sends what the command sends when you run it. It runs
+`/semanticly:remember` by itself only where the session shows it the
+Semantic.ly `remember` tool.
 
 | When | What is sent | Needs |
 |---|---|---|
-| `/semanticly:recall` | The text given to the command, by you or by Claude when it runs the command itself, as a search query. In a project with no `.semanticly` file, the list request goes first, once. | Either |
-| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` file names a repository this computer holds no token for, the list request and a request for a token go first, once, as "Requests with no prompt and no transcript" says. While your branch is still being created, the same write is sent again for up to about 20 seconds. | Either, and write access |
-| `/semanticly:init` | A request for your sign-in's own details, and the list request. The command sends two list requests in a project with no `.semanticly` file and one in a project with one. When your keychain holds the repository's token, it also asks for the repository's branches, with one request under a default and two under a `.semanticly` file. None of these carries a prompt, a transcript or a project's name. | Your sign-in |
-| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` file names the repository and this computer holds no token for it, `remember` and `ingest` first send the list request and a request for a token, as "Requests with no prompt and no transcript" says. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
+| `/semanticly:recall` | The text given to the command, by you or by Claude when it runs the command itself, as a search query. In a project with no `.semanticly` file, the list request goes first, once. When Semantic.ly says the token this computer holds for the repository has expired, or that it cannot write, the command does what "Requests with no prompt and no transcript" says for that case. Under a `.semanticly` file that names that repository it deletes the token and sends a request for a new token. Under a default that `semanticly login` showed you, in a folder that no `.semanticly` file covers, it deletes the token and requests none. In both cases it sends the query again only when it was refused before it carried anything, so the query goes to Semantic.ly once. In every other case nothing is deleted and nothing more is sent. | Either |
+| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` file names a repository this computer holds no token for, a request for a token goes first, once, as "Requests with no prompt and no transcript" says. While your branch is still being created, the same write is sent again for up to about 20 seconds. When Semantic.ly says the token this computer holds for the repository has expired, or that it cannot write, what "Requests with no prompt and no transcript" says for that case applies. Under a `.semanticly` file a request for a new token follows, and the fact is sent a second time. A fact refused for either reason was not written. Under a default the token is deleted, no token is requested, and the fact is not sent again. Under a `.semanticly` file, once a recall has answered that you only read the repository, the command sends nothing, as "If you only read a repository" says. | Either, and write access |
+| `/semanticly:init` | A request for your sign-in's own details, and the list request. The command sends two list requests in a project with no `.semanticly` file and one in a project with one. When your keychain holds the repository's token and you can write to the repository, it also asks for the repository's branches, with one request under a default and two under a `.semanticly` file. For a repository you only read, it asks for no branches. None of these carries a prompt, a transcript or a project's name. | Your sign-in |
+| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you pass on the command line. That is the query for `recall`, the fact and topic for `remember`, and the file, transcript or folder you name for `ingest`. `export` and `whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` file names the repository and this computer holds no token for it, `remember` and `ingest` first send a request for a token, as "Requests with no prompt and no transcript" says. When Semantic.ly says the token this computer holds for the repository has expired, or that it cannot write, `recall`, `remember` and `ingest` do what "Requests with no prompt and no transcript" says for that case. Under a `.semanticly` file that names that repository they send a request for a new token. Then `remember` and `ingest` send what you passed a second time, and `recall` sends its query again only when it was refused before it carried anything. Under a default that `semanticly login` showed you, in a folder that no `.semanticly` file covers, the token is deleted, no token is requested, and only `recall` sends again, under your sign-in and on the same condition. In every other case nothing is deleted and nothing more is sent. `whoami` first asks for your sign-in's own details, and then sends the list request when no `.semanticly` file applies. | A repository from `--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` file alone. `whoami` needs your sign-in alone |
 | `semanticly resolve-repo` | Without `--session`, the list request, when neither `--repo` nor a `.semanticly` file names the repository. With `--session=ID`, the requests of a session start, as the last two rows of "Requests with no prompt and no transcript" list them. Under a default that `login` showed you, those include the token request and the branch requests. It also writes a record for that session under `~/.semanticly`. None of these carries a prompt, a transcript or a project's name. The plugin's session-start hook runs this command with `--session`. | Your sign-in |
 
 Under a default, a command in Claude Code or a hand-run CLI call sends its
@@ -277,9 +286,14 @@ If a secret appears in the text of the conversation, it is part of the upload.
 - Under a `.semanticly` file, a session start can send one request that asks
   how far one earlier session was uploaded. It names that session's id and
   carries no transcript text. When this computer holds no token for the
-  repository, the list request and a request for a token go first, once, as
-  "Requests with no prompt and no transcript" says. The server refuses the
-  request about the earlier session, and nothing follows.
+  repository, a request for a token goes first, once, as "Requests with no
+  prompt and no transcript" says. The same request also follows when
+  Semantic.ly refuses the token this computer holds for the repository, on
+  that request or on a recall, as that section's row for a `.semanticly` file
+  says. The server refuses the request about the earlier session, and
+  nothing follows. Once a recall has answered that you only read the
+  repository, this computer sends no such request there, as "If you only read
+  a repository" says.
 
 ### In Claude.ai, Claude Desktop and Cowork
 
@@ -471,9 +485,10 @@ The plugin's privacy policy is at
    unless the project belongs in another repository. With no default, a
    project with no `.semanticly` file needs this step before anything is
    recalled or uploaded. Run it in your own terminal, outside Claude Code,
-   inside the project. You need write access to the repository. If you set
-   `SEMANTICLY_TOKEN`, unset it for this run, because under it `init` only
-   lists the repositories and binds nothing.
+   inside the project. You need read access to the repository, and write
+   access for anything to be uploaded. If you set `SEMANTICLY_TOKEN`, unset
+   it for this run, because under it `init` only lists the repositories and
+   binds nothing.
 
    A project you clone can come with its own `.semanticly` file. Run this
    step in that project too, so that its uploads and facts land. The token
@@ -486,17 +501,21 @@ The plugin's privacy policy is at
    semanticly init
    ```
 
-   `init` prints `Repositories you can write to` and a numbered list. It then
-   asks for a number, as `Repository [1-3]:` when it lists three. Type the
-   number of the repository. When you can write to no repository, `init`
-   stops with an error and writes nothing. When you know the repository's
-   name, you can name it instead of picking it.
+   `init` prints `Repositories you can read or write to` and a numbered list
+   that shows your access to each. It then asks for a number, as
+   `Repository [1-3]:` when it lists three. Type the number of the
+   repository. When you can read no repository, `init` stops with an error
+   and writes nothing. When you know the repository's name, you can name it
+   instead of picking it. For a repository you only read, `init` asks for no
+   branch. It writes the `.semanticly` file and says that the project recalls
+   from the repository and uploads nothing.
 
    ```bash
    semanticly init --repo <org>/<repo>
    ```
 
-   Either way, `init` asks you to pick a branch. The first choice is
+   Either way, when you can write to the repository, `init` asks you to pick
+   a branch. The first choice is
    `A branch of your own, created now from the template`, and the
    repository's existing branches follow. `init` writes a `.semanticly` file
    naming the repository once the branch is bound, being created or refused
@@ -515,13 +534,23 @@ The plugin's privacy policy is at
    | A `.semanticly` file | No message about the repository. A line appears when facts await review, when you only read the repository, or when the connection has no branch. |
    | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and `semanticly init` in your own terminal writes the .semanticly file that does.`` |
 
-   The first message leaves out the upload clause when nothing from the
-   session will be uploaded, and a second line then says why. That is the
-   case when you only read the repository, when `"capture"` is false, when
-   the session started under another repository, and when this machine holds
-   no token for the repository. The message says prompts are not sent when
-   per-prompt recall is off. When the session is uploaded, a second line
-   says that Claude Code's memory entries for the project are uploaded too.
+   The first message leaves out the upload clause unless the plugin found at
+   that session start that the session will be uploaded and that this computer
+   holds a token for the repository. A second line says why in five cases,
+   which are that you only read the repository, that `"capture"` is false,
+   that the session started under another repository, that this machine holds
+   no token for the repository and needs `semanticly login` to get one, and
+   that Semantic.ly refused this computer's sign-in at a token request and
+   needs `semanticly login` before capture resumes. No second line follows
+   when the plugin could not request, store or read the token at that session
+   start, or when Semantic.ly had just refused the token and had not refused
+   the sign-in. Nothing is uploaded from such a session while it runs. The
+   next session start in the project checks again, and uploads it with the
+   project's other earlier sessions when it finds a token. The message says
+   prompts are not sent when per-prompt recall is off. When the first message
+   has the upload clause, the next line says that Claude Code's memory entries
+   for the project are uploaded too. Without the clause, no memory entry is
+   uploaded from that session.
    When no branch could be confirmed for you, the message says instead that
    the hooks send nothing to that repository, and gives the link where you
    choose a branch. When the plugin could not check which repository the
@@ -601,6 +630,64 @@ The hooks never block a session. When something fails, a hook writes one
 line that starts `semanticly[` and exits. The lines go to Claude Code's own
 debug log, which `claude --debug` shows.
 
+### The macOS keychain prompt
+
+On macOS, the system can ask whether to let the CLI use a token stored in
+your keychain. "Always Allow" lets the CLI's later keychain calls through
+without asking. "Allow" grants one call alone, so the next call asks again.
+Choose "Always Allow".
+
+A keychain call waits 30 seconds at most. After Semantic.ly
+refuses a token, the CLI records the refusal. When it cannot write that
+record, it deletes the token from the keychain in place of keeping it. A
+command you run by hand allows 45 seconds in all for the keychain calls of
+that step. One prompt that you answer fits inside the 45 seconds. A second
+prompt may not, so after "Allow" the token can stay in the keychain. The
+command says so.
+
+```
+semanticly: Semantic.ly refused the token for `acme/support`, and the plugin could not record that. The OS keychain did not answer in time, so the token may still be in the keychain.
+```
+
+A hook cannot wait for you to answer a prompt. Its keychain calls for that
+step end one second after the run's own deadline.
+
+### When an upload fails
+
+In this release nothing tells you in the session that a background upload
+failed. Claude does not mention it. The session-start message states what the
+plugin found when the session started, as step 5 of "Claude Code" lists, and
+it does not report an upload that failed later. A command you run yourself,
+such as `semanticly ingest`, prints its error in your terminal.
+
+This is what happens to a failed upload.
+
+- The hook writes one line to the hook log, as "The hook log" says. For a
+  transcript or memory upload it is Semantic.ly's answer, such as the word
+  `refused` and its reason, or else the last line of the CLI's error. For the
+  background upload of earlier sessions it is the last line of that run.
+- The plugin keeps no list of what failed and no cursor of its own. Each
+  upload of a session first asks Semantic.ly how far that session reached, and
+  then sends what comes after that point. So an upload that Semantic.ly did
+  not take leaves nothing marked as sent.
+- The next upload of that session sends again what Semantic.ly does not yet
+  hold. That is the upload at the next compaction, the upload at session end,
+  or the background upload at a later session start in the same project, which
+  looks at every session whose transcript Claude Code still keeps there. Apart
+  from one resend after an expired token, a hook does not try again in the run
+  that failed.
+- Memory entries are not part of the background upload of earlier sessions. A
+  failed memory upload waits for the next compaction or the end of a session,
+  which sends every kept entry again, and Semantic.ly drops the ones it
+  already holds.
+- A refusal that holds for the whole repository stops the background upload of
+  earlier sessions at that session, and it sends nothing more in that run.
+  These are a refused or expired token, too low an access level, no branch or
+  one still being created, ingest turned off, a queue that is not available, a
+  missing scope, an unavailable writer branch, and an HTTP status of 401, 403
+  or 503. Any other refusal skips that one session and the run goes on to the
+  next. Only the last line of the run reaches the hook log.
+
 ### Upgrading from 0.1.0
 
 If you installed before this release, do both.
@@ -621,6 +708,15 @@ inside the plugin, so step 1 updates them together. Step 2 updates the
 `semanticly` you run in a terminal. Until step 2, that `login` prints none
 of the statements above, and the plugin's hooks, and its commands in Claude
 Code, send nothing under an organization default.
+
+A token that the plugin stored for a repository before this update has no
+request time on this computer. The plugin goes on using it. The first time
+Semantic.ly refuses it, the plugin deletes it and requests a new one, in that
+run or at the next session start, as "Requests with no prompt and no
+transcript" says for any token. The rule there on a token requested less than
+an hour before does not apply to it. In a project with a `.semanticly` file
+nothing waits for you. Under an organization default the hooks send nothing
+until you have run `semanticly login` once, as this section says above.
 
 ### Windows
 
@@ -647,7 +743,7 @@ The plugin adds three commands.
 |---|---|
 | `/semanticly:recall` | Searches the repository this project uses |
 | `/semanticly:remember` | Writes a fact to the repository this project uses |
-| `/semanticly:init` | Shows which repository this project uses, the repositories you can write to and where to bind this project |
+| `/semanticly:init` | Shows which repository this project uses, the repositories you can read or write to and where to bind this project |
 
 A project with no `.semanticly` file and no default gets one reminder at
 session start. Nothing is recalled and nothing is uploaded there. The hooks
@@ -844,9 +940,12 @@ repositories, no default applies.
 
 On first use, Claude's first recall in a conversation comes back with the
 repository's name and the reason it was used. Claude tells you the
-repository when you ask, and tells you the repository and the branch after
-it writes a fact. When no repository applies, you see the list and the
-question instead.
+repository when you ask. After it writes a fact you asked it to remember, it
+tells you the repository and the branch. When it saves something by itself,
+it says nothing, and it tells you only when the save is refused or fails, or
+when it could not be confirmed. A save that could not be confirmed got no
+answer, and Semantic.ly may still have written the fact. When no repository
+applies, you see the list and the question instead.
 
 To tell which repository is in use, ask Claude which Semantic.ly repository
 it is using.
@@ -880,6 +979,10 @@ You will not see these things.
 
 - A branch of your own. A reader gets none.
 - Any upload. No transcript and no memory entry leaves your machine.
+- A `remember`, or the background upload of earlier sessions, under a
+  `.semanticly` file, once a recall has answered that you only read the
+  repository. The plugin holds both on this computer and sends no request.
+  "What holds a reader's writes" below says more.
 - A `remember` tool, when you hold write access on no repository at all.
 - A fact written for you somewhere else. When you can write to another
   repository and only read this one, Claude tells you the write was refused
@@ -887,8 +990,29 @@ You will not see these things.
 - A default that names a repository you cannot read. It does not apply to
   you, and nothing tells you it exists.
 
-`semanticly init` cannot bind a project to a repository you only read. It
-answers ``You hold no write on `<org>/<repo>`, so `init` cannot bind it.``
+`semanticly init` binds a project to a repository you only read, and it
+creates no branch. It prints
+``You read `<org>/<repo>` and do not write there. This project now recalls from it, and nothing is uploaded from it. You have no branch there.``
+The project's prompts are then sent to that repository as search queries.
+
+#### What holds a reader's writes
+
+Each recall stores the level it answered for the repository, and so does
+`init` for the repository it lists. The plugin keeps these in
+`~/.semanticly/levels.json`. The file holds no token. Once it holds `read`
+for a repository, two things send nothing there.
+
+- `semanticly remember` and `/semanticly:remember`, in a project whose
+  `.semanticly` file names the repository. They print, after `semanticly: `,
+  ``You read `acme/support` and do not write there, so nothing was sent.``
+- The background upload of earlier sessions, which a session start runs, in
+  a project whose `.semanticly` file names the repository. It writes the
+  same sentence to the hook log, with no request.
+
+The hold lifts at the next recall that answers `write`, which can be the next
+session start. Until then the sentence can be out of date after you gain
+write access. `semanticly remember --repo` and `semanticly ingest --file` are
+not held, and Semantic.ly refuses them.
 
 ## Turning off per-prompt recall and capture
 
