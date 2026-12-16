@@ -327,6 +327,14 @@ EXPIRED_TOKEN_CODES = ("token_expired", "missing_scope")
 MINT_TIMES_FILE = "mint-times.json"
 EXPIRY_FLOOR = 3600
 
+# `~/.semanticly/levels.json` holds the level the last recall on each
+# repository answered, under `levels`, keyed by keychain account. It holds no
+# token. Under a `.semanticly` file a stored `read` holds the CLI's `remember`
+# and the sweep, so a reader sends nothing there (release step 1). Each
+# session start's standing recall writes it again, so a level that rises lifts
+# the hold at the next session start.
+LEVELS_FILE = "levels.json"
+
 # What the capture mint and the expiry arm say. `{repo}` is `org/slug`.
 MINT_NOT_STORED = (
     "The keychain did not store the token for `{repo}`, so nothing was captured. No new "
@@ -4263,6 +4271,7 @@ def cmd_recall(args: argparse.Namespace) -> int:
         raise
     if path:
         record_recall(path, repo, state, body, args.standing)
+    record_level(cfg, repo, body)
     print_recall(body, strip_first_call_line(text), session=bool(session),
                  standing=args.standing, as_json=args.json)
     return 0
@@ -4343,6 +4352,8 @@ def cmd_remember(args: argparse.Namespace) -> int:
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
     require_writer(repo, resolution)
+    if resolution["basis"] == "file":
+        hold_reader(cfg, repo)
     # A fact is uploaded, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
     arguments = remember_arguments(args, repo, statement)
@@ -4550,7 +4561,9 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     """Post each `directory/*.jsonl` past its cursor, the file's stem its session.
 
     The server's cursor read is the gate. It refuses below `write` and
-    carries no transcript bytes, so no recorded level is consulted. A refusal
+    carries no transcript bytes, so no session's level is consulted. Off a
+    default, a `read` that the last recall on `repo` stored (`hold_reader`)
+    ends the sweep first, with no request. A refusal
     in SWEEP_STOP_STATUSES or SWEEP_STOP_CODES ends the sweep, because it
     holds for every file. Any other refusal, or an unreadable transcript,
     skips that session with one line on stderr, so one bad file never starves
@@ -4574,6 +4587,8 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     transcripts = sorted(directory.glob("*.jsonl"))
     if not transcripts:
         return 0
+    if not under_default:
+        hold_reader(cfg, repo)
     foreign = foreign_transcripts(transcripts, repo) if under_default else set()
     cfg.token = capture_token(cfg, repo, surface)
     skipped = 0
@@ -5497,6 +5512,41 @@ def inside_expiry_floor(cfg: Config, repo: str) -> bool:
     """Whether `repo`'s token was minted less than EXPIRY_FLOOR seconds ago, by the record."""
 
     return floor_age(cfg, repo) is not None
+
+
+def record_level(cfg: Config, repo: str, body: object) -> None:
+    """Store the level a recall on `repo` answered, keeping every other key.
+
+    An answer with no level stores nothing. A write that fails is ignored, and
+    the hold then reads the level stored before it, or none.
+    """
+
+    level = body.get("level") if isinstance(body, dict) else None
+    if not isinstance(level, str) or not level:
+        return
+    try:
+        path = config_home() / LEVELS_FILE
+        record = read_state_file(path)
+        levels = record.get("levels") if isinstance(record.get("levels"), dict) else {}
+        account = keychain_account(repo, cfg.api_url)
+        if levels.get(account) == level:
+            return
+        record["levels"] = {**levels, account: level}
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+
+
+def hold_reader(cfg: Config, repo: str) -> None:
+    """Refuse with READ_ONLY when the last recall on `repo` answered `read`.
+
+    A missing or unreadable `levels.json` holds nothing, so the call goes as
+    before and the server refuses it.
+    """
+
+    levels = read_state_file(config_home() / LEVELS_FILE).get("levels")
+    if isinstance(levels, dict) and levels.get(keychain_account(repo, cfg.api_url)) == "read":
+        raise CliError(READ_ONLY.format(repo=repo))
 
 
 def record_mint_time(cfg: Config, repo: str) -> None:
