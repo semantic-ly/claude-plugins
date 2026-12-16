@@ -95,6 +95,7 @@ DEFAULT_SURFACE = "claude-code"
 # The levels whose sessions are captured. A session recorded below them, or
 # with no level, posts nothing.
 CAPTURE_LEVELS = ("write", "admin")
+READABLE_LEVELS = ("read",) + CAPTURE_LEVELS
 
 # The transcript rows that carry conversation, and the batch statuses that
 # say the road took a slice in.
@@ -122,7 +123,8 @@ SYNTHETIC_MODEL = "<synthetic>"
 # Any other refusal skips its own session and the sweep goes on.
 SWEEP_STOP_STATUSES = (401, 403, 503)
 SWEEP_STOP_CODES = ("invalid_token", "token_expired", "insufficient_level", "no_branch",
-                    "ingest_disabled", "queue_unavailable", "branch_pending")
+                    "ingest_disabled", "queue_unavailable", "branch_pending",
+                    "missing_scope")
 
 # Claude Code's own memory. The kept entry types, the surface
 # and session_ref prefix its posts carry, and the frontmatter delimiter.
@@ -314,8 +316,9 @@ MINT_DEADLINE = 10.0
 # seconds.
 RECALL_DEADLINE = 8.0
 
-# The `error.code`s that name an expired token, which the expiry arm answers.
-EXPIRED_TOKEN_CODES = ("token_expired",)
+# The `error.code`s the expiry arm answers: a token that expired, and one minted
+# before the person held `write`, whose scopes lack it.
+EXPIRED_TOKEN_CODES = ("token_expired", "missing_scope")
 
 # `~/.semanticly/mint-times.json` holds the time each stored mint happened,
 # under `minted`, keyed by keychain account. It holds no token. A token
@@ -625,6 +628,15 @@ BRANCH_FAILED = (
 BRANCH_READER = (
     "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
 )
+
+# What `init` prints for a reader, and for a repository it cannot bind (§5.5).
+INIT_HEADING = "Repositories you can read or write to"
+INIT_READER = (
+    "You read `{repo}` and do not write there. This project now recalls from it, and "
+    "nothing is uploaded from it. You have no branch there."
+)
+INIT_UNREADABLE = "You cannot read `{repo}`, so `init` cannot bind it."
+INIT_NONE = "You can read no repository, so `init` has nothing to bind."
 
 # How long `login` and `init` poll `…/provision`, in seconds, read at call
 # time. The pause between calls is the server's `retry_after_seconds`, or
@@ -5762,8 +5774,12 @@ def in_terminal() -> bool:
 def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     """Pick a repository and one of its branches, then bind both connections.
 
-    `.semanticly` is written once the branch is bound, being created or
-    refused, and never on a run that binds nothing. The repository's
+    The list holds every repository the person reads. A `read` row, picked or
+    named by `--repo`, gets its token and no branch: the run lists no
+    branches, provisions nothing and binds nothing, and it writes
+    `.semanticly` and prints `INIT_READER` once the token is stored.
+    Otherwise `.semanticly` is written once the branch is bound, being
+    created or refused, and never on a run that binds nothing. The repository's
     token is minted only when the keychain holds none or a mint stop stands
     for it, and every call after the listing goes under it. A held token whose
     refusal record stands is treated as not held: inside the floor `init` prints
@@ -5782,28 +5798,14 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
 
     cfg.token = token_for(cfg, None)
     body = repos_body(cfg)
-    repo = choose_repo(writable_repos(body), (args.repo or "").strip())
+    rows = readable_repos(body)
+    repo = choose_repo(rows, (args.repo or "").strip())
     check_semanticly(repo)
-
-    # Under a standing stop the held token is not used, so init mints and clears the stop.
-    stopped = mint_stopped(cfg, repo)
-    held = None if stopped else keychain_get(repo, origin=cfg.api_url)
-    hold = refusal_hold(cfg, repo) if held else None
-    if hold is not None:
-
-        # A record stands for the held token, so `init` trusts it for nothing and mints first.
-
-        if floor_line(cfg, repo):
-            raise HeldBack([held_line(cfg, repo, hold)])
-        if signed_out_open(cfg):
-            raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
-        cfg.token = mint_repo_token(cfg, repo, before=held)
-        held = None
-    else:
-        if not held and signed_out_open(cfg):
-            raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
-        cfg.token = held or mint_repo_token(
-            cfg, repo, before=readable_token(cfg, repo) if stopped else None)
+    cfg.token, held = init_token(cfg, repo)
+    if next(row["level"] for row in rows if row["repo"] == repo) == "read":
+        write_semanticly(repo)
+        print(INIT_READER.format(repo=repo))
+        return 0
     try:
         branches = list_branches(cfg, repo)
     except ApiError as refusal:
@@ -5825,6 +5827,29 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
             raise
     with remedy_if_held(cfg, repo, held is not None and cfg.token == held):
         return init_branch(cfg, repo, body, branches)
+
+
+def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
+    """`repo`'s token for `init`, and the token held before the run, or None.
+
+    The second item is None when the run minted. Under a standing stop the held
+    token is not used, so `init` mints and clears the stop. A record that
+    stands for the held token makes `init` trust it for nothing and mint first.
+    """
+
+    stopped = mint_stopped(cfg, repo)
+    held = None if stopped else keychain_get(repo, origin=cfg.api_url)
+    hold = refusal_hold(cfg, repo) if held else None
+    if hold is not None:
+        if floor_line(cfg, repo):
+            raise HeldBack([held_line(cfg, repo, hold)])
+        if signed_out_open(cfg):
+            raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
+        return mint_repo_token(cfg, repo, before=held), None
+    if not held and signed_out_open(cfg):
+        raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
+    return held or mint_repo_token(
+        cfg, repo, before=readable_token(cfg, repo) if stopped else None), held
 
 
 @contextlib.contextmanager
@@ -5872,6 +5897,8 @@ def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict]) -> int
 def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     """Print the repositories and the named one's branches. Writes nothing.
 
+    A repository the person only reads has no branches, so its line
+    (`BRANCH_READER`) stands in place of the list and nothing more is sent.
     The branch list needs the repository's own token, because this run mints
     none. Without it the run says where the list can be read. A default the
     person was never shown the statements for, named by `--repo` or by
@@ -5881,7 +5908,8 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
 
     cfg.token = token_for(cfg, None)
     body = repos_body(cfg)
-    print_repo_rows(writable_repos(body))
+    rows = readable_repos(body)
+    print_repo_rows(rows)
     local = local_repo(args)
     if local is None:
         found = default_resolution(body)
@@ -5890,6 +5918,9 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
         print(f"Bind a connection to a branch at {settings_link(cfg, 'connections')}.")
         return 0
     repo, source = local
+    if any(row["repo"] == repo and row["level"] == "read" for row in rows):
+        print(BRANCH_READER.format(repo=repo))
+        return 0
     skip = source == "flag" and unannounced_default(body, repo)
     token = None if skip else repo_token(cfg, repo)
     if token and not os.environ.get("SEMANTICLY_TOKEN", "").strip() and (
@@ -5919,24 +5950,24 @@ def unannounced_default(body: dict, repo: str) -> bool:
     return found["repo"] == repo and unannounced(repo, found["basis"], found["level"])
 
 
-def writable_repos(body: dict) -> list[dict]:
-    """The `list_repos` rows held at `write` or above, in the tool's order."""
+def readable_repos(body: dict) -> list[dict]:
+    """The `list_repos` rows held at `read` or above, in the tool's order."""
 
     rows = body.get("repos")
     return [row for row in rows or [] if isinstance(row, dict)
-            and row.get("level") in CAPTURE_LEVELS and isinstance(row.get("repo"), str)]
+            and row.get("level") in READABLE_LEVELS and isinstance(row.get("repo"), str)]
 
 
 def choose_repo(rows: list[dict], preselected: str) -> str:
     """The repository `--repo` names among `rows`, or the one the person picks."""
 
     names = [row["repo"] for row in rows]
+    if not names:
+        raise CliError(INIT_NONE)
     if preselected:
         if preselected not in names:
-            raise CliError(f"You hold no write on `{preselected}`, so `init` cannot bind it.")
+            raise CliError(INIT_UNREADABLE.format(repo=preselected))
         return preselected
-    if not names:
-        raise CliError("You hold write on no repository, so `init` has nothing to bind.")
     print_repo_rows(rows)
     return names[read_choice("Repository", len(names))]
 
@@ -5944,7 +5975,7 @@ def choose_repo(rows: list[dict], preselected: str) -> str:
 def print_repo_rows(rows: list[dict]) -> None:
     """One numbered row per repository, with the level held on it."""
 
-    print("Repositories you can write to")
+    print(INIT_HEADING)
     for n, row in enumerate(rows, 1):
         print(f"  {n}. {row['repo']} · {row['level']}")
 
