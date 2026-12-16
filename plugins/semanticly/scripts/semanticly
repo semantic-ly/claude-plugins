@@ -124,7 +124,7 @@ SYNTHETIC_MODEL = "<synthetic>"
 SWEEP_STOP_STATUSES = (401, 403, 503)
 SWEEP_STOP_CODES = ("invalid_token", "token_expired", "insufficient_level", "no_branch",
                     "ingest_disabled", "queue_unavailable", "branch_pending",
-                    "missing_scope")
+                    "missing_scope", "writer_branch_unavailable")
 
 # Claude Code's own memory. The kept entry types, the surface
 # and session_ref prefix its posts carry, and the frontmatter delimiter.
