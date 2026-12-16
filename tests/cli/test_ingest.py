@@ -1080,7 +1080,7 @@ FLOOR_REFUSED_LINE = (
 # `write`, the fix round's Q1. The code names `MISSING_SCOPE_FRESH_LINE`; the text is the owner's.
 MISSING_SCOPE_FRESH_LINE = (
     "semanticly: Semantic.ly refused the new token for `{repo}` for a missing scope, though the "
-    "lookup said you write there, which is abnormal. The hooks send nothing this session."
+    "lookup said you write there, which is abnormal. The hooks send nothing until the next session start."
 )
 ENV_TOKEN_REFUSED = (
     "SEMANTICLY_TOKEN holds the token Semantic.ly refused. The person who set it can "

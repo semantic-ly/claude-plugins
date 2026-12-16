@@ -1329,6 +1329,97 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         for age in range(0, 3):
             self.assertNotEqual(said, plan().EXPIRY_FLOOR_LINE.format(repo=REPO, age=age))
 
+    def connector_refused_start(self):
+        """A start run with no token held: the mint and the `{}` call succeed and the connector's call is refused `missing_scope`."""
+
+        def provision(body):
+            if isinstance(body, dict) and "client_id" in body:
+                return fakes.http_answer(403, MISSING_SCOPE)
+            return bound_answer()
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": provision}, repo_token=False)
+        self.announce(mount)
+        return mount
+
+    def refusal_file(self, mount: fakes.FakeMount) -> "Path":
+        name = hashlib.sha256(f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}".encode()
+                              ).hexdigest()[:32]
+        return self.home / "refused" / f"{name}.json"
+
+    def test_a_connector_call_refused_missing_scope_in_the_start_run_writes_the_record_and_prints_one_line(self):
+        """A51. The record is written with `carried` true and the run still prints exactly one stderr line."""
+
+        mount = self.connector_refused_start()
+        _, err = self.start("a51")
+        self.assertTrue(self.refusal_file(mount).exists(), "the refusal left no record")
+        record = json.loads(self.refusal_file(mount).read_text(encoding="utf-8"))
+        self.assertEqual((record["code"], record["carried"]), ("missing_scope", True))
+        self.assertEqual(len(self.said(err)), 1, err)
+
+    def test_a_connector_call_refused_in_the_start_run_with_no_record_written_deletes_the_token_and_prints_the_unrecorded_line_alone(self):
+        """A51. The write fails: the token is deleted, and the run's one stderr line is `ac-cli-refused-unrecorded`."""
+
+        mount = self.connector_refused_start()
+        (self.home / "refused").write_text("", encoding="utf-8")
+        _, err = self.start("a51-unrecorded")
+        unrecorded = (
+            f"semanticly: Semantic.ly refused the token for `{REPO}`, and the plugin could not "
+            "record that, so it was deleted from the keychain.")
+        self.assertEqual(self.said(err), [unrecorded], err)
+        self.assertIsNone(cli.keychain_get(REPO, origin=mount.url), "the refused token was kept")
+
+    def test_the_abnormal_line_for_a_second_missing_scope_is_the_owners_text_to_the_byte(self):
+        """cli-81. The line is compared with the owner's bytes, not with the CLI's own constant.
+
+        It says the hooks send nothing until the next session start, which is true of the
+        session's record and not of a later start.
+        """
+
+        from test_ingest import MISSING_SCOPE_FRESH_LINE as OWNERS_LINE
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        _, err = self.start("cli-81")
+        self.assertEqual(self.said(err), [OWNERS_LINE.format(repo=REPO)])
+        self.assertTrue(OWNERS_LINE.endswith("The hooks send nothing until the next session start."))
+
+    def test_a_second_start_in_the_same_session_after_the_abnormal_refusal_sends_nothing_under_the_refused_token(self):
+        """cli-81. A compaction or a resume runs the start again with the record standing.
+
+        The first start ends `failed` with the abnormal line. The second sends no `{}` call and
+        no mint, reports `unanswered`, and says nothing under the refused token goes out. A
+        `recall` after it goes under the sign-in token, never the refused one.
+        """
+
+        from test_ingest import MISSING_SCOPE_FRESH_LINE as OWNERS_LINE
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE),
+                                  "recall": fakes.tool_result("", RECALLED)})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        first, err = self.start("cli-81-twice")
+        self.assertEqual(first["provision"]["status"], "failed")
+        self.assertEqual(self.said(err), [OWNERS_LINE.format(repo=REPO)])
+        self.assertEqual(len(self.mints(mount)), 1)
+
+        mount.requests.clear()
+        second, err = self.start("cli-81-twice")
+        self.assertEqual(second["provision"]["status"], "unanswered")
+        self.assertIs(second["token_held"], False)
+        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []),
+                         "the second start sent a mint or a provision call")
+        refused = [r for r in mount.requests
+                   if r["headers"].get("authorization") == f"Bearer {REPO_SECRET}"]
+        self.assertEqual(refused, [], "a request went under the refused token")
+
+        mount.requests.clear()
+        code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertEqual(code, 0, err)
+        bearers = {c["bearer"] for c in self.tool_calls(mount)}
+        self.assertNotIn(f"Bearer {REPO_SECRET}", bearers)
+        self.assertEqual(bearers, {f"Bearer {UNSCOPED_SECRET}"})
+
     def test_the_start_run_keeps_a_token_refused_missing_scope_inside_the_floor_and_says_it_was_refused(self):
         """Q2. A floor that keeps a token for a code other than `token_expired` says the server refused it.
 
