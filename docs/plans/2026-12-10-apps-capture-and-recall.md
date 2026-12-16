@@ -9653,6 +9653,8 @@ The tests of the second fix round. The names are test-engineer's, read from the 
 11. **The 3.9 baseline is not in this plan.** Task 7.1's done-check compares against it (the owner's answer of 2026-12-16 on question 6). test-engineer's lists of the tests that cannot run on 3.9 and of the real failures, at the commit Task 7.1 starts from, are kept under `docs/plans/` when that task begins.
 12. **No test drives the end of `provision_both`'s poll after a refused connector call** (found in this pass, read from the tests at `ed0bfa3`). In each A51 test the `{}` call settles at once. A test answers the `{}` call `202`, refuses the connector's call with a code the arm answers, and counts one `{}` call. It is written once the owner has confirmed the behaviour (§5.2, derived).
 
+**Task 7 is closed on 2026-12-16**, at `3b3fa04`, under the owner's working rules of that day. The closing fix sets `token_held` false at the start run's connector refusal and adds statement 95's remedy at `whoami` and at `init`'s floor end where no run replaces the token, and a test pins the poll end. scope-keeper's diff check found the Medium closed and nothing Medium or higher. Suites at `3b3fa04`: Python 3.15 cli 690 OK, plugin 425 OK (1 skipped), smoke 16 OK (3 skipped); Python 3.9.6 cli 690 with the 9 baseline errors only, plugin and smoke OK. From here on decisions and Low or Info findings are kept in `docs/plans/2026-12-16-decisions-log.md`, and this plan is updated once when each task closes.
+
 ### Task 7.1: The `login` remedy after a relayed `missing_scope`
 
 | Key | Value |
