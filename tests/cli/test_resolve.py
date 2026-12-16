@@ -1350,7 +1350,10 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         """A51. The record is written with `carried` true and the run still prints exactly one stderr line."""
 
         mount = self.connector_refused_start()
-        _, err = self.start("a51")
+        line, err = self.start("a51")
+        # The record holds every capture back for the hour, so no token is usable for
+        # uploads: the run reports none held (scope-keeper's Medium on 33fd268).
+        self.assertIs(line["token_held"], False, line)
         self.assertTrue(self.refusal_file(mount).exists(), "the refusal left no record")
         record = json.loads(self.refusal_file(mount).read_text(encoding="utf-8"))
         self.assertEqual((record["code"], record["carried"]), ("missing_scope", True))
@@ -1361,7 +1364,8 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
         mount = self.connector_refused_start()
         (self.home / "refused").write_text("", encoding="utf-8")
-        _, err = self.start("a51-unrecorded")
+        line, err = self.start("a51-unrecorded")
+        self.assertIs(line["token_held"], False, line)
         unrecorded = (
             f"semanticly: Semantic.ly refused the token for `{REPO}`, and the plugin could not "
             "record that, so it was deleted from the keychain.")

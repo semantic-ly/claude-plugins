@@ -66,6 +66,7 @@ from test_init import (
     InitTestCase,
     branch_rows,
     provision_bound,
+    provision_pending,
     provision_route,
 )
 from test_init import bound_answer as init_bound_answer
@@ -3150,7 +3151,8 @@ class InitFailClosedTests(InitTestCase, SiteAssertions):
                 self.assertEqual(code, cli.EXIT_API, err)
                 self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
                 self.assertFalse(self.marker().exists())
-                self.assert_failed_closed(mount, err, secret=OLD_SECRET, route=route)
+                # No road names the repository, so statement 147 adds statement 95's remedy.
+                self.assert_failed_closed(mount, err, remedy=True, secret=OLD_SECRET, route=route)
 
     def test_init_deletes_the_token_it_would_keep_under_an_open_signed_out_when_the_refusal_cannot_be_recorded(self):
         """Q1. The open `signed_out` end prints the unrecorded line and then `ac-cli-mint-signed-out`, with no mint sent."""
@@ -3264,6 +3266,29 @@ class InitFailClosedTests(InitTestCase, SiteAssertions):
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
         self.assert_last_under(mount, OLD_SECRET, ("POST", PROVISION_PATH))
         self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+    def test_a_pending_provision_is_not_polled_again_after_the_connectors_call_is_refused(self):
+        """A51, the poll end (later-pass item 12, the owner's default of 2026-12-16).
+
+        The `{}` call answers `202`, so `provision_both` would poll it again. The connector's call
+        is refused `missing_scope`, and the record holds the token from then on, so no second
+        `{}` call goes, written record or deleted token.
+        """
+
+        for unwritable in (False, True):
+            with self.subTest(unwritable=unwritable):
+                self.reset_site_state()
+                mount = self.new_server(provision=provision_route(
+                    [provision_pending(), provision_bound()], [SCOPE_403]))
+                self.sign_in(repo_token=False)
+                self.hold_old(60)
+                if unwritable:
+                    self.refuse_dir()
+                self.run_tty(["init", "--repo", REPO], typed="1\n")
+                plain = [r for r in self.requests_to(mount, "POST", PROVISION_PATH)
+                         if "client_id" not in (r.get("body") or {})]
+                self.assertEqual(len(plain), 1, "the `{}` call was polled after the refusal")
+                self.assert_nothing_goes_under(mount, OLD_SECRET)
 
     def test_init_deletes_the_token_when_the_connector_calls_refusal_cannot_be_recorded(self):
         """A51. The write fails: the token is deleted and the unrecorded line is printed, with no line that the delete makes false."""
