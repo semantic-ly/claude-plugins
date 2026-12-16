@@ -53,7 +53,7 @@ from test_init import (
     provision_route,
 )
 from test_ingest import LOGIN_REMEDY, MINT_LIMITED, MINT_SIGNED_OUT
-from test_resolve import MEMBER_DEFAULT, NOT_ANNOUNCED, ORG_DEFAULT
+from test_resolve import MEMBER_DEFAULT, NOT_ANNOUNCED, ORG_DEFAULT, SCOPE_REFUSED
 from test_semanticly import CLI_PATH, cli
 
 JWT = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJlLWJ5dGVz"
@@ -923,7 +923,8 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         code, out, err = self.run_tty(["login"])
 
         self.assertEqual(code, cli.EXIT_API)
-        self.assertIn(sentence, err)
+        # Task 7.1, part 2: under the keychain's token the plugin's line stands in the server's.
+        self.assertIn(SCOPE_REFUSED.format(repo="acme/support"), err)
         self.assertEqual(out, self.shown(), "the statements print and no branch line follows")
         self.assertEqual(self.shim.entries(), {
             ("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET,

@@ -566,6 +566,14 @@ ENV_TOKEN_REFUSED = (
     "replace it or unset it."
 )
 
+# What a relayed `missing_scope` under a repository's keychain token says in the place of
+# the server's whole refusal, code, sentence and link (B83, `ac-cli-scope-refused`). The
+# second form is a `remember`'s, where no lead has said that nothing was saved.
+SCOPE_REFUSED = "Semantic.ly refused the token for `{repo}` for a missing scope."
+SCOPE_REFUSED_REMEMBER = (
+    "Semantic.ly refused the token for `{repo}` for a missing scope, so nothing was saved."
+)
+
 # `init`'s copy. GUIDANCE is the console's BRANCH_GUIDANCE_SENTENCE byte for
 # byte, so the picker and `init` give one piece of advice.
 GUIDANCE = (
@@ -808,12 +816,19 @@ class MintUnanswered(CliError):
 # holds no scope, no account and no file, and `main` empties it.
 REPO_TOKENS: set[str] = set()
 
+# The repository each of those tokens belongs to, where the caller knew it. `ApiError`
+# words a `missing_scope` for the repository's token with it (`SCOPE_REFUSED`). Like the
+# set, it holds no token's scope and `main` empties it.
+REPO_TOKEN_REPOS: dict[str, str] = {}
 
-def note_repo_token(token: str | None) -> None:
-    """Remember `token` as one a repository's keychain entry holds."""
+
+def note_repo_token(token: str | None, repo: str | None = None) -> None:
+    """Remember `token` as one a repository's keychain entry holds, and `repo` as its repository."""
 
     if token:
         REPO_TOKENS.add(token)
+        if repo:
+            REPO_TOKEN_REPOS[token] = repo
 
 
 def bearer_kind(bearer: str | None) -> str | None:
@@ -853,9 +868,13 @@ class ApiError(CliError):
     `bearer` is the token the refused request went under. It is read and never
     kept or printed. The sentence after the server's own is the remedy, and it
     stands only where `semanticly login` repairs the cause. Under
-    SEMANTICLY_TOKEN a sentence for the variable takes its place. A repository
-    token's expiry carries none, because a run of the plugin requests the new
-    token, and `with_login_remedy` puts it back where no run does.
+    SEMANTICLY_TOKEN a sentence for the variable takes its place, for a
+    `missing_scope` too, which has no remedy of its own. A repository token's
+    expiry carries none, because a run of the plugin requests the new token,
+    and `with_login_remedy` puts it back where no run does. A repository
+    token's `missing_scope` carries none either, and it is worded as the plugin's
+    own line (`SCOPE_REFUSED`) where the token's repository is known, which holds
+    no sentence of the server's and no link, so no later ending can bring them back.
     """
 
     exit_code = EXIT_API
@@ -869,10 +888,12 @@ class ApiError(CliError):
         text = f"{status} {code}" if status is not None else code
         if message:
             text += f" — {message}"
-        self.plain = text
         kind = bearer_kind(bearer)
+        if kind == "repo" and code == "missing_scope" and bearer in REPO_TOKEN_REPOS:
+            text = SCOPE_REFUSED.format(repo=REPO_TOKEN_REPOS[bearer])
+        self.plain = text
         ending = REMEDIES.get(code, "")
-        if kind == "env" and ending:
+        if kind == "env" and (ending or code == "missing_scope"):
             ending = ENV_TOKEN_REFUSED
         elif kind == "repo" and code == "token_expired":
             ending = ""
@@ -888,6 +909,16 @@ class ApiError(CliError):
         """Print this refusal with `ending` one space after the server's own sentence."""
 
         self.args = (f"{self.plain} {ending}" if ending else self.plain,)
+
+    def replace_text(self, text: str) -> None:
+        """Print `text` in the place of the refusal's own, keeping any ending it already has.
+
+        The stored text changes, so `end_with` and `drop_remedy` rebuild from `text`.
+        """
+
+        ending = self.args[0][len(self.plain):] if self.args[0].startswith(self.plain) else ""
+        self.plain = text
+        self.args = (text + ending,)
 
     def drop_remedy(self) -> None:
         """Print this refusal as the server worded it, with no remedy after it."""
@@ -1354,7 +1385,7 @@ def keychain_get(scope: str, *, origin: str | None = None,
     if not TOKEN_RULE.fullmatch(secret):
         raise CliError(f"The keychain entry for `{scope}` is not a token. Run `semanticly login`.")
     if scope != UNSCOPED:
-        note_repo_token(secret)
+        note_repo_token(secret, scope)
     return secret
 
 
@@ -1380,7 +1411,7 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
             raise CliError(f"The Windows Credential Manager did not store the token "
                            f"for `{scope}`.")
         if scope != UNSCOPED:
-            note_repo_token(secret)
+            note_repo_token(secret, scope)
         return
     if Path(tool).name == "security":
         argv = [tool, "-i"]
@@ -1396,7 +1427,7 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
         raise CliError(f"The OS keychain (`{Path(tool).name}`) did not store the token "
                        f"for `{scope}`.")
     if scope != UNSCOPED:
-        note_repo_token(secret)
+        note_repo_token(secret, scope)
 
 
 def keychain_delete(scope: str, *, origin: str | None = None,
@@ -3418,6 +3449,25 @@ def say_lead(cfg: Config, repo: str) -> None:
         print(REMEMBER_UNSAVED.format(repo=repo), file=sys.stderr)
 
 
+def scope_line(cfg: Config, repo: str, refusal: CliError) -> None:
+    """Word a repository token's `missing_scope` as the plugin's line, in the stored text.
+
+    The line stands in the place of the server's whole refusal, with no sentence of
+    the server's and no tokens-page link (B83, `ac-cli-scope-refused`). A `remember`
+    says that nothing was saved, unless its lead already did (`cfg.led`), and then
+    the line is the first form. It replaces `refusal.plain`, so a later `end_with`,
+    `drop_remedy` or `restore_login_remedy` rebuilds from the line and never from
+    the server's text. Any other refusal is left as it is. Calling it again, after
+    the lead has printed, words the line again.
+    """
+
+    if not (isinstance(refusal, ApiError) and refusal.repo_token
+            and refusal.code == "missing_scope"):
+        return
+    form = SCOPE_REFUSED_REMEMBER if cfg.remember and not cfg.led else SCOPE_REFUSED
+    refusal.replace_text(form.format(repo=repo))
+
+
 def record_refusal(cfg: Config, hold: Hold) -> ApiError:
     """A refusal that stands in for the record, so the arm can run with none in hand."""
 
@@ -4904,6 +4954,7 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
     except RecordStands:
         line = arm_from_record(cfg, repo, surface, remember=remember, recall=recall)
     except ApiError as refusal:
+        scope_line(cfg, repo, refusal)
         write_refusal_record(cfg, repo, refusal)
         if refusal.code not in EXPIRED_TOKEN_CODES:
             raise
@@ -4924,6 +4975,7 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
     except CliError as exc:
         again = isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES
         if isinstance(exc, ApiError):
+            scope_line(cfg, repo, exc)
             write_refusal_record(cfg, repo, exc)
             if again and fail_closed_after_arm(cfg, repo, exc):
                 exc.trailer = "\n".join(part for part in (line, exc.trailer) if part)
@@ -5106,6 +5158,7 @@ def fail_closed_after_arm(cfg: Config, repo: str, refusal: ApiError) -> bool:
     else:
         return False
     say_lead(cfg, repo)
+    scope_line(cfg, repo, refusal)
     refusal.drop_remedy()
     refusal.trailer = line
     refusal.deleted_unrecorded = True
@@ -5130,6 +5183,7 @@ def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: st
         deleted = fail_closed_delete(cfg, repo)
         if deleted or getattr(cfg, "fail_closed_slow", False):
             say_lead(cfg, repo)
+            scope_line(cfg, repo, refusal)
             if deleted:
                 line = REFUSED_UNRECORDED.format(repo=repo)
                 if remedy and no_run_replaces(cfg, repo, surface):
@@ -5245,6 +5299,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
     refusal.after_delete = True
     if road == "default":
         say_lead(cfg, repo)
+        scope_line(cfg, repo, refusal)
         line = default_arm_line(cfg, repo)
         refusal.drop_remedy()
         if not recall or not once:
@@ -5435,12 +5490,14 @@ def restore_login_remedy(cfg: Config, repo: str, refusal: CliError) -> None:
     """End a refused repository token's expiry with the remedy, whatever else is true.
 
     The remedy names `--repo={repo}` when `mint-times.json` holds a usable
-    time for it. Any other refusal is left as it is.
+    time for it. A refusal `missing_scope` ends as an expiry does, because
+    signing in again repairs it (B82). Any other refusal is left as it is.
     """
 
     if isinstance(refusal, NoTokenFromRecord):
         refusal.end_with(login_remedy(cfg, repo))
-    elif isinstance(refusal, ApiError) and refusal.repo_token and refusal.code == "token_expired":
+    elif (isinstance(refusal, ApiError) and refusal.repo_token
+          and refusal.code in ("token_expired", "missing_scope")):
         refusal.end_with(login_remedy(cfg, repo))
 
 
@@ -5972,7 +6029,7 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
         print(INIT_READER.format(repo=repo))
         return 0
     branches = renewing_once(cfg, repo, held, lambda: list_branches(cfg, repo), listing=True)
-    with remedy_if_held(cfg, repo, held is not None and cfg.token == held):
+    with remedy_if_held(cfg, repo, held):
         return init_branch(cfg, repo, body, branches, held)
 
 
@@ -6004,6 +6061,7 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
     try:
         return send()
     except ApiError as refusal:
+        refusal.under_held = held is not None and cfg.token == held
         if refusal.code not in EXPIRED_TOKEN_CODES:
             raise
         write_refusal_record(cfg, repo, refusal, carried=True)
@@ -6014,6 +6072,7 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
     try:
         return send()
     except ApiError as again:
+        again.under_held = held is not None and cfg.token == held
         if again.code in EXPIRED_TOKEN_CODES:
             write_refusal_record(cfg, repo, again, carried=True)
             trailer = ""
@@ -6094,10 +6153,18 @@ def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
 
 
 @contextlib.contextmanager
-def remedy_if_held(cfg: Config, repo: str, held_before: bool, *, record: bool = False):
+def remedy_if_held(cfg: Config, repo: str, held: str | bool | None, *, record: bool = False):
     """Run a block whose refused expiry keeps the remedy where no run replaces the token.
 
-    A token this run requested never does, so `held_before` is False for it.
+    A token this run requested never does. `held` is the token held before the
+    run, and a refusal keeps the remedy only if the call went under it, which
+    `cfg.token` says at the moment the refusal arrives (statement 94). A block
+    that replaces the token, as `renewing_once` does, ends with a token the run
+    requested, and a later refusal under it gets none. `renewing_once` settles
+    that where the refusal arrives and sets `under_held` on it, because the
+    replacement changes `cfg.token` again before it raises the first refusal.
+    `held` is None where the run minted its token, and True where the block holds
+    a token that no block of the run replaces.
     With `record`, a refusal with a code in EXPIRED_TOKEN_CODES is recorded
     first (the owner's M1 of 2026-12-15), for a run that mints nothing. Where
     that record cannot be written the token is deleted, and the refusal ends
@@ -6109,6 +6176,10 @@ def remedy_if_held(cfg: Config, repo: str, held_before: bool, *, record: bool = 
     try:
         yield
     except ApiError as refusal:
+        under = getattr(refusal, "under_held", None)
+        if under is None:
+            under = isinstance(held, str) and cfg.token == held
+        held_before = held is True or under
         if record and refusal.code in EXPIRED_TOKEN_CODES:
             write_refusal_record(cfg, repo, refusal, carried=True)
             end_record_site(cfg, repo, refusal, remedy=held_before)
@@ -6325,7 +6396,7 @@ def request_repo_token(cfg: Config, repo: str) -> str:
         failure = NoTokenInAnswer(f"The exchange answered without a token for `{repo}`.")
         note_mint_failure(cfg, failure, read_at)
         raise failure
-    note_repo_token(token)
+    note_repo_token(token, repo)
     clear_mint_wait(cfg)
     queue_signed_out_close(cfg)
     return token
@@ -7392,6 +7463,7 @@ def use_utf8_streams() -> None:
 def main(argv: list[str] | None = None) -> int:
     use_utf8_streams()
     REPO_TOKENS.clear()
+    REPO_TOKEN_REPOS.clear()
     CONDITION_CHANGES.clear()
     args = build_parser().parse_args(argv)
     try:
