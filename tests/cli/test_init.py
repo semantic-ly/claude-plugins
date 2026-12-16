@@ -954,6 +954,29 @@ class ReaderInitTests(InitTestCase):
                 self.assertEqual(self.shim.entries()[self.account()], REPO_SECRET)
                 self.assertEqual(self.said(err), [])
 
+    def test_a_reader_bound_by_init_sends_no_remember_before_any_recall(self):
+        """Release step 1, privacy-auditor's M1. Drives `init_interactive`'s `record_level`.
+
+        `ac-cli-init-reader` says nothing is uploaded, so the level `init` read
+        from the list is stored before the file, and a `remember` under the
+        file is held with no request before any recall has run.
+        """
+
+        mount = self.reader_mount()
+        self.sign_in(repo_token=False)
+        self.marker().unlink(missing_ok=True)
+        self.shim.forget(*self.account())
+        code, _, err = self.run_tty(["init", "--repo", self.DOCS], typed="")
+        self.assertEqual(code, 0, err)
+        before = len(mount.requests)
+
+        code, out, err = self.run_cli(["remember", "A fact."])
+
+        self.assertEqual((code, out), (cli.EXIT_USAGE, ""), err)
+        self.assertEqual(err, f"semanticly: You read `{self.DOCS}` and do not write there, "
+                              "so nothing was sent.\n")
+        self.assertEqual(mount.requests[before:], [])
+
     def test_a_reader_whose_mint_is_refused_gets_no_file_and_no_reader_line(self):
         """Task 7's done-check. Drives `init_interactive` for a `read` row whose mint is answered `503`.
 
