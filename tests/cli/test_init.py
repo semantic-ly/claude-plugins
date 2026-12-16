@@ -38,6 +38,17 @@ CLAUDE_CODE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
 TERMINAL_SENTENCE = "The branch list needs `semanticly init` or `semanticly login` in a terminal."
 CONSOLE = "http://console.test"
 
+# §5.5's blocks `ac-cli-init-heading`, `ac-cli-init-reader`, `ac-cli-init-unreadable` and
+# `ac-cli-init-none`, and `BRANCH_READER` as `login` prints it. `{repo}` is `org/slug`.
+INIT_HEADING = "Repositories you can read or write to"
+INIT_READER = (
+    "You read `{repo}` and do not write there. This project now recalls from it, and "
+    "nothing is uploaded from it. You have no branch there."
+)
+INIT_UNREADABLE = "You cannot read `{repo}`, so `init` cannot bind it."
+INIT_NONE = "You can read no repository, so `init` has nothing to bind."
+BRANCH_READER = "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
+
 EXPIRED_REFUSAL = "semanticly: 401 token_expired \N{EM DASH} The token has expired."
 BRANCHES_PATH = "/v1/repos/acme/support/branches"
 BINDING_PATH = "/v1/repos/acme/support/binding"
@@ -217,6 +228,20 @@ class InitTestCase(CliTestCase):
     def requests_to(self, mount: fakes.FakeMount, method: str, path: str) -> list[dict]:
         return [r for r in mount.requests if r["method"] == method and r["path"] == path]
 
+    @staticmethod
+    def sent(mount: fakes.FakeMount) -> list[str]:
+        """What the run asked for, in order. A tool call is its name, and any other request its route."""
+
+        labels = []
+        for request in mount.requests:
+            body = request["body"] or {}
+            if request["path"] == "/mcp":
+                if body.get("method") == "tools/call":
+                    labels.append(body["params"]["name"])
+            else:
+                labels.append(f"{request['method']} {request['path']}")
+        return labels
+
     def puts(self, mount: fakes.FakeMount) -> list[dict]:
         return [r for r in mount.requests if r["method"] == "PUT"]
 
@@ -282,8 +307,8 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
         self.assertIn("  1. acme/support", out)
-        self.assertIn("  2. beta/ops", out)
-        self.assertNotIn("acme/docs", out, "a repository held at read is not offered")
+        self.assertIn("  2. acme/docs · read", out, "a repository held at read is listed")
+        self.assertIn("  3. beta/ops", out)
         for row in EXPECTED_ROWS:
             self.assertIn(row, out)
         self.assertIn(f"{CONSOLE}/acme/support/branches", out)
@@ -533,18 +558,34 @@ class InteractiveInitTests(InitTestCase):
                 self.assertEqual(code, cli.EXIT_API, err)
                 self.assertEqual(self.said(err), [expected], err)
 
-    def test_a_repo_flag_naming_no_write_row_is_refused(self):
-        """Drives `init_interactive`'s preselect against the `write` and `admin` rows."""
+    def test_a_repo_flag_naming_no_readable_row_is_refused(self):
+        """C-270. Drives `init_interactive`'s preselect against the rows `list_repos` returned.
 
-        mount = self.mount()
-        self.sign_in(repo_token=True)
+        A repository absent from the list is refused with `ac-cli-init-unreadable` and sends
+        no mint. A list with no row at all gives `ac-cli-init-none`. A `read` row is no
+        longer refused (C-268).
+        """
 
-        code, _, err = self.run_tty(["init", "--repo", "acme/docs"], typed="1\n")
+        cases = {
+            "a repository absent from the list": (
+                REPOS, ["init", "--repo", "acme/hidden"],
+                INIT_UNREADABLE.format(repo="acme/hidden")),
+            "an empty list": ({"repos": []}, ["init"], INIT_NONE),
+            "an empty list and --repo": ({"repos": []}, ["init", "--repo", "acme/hidden"],
+                                         INIT_NONE),
+        }
+        for name, (listing, argv, line) in cases.items():
+            with self.subTest(case=name):
+                mount = self.mount(list_repos=fakes.tool_result("", listing))
+                self.sign_in(repo_token=False)
 
-        self.assertEqual(code, cli.EXIT_USAGE)
-        self.assertIn("acme/docs", err)
-        self.assertFalse(self.marker().exists())
-        self.assertEqual(self.puts(mount), [])
+                code, out, err = self.run_tty(argv, typed="1\n")
+
+                self.assertEqual(code, cli.EXIT_USAGE, err)
+                self.assertEqual(self.said(err), [f"semanticly: {line}"], err)
+                self.assertFalse(self.marker().exists())
+                self.assertEqual(self.sent(mount), ["list_repos"],
+                                 "a request other than the list went out")
 
     def test_a_reserved_branch_relays_branch_reserved(self):
         """Drives `bind_both`'s first PUT into a refusal that stops the second."""
@@ -736,9 +777,10 @@ class ReadOnlyInitTests(InitTestCase):
         self.assertEqual(len(self.keychain_writes()), writes_before)
         self.assertEqual(self.puts(mount), [])
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
-        self.assertIn("acme/support", out)
-        self.assertIn("beta/ops", out)
-        self.assertNotIn("acme/docs", out)
+        self.assertEqual(out.splitlines()[0], INIT_HEADING)
+        self.assertIn("  1. acme/support · write", out.splitlines())
+        self.assertIn("  2. acme/docs · read", out.splitlines())
+        self.assertIn("  3. beta/ops · admin", out.splitlines())
         self.assertIn(GUIDANCE, out)
         for row in EXPECTED_ROWS:
             self.assertIn(row, out)
@@ -803,6 +845,163 @@ class ReadOnlyInitTests(InitTestCase):
         self.assertEqual(branches["headers"]["authorization"], f"Bearer {CI_SECRET}")
         self.assertIn(GUIDANCE, out)
         self.assertIn(f"{CONSOLE}/acme/support/connections", out)
+
+
+class ReaderInitTests(InitTestCase):
+    """Task 7, §5.5. A person who reads a repository and does not write there binds it with `init`."""
+
+    DOCS = "acme/docs"
+
+    def reader_mount(self, **overrides) -> fakes.FakeMount:
+        """A mount whose mint answers a `read` token for `acme/docs`."""
+
+        mint = fakes.http_answer(201, {
+            "token": REPO_SECRET, "token_id": "tok-2", "repo": self.DOCS, "scopes": ["read"],
+            "level": "read", "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
+            "username": "tester"})
+        # The route is served so that a branch request shows in `sent`, not as a missing route.
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        return self.mount(**{"POST /mcp/cli-token": mint,
+                             "GET /v1/repos/acme/docs/branches": branches, **overrides})
+
+    def account(self) -> tuple[str, str]:
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        return ("semanticly", f"{host}:{self.DOCS}")
+
+    def test_init_lists_every_readable_repository_with_its_level(self):
+        """C-269. Drives `print_repo_rows` for a terminal run and a run with no terminal.
+
+        The heading is `ac-cli-init-heading`, and each row ends with its level.
+        """
+
+        rows = ["  1. acme/support · write", "  2. acme/docs · read", "  3. beta/ops · admin"]
+        for name in ("a terminal", "no terminal"):
+            with self.subTest(run=name):
+                mount = self.reader_mount()
+                self.sign_in(repo_token=False)
+                self.marker().unlink(missing_ok=True)
+                if name == "a terminal":
+                    code, out, err = self.run_tty(["init"], typed="2\n")
+                else:
+                    code, out, err = self.run_cli(["init"])
+                lines = out.splitlines()
+                self.assertEqual(lines[0], INIT_HEADING)
+                self.assertEqual(lines[1:4], rows)
+                self.assertNotIn("Repositories you can write to", out)
+                self.assertEqual(code, 0, err)
+
+    def test_init_in_a_terminal_binds_a_reader_and_creates_no_branch(self):
+        """C-268. Drives `init_interactive` for a `read` row, picked and named by `--repo`.
+
+        One mint goes under the sign-in token, its token is stored, `.semanticly` names the
+        repository, and `ac-cli-init-reader` is printed. The requests are the list and the
+        mint alone, so no branch list, provision or binding request is sent.
+        """
+
+        for name, argv, typed in (("picked", ["init"], "2\n"),
+                                  ("named", ["init", "--repo", self.DOCS], "")):
+            with self.subTest(how=name):
+                mount = self.reader_mount()
+                self.sign_in(repo_token=False)
+                self.marker().unlink(missing_ok=True)
+                self.shim.forget(*self.account())
+
+                code, out, err = self.run_tty(argv, typed=typed)
+
+                self.assertEqual(code, 0, err)
+                # The terminal echoes no Enter, so the line follows the prompt on its own line.
+                self.assertEqual(out.splitlines()[-1].split("Repository [1-3]: ")[-1],
+                                 INIT_READER.format(repo=self.DOCS))
+                self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{self.DOCS}\n")
+                self.assertEqual(self.sent(mount), ["list_repos", "POST /mcp/cli-token"])
+                [mint] = self.requests_to(mount, "POST", "/mcp/cli-token")
+                self.assertEqual(mint["body"], {"repo": self.DOCS})
+                self.assertEqual(mint["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
+                self.assertEqual(self.shim.entries()[self.account()], REPO_SECRET)
+                self.assertEqual(self.said(err), [])
+
+    def test_a_reader_whose_mint_is_refused_gets_no_file_and_no_reader_line(self):
+        """Task 7's done-check. Drives `init_interactive` for a `read` row whose mint is answered `503`.
+
+        `.semanticly` is written only after the mint is stored.
+        """
+
+        mount = self.reader_mount(**{"POST /mcp/cli-token": fakes.http_answer(
+            503, {"error": {"code": "unavailable", "message": "Try again."}})})
+        self.sign_in(repo_token=False)
+
+        code, out, err = self.run_tty(["init", "--repo", self.DOCS])
+
+        self.assertNotEqual(code, 0)
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "POST", "/mcp/cli-token")],
+                         [{"repo": self.DOCS}], "no mint was sent for the row")
+        self.assertFalse(self.marker().exists())
+        self.assertNotIn("recalls from it", out)
+        self.assertEqual(self.sent(mount), ["list_repos", "POST /mcp/cli-token"])
+
+    def test_the_reader_file_is_written_only_after_the_minted_token_is_stored(self):
+        """Task 7's done-check. Drives `init_interactive` with `write_semanticly` intercepted.
+
+        When the write is reached the keychain already holds the minted token. When the store
+        fails the write is never reached, no file exists and no reader line prints.
+        """
+
+        reached: list[dict] = []
+        real = cli.write_semanticly
+
+        def intercept(repo: str) -> None:
+            reached.append(dict(self.shim.entries()))
+            real(repo)
+
+        for name in ("the store works", "the store fails"):
+            with self.subTest(case=name), mock.patch.object(cli, "write_semanticly", intercept):
+                reached.clear()
+                self.reader_mount()
+                self.sign_in(repo_token=False)
+                self.marker().unlink(missing_ok=True)
+                self.shim.forget(*self.account())
+                self.shim.refuse_store(name == "the store fails")
+                self.addCleanup(self.shim.refuse_store, False)
+
+                code, out, err = self.run_tty(["init", "--repo", self.DOCS])
+
+                if name == "the store works":
+                    self.assertEqual(code, 0, err)
+                    self.assertEqual(len(reached), 1, "the file was not written, or twice")
+                    self.assertEqual(reached[0].get(self.account()), REPO_SECRET,
+                                     "the file was written before the token was stored")
+                    self.assertTrue(self.marker().exists())
+                else:
+                    self.assertNotEqual(code, 0)
+                    self.assertEqual(reached, [], "the file's write was reached")
+                    self.assertFalse(self.marker().exists())
+                    self.assertNotIn("recalls from it", out)
+
+    def test_a_read_only_run_for_a_reader_prints_the_reader_line(self):
+        """C-271. Drives `init_read_only` in a project bound to a `read` repository.
+
+        The level comes from the `list_repos` row. `BRANCH_READER` stands in place of the
+        branch list, whether or not the keychain holds the repository's token, and no
+        branch request is sent.
+        """
+
+        for name, held in (("the token is held", True), ("no token is held", False)):
+            with self.subTest(case=name):
+                mount = self.reader_mount()
+                self.sign_in(repo_token=False)
+                self.marker().write_text(f"{self.DOCS}\n", encoding="utf-8")
+                if held:
+                    cli.keychain_set(self.DOCS, REPO_SECRET)
+                else:
+                    self.shim.forget(*self.account())
+
+                code, out, err = self.run_cli(["init"])
+
+                self.assertEqual(code, 0, err)
+                self.assertIn(BRANCH_READER.format(repo=self.DOCS), out.splitlines())
+                self.assertNotIn(TERMINAL_SENTENCE, out)
+                self.assertEqual(self.sent(mount), ["list_repos"],
+                                 "a branch or mint request went out")
 
 
 class InitMintWaitAndSignedOutTests(InitTestCase):

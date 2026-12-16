@@ -330,7 +330,6 @@ class Failures(PromptRecallTestCase):
             "repo_unconfirmed": {"recall": refusal("repo_unconfirmed")},
             "no_such_repo": {"recall": refusal("no_such_repo")},
             "insufficient_level": {"recall": refusal("insufficient_level")},
-            "missing_scope": {"recall": refusal("missing_scope")},
             "picker_only": {"recall": refusal("picker_only")},
         }
         for code, script in answers.items():
@@ -338,6 +337,28 @@ class Failures(PromptRecallTestCase):
                 self.mount.script = {"recall": fakes.tool_result("", turn([])), **script}
                 self.assert_one_line(self.recall(), code)
         self.assertFalse(self.checkpoints().exists())
+
+    def test_a_recall_refused_missing_scope_is_replaced_and_logs_the_arms_one_line(self):
+        """The hook's log line after `missing_scope`, which is in EXPIRED_TOKEN_CODES (Task 7).
+
+        The file road's arm replaces the token. The hook exits 0 (`run_hook` asserts it) and
+        logs the one line of `ac-cli-token-replaced`.
+        """
+
+        self.bind()
+        self.store_token()
+        self.sign_in()
+        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(201, {
+            "token": "slt_repo_minted_0123", "token_id": "t1", "repo": REPO,
+            "scopes": ["read", "write"], "level": "write",
+            "expires_at": "2027-02-05T12:00:00Z", "console_url": "http://console.test",
+            "username": "dana"})
+        self.mount.script["recall"] = [refusal("missing_scope"),
+                                       fakes.tool_result("", turn([turn_line("a1", "Refunds run 30 days.")]))]
+        result = self.recall()
+        self.assertEqual(result.stderr.splitlines(), [
+            "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+            "so one new token was requested and stored in its place."])
 
     def test_a_revoked_token_says_to_run_login(self):
         """Review Focus 2."""

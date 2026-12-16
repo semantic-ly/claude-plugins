@@ -1727,7 +1727,8 @@ class ExpiryTests(CaptureMintTestCase):
     def test_a_plain_401_deletes_nothing_and_mints_nothing(self):
         """C-251, was C-193. Drives `invalid_token` with `EXPIRED_TOKEN_CODES` as it ships."""
 
-        self.assertEqual(tuple(getattr(cli, "EXPIRED_TOKEN_CODES", ())), (contract.TOKEN_EXPIRED,))
+        self.assertEqual(tuple(getattr(cli, "EXPIRED_TOKEN_CODES", ())),
+                         (contract.TOKEN_EXPIRED, "missing_scope"))
         mount = self.start({"ingest": fakes.http_answer(401, INVALID_TOKEN)})
         self.hold(mount, OLD_SECRET)
         self.record_level(mount)
@@ -2556,7 +2557,7 @@ class IngestRefusalRoadTests(ExpiryRoadTestCase):
             self.assertEqual(cli.EXPIRED_DEFAULT_LINE, EXPIRED_DEFAULT_LINE)
         self.check_default_line("ingest")
         self.check_default_line("remember")
-        with self.subTest(code="missing_scope"), expiry_codes(EXPIRED_CODE, "missing_scope"):
+        with self.subTest(code="missing_scope"):
             mount = self.default_mount([{}])
             mount.script["remember"] = fakes.refusal("missing_scope",
                                                      "This token lacks the `write` scope.")
@@ -2770,6 +2771,99 @@ class FileDefaultMintTests(ExpiryRoadTestCase):
         self.assertEqual(self.tool_names(mount), ["list_repos"])
         self.assertEqual(self.mints(mount), [])
         self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")], [])
+
+
+class MissingScopeArmTests(ExpiryRoadTestCase):
+    """C-272, Task 7. A write refused `403 missing_scope` under the keychain's token takes the expiry arm of §5.2.
+
+    The unpatched tuple answers it. The refusal is a tool error at the call, after
+    the fact or the file went, as the server sends it.
+    """
+
+    SCOPE = refusal("missing_scope", "This token lacks the `write` scope.")
+    HELD_LINE = (
+        "semanticly: Semantic.ly refused the token this computer holds for `{repo}`, "
+        "so nothing was saved."
+    )
+
+    def accepted_fact(self) -> dict:
+        return fakes.tool_result("F-9 fact:f9f9f9", {
+            "written": [{"id": "F-9", "sha": "f9f9f9"}], "branch": "agent/claude-code/ci"})
+
+    def test_a_missing_scope_on_a_write_re_mints_once(self):
+        """C-272. Drives `remember` and a prepared-slice upload refused `missing_scope` at the call.
+
+        On the file road the arm deletes, mints once with nothing ahead of it and sends the
+        write again under the new token. A file that names the default too does the same
+        and prints `ac-cli-token-replaced`. Under a default the arm deletes and mints
+        nothing. A resend refused again sends no second mint. A `remember` refused inside
+        the floor keeps the token, writes the record, and the next one sends nothing under it.
+        """
+
+        for tool in ("remember", "ingest"):
+            with self.subTest(road="a file", tool=tool):
+                mount = self.start({tool: [self.SCOPE, self.accepted_fact() if tool == "remember"
+                                           else fakes.tool_result("Accepted.", ACCEPTED)]})
+                self.hold(mount, OLD_SECRET)
+                before = len(self.shim.deletes())
+                code, _, err = self.run_cli(self.commands(REPO)[tool])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)], err)
+                self.assertEqual(len(self.shim.deletes()), before + 1)
+                [mint] = self.mints(mount)
+                self.assertEqual(mint["body"], {"repo": REPO})
+                self.assertEqual(self.sequence(mount), [tool, "mint", tool])
+                self.assertEqual(self.bearers(mount, tool),
+                                 [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+        for basis in self.DEFAULTS:
+            with self.subTest(road="a file that names the default too", basis=basis["repo_basis"]):
+                mount = self.file_default(script={"remember": [self.SCOPE, self.accepted_fact()]},
+                                          basis=basis)
+                before = len(self.shim.deletes())
+                code, _, err = self.run_cli(self.commands(REPO)["remember"])
+                self.assertEqual(code, 0, err)
+                self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)], err)
+                self.assertEqual(len(self.shim.deletes()), before + 1)
+                self.assertEqual(len(self.mints(mount)), 1)
+                self.assertEqual(self.sequence(mount), ["remember", "mint", "remember"])
+                self.assertEqual(self.held(mount), REPO_SECRET)
+        with self.subTest(road="an announced default"):
+            mount = self.default_mount([{}])
+            mount.script["remember"] = self.SCOPE
+            before = len(self.shim.deletes())
+            code, _, err = self.run_cli(self.commands(None)["remember"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(len(self.shim.deletes()), before + 1, "the token was not deleted")
+            self.assertEqual(self.mints(mount), [], "a mint was sent under a default")
+            self.assertIsNone(self.held(mount))
+        with self.subTest(road="a file", resend="refused again"):
+            mount = self.start({"remember": [self.SCOPE, self.SCOPE]})
+            self.hold(mount, OLD_SECRET)
+            code, _, err = self.run_cli(self.commands(REPO)["remember"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
+        with self.subTest(road="a file", token="minted inside the floor"):
+            mount = self.start({"remember": self.SCOPE})
+            self.hold(mount, OLD_SECRET)
+            (self.home / "mint-times.json").write_text(
+                json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+            before = len(self.shim.deletes())
+            code, _, err = self.run_cli(self.commands(REPO)["remember"])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual(self.mints(mount), [], "a mint went inside the floor")
+            self.assertEqual(len(self.shim.deletes()), before,
+                             "the token was deleted inside the floor")
+            self.assertEqual(self.held(mount), OLD_SECRET)
+            self.assertIn(self.said(err)[-1], floor_lines(REPO, 60, 62), err)
+            mount.requests.clear()
+            mount.script["remember"] = self.accepted_fact()
+            code, _, err = self.run_cli(self.commands(REPO)["remember"])
+            under = [r for r in mount.requests
+                     if r["headers"].get("authorization") == f"Bearer {OLD_SECRET}"]
+            self.assertEqual(under, [], "the next remember went under the refused token")
+            self.assertIn(self.HELD_LINE.format(repo=REPO), self.said(err), err)
+            self.assertEqual(self.held(mount), OLD_SECRET)
 
 
 class MintWaitTests(ExpiryRoadTestCase):
@@ -3387,6 +3481,57 @@ class ExpiryArmTests(CaptureMintTestCase):
         self.assertEqual(posts, ["sa", "sa", "sb"])
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(self.held(mount), REPO_SECRET)
+
+    def test_a_sweep_ends_on_a_code_the_arm_relays(self):
+        """C-350, Task 7's subtests for `missing_scope`. Drives `sweep_stops_on` and `resent_on_expiry` over three transcripts.
+
+        The first cursor read is refused as a tool error, which carries no status.
+        Where the arm relays, because the token was minted inside the floor, the sweep
+        sends no request for the second and third transcripts. Where it re-mints and
+        the resend is answered, no refusal escapes and the sweep goes on.
+        """
+
+        sweep = self.home / "sweep"
+        sweep.mkdir(exist_ok=True)
+        for session in ("sa", "sb", "sc"):
+            (sweep / f"{session}.jsonl").write_text(
+                json.dumps(row(f"{session}-1", "user", "one")) + "\n", encoding="utf-8")
+        refused = []
+
+        def ingest(arguments):
+            if not refused:
+                refused.append(arguments["session_ref"])
+                return refusal("missing_scope", "This token lacks the `write` scope.")
+            if "slice" not in arguments:
+                return cursor_answer(None)
+            return fakes.tool_result("Accepted.", ACCEPTED)
+
+        with self.subTest(guard="the tuple names the code"):
+            self.assertIn("missing_scope", cli.SWEEP_STOP_CODES)
+        with self.subTest(arm="relays inside the floor"):
+            mount = self.start({"ingest": ingest})
+            self.hold(mount, OLD_SECRET)
+            (self.home / "mint-times.json").write_text(
+                json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--sweep", str(sweep)])
+            self.assertEqual(code, cli.EXIT_API, err)
+            self.assertEqual([a["session_ref"] for a in self.ingest_arguments(mount)], ["sa"],
+                             "the sweep sent a request for a later transcript")
+            self.assertEqual(self.mints(mount), [], "a mint went inside the floor")
+            self.assertEqual(self.held(mount), OLD_SECRET)
+        with self.subTest(arm="re-mints and the sweep goes on"):
+            refused.clear()
+            (self.home / "mint-times.json").unlink(missing_ok=True)
+            mount = self.start({"ingest": ingest})
+            self.hold(mount, OLD_SECRET)
+            code, _, err = self.run_cli(["ingest", "--repo", REPO, "--sweep", str(sweep)])
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)], err)
+            self.assertEqual(len(self.mints(mount)), 1)
+            self.assertEqual([a["session_ref"] for a in self.ingest_arguments(mount)],
+                             ["sa", "sa", "sa", "sb", "sb", "sc", "sc"])
+            self.assertEqual(self.bearers(mount, "ingest"),
+                             [f"Bearer {OLD_SECRET}"] + [f"Bearer {REPO_SECRET}"] * 6)
 
     def test_a_memory_upload_refused_as_expired_remints_once_and_posts_the_same_slice(self):
         """Drives `ingest_memory` → `resent_on_expiry` around `post_slice`."""

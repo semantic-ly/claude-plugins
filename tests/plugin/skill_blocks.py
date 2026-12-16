@@ -538,4 +538,26 @@ never write or change a `.semanticly` file yourself. A line that names
 relay it, and never unset, change or work around the variable yourself.
 A line that names this computer's keychain gives its step to the person, so
 relay it, and never read, change, unlock or delete a keychain entry yourself.""",
+    "ac-init-description-before": r"""description: Show which Semantic.ly repository this project uses, the repositories you can write to, and where to bind this project.""",
+    "ac-init-description-after": r"""description: Show which Semantic.ly repository this project uses, the repositories you can read or write to, and where to bind this project.""",
+    "ac-init-reader-before": r"""Run from here, `init` binds nothing. The Bash tool gives it no terminal, so it
+only prints. It prints the repositories the person can write to and the
+console link where a connection is bound to a branch. It prints the branches
+of the repository `.semanticly` names only when the keychain holds that
+repository's token. Otherwise it prints a sentence saying the branch list
+needs `semanticly init` or `semanticly login` in a terminal. It writes no
+`.semanticly`, no token and no binding, and it creates no branch.""",
+    "ac-init-reader-after": r"""Run from here, `init` binds nothing. The Bash tool gives it no terminal, so it
+only prints. It prints the repositories the person can read or write to, each
+with its level, and the console link where a connection is bound to a branch.
+It prints the branches of the repository `.semanticly` names only when the
+keychain holds that repository's token and the person can write there. When
+the person only reads that repository, it prints a sentence saying so.
+Otherwise it prints a sentence saying the branch list needs `semanticly init`
+or `semanticly login` in a terminal. It writes no `.semanticly`, no token and
+no binding, and it creates no branch.
+
+A person who reads a repository and cannot write to it still gets recall from
+it. Nothing is uploaded from their sessions, and they have no branch. Relay
+the sentence that says so, and do not suggest another repository.""",
 }

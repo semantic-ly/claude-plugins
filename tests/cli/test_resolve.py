@@ -851,8 +851,11 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
                 202, {"retry_after_seconds": 5})}, {}, "pending", None, None),
             ("no_branch", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {},
              "failed", None, NO_BRANCH["error"]["message"]),
+            # `missing_scope` is in EXPIRED_TOKEN_CODES (Task 7), so the arm takes the first
+            # refusal, re-mints and sends `{}` again. The mount refuses that one too, which
+            # is failure points row g and §5.2 row 13, and the run reports `unanswered`.
             ("403", {f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)}, {},
-             "failed", None, MISSING_SCOPE["error"]["message"]),
+             "unanswered", None, None),
             ("500", {f"POST {PROVISION_PATH}": fakes.http_answer(500, {"error": {
                 "code": "internal", "message": "Oops."}})}, {}, "unanswered", None, None),
             ("a refused mint", {"POST /mcp/cli-token": refused_mint}, {"repo_token": False},

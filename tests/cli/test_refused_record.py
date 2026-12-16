@@ -1336,14 +1336,13 @@ class NoMarkGoesUnderARefusedTokenTests(RecordTestCase):
         argv = {"remember": ["remember", "--repo", REPO, marks["remember"]],
                 "recall": ["recall", "--repo", REPO, marks["recall"]],
                 **{k: self.argv(k) for k in ("file", "document", "memory")}}
-        with expiry_codes(EXPIRED_CODE, "missing_scope"):
+        for call, words in argv.items():
+            self.run_cli(words)
+        mount.requests.clear()
+        mount.script["recall"] = fakes.tool_result("", {"lines": [], "text": "", "level": "write"})
+        for _ in range(5):
             for call, words in argv.items():
                 self.run_cli(words)
-            mount.requests.clear()
-            mount.script["recall"] = fakes.tool_result("", {"lines": [], "text": "", "level": "write"})
-            for _ in range(5):
-                for call, words in argv.items():
-                    self.run_cli(words)
         under_old = [r for r in mount.requests
                      if r["headers"].get("authorization") == f"Bearer {OLD_SECRET}"]
         for request in under_old:

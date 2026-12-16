@@ -900,14 +900,14 @@ class NoneAnswerTests(DefaultTestCase):
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             self.skipTest("root writes a mode-500 directory")
         self.default()
-        self.mount.script["recall"] = fakes.refusal("missing_scope", "No.")
+        self.mount.script["recall"] = fakes.refusal("insufficient_level", "No.")
         directory = self.sem / "checkpoints"
         directory.mkdir()
         directory.chmod(0o500)
         self.addCleanup(directory.chmod, 0o700)
         result, _ = self.start()
         self.assertEqual(len(result.stderr.splitlines()), 1)
-        self.assertIn("missing_scope", result.stderr, NONE_WAIT)
+        self.assertIn("insufficient_level", result.stderr, NONE_WAIT)
 
         self.reset()
         self.default(announced=False)
