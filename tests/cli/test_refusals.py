@@ -63,7 +63,10 @@ class RefusalRelayTests(RefusalTestCase):
                     self.fake.script["recall"] = refusal_for(code, message)
                     done, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
                     self.assertEqual((done, out), (cli.EXIT_API, ""))
-                    self.assertEqual(err, f"semanticly: {code} — {message}\n",
+                    # Under SEMANTICLY_TOKEN a `missing_scope` keeps the server's
+                    # sentence and ends on the variable's line (B83, 2026-12-16).
+                    ending = f" {cli.ENV_TOKEN_REFUSED}" if code == "missing_scope" else ""
+                    self.assertEqual(err, f"semanticly: {code} — {message}{ending}\n",
                                      "the fence or a field leaked into the line")
 
     def test_a_refusals_list_fields_print_verbatim_under_json(self):
