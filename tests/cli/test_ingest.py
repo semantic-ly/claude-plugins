@@ -33,6 +33,9 @@ from test_resolve import (
     ORG_DEFAULT,
     PROVISION_PATH,
     ROWS,
+    SCOPE_REFUSED,
+    SCOPE_REFUSED_REMEMBER,
+    SCOPE_SENTENCE,
     USERNAME,
     DefaultTestCase,
     ResolveRepoTestCase,
@@ -2368,12 +2371,82 @@ class ExpiryRoadTestCase(CaptureMintTestCase):
                     self.assertEqual(self.mints(mount), [], "a mint was sent")
                     self.assertEqual(self.held(mount), OLD_SECRET)
 
+    def scope_refused(self, mount: fakes.FakeMount, tool: str, before=None) -> None:
+        """`tool`'s call is refused `missing_scope` with the server's whole sentence, link included.
+
+        `before` runs as the refusal is answered, for a stop another run writes mid-run.
+        """
+
+        mount.script.pop("initialize", None)
+        answer = fakes.refusal("missing_scope", SCOPE_SENTENCE)
+
+        def refused(_):
+            if before:
+                before()
+            return answer
+
+        mount.script[tool] = refused
+
+    def check_no_road_scope_remedy(self, tools: tuple[str, ...], roads: tuple[str, ...],
+                                   records) -> None:
+        """Task 7.1, part 1. A `missing_scope` on a road with no arm ends on the plugin's line and the remedy.
+
+        The remedy takes the form the record gives it, and the line holds no tokens page.
+        """
+
+        for tool in tools:
+            line = (SCOPE_REFUSED_REMEMBER if tool == "remember" else SCOPE_REFUSED).format(repo=REPO)
+            for name in roads:
+                for record in records:
+                    with self.subTest(tool=tool, road=name, record=record, code="missing_scope"):
+                        mount, argv = self.no_road(name, tool)
+                        self.scope_refused(mount, tool)
+                        kind, remedy = self.RECORDS[record]
+                        self.plant_record(mount, kind)
+                        before = len(self.shim.deletes())
+                        code, out, err = self.run_cli(argv)
+                        self.assertEqual(code, cli.EXIT_API, err)
+                        self.assertEqual(self.said(err)[-1], f"{line} {remedy}", err)
+                        self.assertNotIn("/-/tokens", err)
+                        self.assertEqual(len(self.shim.deletes()), before, "a token was deleted")
+                        self.assertEqual(self.mints(mount), [], "a mint was sent")
+                        self.assertEqual(self.held(mount), OLD_SECRET)
+
     def plant_lock(self) -> None:
         """The lock of a run that is minting, taken just now by a process that lives."""
 
         path = self.home / "mint.lock"
         path.write_text(json.dumps({"pid": os.getpid(), "taken_at": time.time(),
                                     "nonce": "planted"}), encoding="utf-8")
+
+    def check_scope_stop_and_lock(self, tools: tuple[str, ...]) -> None:
+        """Task 7.1, part 1. A `missing_scope` keeps the remedy under a stop and drops it while another run holds the lock."""
+
+        for tool in tools:
+            line = (SCOPE_REFUSED_REMEMBER if tool == "remember" else SCOPE_REFUSED).format(repo=REPO)
+            with self.subTest(tool=tool, cause="a mint stop stands", code="missing_scope"):
+                self.stop_path().unlink(missing_ok=True)
+                mount = self.start()
+                self.hold(mount, OLD_SECRET)
+                self.scope_refused(mount, tool, before=lambda: self.plant_stop(mount))
+                code, out, err = self.run_cli(self.commands(REPO)[tool])
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err)[-1], f"{line} {LOGIN_REMEDY}", err)
+                self.assertNotIn("/-/tokens", err)
+                self.assertEqual(self.mints(mount), [])
+            with self.subTest(tool=tool, cause="another run holds the lock", code="missing_scope"), \
+                    mint_deadline(1.0):
+                self.stop_path().unlink(missing_ok=True)
+                mount = self.start()
+                self.hold(mount, OLD_SECRET)
+                self.scope_refused(mount, tool)
+                self.plant_lock()
+                code, out, err = self.run_cli(self.commands(REPO)[tool])
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err)[-1], line, err)
+                self.assertNotIn("semanticly login", err)
+                self.assertNotIn("/-/tokens", err)
+                self.assertEqual(self.mints(mount), [])
 
     def check_stop_and_lock(self, tool: str) -> None:
         """A stop that stands keeps the remedy, and a lock another run holds does not."""
@@ -2553,11 +2626,16 @@ class IngestRefusalRoadTests(ExpiryRoadTestCase):
         self.check_no_road_remedy(
             "ingest", ("a hand-run --repo", "a file naming another repository"),
             ("a time for the repository", "no file", "a time under another host"))
+        self.check_no_road_scope_remedy(
+            ("ingest", "remember"),
+            ("a hand-run --repo", "a file naming another repository", "a Cowork run"),
+            ("a time for the repository", "no file", "a time under another host"))
 
     def test_an_ingest_keeps_the_remedy_under_a_stop_and_drops_it_while_another_run_holds_the_lock(self):
         """G-u. Drives the two causes of row 6 that differ, a stop that stands and a lock not had."""
 
         self.check_stop_and_lock("ingest")
+        self.check_scope_stop_and_lock(("ingest", "remember"))
 
     def test_a_hand_run_repo_prints_the_default_roads_line_without_its_second_sentence(self):
         """C-356. Drives `ingest --repo` under an announced default, with no session named.

@@ -136,6 +136,14 @@ NO_BRANCH = {"error": {"code": "no_branch", "message": "This connection has no b
 MISSING_SCOPE = {"error": {"code": "missing_scope", "message": "This token lacks the `write` "
                            "scope."}}
 EXPIRED = {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
+# Task 7.1 Part 2, B83. The server's sentence with the tokens page it names, and the two lines of
+# the plan's `ac-cli-scope-refused` block, byte for byte, with `{repo}` for the repository.
+SCOPE_SENTENCE = ("This token lacks the `write` scope. A token's owner sets its scopes in the "
+                  "console: https://app.semantic.ly/acme/-/tokens.")
+SCOPE_LINKED = {"error": {"code": "missing_scope", "message": SCOPE_SENTENCE}}
+SCOPE_REFUSED = "semanticly: Semantic.ly refused the token for `{repo}` for a missing scope."
+SCOPE_REFUSED_REMEMBER = ("semanticly: Semantic.ly refused the token for `{repo}` for a missing "
+                          "scope, so nothing was saved.")
 OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
 UNAUTHORIZED = {"error": {"code": "invalid_token", "message": "That token is unknown, expired, "
                           "or revoked."}}
@@ -1685,6 +1693,22 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertEqual(self.said(err), [f"{EXPIRED_REFUSAL} {plan().LOGIN_REMEDY}"], err)
         self.assertEqual(self.mints(mount), [])
         self.assertEqual(self.shim.deletes(), [])
+        with self.subTest(code="missing_scope", part="Task 7.1, parts 1 and 2, row 5d"):
+            self.shim.forget("semanticly", f"{urllib.parse.urlsplit(holder['mount'].url).netloc}:{REPO}")
+            self.stop_path().unlink(missing_ok=True)
+
+            def scope_refused(body):
+                self.plant_stop(holder["mount"])
+                return fakes.http_answer(403, SCOPE_LINKED)
+
+            holder["mount"] = mount = self.expired_start(first=scope_refused)
+            line, err = self.start("g-u-stop-scope")
+            self.assertEqual(line["provision"]["status"], "unanswered")
+            self.assertEqual(self.said(err),
+                             [f"{SCOPE_REFUSED.format(repo=REPO)} {plan().LOGIN_REMEDY}"], err)
+            self.assertNotIn("/-/tokens", err)
+            self.assertEqual(self.mints(mount), [])
+            self.assertEqual(self.shim.deletes(), [])
 
 
 class TokenHeldTests(ResolveRepoTestCase):

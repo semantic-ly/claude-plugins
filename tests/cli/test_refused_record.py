@@ -33,6 +33,7 @@ import fakes
 import refused_strings as S
 from test_ingest import (
     EXPIRED_CODE,
+    ENV_TOKEN_REFUSED,
     EXPIRED_DEFAULT_LINE,
     HAND_ALONE,
     HAND_PLAIN,
@@ -51,6 +52,7 @@ from test_ingest import (
     floor_refused_lines,
     ExpiryRoadTestCase,
     cursor_answer,
+    row,
     expiry_codes,
     mint_deadline,
     refused_with,
@@ -82,7 +84,14 @@ from test_login import (
 from test_login import setUpModule, tearDownModule  # noqa: F401
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET
 from test_remember import pending
-from test_resolve import ORG_DEFAULT, bound_answer, mint_answer
+from test_resolve import (
+    ORG_DEFAULT,
+    SCOPE_REFUSED,
+    SCOPE_REFUSED_REMEMBER,
+    SCOPE_SENTENCE,
+    bound_answer,
+    mint_answer,
+)
 from test_semanticly import cli
 
 SCOPE_REFUSAL = fakes.refusal("missing_scope", "This token lacks the `write` scope.")
@@ -2740,6 +2749,10 @@ class FourthFixRoundTests(RecordTestCase):
 
 SCOPE_403 = fakes.http_answer(403, {"error": {
     "code": "missing_scope", "message": "This token lacks the `write` scope."}})
+# Task 7.1, part 2. The refusal as the server words it, with the tokens page it names.
+SCOPE_403_LINKED = fakes.http_answer(403, {"error": {
+    "code": "missing_scope", "message": SCOPE_SENTENCE}})
+SCOPE_TOOL_LINKED = fakes.refusal("missing_scope", SCOPE_SENTENCE)
 READER_SECRET = "slt_repo_reader_00112233445566778899aabbccdd"
 
 
@@ -2849,6 +2862,61 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
         self.assertFalse(self.marker().exists())
         self.assert_recorded(mount)
         self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+    def test_init_held_token_refused_missing_scope_inside_the_floor_prints_the_plugins_line_with_the_remedy(self):
+        """Task 7.1, parts 1 and 2, row 6c. On no road, the line replaces the server's whole refusal and the remedy follows it.
+
+        The token was held before the run and a mint time is recorded, so the remedy is the `--repo`
+        form. The floor's line comes last. No stderr line holds the tokens page.
+        """
+
+        mount = self.mount(**{f"PUT {BINDING_PATH}": SCOPE_403_LINKED})
+        self.sign_in(repo_token=False)
+        self.hold_old(60)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, cli.EXIT_API, err)
+        said = self.said(err)
+        self.assertEqual(said[0], f"{SCOPE_REFUSED.format(repo=REPO)} {REMEDY_REPO.format(repo=REPO)}",
+                         err)
+        self.assertIn(said[-1], floor_refused_lines(REPO, 60, 62), err)
+        self.assertNotIn("/-/tokens", err)
+
+    def test_init_under_semanticly_token_relays_the_servers_sentence_and_link_and_ends_on_the_variables_line(self):
+        """Task 7.1, part 2, row 6h. Under the variable a REST refusal keeps the server's sentence and its link, and the ending follows."""
+
+        self.mount(**{f"GET {BRANCHES_PATH}": SCOPE_403_LINKED})
+        self.sign_in(repo_token=False)
+        os.environ["SEMANTICLY_TOKEN"] = "slt_env_99887766554433221100ffeeddccbb"
+        self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+        code, _, err = self.run_cli(["init", "--repo", REPO])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.said(err)[-1],
+                         f"semanticly: 403 missing_scope \N{EM DASH} {SCOPE_SENTENCE} "
+                         f"{ENV_TOKEN_REFUSED}", err)
+
+    def test_a_token_this_run_requested_gets_no_login_remedy_when_a_later_call_is_refused(self):
+        """Task 7.1, part 4. The binding is refused `missing_scope` outside the floor, so one new token is stored and the binding answered under it.
+
+        The client binding under the new token is then refused `token_expired`. The token is the
+        run's own, so no line of the run says `Run `semanticly login`.
+        """
+
+        mount = self.mount(**{
+            f"PUT {BINDING_PATH}": [SCOPE_403, init_bound_answer("agents/tester/claude-code")],
+            f"PUT {CLIENT_BINDING_PATH}": self.expired_answer()})
+        self.sign_in(repo_token=False)
+        self.hold_old(7200)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1, err)
+        self.assertEqual([r["headers"]["authorization"]
+                          for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        self.assertEqual([r["headers"]["authorization"]
+                          for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
+                         [f"Bearer {REPO_SECRET}"])
+        self.assertTrue([line for line in self.said(err) if "token_expired" in line], err)
+        self.assertNotIn("Run `semanticly login", err)
 
     def outside_the_floor_run(self, script: dict, *, mint=None):
         """`init` in a terminal over a token minted two hours ago. Returns the mount, what was on disk at each mint, and the run."""
@@ -3154,6 +3222,18 @@ class InitFailClosedTests(InitTestCase, SiteAssertions):
                 # No road names the repository, so statement 147 adds statement 95's remedy.
                 self.assert_failed_closed(mount, err, remedy=True, secret=OLD_SECRET, route=route)
 
+    def test_init_fail_closed_after_missing_scope_prints_the_plugins_line_and_never_the_tokens_page(self):
+        """Task 7.1, part 2, row 6g. The refusal's stored text is the plugin's line, so the fail-closed end cannot bring the link back."""
+
+        for site, route in self.SITES.items():
+            with self.subTest(site=site):
+                self.reset_site_state()
+                mount, code, err = self.run_site(site, SCOPE_403_LINKED, age=60)
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err)[0], SCOPE_REFUSED.format(repo=REPO), err)
+                self.assertNotIn("/-/tokens", err)
+                self.assert_failed_closed(mount, err, remedy=True, secret=OLD_SECRET, route=route)
+
     def test_init_deletes_the_token_it_would_keep_under_an_open_signed_out_when_the_refusal_cannot_be_recorded(self):
         """Q1. The open `signed_out` end prints the unrecorded line and then `ac-cli-mint-signed-out`, with no mint sent."""
 
@@ -3445,6 +3525,18 @@ class LoginRecordSiteTests(LoginDefaultTestCase, SiteAssertions):
                 self.assertEqual(repo_mints, [{"repo": REPO}], "a second token was requested")
                 self.assert_failed_closed(mount, err, secret=REPO_SECRET, route=route)
 
+    def test_login_fail_closed_after_missing_scope_prints_the_plugins_line_and_never_the_tokens_page(self):
+        """Task 7.1, part 2, row 7c. The new token is deleted and the refusal that precedes the unrecorded line is the plugin's own."""
+
+        for site, (route, _, _) in self.SITES.items():
+            with self.subTest(site=site):
+                self.reset_site_state()
+                mount, code, err = self.run_site(site, SCOPE_403_LINKED, unwritable=True)
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err)[0], SCOPE_REFUSED.format(repo=REPO), err)
+                self.assertNotIn("/-/tokens", err)
+                self.assert_failed_closed(mount, err, secret=REPO_SECRET, route=route)
+
     def default_connector_mount(self):
         return self.default_mount(plain=[provision_bound("agents/tester")], connector=[SCOPE_403])
 
@@ -3480,3 +3572,114 @@ class LoginRecordSiteTests(LoginDefaultTestCase, SiteAssertions):
         code, _, err = self.run_tty(["login", "--repo", REPO], typed="2\n")
         self.assertEqual(code, cli.EXIT_API, err)
         self.assert_failed_closed(mount, err, secret=REPO_SECRET, route=("GET", BRANCHES_PATH))
+
+
+class ScopeRefusedLineTests(RecordTestCase):
+    """Task 7.1, part 2 and B83. A `missing_scope` under the keychain's token prints the plugin's line and never the tokens page.
+
+    The server's sentence names a page where a token's scopes are widened. Each road of
+    `privacy-auditor`'s table where that page could come back onto stderr has a test here, and
+    the server answers with the page in its sentence every time.
+    """
+
+    LEAD = S.REMEMBER_UNSAVED[0].format(repo=REPO)
+    P = SCOPE_REFUSED.format(repo=REPO)
+    PS = SCOPE_REFUSED_REMEMBER.format(repo=REPO)
+
+    def refuse_dir(self) -> None:
+        (self.home / "refused").write_text("", encoding="utf-8")
+
+    def fresh(self) -> None:
+        """What an earlier subtest left: the record, the times and the stops."""
+
+        shutil.rmtree(self.home / "refused", ignore_errors=True)
+        (self.home / "refused").unlink(missing_ok=True)
+        for name in ("mint-times.json", "mint-stop.json", "mint.lock", "announced.json"):
+            (self.home / name).unlink(missing_ok=True)
+
+    def test_a_write_refused_missing_scope_inside_the_floor_prints_the_plugins_line_then_the_floors(self):
+        """Task 7.1, row 1c, the file road. A `remember` and an upload, the token a minute old, are kept and the line replaces the refusal."""
+
+        for tool, call, line in (("remember", "remember", self.PS), ("ingest", "file", self.P)):
+            with self.subTest(tool=tool):
+                self.fresh()
+                mount = self.start({tool: SCOPE_TOOL_LINKED})
+                self.hold(mount, OLD_SECRET)
+                self.stamp(mount, time.time() - 60)
+                code, _, err = self.run_cli(self.argv(call))
+                self.assertEqual(code, cli.EXIT_API, err)
+                said = self.said(err)
+                self.assertEqual(said[0], line, err)
+                self.assertEqual(len(said), 2, err)
+                self.assertIn(said[-1], floor_refused_lines(REPO, 60, 62), err)
+                self.assertNotIn("/-/tokens", err)
+
+    def test_a_remember_refused_missing_scope_on_the_default_road_says_nothing_was_saved_once(self):
+        """Task 7.1, row 1e, F1 and F3. The lead says nothing was saved, so the line is the first form and the delete's line follows."""
+
+        mount = self.under_default({"remember": SCOPE_TOOL_LINKED}, held=OLD_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        code, _, err = self.run_cli(["remember", self.FACT])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.said(err)[-3:],
+                         [self.LEAD, self.P, EXPIRED_DEFAULT_LINE.format(repo=REPO)], err)
+        self.assertNotIn("/-/tokens", err)
+        self.assertEqual(self.mints(mount), [])
+        self.assertIsNone(self.held(mount))
+
+    def test_a_remember_whose_refusal_cannot_be_recorded_says_nothing_was_saved_once_and_never_the_tokens_page(self):
+        """Task 7.1, row 1h, F1 and F3. The fail-closed end rebuilds its text from the stored refusal, which is the plugin's line."""
+
+        self.refuse_dir()
+        mount = self.start({"remember": SCOPE_TOOL_LINKED})
+        self.hold(mount, OLD_SECRET)
+        self.stamp(mount, time.time() - 60)
+        code, _, err = self.run_cli(self.argv("remember"))
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.said(err),
+                         [self.LEAD, self.P, S.REFUSED_UNRECORDED[0].format(repo=REPO)], err)
+        self.assertNotIn("/-/tokens", err)
+        self.assertIsNone(self.held(mount))
+
+    def test_an_ingest_hook_on_the_default_road_prints_the_plugins_line_before_the_defaults(self):
+        """Task 7.1, row 3c, F1. The hook's run names its session, whose record holds the default."""
+
+        mount = self.default_mount([{}])
+        mount.script["ingest"] = SCOPE_TOOL_LINKED
+        self.session_record(mount)
+        code, _, err = self.run_cli(self.session_argv("ingest"))
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.said(err)[-2:], [self.P, EXPIRED_DEFAULT_LINE.format(repo=REPO)], err)
+        self.assertNotIn("/-/tokens", err)
+
+    def test_a_sweep_under_the_default_prints_the_plugins_line_before_the_defaults(self):
+        """Task 7.1, row 4c, F1. The sweep ends on the first refusal, and its line holds no tokens page."""
+
+        mount = self.default_mount([{}])
+        mount.script["ingest"] = SCOPE_TOOL_LINKED
+        self.session_record(mount, "main-session")
+        sweep = self.home / "sweep"
+        sweep.mkdir()
+        (sweep / "sa.jsonl").write_text(json.dumps(row("sa-1", "user", "one")) + "\n",
+                                        encoding="utf-8")
+        code, _, err = self.run_cli(["ingest", "--repo", REPO, "--under-default", "--session-id",
+                                     "main-session", "--sweep", str(sweep)])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.said(err)[-2:], [self.P, EXPIRED_DEFAULT_LINE.format(repo=REPO)], err)
+        self.assertNotIn("/-/tokens", err)
+
+    def test_under_semanticly_token_the_servers_sentence_and_link_stay_and_the_variables_line_follows(self):
+        """Task 7.1, row 1j. The variable's token is not the plugin's, so the page the server names is the person's to use."""
+
+        for call in ("remember", "file"):
+            with self.subTest(call=call):
+                mount = self.start({"remember": SCOPE_TOOL_LINKED, "ingest": SCOPE_TOOL_LINKED})
+                self.hold(mount, OLD_SECRET)
+                os.environ["SEMANTICLY_TOKEN"] = "slt_env_99887766554433221100ffeeddccbb"
+                self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+                code, _, err = self.run_cli(self.argv(call))
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(self.said(err)[-1],
+                                 f"semanticly: missing_scope \N{EM DASH} {SCOPE_SENTENCE} "
+                                 f"{ENV_TOKEN_REFUSED}", err)
+                self.assertNotIn(self.P, err)
