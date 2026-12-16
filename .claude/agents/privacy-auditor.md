@@ -50,7 +50,10 @@ For each string, record whether it names an action and whose action it is.
 ## Tests
 
 Confirm that a test proves each privacy property above, and name the test. Run
-the suites when a claim depends on them. A property with no test is a finding.
+a test only when a claim depends on a result the caller has not given you. When
+the caller reports both suites green at the commit you audit, do not run them
+again; run only the tests that bear on a finding. A property with no test is a
+finding.
 
 ## Report
 
