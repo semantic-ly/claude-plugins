@@ -530,16 +530,20 @@ class Failures(PromptRecallTestCase):
 
 
 class PromptInputs(unittest.TestCase):
+    """`prompt_inputs.py`'s pure parts, called directly."""
+
     def test_strip_injected_is_one_pass_over_many_open_brackets(self):
         """§6.9's checklist: a long prompt with many `<` does not slow the scan."""
 
         import time
-        prompt = "<a>" + "<" * 200_000 + "</a> text"
+        nested = 100_000
+        cases = {"many open brackets": ("<a>" + "<" * 200_000 + "</a> text", "text"),
+                 "deep nesting of one name": ("<x>" * nested + "</x>" * nested + " text", "text")}
         start = time.monotonic()
-        self.assertEqual(prompt_inputs.strip_injected(prompt), "text")
+        for name, (prompt, expected) in cases.items():
+            with self.subTest(case=name):
+                self.assertEqual(prompt_inputs.strip_injected(prompt), expected)
         self.assertLess(time.monotonic() - start, 1.0)
-
-    """`prompt_inputs.py`'s pure parts, called directly."""
 
     def test_the_cut_keeps_an_astral_code_point_at_index_1999_whole(self):
         head = "a" * (MAX_QUERY_CHARS - 1) + "\U0001F600"
