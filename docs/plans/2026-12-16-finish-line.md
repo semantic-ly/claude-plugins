@@ -19,6 +19,7 @@ Branch `feat/apps-capture-phase-b`, as of `3b3fa04` (2026-12-16). Plan: `2026-12
 | # | Task | What it adds | Changes what is sent? |
 |---|---|---|---|
 | 1 | **Reader file-road hold** (new, carved from Task 8's `read` entry, §5.8) | A reader bound by `init` sends no capture upload or `remember`. Today `hook_inputs.decide` checks the level on the default road only; on the `.semanticly` road a reader's transcripts go out and the server refuses them `insufficient_level`. Task 7's "nothing is uploaded" is false until this lands (privacy-auditor L2) | Yes: sends less |
+| 1b | **Connector re-bind** (Task 17's `"replace": true`, added by the owner) | `PUT …/client-binding` carries `"replace": true`, so `init` and `login` move a connector bound to another branch instead of failing with `409 already_bound` after re-binding the CLI alone | Yes: one key in an existing call |
 | 2 | **7.1, Parts 1–2** | B82's `login` remedy after a relayed `missing_scope`; the plugin's own line for a keychain token in place of the server's tokens-page link (option 3); the stale-remedy fix | No body change; changes lines a person and Claude read |
 | 3 | **7.1, Part 3 (A52)** | `init` in a terminal mints through the floor after `missing_scope`, as `login --repo` already does | Yes: one more mint in that case |
 | 4 | **24** | A sweep stops on `writer_branch_unavailable` | Yes: sends less |
@@ -27,6 +28,8 @@ Branch `feat/apps-capture-phase-b`, as of `3b3fa04` (2026-12-16). Plan: `2026-12
 | 7 | **9, trimmed** | The README states what this release does, only: the token blocks, the five `init` blocks, the reader road, the keychain note. Blocks for deferred tasks are left out | No |
 | 8 | **12, trimmed** | One privacy-auditor re-read of the release's outbound paths against the merged code, and one plan sync | No |
 | 9 | **13** | Version bump and release | No |
+
+**Approved by the owner on 2026-12-16, with step 1b added.** This release is for the owner's own use; Tasks 14 and 15 return before any tester installs the plugin (decisions log).
 
 ## Deferred past this release, and why
 

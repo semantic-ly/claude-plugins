@@ -14,6 +14,11 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-16 | `provision_both` ends its poll after a refused connector call; pinned by `test_a_pending_provision_is_not_polled_again_after_the_connectors_call_is_refused` | Owner's answer 4, test at `07273a2` |
 | 2026-12-16 | **Task 7 closed**: scope-keeper's diff check of `33fd268..3b3fa04` found the Medium closed and nothing Medium or higher | scope-keeper |
 | 2026-12-16 | Task 7.1 and Task 14 do not start until the owner answers the finish-line proposal | Owner |
+| 2026-12-16 | The finish line's release set and order are approved; A52 stays in | Owner |
+| 2026-12-16 | **This release is for the owner's own use.** Tasks 14 and 15 return before any tester installs the plugin, because ruling 15 on the hook roads is not met without them | Owner, item 4 |
+| 2026-12-16 | Task 17's `"replace": true` was not built: `bind_connector` sent `{"client_id", "branch"}` alone. With the connector bound to another branch, the server at the pin answers `409 already_bound` (`client_bind.go` at one-shot `9e9f4d34`); `init` had already re-bound the CLI, printed the refusal, wrote no `.semanticly` and exited 1, and `login`'s `bind_both` did the same. The smallest fix, `"replace": true` in `bind_connector`'s body (ruling 25), joins the release set as step 1b, ahead of step 2. D133's "no PUT when the CLI already holds the branch" stays in Task 17's deferred remainder | Owner, item 1; read from the code |
+| 2026-12-16 | A52's tests: only a test whose purpose is `init` at a terminal after `missing_scope` changes; every test of the floor in a hook-started run stays. The tests are listed in Task 7.1's defaults table, with no stop | Owner, item 2 |
+| 2026-12-16 | Step 7's README describes nothing deferred. It must not say the person is told when capture fails, and it says plainly what happens to a failed upload in this release | Owner, item 3 |
 
 ## Defaults taken in Task 7's closing round
 

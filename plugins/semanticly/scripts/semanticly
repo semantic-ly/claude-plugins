@@ -6415,10 +6415,14 @@ def bind_both(cfg: Config, repo: str, branch: str) -> None:
 
 
 def bind_connector(cfg: Config, repo: str, branch: str) -> None:
-    """Bind the Claude Code connector to `branch`."""
+    """Bind the Claude Code connector to `branch`, replacing any binding it had.
+
+    Without `"replace": true` the server answers `409 already_bound` over a
+    binding to another branch (ruling 25).
+    """
 
     api(cfg, "PUT", nested_repo_path(repo, "/client-binding"),
-        {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch})
+        {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch, "replace": True})
 
 
 def bind_cli(cfg: Config, repo: str, branch: str) -> None:
