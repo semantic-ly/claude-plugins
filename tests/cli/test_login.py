@@ -972,7 +972,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                     [{"branch": "agents/team/shared"}])
                 self.assertEqual(
                     [r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
-                    [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared"}])
+                    [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared", "replace": True}])
                 self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")],
                                  [])
 

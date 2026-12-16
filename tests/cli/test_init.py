@@ -327,7 +327,7 @@ class InteractiveInitTests(InitTestCase):
         client = self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)
         self.assertEqual([r["body"] for r in binding], [{"branch": "agents/tester/claude-code"}])
         self.assertEqual([r["body"] for r in client], [
-            {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/tester/claude-code"}])
+            {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/tester/claude-code", "replace": True}])
         self.assertEqual(cli.CLAUDE_CODE_CLIENT_ID, CLAUDE_CODE_CLIENT_ID)
         for request in [*binding, *client, *self.requests_to(mount, "GET", BRANCHES_PATH)]:
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
@@ -1300,10 +1300,35 @@ class NewServerInitTests(InitTestCase):
         self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
                          [{"branch": "agents/team/shared"}])
         self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
-                         [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared"}])
+                         [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared", "replace": True}])
         self.assertEqual(self.provisions(mount), [])
         self.assertEqual(out.splitlines()[-1].split("Branch [1-5]: ")[-1],
                          "Bound the CLI and Claude Code to agents/team/shared on acme/support.")
+
+    def test_a_connector_bound_to_another_branch_is_moved_by_replace(self):
+        """Drives `bind_connector` over a `409 already_bound` server, as at the pin.
+
+        The server answers `already_bound` to a body without `"replace": true`
+        (`client_bind.go` at one-shot `9e9f4d34`), so `init` would bind the CLI
+        and exit 1 with the connector left on its old branch and no `.semanticly`.
+        """
+
+        def client_binding(body):
+            if body.get("replace") is True:
+                return bound_answer(body["branch"])
+            return fakes.client_binding_already_bound("agents/tester/old")
+
+        mount = self.new_server(**{f"PUT {CLIENT_BINDING_PATH}": client_binding})
+        self.sign_in(repo_token=True)
+
+        code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="2\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("already_bound", out + err)
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
+                         [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared",
+                           "replace": True}])
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
 
     def test_a_read_only_run_prints_no_first_row_and_provisions_nothing(self):
         """Drives `init_read_only` against a server with this round."""
