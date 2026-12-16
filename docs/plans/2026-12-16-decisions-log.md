@@ -19,6 +19,9 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-16 | Task 17's `"replace": true` was not built: `bind_connector` sent `{"client_id", "branch"}` alone. With the connector bound to another branch, the server at the pin answers `409 already_bound` (`client_bind.go` at one-shot `9e9f4d34`); `init` had already re-bound the CLI, printed the refusal, wrote no `.semanticly` and exited 1, and `login`'s `bind_both` did the same. The smallest fix, `"replace": true` in `bind_connector`'s body (ruling 25), joins the release set as step 1b, ahead of step 2. D133's "no PUT when the CLI already holds the branch" stays in Task 17's deferred remainder | Owner, item 1; read from the code |
 | 2026-12-16 | A52's tests: only a test whose purpose is `init` at a terminal after `missing_scope` changes; every test of the floor in a hook-started run stays. The tests are listed in Task 7.1's defaults table, with no stop | Owner, item 2 |
 | 2026-12-16 | Step 7's README describes nothing deferred. It must not say the person is told when capture fails, and it says plainly what happens to a failed upload in this release | Owner, item 3 |
+| 2026-12-16 | Step 1, the reader hold, is built as a per-repository level store, not as §5.8's `shown.json`. Every recall stores the `level` it answered in `~/.semanticly/levels.json`, which holds no token. `init` stores the level its repository list answered. Under a `.semanticly` file a stored `read` holds the CLI's `remember`, and off a default it holds the sweep, with the existing `READ_ONLY` line and no request. The transcript and memory arms were already held by the session's recalled level (`capture_allowed`). The next recall lifts a hold | Built at `7b75b9a` and `4076af0`. privacy-auditor's M1 closed by `4076af0` |
+| 2026-12-16 | Task 24 built: `writer_branch_unavailable` joins `SWEEP_STOP_CODES` (C-340) | `c0de5fc` |
+| 2026-12-16 | B83's road table is in `2026-12-16-b83-road-table.md`. Part 2 of Task 7.1 waits on the owner's sight of it | privacy-auditor's trace at `7b75b9a` |
 
 ## Defaults taken in Task 7's closing round
 
@@ -27,6 +30,16 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | Which one reviewer checks the closing diff | scope-keeper, as both the diff check and Task 7's end-of-task check | Rules 1 and 4 allow one reviewer; scope-keeper raised the Medium |
 | Remedy at the `signed_out` end after the unrecorded line | None added; `ac-cli-mint-signed-out` already names `login` | Unchanged sentence |
 | Where the poll-end test lives | `InitFailClosedTests`, both outcomes (record written, token deleted) | Test only |
+
+## Defaults taken in release steps 1, 1b and Task 24
+
+| Question | Default taken | Why no stop was needed |
+|---|---|---|
+| How the reader hold learns the level on the file road | From each recall's answer and from `init`'s list, stored per repository; no new request | It sends less and adds no request |
+| What the hold prints | The existing `READ_ONLY` line, byte for byte | No new sentence |
+| Which roads the hold covers | The CLI's `remember` under a file, and the sweep off a default. `remember --repo` and a hand-run `ingest --file` are not held, and the server refuses them | Sends less; the hand-run roads are the person's own call |
+| Whether step 1b also skips the PUT when the CLI already holds the branch (D133) | No; that stays in Task 17's deferred remainder | Smallest fix as the owner asked |
+| The reviewers for steps 1 and 1b | privacy-auditor and hook-reviewer as the one pass, privacy-auditor for the fix's diff check | Rule 4: what is sent and stored changed, and a CLI command a hook calls changed |
 
 ## Later-pass list (Low and Info, no round)
 
@@ -53,5 +66,14 @@ From scope-keeper's closing check of Task 7 (`33fd268..3b3fa04`):
 16. Docstrings of `renewing_once`, `replace_refused_token` and `bound_branch` do not mention the new remedy.
 17. At site 11 the session message picks the no-upload variant with no cause sentence; the start run's stderr line is the only explanation.
 18. For Task 7.1: the floor-end remedy test (`test_refused_record.py:3154`) joins the A52 five-test table.
+
+From release steps 1 and 1b (privacy-auditor and hook-reviewer on `d36a777..7b75b9a`):
+
+19. A stored `read` that is out of date after the person gains write prints `READ_ONLY`, which is then untrue, until the next recall. The sweep races the session start's recall, so it can lift one session late. The comment at `LEVELS_FILE` says "next session start", which is inexact both ways (privacy-auditor L1, hook-reviewer 2).
+20. `remember --repo` and `ingest --file`/`--kind document` are not held under a stored `read`, while the sweep is held under `--repo` too (privacy-auditor L2, hook-reviewer Info 3).
+21. Concurrent `record_level` writes can lose one key's update (hook-reviewer Low 1).
+22. The connector's own `remember` is outside any CLI hold (privacy-auditor I1). `renewing_once` can send the client-binding PUT twice after a refusal (I2, the owner's earlier M1).
+23. No test that `levels.json` holds no token, that a refused recall leaves the level unchanged, or an end-to-end plugin test of the sweep hold.
+24. An orphan `.levels.json.*.tmp` can be left behind if a session-start recall is killed mid-write (hook-reviewer Info 4).
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
