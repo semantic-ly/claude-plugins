@@ -77,8 +77,8 @@ From release steps 1 and 1b (privacy-auditor and hook-reviewer on `d36a777..7b75
 21. Concurrent `record_level` writes can lose one key's update (hook-reviewer Low 1).
 22. The connector's own `remember` is outside any CLI hold (privacy-auditor I1). `renewing_once` can send the client-binding PUT twice after a refusal (I2, the owner's earlier M1).
 23. No test that `levels.json` holds no token, that a refused recall leaves the level unchanged, or an end-to-end plugin test of the sweep hold.
+24. An orphan `.levels.json.*.tmp` can be left behind if a session-start recall is killed mid-write (hook-reviewer Info 4).
 25. C-340 has no subcase with a `503` status (scope-keeper gap 1).
 26. `levels.json` is keyed by host and repository with no username, so another account on the machine inherits a stored `read` until its first recall; it only sends less (scope-keeper gap 4).
-24. An orphan `.levels.json.*.tmp` can be left behind if a session-start recall is killed mid-write (hook-reviewer Info 4).
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
