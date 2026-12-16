@@ -375,6 +375,20 @@ EXPIRY_FLOOR_LINE = (
     "its request, which is abnormal, so the token was kept and no new one was requested."
 )
 
+# The floor's line for a refusal whose code is not `token_expired` (the owner's Q2 of
+# 2026-12-16): Semantic.ly refused the token, and said nothing of an expiry.
+FLOOR_REFUSED_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}` {age} seconds after its request, "
+    "which is abnormal, so the token was kept and no new one was requested."
+)
+
+# The start run's one line where the new token it requested is refused `missing_scope` though
+# the lookup said the person writes in `{repo}` (the owner's Q1 of 2026-12-16).
+MISSING_SCOPE_FRESH_LINE = (
+    "semanticly: Semantic.ly refused the new token for `{repo}` for a missing scope, though the "
+    "lookup said you write there, which is abnormal. The hooks send nothing this session."
+)
+
 # The mint's lock file in the config folder, polled every MINT_LOCK_POLL
 # seconds. One run mints at a time. Its holder touches it every quarter of
 # MINT_DEADLINE, and a lock untouched for twice MINT_DEADLINE is taken over.
@@ -3590,8 +3604,9 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
 
     It is None with no repository token, for a reader the route refuses, and
     when no row is bound. A refusal record that stands for the token sends
-    nothing and leaves a note on `cfg` for `whoami`. The route is read-only,
-    so nothing is created.
+    nothing and leaves a note on `cfg` for `whoami`. A refusal of the read
+    that EXPIRED_TOKEN_CODES names is recorded and leaves the same note. The
+    route is read-only, so nothing is created and no token is requested.
     """
 
     token = repo_token(cfg, repo)
@@ -3605,7 +3620,14 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
     cfg.token = token
     try:
         rows = list_branches(cfg, repo)
-    except CliError:
+    except CliError as exc:
+
+        # M1 (2026-12-15): a refusal as expired is recorded, so the next call sends nothing
+        # under the token, and `whoami` says so. It requests no token.
+
+        if isinstance(exc, ApiError) and exc.repo_token and exc.code in EXPIRED_TOKEN_CODES:
+            write_refusal_record(cfg, repo, exc, carried=True)
+            cfg.refused_note = (repo, False)
         return None
     return next((row["name"] for row in rows if row.get("bound") is True), None)
 
@@ -3956,7 +3978,12 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
         return provision_status("signed_out" if getattr(refusal, "signed_out", False)
                                 else "unanswered")
     if deleted:
-        say(TOKEN_EXPIRED_LINE.format(repo=repo))
+
+        # Statement 109 (the owner's ruling of 2026-12-16): a new token for `missing_scope`
+        # is said with TOKEN_REPLACED_LINE, because Semantic.ly did not say it had expired.
+
+        say((TOKEN_EXPIRED_LINE if refusal.code == "token_expired" else TOKEN_REPLACED_LINE
+             ).format(repo=repo))
     cfg.token = token
     cfg.token_held = True
     try:
@@ -3968,8 +3995,15 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
         write_refusal_record(cfg, repo, exc, carried=True)
         if cfg.unrecorded and start_fail_closed(cfg, repo, exc, status="unanswered"):
             return provision_status("unanswered")
+        if exc.code == "missing_scope":
+
+            # Q1 (2026-12-16): the lookup said `write`, so a second `missing_scope` for the new
+            # token is abnormal. It is `failed` with no message, says one line and no floor's.
+
+            say(MISSING_SCOPE_FRESH_LINE.format(repo=repo))
+            return provision_status("failed")
         say_failure(cfg, exc)
-        floor = floor_line(cfg, repo) if exc.repo_token else None
+        floor = floor_line(cfg, repo, exc.code) if exc.repo_token else None
         if floor:
             say(floor)
     except (CliError, OSError) as exc:
@@ -4042,7 +4076,7 @@ def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str 
             if start_fail_closed(cfg, repo, refusal, remedy=True, status="no_token"):
                 return None, True
             return None, False
-        floor = floor_line(cfg, repo)
+        floor = floor_line(cfg, repo, refusal.code)
         if floor:
             if start_fail_closed(cfg, repo, refusal, status="unanswered"):
                 return None, True
@@ -4860,7 +4894,7 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
 
             print(bare, file=sys.stderr)
         elif again:
-            floor = floor_line(cfg, repo) if exc.repo_token else None
+            floor = floor_line(cfg, repo, exc.code) if exc.repo_token else None
             exc.trailer = "\n".join(part for part in (line, floor) if part)
         elif line:
             print(line, file=sys.stderr)
@@ -5116,7 +5150,7 @@ def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError
         standing = mint_held_line(cfg, repo)
         if standing is not None:
             end_arm(cfg, repo, surface, refusal, str(standing))
-    floor = floor_line(cfg, repo)
+    floor = floor_line(cfg, repo, refusal.code)
     if floor:
         end_arm(cfg, repo, surface, refusal, floor, gate=False)
     cfg.reminted = True
@@ -5377,11 +5411,19 @@ def floor_age(cfg: Config, repo: str) -> int | None:
     return int(age) if age < EXPIRY_FLOOR else None
 
 
-def floor_line(cfg: Config, repo: str) -> str | None:
-    """`EXPIRY_FLOOR_LINE` for `repo` with its token's age, or None outside the floor."""
+def floor_line(cfg: Config, repo: str, code: str) -> str | None:
+    """The floor's line for `repo` with its token's age, or None outside the floor.
+
+    A `token_expired` refusal keeps `EXPIRY_FLOOR_LINE`. Any other code
+    says `FLOOR_REFUSED_LINE`, because Semantic.ly refused the token and said
+    nothing of an expiry (the owner's Q2 of 2026-12-16).
+    """
 
     age = floor_age(cfg, repo)
-    return None if age is None else EXPIRY_FLOOR_LINE.format(repo=repo, age=age)
+    if age is None:
+        return None
+    template = EXPIRY_FLOOR_LINE if code == "token_expired" else FLOOR_REFUSED_LINE
+    return template.format(repo=repo, age=age)
 
 
 def inside_expiry_floor(cfg: Config, repo: str) -> bool:
@@ -5793,7 +5835,9 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     would send a mint and `signed_out` is open, it sends none, prints the
     signed-out line for the chosen repository and exits 1. A mint wait does not
     stop it. On a server with this round the list opens with a row that
-    provisions the person's own branch.
+    provisions the person's own branch. Each later call refused `missing_scope`
+    is recorded and takes the same single re-mint and resend, or ends on the
+    floor's line (`renewing_once`, the owner's M1 of 2026-12-15).
     """
 
     cfg.token = token_for(cfg, None)
@@ -5806,27 +5850,66 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
         write_semanticly(repo)
         print(INIT_READER.format(repo=repo))
         return 0
+    branches = renewing_once(cfg, repo, held, lambda: list_branches(cfg, repo), listing=True)
+    with remedy_if_held(cfg, repo, held is not None and cfg.token == held):
+        return init_branch(cfg, repo, body, branches, held)
+
+
+def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bool = False):
+    """`send()`, sent once more under one new token when `repo`'s token is refused as expired.
+
+    The owner's M1 of 2026-12-15, for `init`'s REST calls. A refusal with a
+    code in EXPIRED_TOKEN_CODES is recorded first (`write_refusal_record`),
+    so the record is on disk when the token is requested. `held` is the token
+    held before the run, or None where the run minted it. Where the token is
+    held and still the run's, `replace_refused_token` requests one new token
+    and `send` goes again under it. A second refusal is recorded and ends the
+    run on the floor's line.
+
+    Only the listing takes the arm for a `token_expired` refusal. After the
+    listing, a `token_expired` is recorded and relayed as it was before this
+    round, with no mint and no floor's line (`test_init` and `test_login`'s
+    G-q pin that). `missing_scope` takes the arm at every call.
+    """
+
     try:
-        branches = list_branches(cfg, repo)
+        return send()
     except ApiError as refusal:
         if refusal.code not in EXPIRED_TOKEN_CODES:
             raise
-        if not held:
-            refusal.trailer = floor_line(cfg, repo) or ""
+        write_refusal_record(cfg, repo, refusal, carried=True)
+        if refusal.code == "token_expired" and not listing:
             raise
-        cfg.token = token_for(cfg, None)
-        if signed_out_open(cfg) and not floor_line(cfg, repo):
-            refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
-            raise refusal
-        cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
-        try:
-            branches = list_branches(cfg, repo)
-        except ApiError as again:
-            if again.code in EXPIRED_TOKEN_CODES:
-                again.trailer = floor_line(cfg, repo) or ""
-            raise
-    with remedy_if_held(cfg, repo, held is not None and cfg.token == held):
-        return init_branch(cfg, repo, body, branches)
+        replace_refused_token(cfg, repo, held, refusal)
+    try:
+        return send()
+    except ApiError as again:
+        if again.code in EXPIRED_TOKEN_CODES:
+            write_refusal_record(cfg, repo, again, carried=True)
+            if listing or again.code != "token_expired":
+                again.trailer = floor_line(cfg, repo, again.code) or ""
+        raise
+
+
+def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: ApiError) -> None:
+    """Take one new token for `repo` or raise `refusal` with its gate's line.
+
+    The caller has recorded `refusal`. A token this run requested is kept, as
+    is one minted inside EXPIRY_FLOOR, and the floor's line is the `trailer`.
+    An open `signed_out` sends no mint and says so. A mint that is refused
+    raises its own refusal, which carries its gate's line. At most one mint a
+    run, because the token minted here is no longer `held`. `.semanticly` is
+    never written on any of these ends.
+    """
+
+    if held is None or cfg.token != held:
+        refusal.trailer = floor_line(cfg, repo, refusal.code) or ""
+        raise refusal
+    cfg.token = token_for(cfg, None)
+    if signed_out_open(cfg) and not floor_line(cfg, repo, refusal.code):
+        refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
+        raise refusal
+    cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
 
 
 def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
@@ -5841,7 +5924,7 @@ def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
     held = None if stopped else keychain_get(repo, origin=cfg.api_url)
     hold = refusal_hold(cfg, repo) if held else None
     if hold is not None:
-        if floor_line(cfg, repo):
+        if floor_line(cfg, repo, hold.code):
             raise HeldBack([held_line(cfg, repo, hold)])
         if signed_out_open(cfg):
             raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
@@ -5853,22 +5936,31 @@ def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
 
 
 @contextlib.contextmanager
-def remedy_if_held(cfg: Config, repo: str, held_before: bool):
+def remedy_if_held(cfg: Config, repo: str, held_before: bool, *, record: bool = False):
     """Run a block whose refused expiry keeps the remedy where no run replaces the token.
 
     A token this run requested never does, so `held_before` is False for it.
+    With `record`, a refusal with a code in EXPIRED_TOKEN_CODES is recorded
+    first (the owner's M1 of 2026-12-15), for a run that mints nothing.
     """
 
     try:
         yield
     except ApiError as refusal:
+        if record and refusal.code in EXPIRED_TOKEN_CODES:
+            write_refusal_record(cfg, repo, refusal, carried=True)
         if held_before:
             with_login_remedy(cfg, repo, DEFAULT_SURFACE, refusal)
         raise
 
 
-def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict]) -> int:
-    """`init_interactive`'s branch prompt, and the calls that bind the pick."""
+def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict],
+                held: str | None = None) -> int:
+    """`init_interactive`'s branch prompt, and the calls that bind the pick.
+
+    `held` is the token held before the run. A call refused as expired is
+    recorded and sent once more under one new token (`renewing_once`).
+    """
 
     own_row = "resolved" in body
     print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
@@ -5877,7 +5969,7 @@ def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict]) -> int
         return 0
     pick = read_choice("Branch", len(branches) + own_row)
     if own_row and pick == 0:
-        line = provision_both(cfg, repo)
+        line = renewing_once(cfg, repo, held, lambda: provision_both(cfg, repo))
         if line is not None:
             print(line)
             write_semanticly(repo)
@@ -5888,7 +5980,8 @@ def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict]) -> int
         print_branch_list(branches, now=datetime.now(UTC))
         pick = read_choice("Branch", len(branches)) + own_row
     branch = branches[pick - own_row]["name"]
-    bind_both(cfg, repo, branch)
+    renewing_once(cfg, repo, held, lambda: bind_cli(cfg, repo, branch))
+    renewing_once(cfg, repo, held, lambda: bind_connector(cfg, repo, branch))
     print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
     write_semanticly(repo)
     return 0
@@ -5920,6 +6013,10 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     repo, source = local
     if any(row["repo"] == repo and row["level"] == "read" for row in rows):
         print(BRANCH_READER.format(repo=repo))
+
+        # Q3 (2026-12-16): the settings page, not the repository's console page, and no more.
+
+        print(f"See your connections at {settings_link(cfg, 'connections')}.")
         return 0
     skip = source == "flag" and unannounced_default(body, repo)
     token = None if skip else repo_token(cfg, repo)
@@ -5928,7 +6025,7 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
         token = None
     if token:
         cfg.token = token
-        with remedy_if_held(cfg, repo, True):
+        with remedy_if_held(cfg, repo, True, record=True):
             print_branch_list(list_branches(cfg, repo), now=datetime.now(UTC))
     else:
         print(TERMINAL_SENTENCE)
@@ -6090,7 +6187,7 @@ def mint_repo_token(cfg: Config, repo: str, *, before: str | None,
             if held and held != before and refusal_hold(cfg, repo) is None:
                 token = held
             else:
-                floor = floor_line(cfg, repo) if refused is not None else None
+                floor = floor_line(cfg, repo, refused.code) if refused is not None else None
                 if floor:
                     refused.trailer = floor
                     raise refused
@@ -6179,8 +6276,13 @@ def last_write_phrase(value: object, now: datetime) -> str:
 
     if value is None:
         return "no writes yet"
+    text = str(value)
+    # The route writes UTC as a trailing `Z`, which `fromisoformat` reads only
+    # from Python 3.11. On the 3.9 floor it raised, and the clause vanished.
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
     try:
-        when = datetime.fromisoformat(str(value))
+        when = datetime.fromisoformat(text)
     except ValueError:
         return ""
     if when.tzinfo is None:
@@ -6200,6 +6302,12 @@ def bind_both(cfg: Config, repo: str, branch: str) -> None:
     """Bind the CLI's connection and the Claude Code connector to `branch`."""
 
     bind_cli(cfg, repo, branch)
+    bind_connector(cfg, repo, branch)
+
+
+def bind_connector(cfg: Config, repo: str, branch: str) -> None:
+    """Bind the Claude Code connector to `branch`."""
+
     api(cfg, "PUT", nested_repo_path(repo, "/client-binding"),
         {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch})
 
@@ -6683,6 +6791,15 @@ def login_choose(cfg: Config, repo: str, *, own_row: bool) -> int:
     try:
         branches = list_branches(cfg, repo)
     except ApiError as exc:
+        if exc.code in EXPIRED_TOKEN_CODES:
+
+            # M1 (2026-12-15): `login` requested this token moments ago, so the record is
+            # written and no second token is requested. A `missing_scope` ends on the floor's
+            # line. A `token_expired` ends as it did, because G-q of `test_login` pins that.
+
+            write_refusal_record(cfg, repo, exc, carried=True)
+            if exc.code != "token_expired":
+                exc.trailer = floor_line(cfg, repo, exc.code) or ""
         if exc.code != "insufficient_level":
             raise
         print_read_only(repo)

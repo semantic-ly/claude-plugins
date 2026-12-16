@@ -48,7 +48,9 @@ carries the person's level, so do not report `scopes read` as a problem.
 
 Run from here, `init` binds nothing. The Bash tool gives it no terminal, so it
 only prints. It prints the repositories the person can read or write to, each
-with its level, and the console link where a connection is bound to a branch.
+with its level, and a console link: where a connection is bound to a branch,
+or, for a repository the person only reads, where their connections are
+listed.
 It prints the branches of the repository `.semanticly` names only when the
 keychain holds that repository's token and the person can write there. When
 the person only reads that repository, it prints a sentence saying so.
@@ -61,8 +63,9 @@ it. Nothing is uploaded from their sessions, and they have no branch. Relay
 the sentence that says so, and do not suggest another repository.
 
 Relay what both commands print. Then tell the person they choose the
-repository and the branch themselves, either at that console link or by
-running `semanticly init` in their own terminal, outside Claude Code. A `!`
+repository, and the branch when they write there, themselves, either at that
+console link or by running `semanticly init` in their own terminal, outside
+Claude Code. A `!`
 command inside Claude Code does not count, because there `login` and `init`
 bind nothing and turn no default on. Never choose either for them, and
 never write or change a `.semanticly` file yourself. A line that names
