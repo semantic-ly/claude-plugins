@@ -3637,7 +3637,8 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
 
         if isinstance(exc, ApiError) and exc.repo_token and exc.code in EXPIRED_TOKEN_CODES:
             write_refusal_record(cfg, repo, exc, carried=True)
-            cfg.refused_line = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
+            # Statement 95's remedy where statement 147 adds it, no run replacing the token.
+            cfg.refused_line = fail_closed_line(cfg, repo, DEFAULT_SURFACE, remedy=True)
             if cfg.refused_line is None:
                 cfg.refused_note = (repo, False)
         return None
@@ -3934,6 +3935,10 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         except (CliError, OSError) as exc:
             if isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES:
                 write_refusal_record(cfg, repo, exc, carried=True)
+                # The record holds every capture back, or the token is deleted, so no
+                # token is usable for uploads: report none held, so the session message
+                # promises no upload (scope-keeper's Medium on 33fd268, Task 3.3's rule).
+                cfg.token_held = False
                 if cfg.unrecorded and start_fail_closed(cfg, repo, exc, status=outcome["status"]):
                     return outcome
             say_failure(cfg, exc)
@@ -5993,7 +5998,9 @@ def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: Api
     if cfg.unrecorded:
         floor = floor_line(cfg, repo, refusal.code)
         if floor:
-            end_record_site(cfg, repo, refusal, floor, gate=False)
+            # A token held before the run: statement 147 adds statement 95's remedy where
+            # no run replaces it (the owner's ruling of 2026-12-16).
+            end_record_site(cfg, repo, refusal, floor, gate=False, remedy=True)
         if signed_out_open(cfg):
             end_record_site(cfg, repo, refusal, MINT_SIGNED_OUT.format(repo=repo))
         lead = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
