@@ -234,5 +234,10 @@ ROW_23 = ("session start left no fresh record for this session within {seconds} 
 
 
 ROW_20 = "this Cowork task has no successful recall yet; nothing recalled"
+
+# §6.9, `ac-hook-log-injected-only` and `ac-hook-log-injected-unclosed` (Task 21)
+INJECTED_ONLY = "the prompt held only text the app put there; nothing recalled"
+INJECTED_UNCLOSED = ("the prompt began with a block that never closes, so its text could not be "
+                     "told from yours; nothing recalled")
 ROW_21 = ("this Cowork task's repository was the server's inference and nobody set it; "
           "nothing captured")

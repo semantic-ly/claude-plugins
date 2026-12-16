@@ -430,6 +430,38 @@ class NeitherSourceTests(ProofTestCase):
         self.assert_absent(*CONTENT_MARKS)
 
 
+class InjectedContextProofTests(ProofTestCase):
+    def test_no_query_holds_the_text_of_a_leading_block(self):
+        """P-34 (Task 21, §6.9). A mark in a leading block never leaves; the person's mark does."""
+
+        planted = "zq7injected_8d2e51"
+        for road in ("file", "default"):
+            with self.subTest(road=road):
+                self.reset()
+                self.sign_in(repo_token=True)
+                if road == "file":
+                    self.bind(REPO)
+                else:
+                    self.announce()
+                    self.serve(ORG_DEFAULT)
+                    self.fire("session-start")
+                self.prompt_override = (f"<system-reminder>{planted}</system-reminder>\n"
+                                        f"What is the refund rule? {PROMPT_MARK}")
+                self.fire("prompt")
+                blobs = [r["raw"] + r["target"].encode() for r in self.mount.requests]
+                self.assertTrue(any(PROMPT_MARK.encode() in b for b in blobs),
+                                "the person's text reached the recall")
+                self.assertFalse(any(planted.encode() in b for b in blobs))
+        for name, prompt in (("blocks alone", f"<system-reminder>{planted}</system-reminder>"),
+                             ("unclosed", f"<system-reminder>{planted} {PROMPT_MARK}")):
+            with self.subTest(prompt=name):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.bind(REPO)
+                self.prompt_override = prompt
+                self.fire("prompt")
+                self.assertEqual(self.mount.requests, [])
+
 class FileAndCoworkTests(ProofTestCase):
     def test_a_file_bound_project_sends_nothing_to_the_default(self):
         """Drives five hooks under a file that names another repository than the default."""

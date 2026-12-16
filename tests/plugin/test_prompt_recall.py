@@ -28,7 +28,7 @@ from test_session_start import (
     fakes,
 )
 
-from strings import ROW_15, ROW_17, ROW_20, logged  # noqa: E402
+from strings import INJECTED_ONLY, INJECTED_UNCLOSED, ROW_15, ROW_17, ROW_20, logged  # noqa: E402
 
 PROMPT_RECALL = PLUGIN / "hooks" / "prompt-recall.sh"
 
@@ -195,6 +195,102 @@ class Request(PromptRecallTestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(result.stderr, "semanticly[prompt-recall]: " + ROW_15 + "\n")
         self.assertEqual(self.mount.requests, [])
+
+
+def block(name: str, body: str) -> str:
+    return f"<{name}>{body}</{name}>"
+
+
+def measured_block() -> str:
+    """One `<system-reminder>` block of 136 characters, as the owner measured."""
+
+    inner = 136 - len("<system-reminder></system-reminder>")
+    return block("system-reminder", "r" * inner)
+
+
+class InjectedContext(PromptRecallTestCase):
+    """Task 21, §6.9: leading blocks the app put in the prompt are stripped before the query."""
+
+    def query(self) -> str:
+        [arguments] = self.recall_arguments()
+        return arguments["query"]
+
+    def test_the_prompt_hook_strips_leading_blocks_and_their_whitespace_before_the_cut(self):
+        """H-163."""
+
+        cases = {
+            "four reminders and an open file": (
+                "\n".join([block("system-reminder", "one"), "",
+                            block("system-reminder", "two"),
+                            block("system-reminder", "three"), "\n",
+                            block("system-reminder", "four"),
+                            block("ide_opened_file", "The user opened app.py")])
+                + "\n\n  How do  refunds\n\twork?",
+                "How do  refunds\n\twork?"),
+            "a nested block of one name": (
+                block("x", "a " + block("x", "b") + " c") + " the person's text",
+                "the person's text"),
+            "no leading block": (PROMPT, PROMPT),
+        }
+        for name, (prompt, expected) in cases.items():
+            with self.subTest(case=name):
+                self.mount.requests.clear()
+                self.ready()
+                self.prompt = prompt
+                result = self.recall()
+                self.assertEqual(self.query(), expected, result.stderr)
+        with self.subTest(case="the measured prompt, cut after the strip"):
+            self.mount.requests.clear()
+            text = "q" * 100 + " <system-reminder> " + "t" * (4022 - 119)
+            self.assertEqual(len(measured_block()) + len(text), 4158)
+            self.prompt = measured_block() + text
+            result = self.recall()
+            self.assertEqual(self.query(), text[:MAX_QUERY_CHARS])
+            self.assertIn(f"first {MAX_QUERY_CHARS}", result.stderr)
+
+    def test_a_tag_the_person_quotes_is_never_removed(self):
+        """H-164."""
+
+        quoted = ('Why does "<system-reminder>" show up? Here is one: '
+                  + block("system-reminder", "x") + " end.")
+        cases = {
+            "the measured case": (measured_block() + "\n" + quoted, quoted),
+            "a block after the first word": ("fix " + block("system-reminder", "x") + " this",
+                                             "fix " + block("system-reminder", "x") + " this"),
+            "a capital tag": ("<Button>Save</Button> is broken", "<Button>Save</Button> is broken"),
+            "a tag with an attribute": ('<div class="x">a</div> why', '<div class="x">a</div> why'),
+        }
+        for name, (prompt, expected) in cases.items():
+            with self.subTest(case=name):
+                self.mount.requests.clear()
+                self.ready()
+                self.prompt = prompt
+                self.recall()
+                self.assertEqual(self.query(), expected)
+
+    def test_a_prompt_of_blocks_alone_or_with_an_unclosed_block_sends_no_query(self):
+        """H-165."""
+
+        cases = {
+            "blocks alone": (block("system-reminder", "a") + "\n\n" + block("ide_selection", "b"),
+                             INJECTED_ONLY),
+            "an unclosed first block": ("<system-reminder>secret words never closed and a question?",
+                                        INJECTED_UNCLOSED),
+            "an unclosed second block": (block("system-reminder", "a")
+                                         + "<ide_selection>secret words and a question?",
+                                         INJECTED_UNCLOSED),
+        }
+        for name, (prompt, line) in cases.items():
+            with self.subTest(case=name):
+                self.mount.requests.clear()
+                self.ready()
+                self.prompt = prompt
+                result = self.recall()
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, f"semanticly[prompt-recall]: {line}\n")
+                self.assertEqual(self.recall_arguments(), [])
+                self.assertNotIn("secret", result.stderr)
 
 
 class Cowork(PromptRecallTestCase):
@@ -434,6 +530,15 @@ class Failures(PromptRecallTestCase):
 
 
 class PromptInputs(unittest.TestCase):
+    def test_strip_injected_is_one_pass_over_many_open_brackets(self):
+        """§6.9's checklist: a long prompt with many `<` does not slow the scan."""
+
+        import time
+        prompt = "<a>" + "<" * 200_000 + "</a> text"
+        start = time.monotonic()
+        self.assertEqual(prompt_inputs.strip_injected(prompt), "text")
+        self.assertLess(time.monotonic() - start, 1.0)
+
     """`prompt_inputs.py`'s pure parts, called directly."""
 
     def test_the_cut_keeps_an_astral_code_point_at_index_1999_whole(self):
