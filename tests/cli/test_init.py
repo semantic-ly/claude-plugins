@@ -10,6 +10,7 @@ that report a terminal, which is the only thing the CLI asks of them.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -21,7 +22,13 @@ from unittest import mock
 
 import contract
 import fakes
-from test_ingest import LOGIN_REMEDY, MINT_LIMITED, MINT_SIGNED_OUT, floor_lines
+from test_ingest import (
+    LOGIN_REMEDY,
+    MINT_LIMITED,
+    MINT_SIGNED_OUT,
+    floor_lines,
+    floor_refused_lines,
+)
 from test_resolve import ORG_DEFAULT, USERNAME, DefaultTestCase
 from test_semanticly import REPO_ROOT, CliTestCase, cli
 
@@ -48,6 +55,8 @@ INIT_READER = (
 INIT_UNREADABLE = "You cannot read `{repo}`, so `init` cannot bind it."
 INIT_NONE = "You can read no repository, so `init` has nothing to bind."
 BRANCH_READER = "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
+# The fix round's Q3: the console line after BRANCH_READER, true for a reader. The text is the owner's.
+READER_LINK = "See your connections at {console}/settings/connections."
 
 EXPIRED_REFUSAL = "semanticly: 401 token_expired \N{EM DASH} The token has expired."
 BRANCHES_PATH = "/v1/repos/acme/support/branches"
@@ -477,6 +486,31 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
         self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1)
         self.assertFalse(self.marker().exists())
+
+    def test_init_in_a_terminal_keeps_a_token_refused_missing_scope_within_the_floor_and_says_it_was_refused(self):
+        """Q2. Drives `list_branches` refused `missing_scope` for a token recorded a minute old.
+
+        The last line is `FLOOR_REFUSED_LINE`, which says Semantic.ly refused the token and
+        holds no word of an expiry. No mint is sent and the token is kept.
+        """
+
+        refused = fakes.http_answer(403, {"error": {"code": "missing_scope",
+                                                     "message": "This token lacks the `write` scope."}})
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": refused})
+        self.sign_in(repo_token=False)
+        cli.keychain_set("acme/support", OLD_SECRET)
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        account = f"{host}:acme/support"
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+
+        code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
+
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertIn(self.said(err)[-1], floor_refused_lines("acme/support", 60, 62), err)
+        self.assertNotIn("had expired", err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+        self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
 
     def test_a_listing_refused_twice_ends_on_the_floors_line_after_one_mint(self):
         """G-l. Drives `init_interactive`'s second listing under the token `init` stored seconds before.
@@ -977,12 +1011,97 @@ class ReaderInitTests(InitTestCase):
                     self.assertFalse(self.marker().exists())
                     self.assertNotIn("recalls from it", out)
 
+    def plant_refusal(self, age: float) -> None:
+        """The reader's token is held, minted `age` seconds ago, and a record of its refusal stands."""
+
+        cli.keychain_set(self.DOCS, OLD_SECRET)
+        host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
+        account = f"{host}:{self.DOCS}"
+        minted = time.time() - age
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {account: minted}}), encoding="utf-8")
+        name = hashlib.sha256(account.encode()).hexdigest()[:32]
+        (self.home / "refused").mkdir(exist_ok=True)
+        self.refusal_file = self.home / "refused" / f"{name}.json"
+        self.refusal_file.write_text(json.dumps({
+            "account": account, "minted": minted, "code": "missing_scope", "carried": True,
+            "at": time.time()}), encoding="utf-8")
+
+    def test_a_reader_whose_token_is_held_sends_the_list_alone_and_binds(self):
+        """Task 7's done-check, a reader with the token already held.
+
+        `init` mints only where the keychain holds none, so the run sends `list_repos` and
+        nothing else, prints `ac-cli-init-reader` and writes `.semanticly`. No request goes
+        under the held token.
+        """
+
+        mount = self.reader_mount()
+        self.sign_in(repo_token=False)
+        cli.keychain_set(self.DOCS, REPO_SECRET)
+
+        code, out, err = self.run_tty(["init", "--repo", self.DOCS])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sent(mount), ["list_repos"])
+        self.assertEqual(out.splitlines()[-1].split("Repository [1-3]: ")[-1],
+                         INIT_READER.format(repo=self.DOCS))
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{self.DOCS}\n")
+        self.assertEqual(self.said(err), [])
+        for request in mount.requests:
+            self.assertNotEqual(request["headers"].get("authorization"), f"Bearer {REPO_SECRET}")
+
+    def test_a_reader_whose_held_token_has_a_standing_refusal_record_gets_one_new_token_and_binds(self):
+        """Task 7's done-check, a reader whose held token a record names, minted over an hour ago.
+
+        The token counts as not held, so the run sends `list_repos` and one mint and nothing
+        else. It prints `ac-cli-init-reader`, writes `.semanticly` after the new token is
+        stored, and sends nothing under the old token. The store deletes the record.
+        """
+
+        mount = self.reader_mount()
+        self.sign_in(repo_token=False)
+        self.plant_refusal(7200)
+
+        code, out, err = self.run_tty(["init", "--repo", self.DOCS])
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sent(mount), ["list_repos", "POST /mcp/cli-token"])
+        [mint] = self.requests_to(mount, "POST", "/mcp/cli-token")
+        self.assertEqual(mint["body"], {"repo": self.DOCS})
+        self.assertEqual(out.splitlines()[-1].split("Repository [1-3]: ")[-1],
+                         INIT_READER.format(repo=self.DOCS))
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{self.DOCS}\n")
+        self.assertEqual(self.shim.entries()[self.account()], REPO_SECRET)
+        self.assertFalse(self.refusal_file.exists(), "the store left the record")
+        for request in mount.requests:
+            self.assertNotEqual(request["headers"].get("authorization"), f"Bearer {OLD_SECRET}")
+
+    def test_a_reader_whose_held_token_is_refused_inside_the_floor_gets_the_held_line_and_no_file(self):
+        """Task 7's done-check, a reader whose record names a token minted a minute ago.
+
+        The run sends `list_repos` alone, prints `ac-cli-refused-held`, writes no
+        `.semanticly` and prints no reader line.
+        """
+
+        mount = self.reader_mount()
+        self.sign_in(repo_token=False)
+        self.plant_refusal(60)
+
+        code, out, err = self.run_tty(["init", "--repo", self.DOCS])
+
+        self.assertEqual(code, 1, err)
+        self.assertEqual(self.sent(mount), ["list_repos"])
+        self.assertIn("semanticly: Semantic.ly refused the token this computer holds for "
+                      f"`{self.DOCS}`, so nothing was sent.", err)
+        self.assertFalse(self.marker().exists())
+        self.assertNotIn("recalls from it", out)
+
     def test_a_read_only_run_for_a_reader_prints_the_reader_line(self):
         """C-271. Drives `init_read_only` in a project bound to a `read` repository.
 
         The level comes from the `list_repos` row. `BRANCH_READER` stands in place of the
         branch list, whether or not the keychain holds the repository's token, and no
-        branch request is sent.
+        branch request is sent. The settings connections link follows it, as the last line.
         """
 
         for name, held in (("the token is held", True), ("no token is held", False)):
@@ -998,7 +1117,12 @@ class ReaderInitTests(InitTestCase):
                 code, out, err = self.run_cli(["init"])
 
                 self.assertEqual(code, 0, err)
-                self.assertIn(BRANCH_READER.format(repo=self.DOCS), out.splitlines())
+                lines = out.splitlines()
+                self.assertIn(BRANCH_READER.format(repo=self.DOCS), lines)
+                at = lines.index(BRANCH_READER.format(repo=self.DOCS))
+                self.assertEqual(lines[at + 1:], [READER_LINK.format(console=CONSOLE)],
+                                 "the reader's console line does not follow BRANCH_READER")
+                self.assertNotIn("Bind a connection", out)
                 self.assertNotIn(TERMINAL_SENTENCE, out)
                 self.assertEqual(self.sent(mount), ["list_repos"],
                                  "a branch or mint request went out")

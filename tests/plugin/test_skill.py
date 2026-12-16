@@ -287,12 +287,13 @@ def with_reader(name: str, planned: str) -> str:
     """`planned` with the two blocks of §4.2 in place for `init.md`, and as it is for any other command.
 
     `ac-init-description-after` replaces the description line, and
-    `ac-init-reader-after` replaces the paragraph on what `init` prints.
+    `ac-init-reader-after` replaces the paragraph on what `init` prints, and
+    `ac-init-choose-after`, the fix round's Q3, says a reader chooses no branch.
     """
 
     if name != "init":
         return planned
-    for step in ("description", "reader"):
+    for step in ("description", "reader", "choose"):
         before, after = BLOCKS[f"ac-init-{step}-before"], BLOCKS[f"ac-init-{step}-after"]
         assert planned.count(before) == 1, f"init: {step}"
         planned = planned.replace(before, after)
@@ -670,10 +671,10 @@ class CommandText(unittest.TestCase):
         self.assertIn("creates no branch", said)
 
     def test_init_says_what_a_reader_gets(self):
-        """S-51. `init.md` is its planned file with both `ac-init` after-blocks, each once, and no before-block remains."""
+        """S-51. `init.md` is its planned file with the three `ac-init` after-blocks, each once, and no before-block remains."""
 
         planned = BLOCKS["init.md"] + "\n"
-        for step in ("description", "reader"):
+        for step in ("description", "reader", "choose"):
             with self.subTest(block=step):
                 before, after = BLOCKS[f"ac-init-{step}-before"], BLOCKS[f"ac-init-{step}-after"]
                 self.assertEqual(planned.count(before), 1)

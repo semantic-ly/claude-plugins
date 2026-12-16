@@ -25,6 +25,7 @@ import unittest.mock
 import subprocess
 import types
 import urllib.parse
+from datetime import UTC, datetime
 from pathlib import Path
 
 import fakes
@@ -46,13 +47,24 @@ from test_ingest import (
     SESSION,
     TOKEN_REPLACED_LINE,
     IngestMemoryTests,
+    floor_refused_lines,
     ExpiryRoadTestCase,
     cursor_answer,
     expiry_codes,
     mint_deadline,
     refused_with,
 )
-from test_init import BRANCHES_PATH, REPOS, TERMINAL_SENTENCE, InitTestCase
+from test_init import (
+    BINDING_PATH,
+    BRANCHES_PATH,
+    CONSOLE,
+    REPOS,
+    TERMINAL_SENTENCE,
+    InitTestCase,
+    branch_rows,
+    provision_bound,
+)
+from test_init import bound_answer as init_bound_answer
 from test_login import CLI_TOKEN_PATH, LoginTestCase, repo_answer, unscoped_answer
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET
 from test_remember import pending
@@ -2708,3 +2720,300 @@ class FourthFixRoundTests(RecordTestCase):
             said = self.said(err)
             self.assertEqual(said[-1], self.SLOW, err)
             self.assertNotIn("which is abnormal", err)
+
+
+# --- Task 7's fix round: a `missing_scope` at a REST call site writes the record ----------
+
+SCOPE_403 = fakes.http_answer(403, {"error": {
+    "code": "missing_scope", "message": "This token lacks the `write` scope."}})
+READER_SECRET = "slt_repo_reader_00112233445566778899aabbccdd"
+
+
+class AfterAScopeRefusal:
+    """What a refusal leaves, and the two calls that must then send nothing under the token."""
+
+    def refusal_file(self, mount: fakes.FakeMount, repo: str = REPO) -> Path:
+        account = f"{urllib.parse.urlsplit(mount.url).netloc}:{repo}"
+        return (Path(os.environ["SEMANTICLY_HOME"]) / "refused"
+                / f"{hashlib.sha256(account.encode('utf-8')).hexdigest()[:32]}.json")
+
+    def stored_record(self, mount: fakes.FakeMount, repo: str = REPO) -> dict | None:
+        try:
+            return json.loads(self.refusal_file(mount, repo).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def assert_recorded(self, mount: fakes.FakeMount, repo: str = REPO) -> None:
+        record = self.stored_record(mount, repo)
+        self.assertIsNotNone(record, "the refusal left no record")
+        self.assertEqual((record["code"], record["carried"]), ("missing_scope", True))
+
+    def assert_nothing_goes_under(self, mount: fakes.FakeMount, secret: str) -> None:
+        """The next memory upload and the next `remember` send no request carrying `secret`."""
+
+        memory = Path(os.environ["SEMANTICLY_HOME"]) / "projects" / "-Users-someone-app" / "memory"
+        memory.mkdir(parents=True, exist_ok=True)
+        (memory / "release.md").write_text(IngestMemoryTests.PROJECT_ENTRY, encoding="utf-8")
+        level = Path(os.environ["SEMANTICLY_HOME"]) / "checkpoints" / f"{SESSION}.injected.json"
+        level.parent.mkdir(parents=True, exist_ok=True)
+        level.write_text(json.dumps({"repo": REPO, "level": "write", "standing": [],
+                                     "fact_ids": []}), encoding="utf-8")
+        calls = {
+            "a memory upload": ["ingest", "--repo", REPO, "--session-id", SESSION,
+                                "--memory-dir", str(memory)],
+            "a remember": ["remember", "--repo", REPO, "Refunds take 30 days."],
+        }
+        for name, argv in calls.items():
+            with self.subTest(next=name):
+                mount.requests.clear()
+                self.run_cli(argv)
+                under = [r for r in mount.requests
+                         if r["headers"].get("authorization") == f"Bearer {secret}"]
+                self.assertEqual(under, [], f"{name} went under the refused token")
+
+
+class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
+    """Task 7's fix round, M1. A `missing_scope` at one of `init`'s REST calls writes the record."""
+
+    def account_name(self) -> str:
+        return f"{os.environ['SEMANTICLY_API_URL'].removeprefix('http://')}:{REPO}"
+
+    def hold_old(self, age: float) -> None:
+        """The keychain holds the old token, minted `age` seconds ago."""
+
+        cli.keychain_set(REPO, OLD_SECRET)
+        (self.home / "mint-times.json").write_text(json.dumps({"minted": {
+            self.account_name(): time.time() - age}}), encoding="utf-8")
+
+    def test_a_branch_list_refused_missing_scope_writes_the_record_and_sends_nothing_under_the_token_after(self):
+        """Site (a), `init_interactive`'s list, with the token kept inside the floor."""
+
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": SCOPE_403})
+        self.sign_in(repo_token=False)
+        self.hold_old(60)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+        self.assertFalse(self.marker().exists())
+        self.assert_recorded(mount)
+        self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+    def test_a_branch_list_refused_missing_scope_whose_new_token_is_refused_leaves_the_record_and_no_file(self):
+        """Site (a), with the mint refused. The old token stays and its record stands."""
+
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": SCOPE_403,
+                              "POST /mcp/cli-token": fakes.http_answer(503, {"error": {
+                                  "code": "unavailable", "message": "Try again."}})})
+        self.sign_in(repo_token=False)
+        self.hold_old(7200)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
+        self.assertFalse(self.marker().exists())
+        self.assert_recorded(mount)
+
+    def test_a_binding_refused_missing_scope_writes_the_record_and_sends_nothing_under_the_token_after(self):
+        """Site (b), `remedy_if_held` around `init_branch`'s `PUT`, with the token kept inside the floor."""
+
+        mount = self.mount(**{f"PUT {BINDING_PATH}": SCOPE_403})
+        self.sign_in(repo_token=False)
+        self.hold_old(60)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertFalse(self.marker().exists())
+        self.assert_recorded(mount)
+        self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+    def test_a_provision_call_refused_missing_scope_writes_the_record_and_sends_nothing_under_the_token_after(self):
+        """Site (b), `remedy_if_held` around `provision_both`, with the token kept inside the floor."""
+
+        mount = self.new_server(provision=SCOPE_403)
+        self.sign_in(repo_token=False)
+        self.hold_old(60)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertFalse(self.marker().exists())
+        self.assert_recorded(mount)
+        self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+    def outside_the_floor_run(self, script: dict, *, mint=None):
+        """`init` in a terminal over a token minted two hours ago. Returns the mount, what was on disk at each mint, and the run."""
+
+        on_disk: list[bool] = []
+        holder: list[fakes.FakeMount] = []
+
+        def minted(_):
+            on_disk.append(self.refusal_file(holder[0]).exists())
+            return mint or fakes.http_answer(201, {
+                "token": REPO_SECRET, "token_id": "tok-1", "repo": REPO,
+                "scopes": ["read", "write"], "level": "write",
+                "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
+                "username": "tester"})
+
+        mount = self.new_server(**script, **{"POST /mcp/cli-token": minted}) \
+            if "new" in script.pop("kind", "") else self.mount(
+                **script, **{"POST /mcp/cli-token": minted})
+        holder.append(mount)
+        self.sign_in(repo_token=False)
+        self.hold_old(7200)
+        return mount, on_disk
+
+    def assert_replaced_once(self, mount, on_disk, route: str) -> None:
+        self.assertEqual(on_disk, [True], "the record was not on disk when the token was requested")
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "POST", "/mcp/cli-token")],
+                         [{"repo": REPO}], "the run did not request exactly one new token")
+        bearers = [r["headers"].get("authorization") for r in mount.requests if r["path"] != "/mcp"]
+        mint_at = next(i for i, r in enumerate([r for r in mount.requests if r["path"] != "/mcp"])
+                       if r["path"] == "/mcp/cli-token")
+        self.assertNotIn(f"Bearer {OLD_SECRET}", bearers[mint_at + 1:],
+                         "a request went under the old token after the refusal")
+        calls = [r for r in mount.requests if r["path"] == route]
+        self.assertEqual([r["headers"]["authorization"] for r in calls][-1], f"Bearer {REPO_SECRET}",
+                         "the call was not retried under the new token")
+        self.assertEqual(len(calls) >= 2, True)
+
+    def test_a_binding_refused_missing_scope_outside_the_floor_is_retried_under_one_new_token(self):
+        """Site (b), the token minted two hours ago. The record is on disk before the mint, and the `PUT` goes again under the new token."""
+
+        mount, on_disk = self.outside_the_floor_run({
+            f"PUT {BINDING_PATH}": [SCOPE_403, init_bound_answer("agents/tester/claude-code")]})
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, 0, err)
+        self.assert_replaced_once(mount, on_disk, BINDING_PATH)
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{REPO}\n")
+
+    def test_a_provision_call_refused_missing_scope_outside_the_floor_is_retried_under_one_new_token(self):
+        """Site (b), the token minted two hours ago. The record is on disk before the mint, and `{}` goes again under the new token."""
+
+        mount, on_disk = self.outside_the_floor_run({
+            "kind": "new", "provision": [SCOPE_403, provision_bound()]})
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertEqual(code, 0, err)
+        self.assert_replaced_once(mount, on_disk, "/v1/repos/acme/support/provision")
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{REPO}\n")
+
+    def test_a_binding_refused_missing_scope_outside_the_floor_whose_new_token_is_refused_keeps_the_record_and_writes_no_file(self):
+        """Site (b), the mint answered `429`. The gate's line is printed, the record stands and no `.semanticly` is written."""
+
+        limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
+                                                     "message": "Too many tokens were requested."}})
+        mount, on_disk = self.outside_the_floor_run({f"PUT {BINDING_PATH}": SCOPE_403},
+                                                    mint=limited)
+        code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(on_disk, [True])
+        self.assertIn("Semantic.ly is limiting token requests", err)
+        self.assert_recorded(mount)
+        self.assertFalse(self.marker().exists())
+
+    def test_a_read_only_runs_branch_read_refused_missing_scope_writes_the_record_and_mints_nothing(self):
+        """Site (e), `init_read_only`. The run has no terminal, so it sends no mint."""
+
+        mount = self.mount(**{f"GET {BRANCHES_PATH}": SCOPE_403})
+        self.sign_in(repo_token=False)
+        self.hold_old(7200)
+        code, _, err = self.run_cli(["init", "--repo", REPO])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
+        self.assert_recorded(mount)
+        self.assert_nothing_goes_under(mount, OLD_SECRET)
+
+    def test_a_reader_who_gained_write_gets_one_new_token_and_no_request_under_the_old_one_after_the_refusal(self):
+        """The path of a reader who gained write. `init` binds a reader, the lookup then says `write`, and one `init` run follows.
+
+        The branch list under the reader's token is refused `missing_scope`, the record is on
+        disk when the one new token is requested, and the run binds under that token. After the
+        refusal no request carries the reader's token.
+        """
+
+        docs = "acme/docs"
+        levels = {"docs": "read"}
+        rows = [dict(row) for row in REPOS["repos"]]
+
+        def listing(_):
+            return fakes.tool_result("", {"repos": [
+                {**row, "level": levels["docs"]} if row["repo"] == docs else row
+                for row in rows]})
+
+        def minted(secret: str, scopes: list[str], level: str) -> dict:
+            return fakes.http_answer(201, {
+                "token": secret, "token_id": "tok-9", "repo": docs, "scopes": scopes,
+                "level": level, "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
+                "username": "tester"})
+
+        on_disk: list[bool] = []
+
+        def writer_mint(_):
+            on_disk.append(self.refusal_file(mount, docs).exists())
+            return minted(REPO_SECRET, ["read", "write"], "write")
+
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        mount = self.mount(**{
+            "list_repos": listing,
+            "POST /mcp/cli-token": [minted(READER_SECRET, ["read"], "read"), writer_mint],
+            "GET /v1/repos/acme/docs/branches": [SCOPE_403, branches],
+            "PUT /v1/repos/acme/docs/binding": init_bound_answer("agents/team/shared"),
+            "PUT /v1/repos/acme/docs/client-binding": init_bound_answer("agents/team/shared"),
+        })
+        self.sign_in(repo_token=False)
+        code, _, err = self.run_tty(["init", "--repo", docs])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(cli.keychain_get(docs), READER_SECRET)
+
+        levels["docs"] = "write"
+        account = f"{urllib.parse.urlsplit(mount.url).netloc}:{docs}"
+        (self.home / "mint-times.json").write_text(json.dumps({"minted": {
+            account: time.time() - 7200}}), encoding="utf-8")
+        mount.requests.clear()
+        code, _, err = self.run_tty(["init", "--repo", docs], typed="1\n")
+
+        self.assertEqual(code, 0, err)
+        self.assertEqual([r["body"] for r in self.requests_to(mount, "POST", "/mcp/cli-token")],
+                         [{"repo": docs}], "the run did not request exactly one new token")
+        self.assertEqual(on_disk, [True], "the record was not on disk when the token was requested")
+        bearers = [r["headers"].get("authorization") for r in mount.requests
+                   if r["path"] != "/mcp"]
+        refused = bearers.index(f"Bearer {READER_SECRET}")
+        self.assertEqual(bearers.count(f"Bearer {READER_SECRET}"), 1,
+                         "more than the one refused request went under the old token")
+        self.assertNotIn(f"Bearer {READER_SECRET}", bearers[refused + 1:])
+        self.assertEqual(cli.keychain_get(docs), REPO_SECRET)
+        self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{docs}\n")
+        for request in self.puts(mount):
+            self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
+
+
+class LoginScopeRefusalTests(LoginTestCase, AfterAScopeRefusal):
+    """Task 7's fix round, M1, site (c). `login_choose`'s branch list."""
+
+    def test_a_login_whose_branch_list_is_refused_missing_scope_writes_the_record_and_prints_the_floors_line(self):
+        """The token `login` has just requested is inside the floor, so it is kept and no second repository token is requested."""
+
+        mount = self.login_mount(self.authkit(), **{f"GET {BRANCHES_PATH}": SCOPE_403})
+        self.sign_in(repo_token=False)
+        self.marker().write_text(f"{REPO}\n", encoding="utf-8")
+        code, _, err = self.run_tty(["login", "--repo", REPO], typed="2\n")
+        self.assertNotEqual(code, 0)
+        repo_mints = [r for r in self.requests_to(mount, "POST", CLI_TOKEN_PATH) if r["body"]]
+        self.assertEqual([r["body"] for r in repo_mints], [{"repo": REPO}])
+        self.assert_recorded(mount)
+        self.assertIn(self.said(err)[-1], floor_refused_lines(REPO, 0, 2), err)
+        self.assert_nothing_goes_under(mount, REPO_SECRET)
+
+
+class WhoamiScopeRefusalTests(RecordTestCase, AfterAScopeRefusal):
+    """Task 7's fix round, M1, site (d). `whoami`'s branch read."""
+
+    def test_whoami_writes_the_record_when_its_branch_read_is_refused_missing_scope_and_prints_the_refused_line(self):
+        mount = self.under_default({WHOAMI_ROUTE: fakes.http_answer(
+            200, {"agent": None, "org": "acme", "scopes": ["read"], "token": "dana-cli"}),
+            BRANCHES: SCOPE_403}, held=REPO_SECRET)
+        self.stamp(mount, time.time() - 7200)
+        mount.requests.clear()
+        code, out, err = self.run_cli(["whoami"])
+        self.assertEqual(code, 0, err)
+        self.assertIn("branch —", out)
+        self.assertEqual(self.said(err), [S.WHOAMI_REFUSED[0].format(repo=REPO)])
+        self.assertEqual(self.mints(mount), [], "`whoami` requested a token")
+        self.assert_recorded(mount)
+        self.assert_nothing_goes_under(mount, REPO_SECRET)

@@ -1070,6 +1070,18 @@ EXPIRY_FLOOR_LINE = (
     "semanticly: Semantic.ly said the token for `{repo}` had expired {age} seconds after "
     "its request, which is abnormal, so the token was kept and no new one was requested."
 )
+# The plan's floor line for a code other than `token_expired`, the fix round's Q2. The code
+# names `FLOOR_REFUSED_LINE`, and the text is the owner's.
+FLOOR_REFUSED_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}` {age} seconds after its request, "
+    "which is abnormal, so the token was kept and no new one was requested."
+)
+# The start run's one line when a fresh token is refused `missing_scope` though the lookup said
+# `write`, the fix round's Q1. The code names `MISSING_SCOPE_FRESH_LINE`; the text is the owner's.
+MISSING_SCOPE_FRESH_LINE = (
+    "semanticly: Semantic.ly refused the new token for `{repo}` for a missing scope, though the "
+    "lookup said you write there, which is abnormal. The hooks send nothing this session."
+)
 ENV_TOKEN_REFUSED = (
     "SEMANTICLY_TOKEN holds the token Semantic.ly refused. The person who set it can "
     "replace it or unset it."
@@ -1127,6 +1139,12 @@ def floor_lines(repo: str, low: int, high: int) -> set[str]:
     """`EXPIRY_FLOOR_LINE` for `repo` at each whole-second age from `low` to `high`."""
 
     return {EXPIRY_FLOOR_LINE.format(repo=repo, age=age) for age in range(low, high + 1)}
+
+
+def floor_refused_lines(repo: str, low: int, high: int) -> set[str]:
+    """`FLOOR_REFUSED_LINE` for `repo` at each whole-second age from `low` to `high`."""
+
+    return {FLOOR_REFUSED_LINE.format(repo=repo, age=age) for age in range(low, high + 1)}
 
 
 def mint_deadline(seconds: float):
@@ -2855,7 +2873,7 @@ class MissingScopeArmTests(ExpiryRoadTestCase):
             self.assertEqual(len(self.shim.deletes()), before,
                              "the token was deleted inside the floor")
             self.assertEqual(self.held(mount), OLD_SECRET)
-            self.assertIn(self.said(err)[-1], floor_lines(REPO, 60, 62), err)
+            self.assertIn(self.said(err)[-1], floor_refused_lines(REPO, 60, 62), err)
             mount.requests.clear()
             mount.script["remember"] = self.accepted_fact()
             code, _, err = self.run_cli(self.commands(REPO)["remember"])
@@ -2864,6 +2882,25 @@ class MissingScopeArmTests(ExpiryRoadTestCase):
             self.assertEqual(under, [], "the next remember went under the refused token")
             self.assertIn(self.HELD_LINE.format(repo=REPO), self.said(err), err)
             self.assertEqual(self.held(mount), OLD_SECRET)
+
+    def test_a_floor_that_keeps_a_token_refused_missing_scope_says_the_server_refused_it(self):
+        """Q2. A `remember` refused `missing_scope` for a token recorded a minute old keeps it.
+
+        The run's last line is `FLOOR_REFUSED_LINE`, which says Semantic.ly refused the token
+        and holds no word of an expiry. A `token_expired` refusal keeps the bytes of
+        `EXPIRY_FLOOR_LINE` (`check_floor`).
+        """
+
+        mount = self.start({"remember": self.SCOPE})
+        self.hold(mount, OLD_SECRET)
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+        code, _, err = self.run_cli(self.commands(REPO)["remember"])
+        self.assertEqual(code, cli.EXIT_API, err)
+        self.assertEqual(self.mints(mount), [], "a mint went inside the floor")
+        self.assertEqual(self.held(mount), OLD_SECRET)
+        self.assertIn(self.said(err)[-1], floor_refused_lines(REPO, 60, 62), err)
+        self.assertNotIn("had expired", err)
 
 
 class MintWaitTests(ExpiryRoadTestCase):

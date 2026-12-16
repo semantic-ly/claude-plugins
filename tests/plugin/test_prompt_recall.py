@@ -360,6 +360,23 @@ class Failures(PromptRecallTestCase):
             "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
             "so one new token was requested and stored in its place."])
 
+    def test_a_recall_refused_missing_scope_injects_nothing_and_sends_the_query_once(self):
+        """The new token is for the next prompt. This prompt's recall is not resent."""
+
+        self.bind()
+        self.store_token()
+        self.sign_in()
+        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(201, {
+            "token": "slt_repo_minted_0123", "token_id": "t1", "repo": REPO,
+            "scopes": ["read", "write"], "level": "write",
+            "expires_at": "2027-02-05T12:00:00Z", "console_url": "http://console.test",
+            "username": "dana"})
+        self.mount.script["recall"] = [refusal("missing_scope"),
+                                       fakes.tool_result("", turn([turn_line("a1", "Refunds run 30 days.")]))]
+        result = self.recall()
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(len(self.recall_arguments()), 1)
+
     def test_a_revoked_token_says_to_run_login(self):
         """Review Focus 2."""
 

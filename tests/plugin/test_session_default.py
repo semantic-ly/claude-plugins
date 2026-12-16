@@ -221,7 +221,7 @@ class DefaultSentenceTests(DefaultTestCase):
         """An empty standing layer or a refused recall leaves the sentence alone."""
 
         for name, answer in (("an empty standing layer", None),
-                             ("a refused recall", fakes.refusal("missing_scope", "No."))):
+                             ("a refused recall", fakes.refusal("insufficient_level", "No."))):
             with self.subTest(recall=name):
                 self.reset()
                 self.default()
@@ -236,7 +236,7 @@ class DefaultSentenceTests(DefaultTestCase):
         """Parts 2 to 4 print when the recall is refused."""
 
         self.default()
-        self.mount.script["recall"] = fakes.refusal("missing_scope", "No.")
+        self.mount.script["recall"] = fakes.refusal("insufficient_level", "No.")
         _, out = self.start()
         lines = self.lines(out)
         self.assertEqual(lines[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT)

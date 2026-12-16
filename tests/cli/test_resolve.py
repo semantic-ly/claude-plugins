@@ -12,6 +12,7 @@ the keychain stand-in, which is how a person's CLI holds its tokens.
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import io
 import json
 import math
@@ -853,9 +854,11 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
              "failed", None, NO_BRANCH["error"]["message"]),
             # `missing_scope` is in EXPIRED_TOKEN_CODES (Task 7), so the arm takes the first
             # refusal, re-mints and sends `{}` again. The mount refuses that one too, which
-            # is failure points row g and §5.2 row 13, and the run reports `unanswered`.
+            # is failure points row g and §5.2 row 13. The lookup said `write`, so the
+            # second refusal is abnormal and the run reports `failed` (the owner's ruling,
+            # the fix round's Q1).
             ("403", {f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)}, {},
-             "unanswered", None, None),
+             "failed", None, None),
             ("500", {f"POST {PROVISION_PATH}": fakes.http_answer(500, {"error": {
                 "code": "internal", "message": "Oops."}})}, {}, "unanswered", None, None),
             ("a refused mint", {"POST /mcp/cli-token": refused_mint}, {"repo_token": False},
@@ -1283,6 +1286,69 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
     def empty_calls(self, mount: fakes.FakeMount) -> list[dict]:
         return [r for r in self.provisions(mount) if r["body"] == {}]
+
+    def test_the_start_run_names_the_replacement_line_after_a_new_token_for_missing_scope(self):
+        """Statement 109. A `{}` call refused `missing_scope`, re-minted and answered, prints `ac-cli-token-replaced`.
+
+        The run's one stderr line is `TOKEN_REPLACED_LINE`, and it is not the line that says a
+        token had expired, because Semantic.ly said no such thing.
+        """
+
+        mount = self.expired_start(first=fakes.http_answer(403, MISSING_SCOPE))
+        line, err = self.start("s109")
+        self.assertEqual(line["provision"]["status"], "bound")
+        self.assertEqual(len(self.mints(mount)), 1)
+        self.assertEqual(self.said(err), [plan().TOKEN_REPLACED_LINE.format(repo=REPO)], err)
+
+    def test_a_second_missing_scope_after_a_new_token_fails_with_one_abnormal_line_and_the_record(self):
+        """Q1. The lookup said `write`, the arm minted a new token, and `{}` is refused `missing_scope` again.
+
+        The status is `failed` with no message. The run's one stderr line is
+        `MISSING_SCOPE_FRESH_LINE`, which says the second refusal is abnormal and is neither the
+        floor's line nor the expiry's. The refusal record is written for the new token.
+        """
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        line, err = self.start("q1")
+        self.assertEqual(line["provision"], {"branch": None, "message": None, "status": "failed"})
+        self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
+        name = hashlib.sha256(f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}".encode()
+                              ).hexdigest()[:32]
+        record = json.loads((self.home / "refused" / f"{name}.json").read_text(encoding="utf-8"))
+        self.assertEqual((record["code"], record["carried"]), ("missing_scope", True))
+        for age in range(0, 3):
+            self.assertNotIn(plan().EXPIRY_FLOOR_LINE.format(repo=REPO, age=age), err)
+            self.assertNotIn(plan().FLOOR_REFUSED_LINE.format(repo=REPO, age=age), err)
+        [said] = self.said(err)
+        self.assertEqual(said, plan().MISSING_SCOPE_FRESH_LINE.format(repo=REPO))
+        self.assertIn(f"`{REPO}`", said)
+        self.assertIn("abnormal", said)
+        self.assertNotEqual(said, contract.TOKEN_EXPIRED_LINE.format(repo=REPO))
+        for age in range(0, 3):
+            self.assertNotEqual(said, plan().EXPIRY_FLOOR_LINE.format(repo=REPO, age=age))
+
+    def test_the_start_run_keeps_a_token_refused_missing_scope_inside_the_floor_and_says_it_was_refused(self):
+        """Q2. A floor that keeps a token for a code other than `token_expired` says the server refused it.
+
+        The line is `FLOOR_REFUSED_LINE`, which holds no word of an expiry. The token is kept and
+        nothing is minted.
+        """
+
+        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)})
+        self.announce(mount)
+        cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
+        account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+        line, err = self.start("q2")
+        self.assertEqual(line["provision"]["status"], "unanswered")
+        [said] = self.said(err)
+        self.assertIn(said, {plan().FLOOR_REFUSED_LINE.format(repo=REPO, age=age)
+                             for age in range(60, 63)}, err)
+        self.assertEqual(self.mints(mount), [], "a mint was sent inside the floor")
+        self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
 
     def test_a_mint_refused_inside_the_arm_ends_on_its_refusal_with_the_remedy_and_writes_no_stop(self):
         """G-e. Drives a re-mint refused `401`, with each code, under the sign-in token.

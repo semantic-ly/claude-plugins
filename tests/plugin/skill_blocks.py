@@ -549,7 +549,9 @@ needs `semanticly init` or `semanticly login` in a terminal. It writes no
 `.semanticly`, no token and no binding, and it creates no branch.""",
     "ac-init-reader-after": r"""Run from here, `init` binds nothing. The Bash tool gives it no terminal, so it
 only prints. It prints the repositories the person can read or write to, each
-with its level, and the console link where a connection is bound to a branch.
+with its level, and a console link: where a connection is bound to a branch,
+or, for a repository the person only reads, where their connections are
+listed.
 It prints the branches of the repository `.semanticly` names only when the
 keychain holds that repository's token and the person can write there. When
 the person only reads that repository, it prints a sentence saying so.
@@ -560,4 +562,11 @@ no binding, and it creates no branch.
 A person who reads a repository and cannot write to it still gets recall from
 it. Nothing is uploaded from their sessions, and they have no branch. Relay
 the sentence that says so, and do not suggest another repository.""",
+    "ac-init-choose-before": r"""Relay what both commands print. Then tell the person they choose the
+repository and the branch themselves, either at that console link or by
+running `semanticly init` in their own terminal, outside Claude Code. A `!`""",
+    "ac-init-choose-after": r"""Relay what both commands print. Then tell the person they choose the
+repository, and the branch when they write there, themselves, either at that
+console link or by running `semanticly init` in their own terminal, outside
+Claude Code. A `!`""",
 }
