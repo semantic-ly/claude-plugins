@@ -3164,6 +3164,8 @@ Task 14 builds the table, the state, and the opening and ending that an upload, 
 
 ### 5.8 Uploads after a reader gains `write`
 
+**Release status (2026-12-16, the finish line's step 1).** This release does not build `shown.json`. A reader's file road is held instead by `~/.semanticly/levels.json`, which every recall and `init` write with the level they were answered, and `hold_reader`, which refuses the CLI's `remember` under a file and the sweep off a default with `READ_ONLY` before any request (`7b75b9a`, `4076af0`). The next recall that answers `write` lifts the hold with no `login`, so A26's wait for `login` stays deferred with the rest of Task 8. The decisions log of 2026-12-16 holds the reasons.
+
 The owner answered question A26 on 2026-12-10 with a no. Uploads after a reader gains `write` wait for `semanticly login`, by the rule §5.6 applies under a default. The owner's reason is that the person was told nothing is uploaded, and gate G1 showed that Claude Code may not display the message at a session's start.
 
 Under a default the wait already has a record, the `announced.json` entry that covers `read`. A project bound by a `.semanticly` file has none. The owner confirmed the answer to A26 later the same day and asked that the record of what `login` has shown reuse the one a default keeps, if it fits.
@@ -3316,6 +3318,8 @@ The owner ruled on 2026-12-10 that the Claude Code connector's binding uses `PUT
 - **What the plugin must not do** (the handoff's §7). "Send `{"client_id"}` to `POST …/provision` except in the run where the person picks the template's row at `login`'s or `init`'s prompt." "Send `PUT …/client-binding` except to carry out a branch the person chose at `login`'s or `init`'s prompt that the template does not render, or send it after that run or more than once." "Ship a release that sends `"replace": true` before the server's Task 1.4 deploys." "Send `PUT …/client-binding` without `"replace": true`."
 
 **What the plugin sends today.**
+
+**Since `f6010a8` (the finish line's step 1b)** `bind_connector` sends `{"client_id", "branch", "replace": true}`, so the first row's body below and the `409 already_bound` row of the upgrade table are history. D133 stays in Task 17's remainder.
 
 | Road | For the connector | Where the connector lands | Source |
 |---|---|---|---|
@@ -10261,6 +10265,8 @@ Checklist for the builder.
 - [ ] tester-docs builds the two new sentences of `ac-readme-file-first-after` with this task's file road, or leaves them to Task 22 when that task builds the block first. R-63 holds the block's bytes either way.
 
 ### Task 24: A sweep ends on `writer_branch_unavailable`
+
+**Built and closed on 2026-12-16**: C-340 at `adaecac`, the build at `c0de5fc`, closed by scope-keeper's check of `d36a777..df34417`. C-340 covers the case with no status; a `503` already ends the sweep by `SWEEP_STOP_STATUSES`.
 
 The task is new with the second pass of 2026-12-13. The owner ruled it that day. "writer_branch_unavailable ends a sweep, as queue_unavailable does." (§12.0, §5.7).
 

@@ -21,6 +21,7 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-16 | Step 7's README describes nothing deferred. It must not say the person is told when capture fails, and it says plainly what happens to a failed upload in this release | Owner, item 3 |
 | 2026-12-16 | Step 1, the reader hold, is built as a per-repository level store, not as §5.8's `shown.json`. Every recall stores the `level` it answered in `~/.semanticly/levels.json`, which holds no token. `init` stores the level its repository list answered. Under a `.semanticly` file a stored `read` holds the CLI's `remember`, and off a default it holds the sweep, with the existing `READ_ONLY` line and no request. The transcript and memory arms were already held by the session's recalled level (`capture_allowed`). The next recall lifts a hold | Built at `7b75b9a` and `4076af0`. privacy-auditor's M1 closed by `4076af0` |
 | 2026-12-16 | Task 24 built: `writer_branch_unavailable` joins `SWEEP_STOP_CODES` (C-340) | `c0de5fc` |
+| 2026-12-16 | **Steps 1 and 1b and Task 24 closed**: scope-keeper's check of `d36a777..df34417` found nothing Medium or higher. Task 24 was built ahead of steps 2 and 3, since it waits on nothing and step 2 waits on B83 | scope-keeper |
 | 2026-12-16 | B83's road table is in `2026-12-16-b83-road-table.md`. Part 2 of Task 7.1 waits on the owner's sight of it | privacy-auditor's trace at `7b75b9a` |
 
 ## Defaults taken in Task 7's closing round
@@ -39,6 +40,8 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | What the hold prints | The existing `READ_ONLY` line, byte for byte | No new sentence |
 | Which roads the hold covers | The CLI's `remember` under a file, and the sweep off a default. `remember --repo` and a hand-run `ingest --file` are not held, and the server refuses them | Sends less; the hand-run roads are the person's own call |
 | Whether step 1b also skips the PUT when the CLI already holds the branch (D133) | No; that stays in Task 17's deferred remainder | Smallest fix as the owner asked |
+| A26's wait for `login` when a reader gains `write` | Stays deferred with Task 8; the hold lifts at the next recall that answers `write`. Before step 1 nothing held that road at all, so no ruling is contradicted | Sends no more than before step 1 |
+| Whether Task 24 joins Task 21's review pass | No: scope-keeper's check closes it, as Task 24's own block names scope-keeper alone | One reviewer fewer; nothing built changes |
 | The reviewers for steps 1 and 1b | privacy-auditor and hook-reviewer as the one pass, privacy-auditor for the fix's diff check | Rule 4: what is sent and stored changed, and a CLI command a hook calls changed |
 
 ## Later-pass list (Low and Info, no round)
@@ -74,6 +77,8 @@ From release steps 1 and 1b (privacy-auditor and hook-reviewer on `d36a777..7b75
 21. Concurrent `record_level` writes can lose one key's update (hook-reviewer Low 1).
 22. The connector's own `remember` is outside any CLI hold (privacy-auditor I1). `renewing_once` can send the client-binding PUT twice after a refusal (I2, the owner's earlier M1).
 23. No test that `levels.json` holds no token, that a refused recall leaves the level unchanged, or an end-to-end plugin test of the sweep hold.
+25. C-340 has no subcase with a `503` status (scope-keeper gap 1).
+26. `levels.json` is keyed by host and repository with no username, so another account on the machine inherits a stored `read` until its first recall; it only sends less (scope-keeper gap 4).
 24. An orphan `.levels.json.*.tmp` can be left behind if a session-start recall is killed mid-write (hook-reviewer Info 4).
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
