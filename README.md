@@ -634,8 +634,8 @@ It means the token this computer holds for that repository lacks a scope the
 call needs. On `semanticly remember` the line ends
 `for a missing scope, so nothing was saved.` The line stands in the place of
 Semantic.ly's own sentence and its link to a tokens page. Where the plugin
-will not request a new token on its own, a second line follows:
-``Run `semanticly login`.``, or ``Run `semanticly login --repo=acme/support`.``
+will not request a new token on its own, the same line goes on, after one
+space, with ``Run `semanticly login`.``, or ``Run `semanticly login --repo=acme/support`.``
 when this computer holds a record of requesting that token. That is the case
 in a Cowork task, in a project that neither a `.semanticly` file nor a
 default ties to the repository, and while the plugin holds back token
