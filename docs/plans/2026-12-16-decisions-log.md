@@ -95,7 +95,7 @@ From Task 7's reviews, rounds 1 to 3:
 10. A lowered `SEMANTICLY_START_CAP` below about 3 s can kill a start run mid-delete (hook-reviewer Info, `33fd268`; not new).
 11. Plan text left stale by the second round: three cells still say Task 7.1's Part 3 is held at A52's default; the status row omits two open owner points; test table row 3 names a test by an older name.
 12. `cli-84`'s list of places should add sites 10 and 11 (scope-keeper Low 4) — for Task 7.1.
-13. The test suites do not all run on Python 3.9 unaided (`datetime.UTC`, `zip(strict=)`, `enterContext`, `sys.stdlib_module_names`, `match`). Release condition: Task 13 needs all three suites green on 3.9.
+13. ~~The test suites do not all run on Python 3.9 unaided (`datetime.UTC`, `zip(strict=)`, `enterContext`, `sys.stdlib_module_names`, `match`). Release condition: Task 13 needs all three suites green on 3.9.~~ Closed by release step 6 at `b7bee5b`.
 
 From scope-keeper's closing check of Task 7 (`33fd268..3b3fa04`):
 
@@ -133,5 +133,13 @@ From step 8 (privacy-auditor's re-read at `3cb3d25` and its check of `d69988a`):
 36. The README's resend bullet names only the one-hour floor as an exception; `signed_out`, a mint wait or stop, the variable, Cowork, a failed delete and a held lock also skip it (it describes more resending, never less).
 37. `INJECTED_ONLY` says "text the app put there" for a prompt of a block the person typed (I1); the README says "first such block" where any unclosed leading block stops (I2); smaller README wording points I3 to I5.
 38. The hook prints no capture line in this release, so the skill's end-of-conversation save is never skipped in a captured Claude Code session (spec-writer, step 8). It is Task 15's.
+
+From step 6 (scope-keeper's check of `b7bee5b`, verdict ready, nothing Medium):
+
+39. On 3.9 `is_stdlib` decides by the files on disk, so on macOS it counts `winreg` and `msvcrt` as outside the standard library. The CLI does not import either by name today, and if it did the test would fail loudly, not pass a bad import (L1).
+40. The 3.9 branch of `is_stdlib` has no test of its own and never runs on 3.15 (L2).
+41. `fakes.enter_context` does not raise the TypeError that 3.11's `enterContext` raises for an object that is not a context manager. Every caller passes a `mock.patch` object (Info).
+
+Step 6 closed on 2026-12-16 at `b7bee5b`. Only test files changed, ten of them under `tests/cli`; the CLI and hooks are untouched. One new skip on 3.9, `test_the_scan_finds_a_match_statement`, because 3.9 cannot parse the sample; on 3.9 the real floor scan's `ast.parse` still catches a `match`. Suites at `e1e44fa`: Python 3.15 cli 716 OK, plugin 432 OK (1 skipped), smoke 16 OK (3 skipped); Python 3.9.6 with no shim cli 716 OK (1 skipped), plugin 432 OK (1 skipped), smoke 16 OK (3 skipped).
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
