@@ -3553,9 +3553,27 @@ class InitMintsThroughTheFloorTests(InitTestCase, SiteAssertions):
         for site, route in self.SITES.items():
             with self.subTest(site=site):
                 self.reset_site_state()
-                plant_lock(Path(os.environ["SEMANTICLY_HOME"]))
-                with mint_deadline(1.0):
-                    mount, code, err = self.run_site(site, SCOPE_403)
+                lock = Path(os.environ["SEMANTICLY_HOME"]) / "mint.lock"
+                plant_lock(lock.parent)
+                # A lock untouched for twice MINT_DEADLINE is taken over as stale, and
+                # the wait is longer than that, so a live holder keeps touching it.
+                done = threading.Event()
+
+                def hold(lock=lock, done=done):
+                    while not done.wait(0.2):
+                        try:
+                            os.utime(lock)
+                        except OSError:
+                            return
+
+                holder = threading.Thread(target=hold, daemon=True)
+                holder.start()
+                try:
+                    with mint_deadline(1.0):
+                        mount, code, err = self.run_site(site, SCOPE_403)
+                finally:
+                    done.set()
+                    holder.join()
                 self.assertNotEqual(code, 0, err)
                 held = [line for line in self.said(err) if line.startswith(f"semanticly: {before}")]
                 self.assertEqual(len(held), 1, err)
@@ -3582,7 +3600,8 @@ class InitMintsThroughTheFloorTests(InitTestCase, SiteAssertions):
                 mount, code, err = self.run_site(site, SCOPE_403, **{"POST /mcp/cli-token": limited})
                 self.assertNotEqual(code, 0, err)
                 self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
-                self.assertIn(f"semanticly: {MINT_LIMITED.format(minutes=2)}", self.said(err), err)
+                # The limit's line is the 429 trailer's second line, printed unprefixed.
+                self.assertIn(MINT_LIMITED.format(minutes=2), err)
                 self.no_floor_line(err)
                 self.assertFalse(self.marker().exists())
                 self.assert_recorded(mount)
