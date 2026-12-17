@@ -29,6 +29,7 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-16 | **Task 21 built** at `09b2532`, tests at `c34108e`, the no-backtracking test pinned at `465325b`. hook-reviewer and privacy-auditor found it clean. Its README row (R-56) landed with step 7 | hook-reviewer, privacy-auditor |
 | 2026-12-16 | **Step 7, the README**, at `5e1f15a`, `e4c4fd8` and `32d4c88`: what this release does, a section that says plainly what a failed upload does, and six README tests re-pinned with R-56 and an upload-failure test added | tester-docs, test-engineer |
 | 2026-12-16 | **Task 7.1 closed**: scope-keeper's check of its six commits found every part's done-check met and nothing Medium or higher | scope-keeper |
+| 2026-12-16 | **Step 8 done**: privacy-auditor's re-read of the release at `3cb3d25` found every standing privacy rule kept except the two the owner deferred knowingly (ruling 15 on the hook roads, A26), and one Medium: the README understated the in-run resend. Fixed at `d69988a` and checked closed. The plan's what-is-sent rows now mark what is deferred, and §8.5 and §1.4 hold the levels hold as built | privacy-auditor, spec-writer |
 
 ## Defaults taken in Task 7's closing round
 
@@ -124,5 +125,13 @@ From Task 7.1 and step 7:
 31. The sweep after a re-mint (road row 4a) ends on a bare refusal with no floor line, where `remember` prints one (trace I4).
 32. `with_login_remedy`'s docstring still says "expiry" only.
 33. The upload-failure README test was not shown red against a README without the section.
+
+From step 8 (privacy-auditor's re-read at `3cb3d25` and its check of `d69988a`):
+
+34. The README says the hour holds for `/semanticly:init`; that run never requests a token at all (L1).
+35. `remember.md` and SKILL.md key "stop, no other repository" to `insufficient_level`; the local hold's READ_ONLY falls under the general relay rule (L3). Naming it there is a model-facing wording change, for the owner.
+36. The README's resend bullet names only the one-hour floor as an exception; `signed_out`, a mint wait or stop, the variable, Cowork, a failed delete and a held lock also skip it (it describes more resending, never less).
+37. `INJECTED_ONLY` says "text the app put there" for a prompt of a block the person typed (I1); the README says "first such block" where any unclosed leading block stops (I2); smaller README wording points I3 to I5.
+38. The hook prints no capture line in this release, so the skill's end-of-conversation save is never skipped in a captured Claude Code session (spec-writer, step 8). It is Task 15's.
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
