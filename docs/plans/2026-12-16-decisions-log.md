@@ -23,6 +23,12 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-16 | Task 24 built: `writer_branch_unavailable` joins `SWEEP_STOP_CODES` (C-340) | `c0de5fc` |
 | 2026-12-16 | **Steps 1 and 1b and Task 24 closed**: scope-keeper's check of `d36a777..df34417` found nothing Medium or higher. Task 24 was built ahead of steps 2 and 3, since it waits on nothing and step 2 waits on B83 | scope-keeper |
 | 2026-12-16 | B83's road table is in `2026-12-16-b83-road-table.md`. Part 2 of Task 7.1 waits on the owner's sight of it | privacy-auditor's trace at `7b75b9a` |
+| 2026-12-16 | **B83 answered**: both lines approved as shown. F1: the build replaces the stored refusal text, not only the printed string, and the tests cover all eight roads where the tokens link could return. F2, F3 and F4 as proposed. The defaults of steps 1, 1b and Task 24 accepted | Owner |
+| 2026-12-16 | **Task 7.1 Parts 1, 2 and 4 built** at `3705a49`, red tests at `09dbe29`, one relay test turned at `8fd2426`. The plugin's line stands in the server's refusal under a keychain token, B82's remedy follows it where no run replaces the token, and a token the run requested gets no remedy. privacy-auditor found it clean | privacy-auditor on `09dbe29..8fd2426` |
+| 2026-12-16 | **Task 7.1 Part 3 (A52) built** at `19d3573`, red tests at `56b60c6`, two gate tests corrected at `84342ea`. privacy-auditor found it clean | privacy-auditor on `56b60c6..84342ea` |
+| 2026-12-16 | **Task 21 built** at `09b2532`, tests at `c34108e`, the no-backtracking test pinned at `465325b`. hook-reviewer and privacy-auditor found it clean. Its README row (R-56) landed with step 7 | hook-reviewer, privacy-auditor |
+| 2026-12-16 | **Step 7, the README**, at `5e1f15a`, `e4c4fd8` and `32d4c88`: what this release does, a section that says plainly what a failed upload does, and six README tests re-pinned with R-56 and an upload-failure test added | tester-docs, test-engineer |
+| 2026-12-16 | **Task 7.1 closed**: scope-keeper's check of its six commits found every part's done-check met and nothing Medium or higher | scope-keeper |
 
 ## Defaults taken in Task 7's closing round
 
@@ -43,6 +49,34 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | A26's wait for `login` when a reader gains `write` | Stays deferred with Task 8; the hold lifts at the next recall that answers `write`. Before step 1 nothing held that road at all, so no ruling is contradicted | Sends no more than before step 1 |
 | Whether Task 24 joins Task 21's review pass | No: scope-keeper's check closes it, as Task 24's own block names scope-keeper alone | One reviewer fewer; nothing built changes |
 | The reviewers for steps 1 and 1b | privacy-auditor and hook-reviewer as the one pass, privacy-auditor for the fix's diff check | Rule 4: what is sent and stored changed, and a CLI command a hook calls changed |
+
+## Defaults taken in Task 7.1, Task 21 and step 7
+
+**A52's tests, by the owner's rule** ("only a test whose purpose is init at a terminal after missing_scope changes; any test of the floor in a hook-started run stays"). R is `tests/cli/test_refused_record.py`, I is `tests/cli/test_init.py`.
+
+| # | Test | Purpose | Before | Now | Status |
+|---|---|---|---|---|---|
+| 1 | I `test_init_in_a_terminal_requests_one_new_token_for_a_listing_refused_missing_scope_inside_the_floor` (was `…_keeps_a_token_refused_missing_scope_within_the_floor_and_says_it_was_refused`) | init at a terminal | Floor line, no mint, exit 1 | One mint, list resent, `.semanticly` written, exit 0 | Turned |
+| 2–4 | R `test_a_branch_list` / `binding` / `provision_call_refused_missing_scope_inside_the_floor_is_sent_again_under_one_new_token` (were `…_writes_the_record_and_sends_nothing_under_the_token_after`) | init at a terminal | Record, no mint, exit 1 | Record before the mint, one mint, resend under the new token, exit 0 | Turned |
+| 5 | R `test_init_held_token_refused_missing_scope_inside_the_floor_is_replaced_and_the_run_prints_no_refusal` (row 6c) | init at a terminal | Plugin's line with remedy, then the floor line | One mint, resend answered, no refusal printed | Turned |
+| 6 | R `test_init_deletes_the_token_and_then_requests_one_new_one_inside_the_floor_when_a_missing_scope_cannot_be_recorded` (the floor-end test, later-pass item 18) | init at a terminal | No mint, unrecorded line with remedy | Delete, then one mint, unrecorded line, the mint's line | Turned |
+| 7 | R `test_init_fail_closed_after_missing_scope_inside_the_floor_prints_the_plugins_line_and_never_the_tokens_page` (row 6g) | init at a terminal | Unrecorded line with remedy, no mint | Plugin's line, unrecorded line, the mint's line, no link | Turned |
+| 8 | R `test_a_token_refused_token_expired_inside_the_floor_is_kept_where_a_missing_scope_would_be_replaced` | Another code keeps the floor | — | Token kept, no mint | New, guard |
+| 9–11 | R `…_under_an_open_signed_out_sends_no_mint…`, `…_whose_mint_lock_another_run_holds_requests_nothing`, `…_whose_mint_the_server_limits_prints_the_limit_and_asks_once` | The gates | — | No mint / MINT_LOCK_HELD / one mint and MINT_LIMITED | New |
+| 12 | R `test_an_ingest_refused_missing_scope_inside_the_floor_keeps_the_token_and_requests_none` | Floor in a hook-started run | — | Token kept, the floor line | New, guard |
+
+Kept unchanged: the start run's and `remember`'s floor tests, P-36, the `token_expired` init tests, every test at age 7200, and the no-terminal `init` test.
+
+| Question | Default taken | Why no stop was needed |
+|---|---|---|
+| The listing's remedy under an open `signed_out` (A52 gate test) | As built: the listing sits outside `remedy_if_held`, so no remedy there | No sentence changes |
+| Line order when A52's mint fails after an unwritable record | The plugin's line, then the unrecorded line, then the mint's own line. Outside the floor the plugin's line also prints first now | Approved bytes; order only. Logged for the later pass |
+| `REPO_TOKEN_REPOS`, an in-memory token-to-repository map that lets `ApiError` set the plugin's line from the start | Kept as a fail-safe for F1. It writes nothing and sends nothing | Sends nothing; covers a site the helper might miss |
+| The `under_held` tag in `renewing_once` | Kept; it is how Part 4 decides at the moment of the refusal | The ruled fix |
+| The relay test under `SEMANTICLY_TOKEN` | Turned to expect the variable's line after `missing_scope`, as B83 rules | Follows the ruling |
+| Two A52 gate tests as first written | Corrected: a live holder keeps the planted lock fresh, and the 429 line is read unprefixed, as every other test reads it | Test faults, not build faults |
+| Task 21's speed test | Widened with deep same-name nesting, so it pins the no-backtracking item | Test only |
+| README facts taken from the plan, not the code: a token lasts 24 hours, and 20 token requests an hour | Kept, as the plan words them | The release is for the owner's own use; the owner sees them at step 9 |
 
 ## Later-pass list (Low and Info, no round)
 
@@ -80,5 +114,15 @@ From release steps 1 and 1b (privacy-auditor and hook-reviewer on `d36a777..7b75
 24. An orphan `.levels.json.*.tmp` can be left behind if a session-start recall is killed mid-write (hook-reviewer Info 4).
 25. C-340 has no subcase with a `503` status (scope-keeper gap 1).
 26. `levels.json` is keyed by host and repository with no username, so another account on the machine inherits a stored `read` until its first recall; it only sends less (scope-keeper gap 4).
+
+From Task 7.1 and step 7:
+
+27. Plan audit rows `cli-84` and `sv-12` and B83's citations are stale (privacy-auditor Lows 1 and 2); the plan sync at Task 7.1's close updates them.
+28. The owner's answer 2 (the remedy after the unrecorded line at `init`'s floor end) lost its only test when A52 turned it; the road remains for `token_expired` at the listing (scope-keeper gap 3).
+29. No A52 test of another run's stored token; it holds by construction (privacy-auditor Low 2 on Part 3).
+30. The fail-closed road outside the floor now also prints the plugin's line before the unrecorded line, which `replace_refused_token`'s docstring does not say (privacy-auditor Low 1 on Part 3).
+31. The sweep after a re-mint (road row 4a) ends on a bare refusal with no floor line, where `remember` prints one (trace I4).
+32. `with_login_remedy`'s docstring still says "expiry" only.
+33. The upload-failure README test was not shown red against a README without the section.
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
