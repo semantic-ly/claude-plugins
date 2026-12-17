@@ -964,6 +964,15 @@ class ReadmeUploadFailureTest(unittest.TestCase):
                           "yet hold. That is the upload at the next compaction, the upload at "
                           "session end, or the background upload at a later session start in "
                           "the same project", self.body)
+        with self.subTest("the one in-run resend is stated, with missing scope"):
+            self.assertIn("Apart from one resend, a hook does not try again in the run that "
+                          "failed. That resend goes only under a `.semanticly` file, after "
+                          "Semantic.ly refuses the token as expired or for a missing scope",
+                          self.body)
+            self.assertNotIn("Apart from one resend after an expired token", self.body)
+        with self.subTest("the sweep stops only once that resend is refused too"):
+            self.assertIn("that happens only once the one resend under a new token is refused "
+                          "too, or when no new token is requested", self.body)
         for phrase in ("you are told", "you are notified", "tells you when capture",
                        "Claude says the upload failed", "Claude tells you"):
             with self.subTest(never_says=phrase):

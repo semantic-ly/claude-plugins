@@ -694,15 +694,20 @@ This is what happens to a failed upload.
   hold. That is the upload at the next compaction, the upload at session end,
   or the background upload at a later session start in the same project, which
   looks at every session whose transcript Claude Code still keeps there. Apart
-  from one resend after an expired token, a hook does not try again in the run
-  that failed.
+  from one resend, a hook does not try again in the run that failed. That
+  resend goes only under a `.semanticly` file, after Semantic.ly refuses the
+  token as expired or for a missing scope: the plugin requests one new token
+  and sends the upload once more under it, unless it requested the old token
+  less than an hour before.
 - Memory entries are not part of the background upload of earlier sessions. A
   failed memory upload waits for the next compaction or the end of a session,
   which sends every kept entry again, and Semantic.ly drops the ones it
   already holds.
 - A refusal that holds for the whole repository stops the background upload of
   earlier sessions at that session, and it sends nothing more in that run.
-  These are a refused or expired token, too low an access level, no branch or
+  For an expired token or a missing scope under a `.semanticly` file, that
+  happens only once the one resend under a new token is refused too, or when
+  no new token is requested. These are a refused or expired token, too low an access level, no branch or
   one still being created, ingest turned off, a queue that is not available, a
   missing scope, an unavailable writer branch, and an HTTP status of 401, 403
   or 503. Any other refusal skips that one session and the run goes on to the
