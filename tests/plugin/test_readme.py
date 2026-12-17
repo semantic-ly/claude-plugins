@@ -341,10 +341,14 @@ class ReadmeModelInvokedCommandsTest(unittest.TestCase):
         with self.subTest("P1b"):
             when = "| Whenever Claude decides to, in a Claude Code conversation |"
             row = next(line for line in self.text.splitlines() if line.startswith(when))
+            cell = row.split(" | ")[1]
+            self.assertIn(
+                f"{recall}, which sends its search text or fact through the CLI, as "
+                '"Commands" below says, and needs `semanticly login`.', cell)
+            # ac-readme-own-run extends the cell with the one condition under which Claude runs it.
             self.assertTrue(
-                row.split(" | ")[1].endswith(
-                    f"{recall}, which sends its search text or fact through the CLI, as "
-                    '"Commands" below says, and needs `semanticly login`.'),
+                cell.endswith("It runs `/semanticly:remember` by itself only where the session "
+                              "shows it the Semantic.ly `remember` tool."),
                 row)
 
         # P2. The heading, its lead and the `/semanticly:recall` row.
@@ -729,19 +733,24 @@ class ReadmeInitWritesOnceSettledTest(unittest.TestCase):
 
 # Task 15.188's 15-readme-mint-row. Question S8's expiry sentence is not in it
 # until S8 names a code, and the S7 sentence comes out once S7's ask holds.
-README_MINT_ROW = (
+README_MINT_ROW_CLAIMS = (
     "| Before an upload from a project whose `.semanticly` file names the repository, by the "
     "plugin's hooks or by `semanticly ingest`, and when `semanticly remember` or "
-    "`/semanticly:remember` writes there | A request for a token for the repository the file "
-    "names, when this computer holds none. Before it goes, the list request, to check that the "
-    "repository is not the default that applies to you. It carries the repository's name. No "
-    "branch request goes with it. A token requested this way may have no branch at first, and "
-    "Semantic.ly then refuses its uploads and facts for want of a branch until you run "
-    "`semanticly init` in that project or bind a branch in the console. Nothing is requested in "
-    "a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`. After Semantic.ly refuses the request, "
-    "except when it asks you to sign in again or to wait, or after your keychain would not store "
-    "a token, nothing is requested until you run `semanticly login --repo` or `semanticly init` "
-    "in your own terminal. | A `.semanticly` file |")
+    "`/semanticly:remember` writes there. Also after Semantic.ly refuses the token this "
+    "computer holds for that repository, on an upload, a fact or a recall | A request for a "
+    "token for the repository the file names, when this computer holds none, or when the plugin "
+    "has deleted the one it held, as this row says below. It carries the repository's name. No "
+    "branch request goes with it.",
+    "Nothing is requested in a Cowork task on a Mac, or under `SEMANTICLY_TOKEN`.",
+    "After Semantic.ly refuses the request, except when it asks you to sign in again or to "
+    "wait, or after your keychain would not store a token, nothing is requested until you run "
+    "`semanticly login --repo` or `semanticly init` in your own terminal.",
+)
+# The old row's sentence about the list request that went before the token request. Task 2.1
+# removed that request from the code, so the README no longer says it.
+README_MINT_ROW_REMOVED = (
+    "Before it goes, the list request, to check that the repository is not the default that "
+    "applies to you.")
 README_MINT_ROW_OPENING = (
     "| Before an upload from a project whose `.semanticly` file names the repository,")
 README_NO_BRANCH_SENTENCE = (
@@ -764,11 +773,17 @@ class ReadmeCaptureMintTest(unittest.TestCase):
     def test_the_no_content_requests_hold_the_mint_row_after_the_default_row(self):
         """R-27. The row is `15-readme-mint-row` byte for byte, right after the default's row."""
 
-        self.assertEqual(self.mint_rows(), [README_MINT_ROW])
+        rows = self.mint_rows()
+        self.assertEqual(len(rows), 1)
+        with self.subTest("old_text_absent"):
+            self.assertNotIn(README_MINT_ROW_REMOVED, rows[0])
+        for claim in README_MINT_ROW_CLAIMS:
+            with self.subTest(claim=claim[:50]):
+                self.assertIn(claim, rows[0])
         defaults = [n for n, line in enumerate(self.lines)
                     if line.startswith(README_DEFAULT_ROW_OPENING)]
         self.assertEqual(len(defaults), 1)
-        self.assertEqual(self.lines[defaults[0] + 1], README_MINT_ROW)
+        self.assertEqual(self.lines[defaults[0] + 1], rows[0])
 
     def test_the_mint_row_says_a_minted_token_has_no_branch_at_first(self):
         """R-28. Holds until question S7's ask holds. Then the sentence goes and this test inverts."""
@@ -787,33 +802,38 @@ README_CLONE_SENDS_PARAGRAPH = (
     "of earlier transcripts at a session start, so the token request can go out\n"
     "as the session opens, before you type anything. Once you can write to that\n"
     "repository, the project's sessions, its earlier transcripts and the project\n"
-    "and feedback entries of Claude Code's memory for it are uploaded there.")
-README_REMEMBER_ROW = (
+    "and feedback entries of Claude Code's memory for it are uploaded there. This\n"
+    "holds when the file names your organization's default too, before\n"
+    "`semanticly login` has shown you that default's statements.")
+README_REMEMBER_ROW_CLAIMS = (
     "| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with "
     "no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` "
-    "file names a repository this computer holds no token for, the list request and a request "
-    "for a token go first, once, as \"Requests with no prompt and no transcript\" says. While "
-    "your branch is still being created, the same write is sent again for up to about 20 "
-    "seconds. | Either, and write access |")
-README_HAND_RUN_ROW = (
-    "| `semanticly recall`, `remember`, `ingest`, `export` or `whoami`, run by hand | What you "
-    "pass on the command line. That is the query for `recall`, the fact and topic for "
-    "`remember`, and the file, transcript or folder you name for `ingest`. `export` and "
-    "`whoami` send no content of yours. With no `--repo` and no `.semanticly` file, the list "
-    "request goes first for `recall`, `remember` and `ingest`. When the nearest `.semanticly` "
-    "file names the repository and this computer holds no token for it, `remember` and "
-    "`ingest` first send the list request and a request for a token, as \"Requests with no "
-    "prompt and no transcript\" says. `whoami` first asks for your sign-in's own details, and "
-    "then sends the list request when no `.semanticly` file applies. | A repository from "
-    "`--repo`, a `.semanticly` file or a default. `export` takes `--repo` or a `.semanticly` "
-    "file alone. `whoami` needs your sign-in alone |")
+    "file names a repository this computer holds no token for, a request for a token goes "
+    "first, once, as \"Requests with no prompt and no transcript\" says. While your branch is "
+    "still being created, the same write is sent again for up to about 20 seconds.",
+)
+README_HAND_RUN_ROW_CLAIMS = (
+    "With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, "
+    "`remember` and `ingest`. When the nearest `.semanticly` file names the repository and this "
+    "computer holds no token for it, `remember` and `ingest` first send a request for a token, "
+    "as \"Requests with no prompt and no transcript\" says.",
+    "`whoami` first asks for your sign-in's own details, and then sends the list request when "
+    "no `.semanticly` file applies.",
+)
 README_READER_BULLET = (
     "- Under a `.semanticly` file, a session start can send one request that asks\n"
     "  how far one earlier session was uploaded. It names that session's id and\n"
     "  carries no transcript text. When this computer holds no token for the\n"
-    "  repository, the list request and a request for a token go first, once, as\n"
-    "  \"Requests with no prompt and no transcript\" says. The server refuses the\n"
-    "  request about the earlier session, and nothing follows.")
+    "  repository, a request for a token goes first, once, as \"Requests with no\n"
+    "  prompt and no transcript\" says. The same request also follows when\n"
+    "  Semantic.ly refuses the token this computer holds for the repository, on\n"
+    "  that request or on a recall, as that section's row for a `.semanticly` file\n"
+    "  says. The server refuses the request about the earlier session, and\n"
+    "  nothing follows. Once a recall has answered that you only read the\n"
+    "  repository, this computer sends no such request there, as \"If you only read\n"
+    "  a repository\" says.")
+# What the README said while the code still sent the list request ahead of a token request.
+OLD_LIST_AND_TOKEN = "the list request and a request for a token"
 README_NO_DEFAULT_SENTENCE = (
     "With no default, a\n"
     "   project with no `.semanticly` file needs this step before anything is\n"
@@ -852,23 +872,39 @@ class ReadmeClonedProjectTest(unittest.TestCase):
         """R-29. The paragraph names the session-start request and the memory upload."""
 
         self.assertEqual(paragraphs(self.sends).count(README_CLONE_SENDS_PARAGRAPH), 1)
+        with self.subTest("old_text_absent"):
+            self.assertNotIn(OLD_LIST_AND_TOKEN, flat(self.sends))
 
     def test_the_remember_row_says_a_token_request_goes_first_under_a_cloned_file(self):
         """R-30. The `/semanticly:remember` row of the commands table, byte for byte."""
 
-        self.assertEqual(self.command_rows("| `/semanticly:remember` |"), [README_REMEMBER_ROW])
+        rows = self.command_rows("| `/semanticly:remember` |")
+        self.assertEqual(len(rows), 1)
+        with self.subTest("old_text_absent"):
+            self.assertNotIn(OLD_LIST_AND_TOKEN, rows[0])
+        for claim in README_REMEMBER_ROW_CLAIMS:
+            with self.subTest(claim=claim[:50]):
+                self.assertIn(claim, rows[0])
 
     def test_the_hand_run_row_says_remember_and_ingest_request_a_token_first(self):
         """R-31. The row for commands run by hand, byte for byte."""
 
-        self.assertEqual(self.command_rows("| `semanticly recall`, `remember`,"),
-                         [README_HAND_RUN_ROW])
+        rows = self.command_rows("| `semanticly recall`, `remember`,")
+        self.assertEqual(len(rows), 1)
+        with self.subTest("old_text_absent"):
+            self.assertNotIn(OLD_LIST_AND_TOKEN, rows[0])
+        for claim in README_HAND_RUN_ROW_CLAIMS:
+            with self.subTest(claim=claim[:50]):
+                self.assertIn(claim, rows[0])
 
     def test_the_reader_section_says_a_token_request_goes_before_the_refused_one(self):
         """R-32. The `.semanticly` bullet for a reader, byte for byte."""
 
         reader = section(self.text, "### When you can read the repository and cannot write to it")
-        self.assertEqual(bullet(reader, "- Under a `.semanticly` file,"), README_READER_BULLET)
+        found = bullet(reader, "- Under a `.semanticly` file,")
+        with self.subTest("old_text_absent"):
+            self.assertNotIn(OLD_LIST_AND_TOKEN, flat(found))
+        self.assertEqual(found, README_READER_BULLET)
 
     def test_the_init_step_says_a_project_with_no_file_needs_it_under_no_default(self):
         """R-33. Step 4's sentence for a project with no `.semanticly` file, byte for byte."""
@@ -879,6 +915,59 @@ class ReadmeClonedProjectTest(unittest.TestCase):
         """R-34. Step 4's cloned-project paragraph, byte for byte."""
 
         self.assertEqual(paragraphs(self.step).count(README_CLONE_STEP_PARAGRAPH), 1)
+
+
+# ac-readme-prompt-row-after, as the prompt row of "Requests that carry your text" says it.
+README_PROMPT_ROW_CLAIMS = (
+    "The plugin first removes every block of the form `<name>\u2026</name>` that the prompt "
+    "begins with, and the blank space around it",
+    "so a block of that form that you typed at the very start is removed too.",
+    "It sends nothing for a prompt that holds nothing else, or whose first such block never "
+    "closes.",
+    "What is left is cut to its first 2,000 characters when it is longer.",
+)
+
+
+class ReadmePromptRowTest(unittest.TestCase):
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+
+    def test_the_readme_says_what_is_removed_from_a_prompt(self):
+        """R-56. Leading blocks go, a typed one too, a prompt of blocks sends nothing, the cut is last."""
+
+        rows = [line for line in self.text.splitlines() if line.startswith("| Every prompt you submit |")]
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        for claim in README_PROMPT_ROW_CLAIMS:
+            with self.subTest(claim=claim[:50]):
+                self.assertIn(claim, row)
+        with self.subTest("the cut comes after the removal"):
+            self.assertLess(row.index("removes every block"), row.index("cut to its first 2,000"))
+            self.assertLess(row.index("never closes"), row.index("cut to its first 2,000"))
+        with self.subTest("old_text_absent"):
+            self.assertNotIn("The text of the prompt, as a search query, cut to", row)
+
+
+class ReadmeUploadFailureTest(unittest.TestCase):
+    def setUp(self):
+        self.text = README.read_text(encoding="utf-8")
+        self.body = flat(section(self.text, "### When an upload fails"))
+
+    def test_the_readme_says_a_failed_upload_is_not_reported_and_is_sent_again_later(self):
+        """Nothing tells the person in the session, a later upload or the sweep sends again, and no promise to tell."""
+
+        with self.subTest("nothing tells you in the session"):
+            self.assertIn("nothing tells you in the session that a background upload failed. "
+                          "Claude does not mention it.", self.body)
+        with self.subTest("a later upload or the sweep sends again"):
+            self.assertIn("The next upload of that session sends again what Semantic.ly does not "
+                          "yet hold. That is the upload at the next compaction, the upload at "
+                          "session end, or the background upload at a later session start in "
+                          "the same project", self.body)
+        for phrase in ("you are told", "you are notified", "tells you when capture",
+                       "Claude says the upload failed", "Claude tells you"):
+            with self.subTest(never_says=phrase):
+                self.assertNotIn(phrase, self.body)
 
 
 if __name__ == "__main__":
