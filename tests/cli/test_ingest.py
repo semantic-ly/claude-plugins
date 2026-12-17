@@ -3967,7 +3967,7 @@ class CaptureTokenStepOneTests(CaptureMintTestCase):
 
         for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
                             ("wincred_read", read)):
-            self.enterContext(unittest.mock.patch.object(cli, name, value))
+            fakes.enter_context(self, unittest.mock.patch.object(cli, name, value))
         self.record_level(mount)
         code, _, err = self.ingest_transcript()
         self.assertNotEqual(code, 0, err)
@@ -4048,7 +4048,7 @@ class WindowsExpiryDeleteTests(CaptureMintTestCase):
         for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
                             ("wincred_read", store.get), ("wincred_write", write),
                             ("wincred_delete", delete)):
-            self.enterContext(unittest.mock.patch.object(cli, name, value))
+            fakes.enter_context(self, unittest.mock.patch.object(cli, name, value))
         self.record_level(mount)
         started = time.monotonic()
         with mint_deadline(2.0), expiry_codes(EXPIRED_CODE):

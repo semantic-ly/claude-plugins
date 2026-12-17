@@ -2197,7 +2197,7 @@ class StartRunBoundTests(ResolveRepoTestCase):
                     mount = self.start_mount({"list_repos": fakes.stalled(
                         fakes.repos_answer(ROWS, ORG_DEFAULT))})
                     origin = mount.url
-                    self.enterContext(mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3))
+                    fakes.enter_context(self, mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3))
                 elif name == "a refused redirect":
                     mount = self.start_mount({"initialize": fakes.http_answer(
                         302, None, {"Location": "http://elsewhere.invalid/mcp"})})
@@ -2573,7 +2573,7 @@ class WindowsKeychainBoundTests(ResolveRepoTestCase):
 
         for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
                             ("wincred_read", read), ("wincred_write", write)):
-            self.enterContext(mock.patch.object(cli, name, value))
+            fakes.enter_context(self, mock.patch.object(cli, name, value))
         return store
 
     def test_a_credential_manager_read_that_hangs_ends_the_start_run_at_the_deadline(self):
@@ -2711,7 +2711,7 @@ class StartRunRefusedReadTests(ResolveRepoTestCase):
 
         for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
                             ("wincred_read", read), ("wincred_write", write)):
-            self.enterContext(mock.patch.object(cli, name, value))
+            fakes.enter_context(self, mock.patch.object(cli, name, value))
         self.assert_refused_start(mount, "h1-wincred", "unanswered")
         self.assertEqual(store[target(REPO)], REPO_SECRET)
 

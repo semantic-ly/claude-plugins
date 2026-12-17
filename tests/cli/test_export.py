@@ -97,7 +97,8 @@ class ExportTests(CliTestCase):
         self.assertEqual(code, 0, err)
         served = [row["id"] for row in PAGE_ONE + PAGE_TWO]
         positions = [out.index(row["body"]) for row in PAGE_ONE + PAGE_TWO]
-        rendered = [display for _, display in sorted(zip(positions, served, strict=True))]
+        self.assertEqual(len(positions), len(served))
+        rendered = [display for _, display in sorted(zip(positions, served))]
         self.assertEqual(rendered, list(reversed(served)))
 
     def test_the_export_carries_no_clock(self):

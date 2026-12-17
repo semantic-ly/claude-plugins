@@ -26,7 +26,7 @@ import time
 import unittest
 import urllib.parse
 import webbrowser
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -464,7 +464,7 @@ class LoginWithRepoTests(LoginTestCase):
 
         self.assertEqual(code, 0, err)
         [binding] = self.requests_to(mount, "PUT", BINDING_PATH)
-        self.assertEqual(binding["body"], {"branch": branch_rows(datetime.now(UTC))[0]["name"]})
+        self.assertEqual(binding["body"], {"branch": branch_rows(datetime.now(timezone.utc))[0]["name"]})
 
     def test_a_reader_is_told_and_nothing_is_bound(self):
         """Drives `login_repo`'s arm for `403 insufficient_level` on the listing."""
@@ -980,7 +980,7 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
     def test_login_records_the_default_as_announced_right_after_the_statements(self):
         """Drives `mark_announced` through `cmd_login` in a terminal."""
 
-        before = datetime.now(UTC).replace(microsecond=0)
+        before = datetime.now(timezone.utc).replace(microsecond=0)
         self.default_mount()
 
         code, _, err = self.run_tty(["login"])
@@ -999,9 +999,9 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         entry = self.announced()["announced"][self.key()]
         self.assertEqual(set(entry), {"at", "statements", "variant"})
         self.assertEqual((entry["statements"], entry["variant"]), (1, "write"))
-        at = datetime.strptime(entry["at"], ANNOUNCED_AT).replace(tzinfo=UTC)
+        at = datetime.strptime(entry["at"], ANNOUNCED_AT).replace(tzinfo=timezone.utc)
         self.assertGreaterEqual(at, before)
-        self.assertLessEqual(at, datetime.now(UTC) + timedelta(seconds=1))
+        self.assertLessEqual(at, datetime.now(timezone.utc) + timedelta(seconds=1))
 
     def test_login_without_a_terminal_prints_the_statements_and_records_nothing(self):
         """Drives `cmd_login`'s step 2a with no TTY, then with SEMANTICLY_TOKEN set on a TTY."""

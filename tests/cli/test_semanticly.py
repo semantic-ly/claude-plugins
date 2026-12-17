@@ -51,6 +51,24 @@ def load_cli():
 cli = load_cli()
 
 
+def is_stdlib(name):
+    """Whether a top-level module is the standard library's.
+
+    `sys.stdlib_module_names` is 3.10+. On 3.9 a root counts as standard when it
+    is built in or sits in the interpreter's own library directories, not in
+    site-packages.
+    """
+
+    if hasattr(sys, "stdlib_module_names"):
+        return name in sys.stdlib_module_names
+    import sysconfig
+    from importlib.machinery import PathFinder
+
+    paths = [sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"]]
+    paths += [str(Path(path) / "lib-dynload") for path in paths]
+    return name in sys.builtin_module_names or PathFinder.find_spec(name, paths) is not None
+
+
 # --- a stand-in for `/v1` -----------------------------------------------------
 
 
@@ -199,7 +217,7 @@ class SourceTests(unittest.TestCase):
                 roots.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 roots.add(node.module.split(".")[0])
-        outside = sorted(roots - set(sys.stdlib_module_names) - {"__future__"})
+        outside = sorted(name for name in roots - {"__future__"} if not is_stdlib(name))
         self.assertEqual(outside, [], f"third-party imports: {outside}")
 
     def test_the_help_text_makes_no_promise_the_route_does_not_earn(self):

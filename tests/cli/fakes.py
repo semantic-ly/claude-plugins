@@ -226,6 +226,14 @@ main()
 '''
 
 
+def enter_context(test, manager):
+    """`TestCase.enterContext` for Python 3.9, which lacks it (added in 3.11)."""
+
+    result = manager.__enter__()
+    test.addCleanup(manager.__exit__, None, None, None)
+    return result
+
+
 class KeychainShim:
     """A directory holding fake keychain tools, and what they recorded."""
 

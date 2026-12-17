@@ -146,13 +146,18 @@ class PythonFloor(unittest.TestCase):
         newer = ("from datetime import UTC\n"
                  "import tomllib\n"
                  "x = zip([1], [2], strict=True)\n"
-                 "y = isinstance(1, int | str)\n"
-                 "match x:\n    case _:\n        pass\n")
-        self.assertEqual(len(violations(newer)), 5, violations(newer))
+                 "y = isinstance(1, int | str)\n")
+        self.assertEqual(len(violations(newer)), 4, violations(newer))
         allowed = ("from __future__ import annotations\n"
                    "def f(a: int | None) -> str | None:\n    return None\n"
                    "flags = 1 | 2\n")
         self.assertEqual(violations(allowed), [])
+
+    @unittest.skipUnless(hasattr(ast, "Match"),
+                         "Python 3.9 cannot parse a match statement, so the scan has none to find")
+    def test_the_scan_finds_a_match_statement(self):
+        newer = "match 1:\n    case _:\n        pass\n"
+        self.assertEqual(len(violations(newer)), 1, violations(newer))
 
     def test_the_cli_and_hooks_use_nothing_newer_than_the_floor(self):
         for label, source in sources().items():

@@ -17,7 +17,7 @@ import os
 import sys
 import time
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import contract
@@ -76,7 +76,7 @@ REPOS = {"repos": [
 def stamp(when: datetime) -> str:
     """`when` as the route writes it, RFC 3339 in UTC."""
 
-    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def branch_rows(now: datetime) -> list[dict]:
@@ -183,7 +183,7 @@ class InitTestCase(CliTestCase):
                 "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
                 "username": "tester"}),
             f"GET {BRANCHES_PATH}": fakes.http_answer(
-                200, {"branches": branch_rows(datetime.now(UTC))}),
+                200, {"branches": branch_rows(datetime.now(timezone.utc))}),
             f"PUT {BINDING_PATH}": bound_answer("agents/tester/claude-code"),
             f"PUT {CLIENT_BINDING_PATH}": bound_answer("agents/tester/claude-code"),
             **overrides,
@@ -280,12 +280,12 @@ class BranchListTests(InitTestCase):
     def test_the_rows_print_in_the_routes_order_with_their_mono_lines(self):
         """Drives `print_branch_list` over every mono form and `bound`."""
 
-        now = datetime(2026, 11, 7, 12, 0, tzinfo=UTC)
+        now = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
         lines = self.render(branch_rows(now), now).splitlines()
         self.assertEqual(lines[1:], EXPECTED_ROWS)
 
     def test_the_guidance_sentence_comes_first_byte_for_byte(self):
-        now = datetime(2026, 11, 7, 12, 0, tzinfo=UTC)
+        now = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
         self.assertEqual(cli.GUIDANCE, GUIDANCE)
         self.assertEqual(self.render(branch_rows(now), now).splitlines()[0], GUIDANCE)
         self.assertEqual(self.render([], now), GUIDANCE + "\n",
@@ -294,7 +294,7 @@ class BranchListTests(InitTestCase):
     def test_a_non_numeric_sharing_count_prints_no_sharing_clause(self):
         """Drives `mono_line` → `sharing_phrase` over a count the route never sends."""
 
-        now = datetime(2026, 11, 7, 12, 0, tzinfo=UTC)
+        now = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
         rows = [{"name": "agents/x/odd", "bound_connections": "many",
                  "last_write_at": stamp(now - timedelta(hours=3, minutes=1))}]
         self.assertEqual(self.render(rows, now).splitlines()[1:],
@@ -434,7 +434,7 @@ class InteractiveInitTests(InitTestCase):
 
         expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
                                                     "message": "The token has expired."}})
-        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
         mount = self.mount(**{f"GET {BRANCHES_PATH}": [expired, branches]})
         self.sign_in(repo_token=False)
         cli.keychain_set("acme/support", OLD_SECRET)
@@ -496,7 +496,7 @@ class InteractiveInitTests(InitTestCase):
 
         refused = fakes.http_answer(403, {"error": {"code": "missing_scope",
                                                      "message": "This token lacks the `write` scope."}})
-        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
         mount = self.mount(**{f"GET {BRANCHES_PATH}": [refused, branches]})
         self.sign_in(repo_token=False)
         cli.keychain_set("acme/support", OLD_SECRET)
@@ -556,7 +556,7 @@ class InteractiveInitTests(InitTestCase):
                 self.marker().unlink(missing_ok=True)
                 if name.startswith("a file"):
                     self.marker().write_text("acme/support\n", encoding="utf-8")
-                branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+                branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
                 mount = self.mount(**{f"GET {BRANCHES_PATH}": [self.expired_answer(), branches]})
                 self.sign_in(repo_token=False)
                 cli.keychain_set("acme/support", OLD_SECRET)
@@ -792,7 +792,7 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual(code, cli.EXIT_USAGE, "a number past the route's rows is refused")
         numbered = [line.split(". ", 1)[1] for line in out.splitlines()
                     if line.startswith("  ") and line.strip()[:1].isdigit()]
-        self.assertEqual(numbered, [row["name"] for row in branch_rows(datetime.now(UTC))])
+        self.assertEqual(numbered, [row["name"] for row in branch_rows(datetime.now(timezone.utc))])
         self.assertNotIn("main", numbered)
         self.assertNotIn("agents/system/", out)
         self.assertEqual(self.puts(mount), [])
@@ -899,7 +899,7 @@ class ReaderInitTests(InitTestCase):
             "level": "read", "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
             "username": "tester"})
         # The route is served so that a branch request shows in `sent`, not as a missing route.
-        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
         return self.mount(**{"POST /mcp/cli-token": mint,
                              "GET /v1/repos/acme/docs/branches": branches, **overrides})
 

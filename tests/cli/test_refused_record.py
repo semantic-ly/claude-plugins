@@ -26,7 +26,7 @@ import unittest.mock
 import subprocess
 import types
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import contract
@@ -2827,7 +2827,7 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
         """
 
         mount, on_disk = self.outside_the_floor_run({
-            f"GET {BRANCHES_PATH}": [SCOPE_403, fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})]}, age=60)
+            f"GET {BRANCHES_PATH}": [SCOPE_403, fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})]}, age=60)
         code, _, err = self.run_tty(["init", "--repo", REPO], typed="1\n")
         self.assertEqual(code, 0, err)
         self.assert_replaced_once(mount, on_disk, BRANCHES_PATH)
@@ -3034,7 +3034,7 @@ class InitScopeRefusalTests(InitTestCase, AfterAScopeRefusal):
             on_disk.append(self.refusal_file(mount, docs).exists())
             return minted(REPO_SECRET, ["read", "write"], "write")
 
-        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(UTC))})
+        branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
         mount = self.mount(**{
             "list_repos": listing,
             "POST /mcp/cli-token": [minted(READER_SECRET, ["read"], "read"), writer_mint],
