@@ -6047,7 +6047,9 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
     Only the listing takes the arm for a `token_expired` refusal. After the
     listing, a `token_expired` is recorded and relayed as it was before this
     round, with no mint and no floor's line (`test_init` and `test_login`'s
-    G-q pin that). `missing_scope` takes the arm at every call.
+    G-q pin that). `missing_scope` takes the arm at every call, and takes it
+    through the floor (A52): `init` runs at a terminal alone, so the one new
+    token is requested whatever the floor says, under every other gate.
 
     Where a record cannot be written the token is deleted as the arm deletes it
     (`end_record_site`, statement 147). The run then requests none, writes no
@@ -6068,7 +6070,8 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
         if refusal.code == "token_expired" and not listing:
             end_record_site(cfg, repo, refusal, remedy=held is not None and cfg.token == held)
             raise
-        replace_refused_token(cfg, repo, held, refusal)
+        replace_refused_token(cfg, repo, held, refusal,
+                              through_floor=refusal.code == "missing_scope")
     try:
         return send()
     except ApiError as again:
@@ -6083,7 +6086,8 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
         raise
 
 
-def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: ApiError) -> None:
+def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: ApiError,
+                          *, through_floor: bool = False) -> None:
     """Take one new token for `repo` or raise `refusal` with its gate's line.
 
     The caller has recorded `refusal`. A token this run requested is kept, as
@@ -6100,6 +6104,13 @@ def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: Api
     line. Outside every gate the delete comes first and then the one mint, and
     a mint that fails is preceded by the line the delete earns. Where the delete
     does not take the site ends as it does with a record.
+
+    With `through_floor` (A52, `init` at a terminal after a `missing_scope`) the
+    floor does not hold the new token back, and no floor's line is said. The
+    other gates stand: a token this run requested, an open `signed_out`, the
+    mint lock, the server's cap and another run's stored token. Where the record
+    could not be written, the token is deleted and the one mint is still sent. A mint
+    that fails then follows the refusal's own line, the unrecorded line and its own.
     """
 
     if held is None or cfg.token != held:
@@ -6109,7 +6120,7 @@ def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: Api
         raise refusal
     lead = None
     if cfg.unrecorded:
-        floor = floor_line(cfg, repo, refusal.code)
+        floor = None if through_floor else floor_line(cfg, repo, refusal.code)
         if floor:
             # A token held before the run: statement 147 adds statement 95's remedy where
             # no run replaces it (the owner's ruling of 2026-12-16).
@@ -6118,13 +6129,19 @@ def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: Api
             end_record_site(cfg, repo, refusal, MINT_SIGNED_OUT.format(repo=repo))
         lead = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
     cfg.token = token_for(cfg, None)
-    if signed_out_open(cfg) and not floor_line(cfg, repo, refusal.code):
+    if signed_out_open(cfg) and (through_floor or not floor_line(cfg, repo, refusal.code)):
         refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
         raise refusal
     try:
-        cfg.token = mint_repo_token(cfg, repo, before=held, refused=refusal)
+        cfg.token = mint_repo_token(cfg, repo, before=held,
+                                    refused=None if through_floor else refusal)
     except CliError:
         if lead:
+            if through_floor:
+                # The refusal's stored text is the plugin's line (`ac-cli-scope-refused`), so the
+                # server's sentence and its link are not said. The mint's own refusal follows.
+                refusal.drop_remedy()
+                print(f"semanticly: {refusal}", file=sys.stderr)
             print(lead, file=sys.stderr)
         raise
 
