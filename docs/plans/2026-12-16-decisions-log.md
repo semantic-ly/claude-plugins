@@ -30,6 +30,11 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-16 | **Step 7, the README**, at `5e1f15a`, `e4c4fd8` and `32d4c88`: what this release does, a section that says plainly what a failed upload does, and six README tests re-pinned with R-56 and an upload-failure test added | tester-docs, test-engineer |
 | 2026-12-16 | **Task 7.1 closed**: scope-keeper's check of its six commits found every part's done-check met and nothing Medium or higher | scope-keeper |
 | 2026-12-16 | **Step 8 done**: privacy-auditor's re-read of the release at `3cb3d25` found every standing privacy rule kept except the two the owner deferred knowingly (ruling 15 on the hook roads, A26), and one Medium: the README understated the in-run resend. Fixed at `d69988a` and checked closed. The plan's what-is-sent rows now mark what is deferred, and §8.5 and §1.4 hold the levels hold as built | privacy-auditor, spec-writer |
+| 2026-12-18 | **D158 answered**: all three gates in Task 13's done-check are set aside for this release, which is for the owner's own use: the README tests R-35 to R-69, which are not written; the 2026-12-12 rule that no version ships Task 6 without Task 8; and the deferred Tasks 6.3, 22 and 25 and Task 23's re-showing. spec-writer rewrites Task 13's done-check to name the tests that exist and each gate set aside | Owner, D158 item 1 |
+| 2026-12-18 | The README and the release notes say at the top that this version is not for testers. They name what returns before any tester installs it: Tasks 14 and 15 (telling the person when capture fails), Task 8 (the server's notice and the wait for login), and the three gates above | Owner, D158 item 2 |
+| 2026-12-18 | The §10 server waits are met. On 2026-12-15 both were confirmed live on production: PUT …/client-binding accepted `"replace": true` with 200 (server Task 1.4), and a `no_such_ref` message came back cleaned (server Task 2.0) | Owner, D158 item 3 |
+| 2026-12-18 | "Tokens last 24 hours" and "20 token requests an hour" are taken from the server's PR #95 as described to the owner, not re-checked | Owner, D158 item 4 |
+| 2026-12-18 | Step 9: the version moves to 0.2.0 (`794cb76`) and is released. After the release, work stops, and no deferred task starts | Owner, D158 item 5 |
 
 ## Defaults taken in Task 7's closing round
 
@@ -77,7 +82,7 @@ Kept unchanged: the start run's and `remember`'s floor tests, P-36, the `token_e
 | The relay test under `SEMANTICLY_TOKEN` | Turned to expect the variable's line after `missing_scope`, as B83 rules | Follows the ruling |
 | Two A52 gate tests as first written | Corrected: a live holder keeps the planted lock fresh, and the 429 line is read unprefixed, as every other test reads it | Test faults, not build faults |
 | Task 21's speed test | Widened with deep same-name nesting, so it pins the no-backtracking item | Test only |
-| README facts taken from the plan, not the code: a token lasts 24 hours, and 20 token requests an hour | Kept, as the plan words them | The release is for the owner's own use; the owner sees them at step 9 |
+| README facts taken from the plan, not the code: a token lasts 24 hours, and 20 token requests an hour | Kept, as the plan words them. **Settled 2026-12-18:** both are taken from the server's PR #95 as it was described to the owner, and were not re-checked against the server | The release is for the owner's own use; the owner saw them at step 9 |
 
 ## Later-pass list (Low and Info, no round)
 

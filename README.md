@@ -1,5 +1,22 @@
 # Semantic.ly for Claude
 
+> **Version 0.2.0 is not for testers.** It is for the owner's own use. Before
+> any tester installs it, this work returns:
+>
+> - Telling you in the session when a capture upload fails (Tasks 14 and 15).
+> - The server's notice about a branch still being created, and the wait for
+>   you to run `semanticly login` (Task 8).
+> - Tests that guard each README sentence (R-35 to R-69, not yet written).
+> - The owner's rule of 2026-12-12 that no version ships the skill's changes
+>   (Task 6) without Task 8.
+> - The skill's wait for a branch that is still being created (Task 6.3).
+> - The first-session line under a `.semanticly` file (Task 22).
+> - The sentence `login` shows again to a person who saw the old one
+>   (Task 23).
+> - The notice for a refused token that cannot be deleted (Task 25).
+>
+> Nothing in the list is described below as something the plugin does.
+
 Semantic.ly is a memory store for AI agents. This plugin connects Claude to a
 Semantic.ly repository, so facts your team has recorded are recalled into each
 session and new facts are extracted from your sessions.
