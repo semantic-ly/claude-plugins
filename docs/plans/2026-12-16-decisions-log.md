@@ -152,5 +152,7 @@ From step 9 (scope-keeper's check of `8ae667a..4a0ebfd`):
 
 42. The six README tests re-pinned at step 7 are given in Task 13's done-check as a count, not by name (L1).
 43. Nothing pins the README's top note and the release notes' top note to stay identical (Info).
+44. The plan's §10 bullet (about line 6127) still names only the re-showing of Task 23, where gate 3 now sets aside the whole task (L, fix-round check).
+45. The release notes' reader bullet starts the hold at a recall's answer; `init` also records the level, so the hold starts earlier than it says (Info). A line break falls mid-sentence in the `replace` bullet (Info).
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
