@@ -4,15 +4,17 @@
 > any tester installs it, this work returns:
 >
 > - Telling you in the session when a capture upload fails (Tasks 14 and 15).
-> - The server's notice about a branch still being created, and the wait for
->   you to run `semanticly login` (Task 8).
+> - The server's notice about a branch still being created, and, when your
+>   access to a repository rises to write, the wait until `semanticly login`
+>   has shown you the change (Task 8).
 > - Tests that guard each README sentence (R-35 to R-69, not yet written).
 > - The owner's rule of 2026-12-12 that no version ships the skill's changes
 >   (Task 6) without Task 8.
-> - The skill's wait for a branch that is still being created (Task 6.3).
+> - The skill's line for a branch still being created when the result shows
+>   no number, or when the model cannot wait (Task 6.3).
 > - The first-session line under a `.semanticly` file (Task 22).
-> - The sentence `login` shows again to a person who saw the old one
->   (Task 23).
+> - A new sentence from `login` on a project's `.semanticly` file, and a
+>   session start that shows it once (Task 23).
 > - The notice for a refused token that cannot be deleted (Task 25).
 >
 > Nothing in the list is described below as something the plugin does.

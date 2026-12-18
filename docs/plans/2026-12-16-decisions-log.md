@@ -35,6 +35,7 @@ The owner's working rules of 2026-12-16 replace per-ruling plan passes with this
 | 2026-12-18 | The §10 server waits are met. On 2026-12-15 both were confirmed live on production: PUT …/client-binding accepted `"replace": true` with 200 (server Task 1.4), and a `no_such_ref` message came back cleaned (server Task 2.0) | Owner, D158 item 3 |
 | 2026-12-18 | "Tokens last 24 hours" and "20 token requests an hour" are taken from the server's PR #95 as described to the owner, not re-checked | Owner, D158 item 4 |
 | 2026-12-18 | Step 9: the version moves to 0.2.0 (`794cb76`) and is released. After the release, work stops, and no deferred task starts | Owner, D158 item 5 |
+| 2026-12-18 | Step 9's fix round (scope-keeper's check of `8ae667a..4a0ebfd`): M1, the whole of Task 23 is set aside, since none of it is built, and the notes name its sentence and its re-showing; M2, the release notes state the reader hold exactly (`remember` and the background upload under a file once a recall answered `read`; `remember --repo` and `ingest --file` not held). The Lows on the same bullets were fixed in the same edit: L2 Task 6.3's wording, L3 Task 8's wait named as the one for a rise to write, L4 `login` also sends `"replace": true`. Defaults taken on scope-keeper's questions: Task 23 set aside whole; no prerelease flag, so `releases/latest` serves 0.2.0 for the notes' update steps; Task 5 stays folded into step 8's re-read | scope-keeper; coordinator's defaults |
 
 ## Defaults taken in Task 7's closing round
 
@@ -146,5 +147,10 @@ From step 6 (scope-keeper's check of `b7bee5b`, verdict ready, nothing Medium):
 41. `fakes.enter_context` does not raise the TypeError that 3.11's `enterContext` raises for an object that is not a context manager. Every caller passes a `mock.patch` object (Info).
 
 Step 6 closed on 2026-12-16 at `b7bee5b`. Only test files changed, ten of them under `tests/cli`; the CLI and hooks are untouched. One new skip on 3.9, `test_the_scan_finds_a_match_statement`, because 3.9 cannot parse the sample; on 3.9 the real floor scan's `ast.parse` still catches a `match`. Suites at `e1e44fa`: Python 3.15 cli 716 OK, plugin 432 OK (1 skipped), smoke 16 OK (3 skipped); Python 3.9.6 with no shim cli 716 OK (1 skipped), plugin 432 OK (1 skipped), smoke 16 OK (3 skipped).
+
+From step 9 (scope-keeper's check of `8ae667a..4a0ebfd`):
+
+42. The six README tests re-pinned at step 7 are given in Task 13's done-check as a count, not by name (L1).
+43. Nothing pins the README's top note and the release notes' top note to stay identical (Info).
 
 From Task 4.1's closure (`ef917e8`): its seven-item list stands in the plan's Task 4.1 block.
