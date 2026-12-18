@@ -687,7 +687,7 @@ LOGIN_TIMEOUT = 300.0
 CLAUDE_CODE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
 
 # The CLI's own version, reported to the mount as `clientInfo.version`.
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 # The MCP revision the CLI speaks, and the two framings it reads.
 MCP_PROTOCOL_VERSION = "2025-06-18"
