@@ -18,8 +18,11 @@ from test_ingest import (
     EXPIRED_CODE,
     MINT,
     OLD_SECRET,
+    TOKEN_REPLACED_LINE,
     CaptureMintTestCase,
+    ExpiryRoadTestCase,
     expiry_codes,
+    floor_lines,
     mint_deadline,
 )
 from test_mcp_client import McpTestCase
@@ -292,7 +295,7 @@ class RememberMintTests(CaptureMintTestCase):
         mount = self.start({"remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
         code, out, err = self.remember()
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sequence(mount), ["list_repos", "mint", "remember"])
+        self.assertEqual(self.sequence(mount), ["mint", "remember"])
         [mint] = self.mints(mount)
         self.assertEqual(mint["body"], {"repo": REPO})
         self.assertEqual(self.bearers(mount, "remember"), [f"Bearer {REPO_SECRET}"])
@@ -308,7 +311,7 @@ class RememberMintTests(CaptureMintTestCase):
         self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
         self.assertEqual(self.said(err), [
             f"semanticly: {contract.MINT_NOT_STORED_REMEMBER.format(repo=REPO)}"])
-        self.assertEqual(self.sequence(mount), ["list_repos", "mint"])
+        self.assertEqual(self.sequence(mount), ["mint"])
         self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
         self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
 
@@ -348,9 +351,9 @@ class RememberMintTests(CaptureMintTestCase):
         with expiry_codes(EXPIRED_CODE):
             code, out, err = self.remember()
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)])
+        self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)])
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
-        self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])
+        self.assertEqual(self.sequence(mount), ["remember", "mint", "remember"])
         self.assertEqual(self.bearers(mount, "remember"),
                          [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
         refused, resent = (c["arguments"] for c in self.tool_calls(mount)
@@ -366,8 +369,114 @@ class RememberMintTests(CaptureMintTestCase):
         with expiry_codes(EXPIRED_CODE):
             code, out, err = self.remember()
         self.assertEqual((code, out), (cli.EXIT_API, ""))
-        self.assertIn(EXPIRED_CODE, err)
-        self.assertEqual(err.count(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), 1)
+        said = self.said(err)
+        self.assertEqual(len(said), 3, err)
+        self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
+        self.assertEqual(said[1], TOKEN_REPLACED_LINE.format(repo=REPO))
+        self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(len(self.shim.deletes()), 1)
-        self.assertEqual(self.sequence(mount), ["remember", "list_repos", "mint", "remember"])
+        self.assertEqual(self.sequence(mount), ["remember", "mint", "remember"])
+
+
+class RememberRefusalRoadTests(ExpiryRoadTestCase):
+    """`remember` against a mount that refuses its token, on the roads of §5.2's table of places."""
+
+    def test_inside_the_floor_a_remember_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(self):
+        """G-b. Drives the arm's floor check under a file and under an announced default."""
+
+        self.check_floor("remember")
+
+    def test_a_second_expiry_in_a_remember_ends_on_the_floors_line_after_the_arms_own(self):
+        """G-c. Drives the arm once, then a refusal of the token it stored seconds before."""
+
+        self.check_second_expiry("remember")
+
+    def test_a_remember_refused_under_semanticly_token_ends_on_its_sentence_for_both_codes(self):
+        """G-n. Drives a refusal of the variable's token, which `login` cannot repair."""
+
+        self.check_env_refusal("remember")
+
+    def test_a_remember_refused_expired_under_a_file_that_names_the_default_replaces_its_token(self):
+        """F-l (a). Drives `remember` under each default basis, with one mint and no read before it."""
+
+        self.check_replaced("remember")
+
+    def test_a_remember_refused_under_a_held_token_deletes_nothing_while_signed_out_is_open(self):
+        """C-342 and C-354. Drives a file-road `remember` under an open entry, which sends no mint and no second call.
+
+        The `ac-cli-remember-unsaved` lead is added with Task 4.1, so the line
+        asserted here is the arm's alone.
+        """
+
+        self.check_signed_out_arm("remember")
+
+    def test_a_remember_refused_invalid_token_keeps_the_remedy_and_replaces_nothing(self):
+        """G-p, a guard. Drives a revoked repository token, which `login` repairs."""
+
+        self.check_revoked("remember")
+
+    def test_a_hand_run_repo_prints_the_default_roads_line_without_its_second_sentence(self):
+        """C-356. Drives `remember --repo` under an announced default.
+
+        The arm's line is the run's last line. Task 4.1 adds the lead before it.
+        """
+
+        self.check_hand_run("remember")
+
+
+READER_HELD = f"semanticly: You read `{REPO}` and do not write there, so nothing was sent.\n"
+
+
+class RememberReaderHoldTests(RememberTestCase):
+    """Release step 1: a reader's `.semanticly` road sends no `remember`.
+
+    The level is the one the last recall on the repository answered, stored
+    per repository in `levels.json`, so a `remember` with no session id reads
+    it too.
+    """
+
+    def setUp(self):
+        super().setUp()
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+
+    def recall_answers(self, level: str) -> None:
+        self.fake.script["recall"] = fakes.tool_result(
+            "", {"lines": [], "text": "", "level": level})
+        code, _, err = self.run_cli(["recall", "--session", "s1", "--standing"])
+        self.assertEqual(code, 0, err)
+
+    def test_a_reader_under_a_file_sends_no_remember(self):
+        """Drives `record_level` from a standing recall, then `cmd_remember`'s hold."""
+
+        self.recall_answers("read")
+        before = len(self.fake.requests)
+        code, out, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", READER_HELD))
+        self.assertEqual(self.fake.requests[before:], [])
+
+    def test_a_recall_that_answers_write_lifts_the_hold(self):
+        """Drives `record_level` over a stored `read`, as the next session start does."""
+
+        self.recall_answers("read")
+        self.recall_answers("write")
+        code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.sent()["facts"][0]["body"], "A fact.")
+
+    def test_no_recorded_level_sends_as_today(self):
+        """A missing `levels.json` holds nothing, as a cloned project before its first recall."""
+
+        code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.calls()[-1]["name"], "remember")
+
+    def test_a_reader_recorded_for_another_repository_does_not_hold(self):
+        """Drives the per-repository key."""
+
+        self.fake.script["recall"] = fakes.tool_result(
+            "", {"lines": [], "text": "", "level": "read"})
+        code, _, err = self.run_cli(["recall", "--repo", "acme/docs", "q"])
+        self.assertEqual(code, 0, err)
+        code, _, err = self.run_cli(["remember", "A fact."])
+        self.assertEqual(code, 0, err)

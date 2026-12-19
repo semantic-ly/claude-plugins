@@ -17,6 +17,8 @@ import json
 import secrets
 import shutil
 import stat
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -427,6 +429,38 @@ class NeitherSourceTests(ProofTestCase):
         self.assertEqual(self.connections(), after_read)
         self.assert_absent(*CONTENT_MARKS)
 
+
+class InjectedContextProofTests(ProofTestCase):
+    def test_no_query_holds_the_text_of_a_leading_block(self):
+        """P-34 (Task 21, §6.9). A mark in a leading block never leaves; the person's mark does."""
+
+        planted = "zq7injected_8d2e51"
+        for road in ("file", "default"):
+            with self.subTest(road=road):
+                self.reset()
+                self.sign_in(repo_token=True)
+                if road == "file":
+                    self.bind(REPO)
+                else:
+                    self.announce()
+                    self.serve(ORG_DEFAULT)
+                    self.fire("session-start")
+                self.prompt_override = (f"<system-reminder>{planted}</system-reminder>\n"
+                                        f"What is the refund rule? {PROMPT_MARK}")
+                self.fire("prompt")
+                blobs = [r["raw"] + r["target"].encode() for r in self.mount.requests]
+                self.assertTrue(any(PROMPT_MARK.encode() in b for b in blobs),
+                                "the person's text reached the recall")
+                self.assertFalse(any(planted.encode() in b for b in blobs))
+        for name, prompt in (("blocks alone", f"<system-reminder>{planted}</system-reminder>"),
+                             ("unclosed", f"<system-reminder>{planted} {PROMPT_MARK}")):
+            with self.subTest(prompt=name):
+                self.reset()
+                self.sign_in(repo_token=True)
+                self.bind(REPO)
+                self.prompt_override = prompt
+                self.fire("prompt")
+                self.assertEqual(self.mount.requests, [])
 
 class FileAndCoworkTests(ProofTestCase):
     def test_a_file_bound_project_sends_nothing_to_the_default(self):
@@ -1217,7 +1251,7 @@ class CaptureMintTests(ProofTestCase):
         self.bind()
 
     def test_the_mint_request_carries_the_repository_name_and_nothing_else(self):
-        """P-23. Drives a whole session, then reads the bytes of each mint and the list before it."""
+        """P-23, narrowed to P-26. Drives a whole session, then reads the bytes of each mint. No read ahead of it."""
 
         self.file_bound()
         self.session()
@@ -1230,9 +1264,8 @@ class CaptureMintTests(ProofTestCase):
         lookups = [r for r in self.mount.requests[:first]
                    if (r["body"] or {}).get("method") == "tools/call"
                    and r["body"]["params"]["name"] == "list_repos"]
-        self.assertTrue(lookups, "no `list_repos` read came before the mint")
-        self.assertEqual(lookups[-1]["body"]["params"]["arguments"], {})
-        for request in [*minted, lookups[-1]]:
+        self.assertEqual(lookups, [], "a `list_repos` read came before the capture mint (D147)")
+        for request in minted:
             blob = b"\n".join([request["target"].encode(), *(
                 value.encode() for value in request["header_values"]), request["raw"]])
             for mark in MARKS:
@@ -1271,6 +1304,73 @@ class CaptureMintTests(ProofTestCase):
         self.assertIn(f"No token for `{REPO}`", "".join(said),
                       "the Cowork capture never reached the token step")
         self.assertEqual(mints(self.mount), [])
+
+class UnansweredStartTests(ProofTestCase):
+    """A session whose start left no token for its default sends no request from any capture path."""
+
+    def plant_level(self) -> None:
+        """The level a session-start recall records, so the capture gate is open."""
+
+        injected = self.record_path("injected.json")
+        injected.parent.mkdir(parents=True, exist_ok=True)
+        injected.write_text(json.dumps({"repo": REPO, "level": "write", "standing": [],
+                                        "fact_ids": []}), encoding="utf-8")
+
+    def test_a_session_whose_start_was_unanswered_with_no_token_held_sends_no_request_at_all(self):
+        """G-s. Drives the capture hooks and a `remember`, each with `--repo` for the default.
+
+        The record says `unanswered`, and the keychain holds the sign-in token
+        alone. Not one request reaches the mount, whichever path runs.
+        """
+
+        self.sign_in()
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.plant_record(provision="unanswered")
+        self.plant_level()
+        before = len(self.mount.requests)
+        for name, event in (("ingest", "PreCompact"), ("ingest", "SessionEnd"),
+                            ("memory", "PreCompact"), ("memory", "SessionEnd"), ("sweep", "SessionStart")):
+            with self.subTest(hook=name, event=event):
+                self.fire(name, event=event)
+                self.assertEqual(len(self.mount.requests), before,
+                                 f"the {name} hook sent a request: {self.mount.requests[before:]}")
+        with self.subTest(command="remember"):
+            done = subprocess.run(
+                [sys.executable, str(self.plugin_root / "scripts" / "semanticly"), "remember",
+                 "--repo", REPO, f"A fact about {PROMPT_MARK}."],
+                env=self.hook_env(), cwd=str(self.project), capture_output=True, text=True,
+                timeout=60)
+            self.assertNotEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(len(self.mount.requests), before,
+                             f"remember sent a request: {self.mount.requests[before:]}")
+
+
+class NoUsableTokenTests(ProofTestCase):
+    """G-y. A session whose start run held no usable token uploads nothing, whatever the keychain holds later."""
+
+    plant_level = UnansweredStartTests.plant_level
+
+    def test_a_token_stored_later_uploads_nothing_of_a_session_whose_start_held_none(self):
+        """Drives the capture hooks, the memory hook and the sweep with `token_held` false.
+
+        The keychain holds the repository's token now, as it does after a
+        `login` in the middle of the session. Not one request reaches the mount.
+        """
+
+        self.sign_in(repo_token=True)
+        self.announce()
+        self.serve(ORG_DEFAULT)
+        self.plant_record(provision="unanswered", token_held=False)
+        self.plant_level()
+        for name, event in (("sweep", "SessionStart"), ("ingest", "PreCompact"),
+                            ("ingest", "SessionEnd"), ("memory", "PreCompact"),
+                            ("memory", "SessionEnd")):
+            with self.subTest(hook=name, event=event):
+                self.fire(name, event=event)
+                self.assertEqual(self.mount.requests, [],
+                                 f"the {name} hook sent: {self.mount.requests}")
+
 
 if __name__ == "__main__":
     unittest.main()

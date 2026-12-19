@@ -29,6 +29,9 @@ from proof import (
 )
 from strings import (
     CAPTURE_OFF,
+    HOOK_LOG_EXPIRED_DEFAULT_HAND,
+    HOOK_LOG_EXPIRED_DEFAULT_HAND_MEMORY,
+    HOOK_LOG_EXPIRED_DEFAULT_HAND_PROMPT,
     ROW_14,
     ROW_15,
     ROW_17,
@@ -37,6 +40,7 @@ from strings import (
     ROW_25,
     ROW_26,
     ROW_27,
+    ROW_NO_TOKEN_HELD,
     VARIANT_2,
     fill,
     logged,
@@ -93,6 +97,132 @@ class RecordHooks(ProofTestCase):
     def posts(self) -> list[dict]:
         return [c["arguments"] for c in self.tool_calls()
                 if c["name"] == "ingest" and "slice" in c["arguments"]]
+
+
+class ExpiredDefaultTests(RecordHooks):
+    """C-356's hook-log rows. The hook's run finds its session record gone when the arm reads it."""
+
+    def check_rows(self, hook: str, rows: tuple[str, ...], **fire) -> None:
+        """Run `hook` under a default whose token the server refuses once as expired.
+
+        The record is deleted as the refused request arrives, so the CLI cannot
+        see that the repository came from a default. The hook's one log line is
+        the short line, with the remedy when a newer default is announced.
+        """
+
+        for form, expected in zip(("alone", "repo", "plain"), rows):
+            with self.subTest(hook=hook, form=form):
+                self.reset()
+                self.ready()
+                entries = json.loads((self.sem / "announced.json").read_text(encoding="utf-8"))
+                [(key, entry)] = entries["announced"].items()
+                if form != "alone":
+                    newer = key.rsplit(":", 1)[0] + ":acme/docs"
+                    entries["announced"][newer] = {**entry, "at": "2026-12-01T10:00:00Z"}
+                    (self.sem / "announced.json").write_text(json.dumps(entries), encoding="utf-8")
+                if form == "repo":
+                    (self.sem / "mint-times.json").write_text(json.dumps({"minted": {
+                        cli.keychain_account(REPO, self.origin): time.time() - 7200}}),
+                        encoding="utf-8")
+                seen = []
+
+                def refused(arguments):
+                    if seen:
+                        return {}
+                    seen.append(True)
+                    self.record_path().unlink(missing_ok=True)
+                    return fakes.http_answer(401, {"error": {
+                        "code": "token_expired", "message": "The token has expired."}})
+
+                self.mount.script["initialize"] = refused
+                result = self.fire(hook, **fire)
+                self.assertEqual(result.stderr.strip(), expected)
+
+    def test_a_capture_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `ingest.sh`."""
+
+        self.check_rows("ingest", HOOK_LOG_EXPIRED_DEFAULT_HAND, event="SessionEnd")
+
+    def test_the_memory_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `memory.sh`, which writes the run's last line after its own prefix."""
+
+        self.check_rows("memory", HOOK_LOG_EXPIRED_DEFAULT_HAND_MEMORY, event="SessionEnd")
+
+    def test_the_prompt_hook_whose_record_is_gone_logs_the_short_line_in_each_of_its_forms(self):
+        """Drives `prompt-recall.sh`. The recall goes again under the sign-in and is answered."""
+
+        self.check_rows("prompt", HOOK_LOG_EXPIRED_DEFAULT_HAND_PROMPT)
+
+
+class TokenHeldTests(RecordHooks):
+    """G-y. A capture hook, the memory hook and the sweep read `token_held` from the session record."""
+
+    # The sweep comes first, because it only acts on a record written just before it starts.
+
+    CAPTURE = (("sweep", "SessionStart"), ("ingest", "PreCompact"), ("ingest", "SessionEnd"),
+               ("memory", "PreCompact"), ("memory", "SessionEnd"))
+
+    def test_a_record_whose_start_held_no_usable_token_ends_every_capture_path_with_the_d155_row(self):
+        """Drives the capture hooks, the memory hook and the sweep with `token_held` false.
+
+        Each exits 0 with the row in its after-bytes as its one stderr line,
+        runs no CLI and sends no request. That holds with a token in the
+        keychain too, which `ready` stores.
+        """
+
+        log, _ = self.argv_recorder()
+        self.ready(token_held=False)
+        for hook, event in self.CAPTURE:
+            with self.subTest(hook=hook, event=event):
+                result = self.fire(hook, event=event)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(result.stderr, logged(ROW_NO_TOKEN_HELD, hook))
+        self.nothing_sent()
+        self.assertEqual(self.logged(log), [], "a CLI process started")
+
+    def test_a_record_whose_token_held_is_true_null_or_absent_sends_as_before(self):
+        """Drives `ingest.sh` over each value of the key that does not hold a session back."""
+
+        cases = {"true": {"token_held": True}, "null": {"token_held": None}, "absent": {}}
+        for name, fields in cases.items():
+            with self.subTest(token_held=name):
+                self.reset()
+                self.ready(**fields)
+                result = self.fire("ingest", event="SessionEnd")
+                self.assertNotIn("no usable token", result.stderr)
+                self.assertTrue(self.posts(), "the slice was not posted")
+
+    def test_the_prompt_hook_recalls_whatever_the_record_says_of_the_token(self):
+        """Drives `prompt-recall.sh` over `false`, `true`, `null` and a record with no key."""
+
+        cases = {"false": {"token_held": False}, "true": {"token_held": True},
+                 "null": {"token_held": None}, "absent": {}}
+        for name, fields in cases.items():
+            with self.subTest(token_held=name):
+                self.reset()
+                self.ready(**fields)
+                self.fire("prompt")
+                self.assertIn("recall", self.tool_names())
+
+    def test_a_reader_whose_record_says_no_token_held_still_logs_the_read_row(self):
+        """Drives the three hooks at `read`. The row for the key is checked after `read`."""
+
+        self.ready(level="read", token_held=False)
+        for hook, event in (("ingest", "SessionEnd"), ("memory", "SessionEnd"),
+                            ("sweep", "SessionStart")):
+            with self.subTest(hook=hook):
+                result = self.fire(hook, event=event)
+                self.assertEqual(result.stderr, logged(ROW_18, hook))
+                self.assertNotIn("no usable token", result.stderr)
+
+    def test_a_foreign_session_whose_record_says_no_token_held_still_logs_the_foreign_row(self):
+        """Drives `ingest.sh` and `memory.sh` for a session that started under another repository."""
+
+        self.ready(origin=OTHER, token_held=False)
+        for hook in ("ingest", "memory"):
+            with self.subTest(hook=hook):
+                result = self.fire(hook, event="SessionEnd")
+                self.assertEqual(result.stderr, logged(ROW_25, hook))
 
 
 class PromptTests(RecordHooks):

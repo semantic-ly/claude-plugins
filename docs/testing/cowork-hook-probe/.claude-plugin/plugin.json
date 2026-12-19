@@ -1,0 +1,6 @@
+{
+  "name": "semanticly-hook-probe",
+  "version": "0.0.1",
+  "description": "Throwaway probe. Logs which hooks fire, with their arguments and input, to one file in the home directory. Sends nothing.",
+  "license": "UNLICENSED"
+}

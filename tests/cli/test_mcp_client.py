@@ -8,11 +8,14 @@ same mount.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+import time
 import urllib.parse
 
+import contract
 import fakes
 from test_semanticly import CLI_PATH, CliTestCase, cli
 
@@ -21,6 +24,18 @@ REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 ACCEPT = "application/json, text/event-stream"
 INVALID_TOKEN = {"error": {"code": "invalid_token",
                            "message": "That token is unknown, expired, or revoked."}}
+EXPIRED_TOKEN = {"error": {"code": contract.TOKEN_EXPIRED,
+                           "message": "The token has expired."}}
+LOGIN_REMEDY = "Run `semanticly login`."
+MESSAGE = "The token has expired. See https://console.semantic.ly/tokens."
+REPO = "acme/support"
+
+
+def plan():
+    """`test_ingest`, which holds the plan's new strings. It imports this module, so it loads late."""
+
+    import test_ingest
+    return test_ingest
 
 
 class McpTestCase(CliTestCase):
@@ -185,11 +200,13 @@ class RefusalTests(McpTestCase):
         self.assertEqual(caught.exception.payload, envelope)
         self.assertEqual(mount.rpc_methods()[-1], "DELETE", "the session closes on a refusal")
 
-    def test_a_401_says_run_login(self):
-        """Drives the opener's HTTP error arm and `ApiError`'s remedy (Review Focus 2).
+    def test_a_401_under_semanticly_token_ends_on_its_sentence_and_names_no_login(self):
+        """Drives the opener's HTTP error arm and `ApiError`'s ending (Review Focus 2, row 26).
 
-        The mount's 401 reaches `mcp_call`, and `whoami`'s reaches `main`'s
-        stderr. Both name `invalid_token` and `semanticly login`.
+        The token is `SEMANTICLY_TOKEN`, which `login` does not replace. The
+        mount's 401 reaches `mcp_call`, and `whoami`'s reaches `main`'s stderr.
+        Both name `invalid_token` and end on the sentence for the variable.
+        The remedy under the sign-in token is C-250's.
         """
 
         mount = self.mount({
@@ -201,15 +218,148 @@ class RefusalTests(McpTestCase):
         self.assertEqual(caught.exception.exit_code, cli.EXIT_API)
         self.assertEqual(caught.exception.payload, INVALID_TOKEN)
         self.assertIn("invalid_token", str(caught.exception))
-        self.assertIn("semanticly login", str(caught.exception))
+        self.assertTrue(str(caught.exception).endswith(f" {plan().ENV_TOKEN_REFUSED}"))
+        self.assertNotIn("semanticly login", str(caught.exception))
         self.assertEqual(len(mount.requests), 1, "no session opened, so none closes")
 
         os.environ["SEMANTICLY_API_URL"] = mount.url
         code, _, err = self.run_cli(["whoami"])
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn("invalid_token", err)
-        self.assertIn("semanticly login", err)
+        self.assertIn(plan().ENV_TOKEN_REFUSED, err)
+        self.assertNotIn("semanticly login", err)
         self.assertNotIn("slt_test", err)
+
+
+    def test_an_expired_sign_in_token_names_login(self):
+        """C-250. Drives the opener's 401 arm from `initialize` and from `/v1/whoami`.
+
+        The sign-in token is the keychain's unscoped one, so no expiry arm
+        applies. The refusal names `login` and nothing is deleted or minted.
+        """
+
+        mount = self.mount({
+            "initialize": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
+            "GET /v1/whoami": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
+        })
+        os.environ["SEMANTICLY_API_URL"] = mount.url
+        os.environ.pop("SEMANTICLY_TOKEN", None)
+        shim = self.install_keychain()
+        cli.keychain_set("*", UNSCOPED_SECRET)
+        netloc = urllib.parse.urlsplit(mount.url).netloc
+
+        for road, argv in (("initialize", ["recall", "refunds"]), ("whoami", ["whoami"])):
+            with self.subTest(road=road):
+                mount.requests.clear()
+                code, out, err = self.run_cli(argv)
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual(out, "")
+                self.assertIn(contract.TOKEN_EXPIRED, err)
+                self.assertIn(LOGIN_REMEDY, err)
+                self.assertNotIn(UNSCOPED_SECRET, err)
+                self.assertEqual(shim.deletes(), [], "the sign-in token was deleted")
+                self.assertEqual([r for r in mount.requests if r["path"] == "/mcp/cli-token"], [],
+                                 "a mint was sent")
+                self.assertEqual(shim.entries()[("semanticly", f"{netloc}:*")], UNSCOPED_SECRET)
+
+
+class RemedyMatrixTests(McpTestCase):
+    """G-a. Derived statement 83's matrix, on a `recall` the mount refuses at `initialize`.
+
+    The line up to its ending is the server's code, message and link as they
+    came. The ending is the remedy, the sentence for the variable, or nothing.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.shim = self.install_keychain()
+        os.environ.pop("SEMANTICLY_TOKEN", None)
+
+    def refusing(self, code: str) -> fakes.FakeMount:
+        mount = self.mount({"initialize": fakes.http_answer(
+            401, {"error": {"code": code, "message": MESSAGE}})})
+        os.environ["SEMANTICLY_API_URL"] = mount.url
+        return mount
+
+    @staticmethod
+    def refusal(code: str) -> str:
+        return f"semanticly: 401 {code} \N{EM DASH} {MESSAGE}"
+
+    def refused_line(self, err: str, code: str) -> str:
+        [line] = [line for line in err.splitlines() if f" {code} " in line]
+        return line
+
+    def test_under_the_sign_in_token_both_codes_end_with_the_remedy(self):
+        """Row 1. Drives the lookup's `initialize` under the unscoped token."""
+
+        for code in ("token_expired", "invalid_token"):
+            with self.subTest(code=code):
+                mount = self.refusing(code)
+                cli.keychain_set("*", UNSCOPED_SECRET, origin=mount.url)
+                status, out, err = self.run_cli(["recall", "refunds"])
+                self.assertEqual((status, out), (cli.EXIT_API, ""), err)
+                self.assertEqual(self.refused_line(err, code),
+                                 f"{self.refusal(code)} {LOGIN_REMEDY}")
+
+    def test_under_the_repository_token_invalid_token_ends_with_the_remedy(self):
+        """Row 28. Drives a revoked repository token under a file. Nothing is replaced."""
+
+        mount = self.refusing("invalid_token")
+        cli.keychain_set("*", UNSCOPED_SECRET, origin=mount.url)
+        cli.keychain_set(REPO, REPO_SECRET, origin=mount.url)
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+        status, out, err = self.run_cli(["recall", "refunds"])
+        self.assertEqual((status, out), (cli.EXIT_API, ""), err)
+        self.assertEqual(self.refused_line(err, "invalid_token"),
+                         f"{self.refusal('invalid_token')} {LOGIN_REMEDY}")
+        self.assertEqual(self.shim.deletes(), [])
+
+    def test_under_the_repository_token_token_expired_inside_the_floor_names_no_login(self):
+        """Row 4. Drives an expiry under a file for a token recorded a minute old.
+
+        The refusal ends where the server's sentence ends, and the floor's
+        line is the last.
+        """
+
+        mount = self.refusing("token_expired")
+        cli.keychain_set("*", UNSCOPED_SECRET, origin=mount.url)
+        cli.keychain_set(REPO, REPO_SECRET, origin=mount.url)
+        (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
+        account = cli.keychain_account(REPO, mount.url)
+        (self.home / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+        status, out, err = self.run_cli(["recall", "refunds"])
+        self.assertEqual((status, out), (cli.EXIT_API, ""), err)
+        self.assertNotIn("semanticly login", err)
+        said = [line for line in err.splitlines() if line.startswith("semanticly")]
+        self.assertEqual(said[0], self.refusal("token_expired"))
+        self.assertIn(said[-1], plan().floor_lines(REPO, 60, 62))
+
+    def test_token_expired_on_a_call_with_no_road_ends_with_the_remedy(self):
+        """Row 24. Drives a hand-run `--repo` for a repository that is no announced default."""
+
+        mount = self.refusing("token_expired")
+        cli.keychain_set("*", UNSCOPED_SECRET, origin=mount.url)
+        cli.keychain_set(REPO, REPO_SECRET, origin=mount.url)
+        status, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+        self.assertEqual((status, out), (cli.EXIT_API, ""), err)
+        self.assertEqual(self.refused_line(err, "token_expired"),
+                         f"{self.refusal('token_expired')} {LOGIN_REMEDY}")
+        self.assertEqual(self.shim.deletes(), [])
+
+    def test_under_semanticly_token_both_codes_end_on_the_sentence_for_the_variable(self):
+        """Row 26. Drives a refusal of the variable's token, which `login` would not replace."""
+
+        for code in ("token_expired", "invalid_token"):
+            with self.subTest(code=code):
+                self.refusing(code)
+                os.environ["SEMANTICLY_TOKEN"] = "slt_env_99887766554433221100ffeeddcc"
+                self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+                status, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
+                self.assertEqual((status, out), (cli.EXIT_API, ""), err)
+                self.assertEqual(self.refused_line(err, code),
+                                 f"{self.refusal(code)} {plan().ENV_TOKEN_REFUSED}")
+                self.assertNotIn("semanticly login", err)
 
 
 # --- whoami and the retired checkpoint ------------------------------------------

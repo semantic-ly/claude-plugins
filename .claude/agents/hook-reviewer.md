@@ -38,7 +38,7 @@ failure of a child process.
 ## Commands to run
 
 ```bash
-bash -n plugins/semanticly/hooks/*.sh
+rc=0; for f in plugins/semanticly/hooks/*.sh; do bash -n "$f" || { echo "FAIL $f"; rc=1; }; done; [ "$rc" -eq 0 ]
 shellcheck plugins/semanticly/hooks/*.sh
 python3 -m unittest discover -s tests/plugin -t tests/plugin
 python3 -m unittest discover -s tests/smoke -t tests/smoke

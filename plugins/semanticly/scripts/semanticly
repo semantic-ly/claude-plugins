@@ -95,6 +95,7 @@ DEFAULT_SURFACE = "claude-code"
 # The levels whose sessions are captured. A session recorded below them, or
 # with no level, posts nothing.
 CAPTURE_LEVELS = ("write", "admin")
+READABLE_LEVELS = ("read",) + CAPTURE_LEVELS
 
 # The transcript rows that carry conversation, and the batch statuses that
 # say the road took a slice in.
@@ -121,8 +122,9 @@ SYNTHETIC_MODEL = "<synthetic>"
 # The refusals that end a sweep, because they hold for every session in it.
 # Any other refusal skips its own session and the sweep goes on.
 SWEEP_STOP_STATUSES = (401, 403, 503)
-SWEEP_STOP_CODES = ("invalid_token", "insufficient_level", "no_branch", "ingest_disabled",
-                    "queue_unavailable", "branch_pending")
+SWEEP_STOP_CODES = ("invalid_token", "token_expired", "insufficient_level", "no_branch",
+                    "ingest_disabled", "queue_unavailable", "branch_pending",
+                    "missing_scope", "writer_branch_unavailable")
 
 # Claude Code's own memory. The kept entry types, the surface
 # and session_ref prefix its posts carry, and the frontmatter delimiter.
@@ -203,7 +205,7 @@ FIRST_CALL_LINE = re.compile(
 # The refusals on which `ingest` holds its cursor and the same tail is posted
 # later (contract §7.6). `remember` resends on `branch_pending` alone.
 RESENDABLE_CODES = ("daily_cap", "queue_unavailable", "stranded", "extraction_failed",
-                    "no_branch", "branch_pending")
+                    "no_branch", "branch_pending", "writer_branch_unavailable")
 
 # What bounds `remember`'s resends on `branch_pending`, each read at call
 # time. The interval of each wait is the server's. The waits sum to
@@ -236,6 +238,33 @@ START_LOOKUP_RETRY_WAIT = 2.0
 START_CAP = 15.0
 START_DEADLINE_MARGIN = 2.0
 MIN_CAP = 0.1
+
+# The fail-closed delete's own allowance, in seconds, in a run a hook started.
+# Its keychain read, delete and read-back end this long past the run's
+# deadline, or past the delete's start where the run has none or it has
+# passed, so the delete A42 asks for still takes after a late lock, and no
+# hook waits on this step's keychain calls longer. The hook's other keychain
+# calls keep the run's own bound. A run the person started has the longer
+# FAIL_CLOSED_PERSON_CAP instead, because they may be at a macOS keychain
+# prompt (the owner's answers of 2026-12-15).
+FAIL_CLOSED_ALLOWANCE = 1.0
+
+# The fail-closed step's one bound, in seconds, in a run the person started:
+# the record's keychain read, then the delete's read, delete and read-back,
+# from the start of that read. Each call still waits KEYCHAIN_TIMEOUT at most,
+# so one keychain prompt answered at that limit leaves 15 seconds for the
+# rest, and a `recall` ends well inside the Bash tool's 120 seconds. Where a
+# call times out in the step, at KEYCHAIN_TIMEOUT or at this cap, the run
+# prints REFUSED_KEYCHAIN_SLOW (the owner's answers of 2026-12-15 on
+# `hook-reviewer`'s Low at `769a13f`).
+FAIL_CLOSED_PERSON_CAP = 45.0
+
+# The marker every hook wrapper exports before it runs Python, so the CLI and
+# each child it starts know a hook started the run. Its value is "1". A person
+# or a model can set it on a run of their own. That run then takes a hook's
+# bounds for the fail-closed step, which can leave a refused token with no
+# record (the double fault of §14.3), and nothing more is sent.
+HOOK_MARKER = "SEMANTICLY_FROM_HOOK"
 
 # What the start run reports in `provision.message` when it could not delete
 # the session's earlier record.
@@ -277,13 +306,34 @@ SESSION_WITH_REPO = (
 )
 SESSION_NEEDS_ID = "`--session` needs a session id."
 
-# The capture mint's one bound, in seconds, on the default check, the mint
-# and the keychain calls together. Tests lower it in process.
+# The capture mint's one bound, in seconds, on the mint and the keychain
+# calls together. Tests lower it in process.
 MINT_DEADLINE = 10.0
 
-# The `error.code`s that name an expired token. The expiry arm is idle while
-# this is empty.
-EXPIRED_TOKEN_CODES = ()
+# One `recall` run's bound, in seconds, on every request, keychain call and
+# lock wait it makes, the expiry arm and its resend included. The fail-closed
+# step alone may pass it, as `cmd_recall` says. The prompt hook's cap is 10
+# seconds.
+RECALL_DEADLINE = 8.0
+
+# The `error.code`s the expiry arm answers: a token that expired, and one minted
+# before the person held `write`, whose scopes lack it.
+EXPIRED_TOKEN_CODES = ("token_expired", "missing_scope")
+
+# `~/.semanticly/mint-times.json` holds the time each stored mint happened,
+# under `minted`, keyed by keychain account. It holds no token. A token
+# recorded less than EXPIRY_FLOOR seconds ago is kept when the server calls it
+# expired.
+MINT_TIMES_FILE = "mint-times.json"
+EXPIRY_FLOOR = 3600
+
+# `~/.semanticly/levels.json` holds the level the last recall on each
+# repository answered, under `levels`, keyed by keychain account. It holds no
+# token. Under a `.semanticly` file a stored `read` holds the CLI's `remember`
+# and the sweep, so a reader sends nothing there (release step 1). Each
+# session start's standing recall writes it again, so a level that rises lifts
+# the hold at the next session start.
+LEVELS_FILE = "levels.json"
 
 # What the capture mint and the expiry arm say. `{repo}` is `org/slug`.
 MINT_NOT_STORED = (
@@ -309,6 +359,44 @@ TOKEN_EXPIRED_LINE = (
     "one new token was requested."
 )
 
+# What the file road's arm says once it has stored the new token. The start
+# run says TOKEN_EXPIRED_LINE.
+TOKEN_REPLACED_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, so one new token was requested "
+    "and stored in its place."
+)
+EXPIRED_DEFAULT_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, so it was deleted from the "
+    "keychain. The next session start requests a new one."
+)
+
+# The default road's line for a run whose repository came from no default this
+# computer can see. The remedy may follow it, one space on.
+EXPIRED_DEFAULT_HAND_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, so it was deleted from the "
+    "keychain."
+)
+
+# `{age}` is whole seconds since the token's mint, rounded down.
+EXPIRY_FLOOR_LINE = (
+    "semanticly: Semantic.ly said the token for `{repo}` had expired {age} seconds after "
+    "its request, which is abnormal, so the token was kept and no new one was requested."
+)
+
+# The floor's line for a refusal whose code is not `token_expired` (the owner's Q2 of
+# 2026-12-16): Semantic.ly refused the token, and said nothing of an expiry.
+FLOOR_REFUSED_LINE = (
+    "semanticly: Semantic.ly refused the token for `{repo}` {age} seconds after its request, "
+    "which is abnormal, so the token was kept and no new one was requested."
+)
+
+# The start run's one line where the new token it requested is refused `missing_scope` though
+# the lookup said the person writes in `{repo}` (the owner's Q1 of 2026-12-16).
+MISSING_SCOPE_FRESH_LINE = (
+    "semanticly: Semantic.ly refused the new token for `{repo}` for a missing scope, though the "
+    "lookup said you write there, which is abnormal. The hooks send nothing until the next session start."
+)
+
 # The mint's lock file in the config folder, polled every MINT_LOCK_POLL
 # seconds. One run mints at a time. Its holder touches it every quarter of
 # MINT_DEADLINE, and a lock untouched for twice MINT_DEADLINE is taken over.
@@ -324,9 +412,83 @@ MINT_LOCK_HELD = (
 )
 
 # The 4xx answers to a mint that write no stop. A `401` means the unscoped
-# token went bad, and `semanticly login` repairs that. A `408` or a `429`
-# passes on its own.
+# token went bad, so it opens `signed_out` until `semanticly login`. A `408`
+# and a `429` pass on their own, so each writes the mint wait. No hook road
+# sends the mint again while that stands.
 MINT_RETRY_STATUSES = (401, 408, 429)
+
+# The mint wait ends after the seconds the server named, never later than
+# MINT_WAIT_MAX, and after MINT_WAIT_DEFAULT with no usable number.
+MINT_WAIT_MAX = 3600
+MINT_WAIT_DEFAULT = 300
+
+# What a run says when it sends no mint. `{minutes}` is the wait in minutes,
+# rounded up, and at least 1.
+MINT_WAITING = (
+    "semanticly: Semantic.ly is limiting token requests for this account, so no token was "
+    "requested for `{repo}`. Requests start again in about {minutes} minutes."
+)
+MINT_WAITING_FAILED = (
+    "semanticly: the last token request to Semantic.ly failed, so no token was requested for "
+    "`{repo}`. Requests start again in about {minutes} minutes."
+)
+MINT_SIGNED_OUT = (
+    "semanticly: Semantic.ly refused this computer's sign-in at the last token request, so no "
+    "token was requested for `{repo}`. Run `semanticly login`."
+)
+
+# What `login` and `init` say after a `429` on their mint, beside the refusal.
+MINT_LIMITED = (
+    "Semantic.ly is limiting token requests for your account. Run the command again in about "
+    "{minutes} minutes."
+)
+
+# What a run says where the refusal record held a call back, or kept a token it deleted.
+# A `remember` has its own form of the first two.
+REFUSED_HELD = (
+    "semanticly: Semantic.ly refused the token this computer holds for `{repo}`, so nothing "
+    "was sent."
+)
+REFUSED_HELD_REMEMBER = (
+    "semanticly: Semantic.ly refused the token this computer holds for `{repo}`, so nothing "
+    "was saved."
+)
+REFUSED_UNREAD = (
+    "semanticly: the plugin could not read its record of a refused token for `{repo}`, so "
+    "nothing was sent."
+)
+REFUSED_UNREAD_REMEMBER = (
+    "semanticly: the plugin could not read its record of a refused token for `{repo}`, so "
+    "nothing was saved."
+)
+REFUSED_UNRECORDED = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, and the plugin could not record "
+    "that, so it was deleted from the keychain."
+)
+REFUSED_KEYCHAIN_SLOW = (
+    "semanticly: Semantic.ly refused the token for `{repo}`, and the plugin could not record "
+    "that. The OS keychain did not answer in time, so the token may still be in the keychain."
+)
+REMEMBER_UNSAVED = "semanticly: nothing was saved to `{repo}`."
+WHOAMI_REFUSED = (
+    "semanticly: Semantic.ly refused the token this computer holds for `{repo}`, so its "
+    "branch was not read."
+)
+WHOAMI_REFUSED_UNREAD = (
+    "semanticly: the plugin could not read its record of a refused token for `{repo}`, so "
+    "its branch was not read."
+)
+
+# The refusal records, one file for each keychain account under `refused/`.
+REFUSED_DIR = "refused"
+REFUSED_PRUNE_AGE = 30 * 86400
+
+# `conditions.json` holds the `open` entries, and every write of it is made under
+# `conditions.lock`. A lock untouched for CONDITIONS_LOCK_STALE seconds is taken over.
+CONDITIONS_FILE = "conditions.json"
+CONDITIONS_LOCK = "conditions.lock"
+CONDITIONS_LOCK_WAIT = 1.0
+CONDITIONS_LOCK_STALE = 5.0
 
 # What `resolve-repo --help` says.
 RESOLVE_HELP = "Print the repository a call would use, its basis and your level, as one JSON line."
@@ -392,7 +554,25 @@ NOT_ANNOUNCED = (
 )
 
 # What a refusal's code tells a person to do, appended to the server's sentence.
-REMEDIES = {"invalid_token": "Run `semanticly login`."}
+REMEDIES = {"invalid_token": "Run `semanticly login`.",
+            "token_expired": "Run `semanticly login`."}
+
+# The remedy of an expired repository token that this computer has a mint time for.
+REMEDY_REPO = "Run `semanticly login --repo={repo}`."
+
+# What follows a refusal of the token in SEMANTICLY_TOKEN, in the remedy's place.
+ENV_TOKEN_REFUSED = (
+    "SEMANTICLY_TOKEN holds the token Semantic.ly refused. The person who set it can "
+    "replace it or unset it."
+)
+
+# What a relayed `missing_scope` under a repository's keychain token says in the place of
+# the server's whole refusal, code, sentence and link (B83, `ac-cli-scope-refused`). The
+# second form is a `remember`'s, where no lead has said that nothing was saved.
+SCOPE_REFUSED = "Semantic.ly refused the token for `{repo}` for a missing scope."
+SCOPE_REFUSED_REMEMBER = (
+    "Semantic.ly refused the token for `{repo}` for a missing scope, so nothing was saved."
+)
 
 # `init`'s copy. GUIDANCE is the console's BRANCH_GUIDANCE_SENTENCE byte for
 # byte, so the picker and `init` give one piece of advice.
@@ -479,6 +659,15 @@ BRANCH_READER = (
     "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
 )
 
+# What `init` prints for a reader, and for a repository it cannot bind (§5.5).
+INIT_HEADING = "Repositories you can read or write to"
+INIT_READER = (
+    "You read `{repo}` and do not write there. This project now recalls from it, and "
+    "nothing is uploaded from it. You have no branch there."
+)
+INIT_UNREADABLE = "You cannot read `{repo}`, so `init` cannot bind it."
+INIT_NONE = "You can read no repository, so `init` has nothing to bind."
+
 # How long `login` and `init` poll `…/provision`, in seconds, read at call
 # time. The pause between calls is the server's `retry_after_seconds`, or
 # PROVISION_RETRY when it names none.
@@ -498,7 +687,7 @@ LOGIN_TIMEOUT = 300.0
 CLAUDE_CODE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
 
 # The CLI's own version, reported to the mount as `clientInfo.version`.
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 # The MCP revision the CLI speaks, and the two framings it reads.
 MCP_PROTOCOL_VERSION = "2025-06-18"
@@ -509,9 +698,14 @@ EXIT_USAGE = 2
 
 
 class CliError(Exception):
-    """A configuration or usage failure. Exits 2."""
+    """A configuration or usage failure. Exits 2.
+
+    `trailer` is a line `main` prints on stderr after this error's own, so it
+    is the run's last line. It is empty unless the expiry arm sets it.
+    """
 
     exit_code = EXIT_USAGE
+    trailer = ""
 
 
 class TranscriptError(CliError):
@@ -546,16 +740,146 @@ class NoWriteToken(CliError):
     """No repository token for a write, refused before any request. Exits 2."""
 
 
+class NoTokenFromRecord(CliError):
+    """A run that took the arm from a record and ended with no token. Exits 1.
+
+    Its line is "No token for `<repo>`.", and `restore_login_remedy` adds
+    statement 95's remedy where a stop means no later run requests one. It
+    exits 1, as the record's other ends do (HeldBack), because the run ends on
+    a refusal of the token and not on a usage failure caught before any request.
+    """
+
+    exit_code = EXIT_API
+
+    def __init__(self, repo: str) -> None:
+        super().__init__(f"No token for `{repo}`.")
+
+    def end_with(self, remedy: str) -> None:
+        self.args = (f"{self.args[0]} {remedy}",)
+
+
+class NoTokenInAnswer(CliError):
+    """A mint the server answered with no token. Exits 2."""
+
+
+class RefusedRedirect(CliError):
+    """An API answer that redirected, which the CLI never follows. Exits 2."""
+
+
+class UnusableApiUrl(CliError):
+    """A request the HTTP library could not make or read for the configured URL. Exits 2."""
+
+
+class MintHeld(CliError):
+    """A mint not sent because a wait stands or `signed_out` is open.
+
+    The message is the whole stderr line, so `main` prints it as it is.
+    `waiting` is True for a wait, which passes on its own.
+    """
+
+    bare = True
+
+    def __init__(self, line: str, *, waiting: bool, exit_code: int | None = None) -> None:
+        super().__init__(line)
+        self.waiting = waiting
+        if exit_code is not None:
+            self.exit_code = exit_code
+
+
+class HeldBack(CliError):
+    """A call the refusal record held back, or whose token the arm deleted. Exits 1.
+
+    The message is the stderr lines, joined by newlines, and `main` prints it as it is.
+    """
+
+    bare = True
+    exit_code = EXIT_API
+
+    def __init__(self, lines: list[str]) -> None:
+        super().__init__("\n".join(lines))
+
+
+class RecordStands(CliError):
+    """A refusal record came to stand for the token in hand, so the call must not be sent."""
+
+
+class MintUnanswered(CliError):
+    """A mint that failed for anything but a `401`. `cause` is the failure. Exits 2."""
+
+    def __init__(self, cause: Exception) -> None:
+        super().__init__(str(cause))
+        self.cause = cause
+
+
+# The tokens this run read from, or stored under, a repository's keychain entry.
+# `ApiError` tells a refused repository token from the sign-in token by it. It
+# holds no scope, no account and no file, and `main` empties it.
+REPO_TOKENS: set[str] = set()
+
+# The repository each of those tokens belongs to, where the caller knew it. `ApiError`
+# words a `missing_scope` for the repository's token with it (`SCOPE_REFUSED`). Like the
+# set, it holds no token's scope and `main` empties it.
+REPO_TOKEN_REPOS: dict[str, str] = {}
+
+
+def note_repo_token(token: str | None, repo: str | None = None) -> None:
+    """Remember `token` as one a repository's keychain entry holds, and `repo` as its repository."""
+
+    if token:
+        REPO_TOKENS.add(token)
+        if repo:
+            REPO_TOKEN_REPOS[token] = repo
+
+
+def bearer_kind(bearer: str | None) -> str | None:
+    """`"env"` for the token of SEMANTICLY_TOKEN, `"repo"` for a repository's, else None."""
+
+    if not bearer:
+        return None
+    if bearer == os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        return "env"
+    return "repo" if bearer in REPO_TOKENS else None
+
+
+def retry_seconds(payload: object, header: str | None) -> float | None:
+    """The seconds a refusal asks the caller to wait, or None.
+
+    A top-level `retry_after_seconds` in the body comes first, and the
+    `Retry-After` header as whole seconds second. A date-form header, a
+    number that is not above zero and a boolean are none.
+    """
+
+    value = payload.get("retry_after_seconds") if isinstance(payload, dict) else None
+    if (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value) and value > 0):
+        return value
+    if header and header.strip().isascii() and header.strip().isdigit() and int(header.strip()) > 0:
+        return int(header.strip())
+    return None
+
+
 class ApiError(CliError):
     """A `/v1` error envelope, rendered as the server worded it. Exits 1.
 
     `status` is the HTTP status, or None for a tool's `isError` result, which
     arrives on a 200. `payload` keeps the envelope for `--json` callers.
+    `carried` is True when the refused request held a tool call's arguments.
+
+    `bearer` is the token the refused request went under. It is read and never
+    kept or printed. The sentence after the server's own is the remedy, and it
+    stands only where `semanticly login` repairs the cause. Under
+    SEMANTICLY_TOKEN a sentence for the variable takes its place, for a
+    `missing_scope` too, which has no remedy of its own. A repository token's
+    expiry carries none, because a run of the plugin requests the new token,
+    and `with_login_remedy` puts it back where no run does. A repository
+    token's `missing_scope` carries none either, and it is worded as the plugin's
+    own line (`SCOPE_REFUSED`) where the token's repository is known, which holds
+    no sentence of the server's and no link, so no later ending can bring them back.
     """
 
     exit_code = EXIT_API
 
-    def __init__(self, status: int | None, payload: object) -> None:
+    def __init__(self, status: int | None, payload: object, bearer: str | None = None) -> None:
         code, message = "http_error", ""
         if isinstance(payload, dict) and isinstance(payload.get("error"), dict):
             err = payload["error"]
@@ -564,12 +888,42 @@ class ApiError(CliError):
         text = f"{status} {code}" if status is not None else code
         if message:
             text += f" — {message}"
-        if code in REMEDIES:
-            text += f" {REMEDIES[code]}"
-        super().__init__(text)
+        kind = bearer_kind(bearer)
+        if kind == "repo" and code == "missing_scope" and bearer in REPO_TOKEN_REPOS:
+            text = SCOPE_REFUSED.format(repo=REPO_TOKEN_REPOS[bearer])
+        self.plain = text
+        ending = REMEDIES.get(code, "")
+        if kind == "env" and (ending or code == "missing_scope"):
+            ending = ENV_TOKEN_REFUSED
+        elif kind == "repo" and code == "token_expired":
+            ending = ""
+        super().__init__(f"{text} {ending}" if ending else text)
         self.status = status
         self.code = code
         self.payload = payload
+        self.carried = False
+        self.repo_token = kind == "repo"
+        self.retry_after = retry_seconds(payload, None)
+
+    def end_with(self, ending: str) -> None:
+        """Print this refusal with `ending` one space after the server's own sentence."""
+
+        self.args = (f"{self.plain} {ending}" if ending else self.plain,)
+
+    def replace_text(self, text: str) -> None:
+        """Print `text` in the place of the refusal's own, keeping any ending it already has.
+
+        The stored text changes, so `end_with` and `drop_remedy` rebuild from `text`.
+        """
+
+        ending = self.args[0][len(self.plain):] if self.args[0].startswith(self.plain) else ""
+        self.plain = text
+        self.args = (text + ending,)
+
+    def drop_remedy(self) -> None:
+        """Print this refusal as the server worded it, with no remedy after it."""
+
+        self.end_with("")
 
     def envelope(self) -> dict:
         """The refusal as a `/v1` envelope, the server's own when it sent one."""
@@ -659,7 +1013,12 @@ class Config:
     by a command whose repository came from a default, and `token_for` words
     its refusal by it. `deadline` is a `time.monotonic` value after which no
     request starts, and none is set by default. `reminted` is set once the
-    expiry arm has run, so it runs once per run.
+    expiry arm has run, so it runs once per run. `unscoped` is the sign-in
+    token the start run's lookup read, kept so a re-mint in the same run
+    reads the keychain once less. `token_held` is set by the start run for the
+    one key of its line that says the run's last `{}` call went under a held token.
+    `signin_read_at` is the wall-clock time before the run last read the sign-in
+    token, which a `signed_out` entry records.
     """
 
     def __init__(self, api_url: str, token: str = "", console_url: str = "",
@@ -674,6 +1033,18 @@ class Config:
         self.under_default = False
         self.deadline: float | None = None
         self.reminted = False
+        self.fail_closed_until: float | None = None
+        self.fail_closed_slow = False
+        self.unscoped = ""
+        self.session = ""
+        self.sweep_default = False
+        self.token_held = False
+        self.signin_read_at = 0.0
+        self.remember = False
+        self.refused_note: tuple[str, bool] | None = None
+        self.refused_line: str | None = None
+        self.led = False
+        self.unrecorded = False
 
 
 def resolve_host(file_cfg: dict) -> str:
@@ -843,7 +1214,7 @@ def is_loopback_host(host: str) -> bool:
 
 
 def token_for(cfg: Config, repo: str | None, *, write: bool = False,
-              strict: bool = False) -> str:
+              strict: bool = False, recall: bool = False) -> str:
     """The bearer for one call.
 
     `SEMANTICLY_TOKEN` wins when set. Otherwise the keychain's token for the
@@ -851,6 +1222,8 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False,
     so a write never falls back to it and is refused before any request. Under
     a default the refusal names `login`, which mints the repository's token.
     The keychain's token is skipped while a mint stop stands for its account.
+    With `recall`, a `recall` or an `export`, it is skipped too while a refusal
+    record stands for it, so the call goes under the sign-in token.
     With `strict`, a failed read of it raises rather than counting as none.
 
     A value outside TOKEN_RULE is refused without echoing it, because a
@@ -864,11 +1237,14 @@ def token_for(cfg: Config, repo: str | None, *, write: bool = False,
         return from_env
     if repo and not mint_stopped(cfg, repo):
         scoped = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=strict)
+        if scoped and recall and refusal_hold(cfg, repo) is not None:
+            scoped = None
         if scoped:
             return scoped
     if write:
         remedy = "login" if cfg.under_default else "init"
         raise NoWriteToken(f"No token for `{repo}`. Run `semanticly {remedy}` in a terminal.")
+    cfg.signin_read_at = time.time()
     unscoped = keychain_get(UNSCOPED, origin=cfg.api_url, deadline=cfg.deadline)
     if unscoped:
         return unscoped
@@ -1008,6 +1384,8 @@ def keychain_get(scope: str, *, origin: str | None = None,
         return None
     if not TOKEN_RULE.fullmatch(secret):
         raise CliError(f"The keychain entry for `{scope}` is not a token. Run `semanticly login`.")
+    if scope != UNSCOPED:
+        note_repo_token(secret, scope)
     return secret
 
 
@@ -1032,6 +1410,8 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
         if not stored or keychain_get(scope, origin=origin, deadline=deadline) != secret:
             raise CliError(f"The Windows Credential Manager did not store the token "
                            f"for `{scope}`.")
+        if scope != UNSCOPED:
+            note_repo_token(secret, scope)
         return
     if Path(tool).name == "security":
         argv = [tool, "-i"]
@@ -1046,16 +1426,20 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
             or keychain_get(scope, origin=origin, deadline=deadline) != secret):
         raise CliError(f"The OS keychain (`{Path(tool).name}`) did not store the token "
                        f"for `{scope}`.")
+    if scope != UNSCOPED:
+        note_repo_token(secret, scope)
 
 
 def keychain_delete(scope: str, *, origin: str | None = None,
-                    deadline: float | None = None) -> bool:
+                    deadline: float | None = None, strict: bool = False) -> bool:
     """Delete the stored token for `scope`. True only when a read-back finds none.
 
     No secret goes on argv. A tool's run that `nothing_found` reads as no
     match, and the Credential Manager's ERROR_NOT_FOUND, go on to the
     read-back, which decides, because a locked collection can keep an item
-    whatever the tool says.
+    whatever the tool says. With `strict` the read-back is `keychain_get`'s
+    strict read, so one that times out or fails raises KeychainUnread rather
+    than counting as no entry.
     """
 
     tool = keychain_backend()
@@ -1075,7 +1459,7 @@ def keychain_delete(scope: str, *, origin: str | None = None,
             return False
         if done.returncode != 0 and not nothing_found(tool, done):
             return False
-    return keychain_get(scope, origin=origin, deadline=deadline) is None
+    return keychain_get(scope, origin=origin, deadline=deadline, strict=strict) is None
 
 
 def nothing_found(tool: str, done: subprocess.CompletedProcess) -> bool:
@@ -1758,7 +2142,7 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
         if 300 <= exc.code < 400:
             target = safe_url(exc.headers.get("Location") or "") or "an unnamed target"
             exc.close()
-            raise CliError(
+            raise RefusedRedirect(
                 f"{where} answered {exc.code} redirecting to {target}. The "
                 "API does not redirect, and following one would hand your token "
                 "to whatever answered. Point SEMANTICLY_API_URL at the API "
@@ -1766,7 +2150,9 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
             ) from exc
         payload = decode_json(cutoff.bound(exc.read, floor=ERROR_BODY_FLOOR))
         exc.close()
-        raise ApiError(exc.code, payload) from exc
+        refusal = ApiError(exc.code, payload, bearer_of(req))
+        refusal.retry_after = retry_seconds(payload, exc.headers.get("Retry-After"))
+        raise refusal from exc
     except urllib.error.URLError as exc:
         raise TransportError(f"Could not reach {where}: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -1778,10 +2164,17 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
         # A malformed base URL lands here rather than as a URLError — an
         # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
         # traceback in a hook log would print the whole configured URL.
-        raise CliError(
+        raise UnusableApiUrl(
             f"{where} is not a usable API URL: {type(exc).__name__}. "
             "Check SEMANTICLY_API_URL."
         ) from exc
+
+
+def bearer_of(req: urllib.request.Request) -> str | None:
+    """The token in `req`'s Authorization header, for `ApiError` to classify and never to print."""
+
+    header = req.get_header("Authorization") or ""
+    return header[len("Bearer "):] if header.startswith("Bearer ") else None
 
 
 def request_origin(cfg: Config, req: urllib.request.Request) -> str:
@@ -1893,15 +2286,22 @@ class McpClient:
         request_id = self.next_id
         body = {"method": "tools/call", "params": {"name": tool, "arguments": arguments},
                 "id": request_id}
-        with self.post(body) as resp:
-            result = rpc_result(read_rpc_response(resp, request_id))
-        structured = result.get("structuredContent")
-        structured = structured if isinstance(structured, dict) else {}
-        text = tool_text(result)
-        if result.get("isError"):
-            envelope = structured if isinstance(structured.get("error"), dict) else {
-                "error": {"code": "tool_error", "message": text}}
-            raise ApiError(None, envelope)
+        try:
+            with self.post(body) as resp:
+                result = rpc_result(read_rpc_response(resp, request_id))
+            structured = result.get("structuredContent")
+            structured = structured if isinstance(structured, dict) else {}
+            text = tool_text(result)
+            if result.get("isError"):
+                envelope = structured if isinstance(structured.get("error"), dict) else {
+                    "error": {"code": "tool_error", "message": text}}
+                raise ApiError(None, envelope, self.token)
+        except ApiError as exc:
+
+            # The refused request held the arguments, so a caller must not send them again.
+
+            exc.carried = True
+            raise
         return text, structured
 
     def close(self) -> None:
@@ -1979,7 +2379,7 @@ def read_state_file(path: Path) -> dict:
         return {}
     try:
         parsed = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, ValueError):
+    except (UnicodeDecodeError, ValueError, RecursionError):
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -2053,6 +2453,10 @@ def write_injected(path: Path, record: dict) -> None:
 
 # The lines the start run holds to print one of at the end, or None outside it.
 CAUSES: list[str] | None = None
+
+# How many causes the start run held when its expiry arm began, or None while
+# the arm has not run.
+ARM_FROM: int | None = None
 
 
 # --- the session record and the mint stop -----------------------------------
@@ -2253,7 +2657,7 @@ def record_file_session(session_id: str, repo: str) -> dict | None:
     begin_session(session_id)
     return write_session_repo(session_id, {
         "basis": "file", "level": None, "origin": repo, "provision": None,
-        "reason": None, "repo": repo})
+        "reason": None, "repo": repo, "token_held": None})
 
 
 def injected_repo(session_id: str) -> str | None:
@@ -2453,12 +2857,13 @@ def touch_mint_lock(path: Path, stop: threading.Event) -> None:
             pass
 
 
-def take_mint_lock(path: Path, deadline: float) -> str:
+def take_mint_lock(path: Path, deadline: float, stale: float | None = None) -> str:
     """Make the lock file at `path` and answer what it holds, or raise MintLockLate.
 
     A directory that cannot hold the file, and a create refused off Windows,
     raise MintLockUnwritten. A lock held by another run, or on Windows a
-    create refused, until `deadline` raises MintLockLate.
+    create refused, until `deadline` raises MintLockLate. A lock untouched for
+    `stale` seconds, `2 * MINT_DEADLINE` with none given, is taken over.
     """
 
     try:
@@ -2469,7 +2874,7 @@ def take_mint_lock(path: Path, deadline: float) -> str:
         try:
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         except FileExistsError:
-            take_over_stale(path)
+            take_over_stale(path, stale)
         except OSError as exc:
             # Windows refuses a file whose delete is pending, so the create is tried again there.
             if not (isinstance(exc, PermissionError) and sys.platform == "win32"):
@@ -2489,18 +2894,19 @@ def take_mint_lock(path: Path, deadline: float) -> str:
         time.sleep(MINT_LOCK_POLL)
 
 
-def take_over_stale(path: Path) -> None:
-    """Delete the lock at `path` when it is untouched for twice MINT_DEADLINE.
+def take_over_stale(path: Path, stale: float | None = None) -> None:
+    """Delete the lock at `path` when it is untouched for `stale` seconds.
 
-    Its age runs from its mtime, and its contents are never read, so no
-    handle on it stands in the way of its holder's delete on Windows.
+    With no `stale` that is twice MINT_DEADLINE. Its age runs from its mtime,
+    and its contents are never read, so no handle on it stands in the way of
+    its holder's delete on Windows.
     """
 
     try:
         touched = path.stat().st_mtime
     except OSError:
         return
-    if time.time() - touched > 2 * MINT_DEADLINE:
+    if time.time() - touched > (2 * MINT_DEADLINE if stale is None else stale):
         unlink_lock(path)
 
 
@@ -2515,6 +2921,562 @@ def unlink_lock(path: Path) -> None:
             if tried == MINT_LOCK_UNLINK_TRIES:
                 return
             time.sleep(MINT_LOCK_POLL)
+
+
+# --- the mint wait and `signed_out` ------------------------------------------
+#
+# A mint that failed writes the wait, under `wait` and `wait_why` of
+# `mint-times.json`, keyed by the sign-in's keychain account. A mint refused
+# `401` opens `signed_out`, an entry of `conditions.json` under `open`, keyed
+# by the API host. While either stands no hook road sends a mint.
+
+
+def wait_seconds(exc: Exception) -> float:
+    """The seconds a failed mint's wait lasts, from what the refusal named, and never over MINT_WAIT_MAX."""
+
+    named = exc.retry_after if isinstance(exc, ApiError) else None
+    return min(named, MINT_WAIT_MAX) if named else MINT_WAIT_DEFAULT
+
+
+def wait_minutes(seconds: float) -> int:
+    """`seconds` in minutes, rounded up, and at least 1."""
+
+    return max(1, math.ceil(seconds / 60))
+
+
+def sign_in_account(cfg: Config) -> str:
+    return keychain_account(UNSCOPED, cfg.api_url)
+
+
+def read_mint_wait(cfg: Config) -> tuple[float, bool] | None:
+    """`(seconds left, written by a failure)` for a wait that stands, or None.
+
+    A value that is no usable time is none, and so is an end more than
+    MINT_WAIT_MAX ahead, which no run of the plugin writes. Such a wait counts
+    as over, so no hook road is held for longer than MINT_WAIT_MAX.
+    """
+
+    try:
+        account = sign_in_account(cfg)
+    except CliError:
+        return None
+    record = read_state_file(config_home() / MINT_TIMES_FILE)
+    waits, why = record.get("wait"), record.get("wait_why")
+    ends = waits.get(account) if isinstance(waits, dict) else None
+    if isinstance(ends, bool) or not isinstance(ends, (int, float)) or not math.isfinite(ends):
+        return None
+    left = ends - time.time()
+    if left <= 0 or left > MINT_WAIT_MAX:
+        return None
+    failed = isinstance(why, dict) and why.get(account) == "failed"
+    return left, failed
+
+
+def write_mint_wait(cfg: Config, seconds: float, *, failed: bool) -> None:
+    """Write a wait of `seconds`, with `wait_why` `failed` for a failure and none for a `429`.
+
+    The caller holds the mint's lock. A failed write is ignored.
+    """
+
+    try:
+        path = config_home() / MINT_TIMES_FILE
+        record = read_state_file(path)
+        account = sign_in_account(cfg)
+        waits = record.get("wait") if isinstance(record.get("wait"), dict) else {}
+        whys = record.get("wait_why") if isinstance(record.get("wait_why"), dict) else {}
+        waits[account] = time.time() + seconds
+        if failed:
+            whys[account] = "failed"
+        else:
+            whys.pop(account, None)
+        record["wait"] = waits
+        if whys or "wait_why" in record:
+            record["wait_why"] = whys
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+
+
+def clear_mint_wait(cfg: Config) -> None:
+    """Drop the wait for the sign-in's account when one is there. The caller holds the mint's lock."""
+
+    try:
+        path = config_home() / MINT_TIMES_FILE
+        record = read_state_file(path)
+        account = sign_in_account(cfg)
+        waits, whys = record.get("wait"), record.get("wait_why")
+        found = (isinstance(waits, dict) and account in waits) or (
+            isinstance(whys, dict) and account in whys)
+        if not found:
+            return
+        if isinstance(waits, dict):
+            waits.pop(account, None)
+        if isinstance(whys, dict):
+            whys.pop(account, None)
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+
+
+def api_host(cfg: Config) -> str | None:
+    try:
+        return origin_host(cfg.api_url)
+    except CliError:
+        return None
+
+
+def usable_time(value: object) -> bool:
+    """Whether `value` is a number, no boolean, that a float holds and that is finite."""
+
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def signed_in_time(host: str) -> float | None:
+    """`signed_in` for `host` in `config.json`, or None when it holds none or does not read."""
+
+    try:
+        signed_in = read_config_file().get("signed_in")
+    except CliError:
+        return None
+    value = signed_in.get(host) if isinstance(signed_in, dict) else None
+    return value if usable_time(value) else None
+
+
+def counts_as_open(host: str, entry: object) -> bool:
+    """Whether a `signed_out` entry is open.
+
+    Its `read_at` must be a usable time that is not earlier than `login`'s
+    `signed_in` for the host. An entry with no usable `read_at` is ignored.
+    """
+
+    if not isinstance(entry, dict) or not usable_time(entry.get("read_at")):
+        return False
+    signed_in = signed_in_time(host)
+    return signed_in is None or entry["read_at"] >= signed_in
+
+
+def signed_out_entry(host: str) -> dict | None:
+    """The `signed_out` entry of `conditions.json` for `host`, from `open[host]["signed_out"]`.
+
+    The scope of a host holds every condition open for it. An entry with its
+    keys straight under the host, which no build writes, reads as none.
+    """
+
+    opened = read_state_file(config_home() / CONDITIONS_FILE).get("open")
+    scope = opened.get(host) if isinstance(opened, dict) else None
+    entry = scope.get("signed_out") if isinstance(scope, dict) else None
+    return entry if isinstance(entry, dict) else None
+
+
+def signed_out_open(cfg: Config) -> bool:
+    """Whether `signed_out` is open for this API host. Every gate calls it."""
+
+    host = api_host(cfg)
+    return host is not None and counts_as_open(host, signed_out_entry(host))
+
+
+def mint_held_line(cfg: Config, repo: str) -> MintHeld | None:
+    """The error for a mint that must not be sent, or None. `signed_out` comes before a wait."""
+
+    if signed_out_open(cfg):
+        return MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False)
+    standing = read_mint_wait(cfg)
+    if standing:
+        template = MINT_WAITING_FAILED if standing[1] else MINT_WAITING
+        return MintHeld(template.format(repo=repo, minutes=wait_minutes(standing[0])),
+                        waiting=True)
+    return None
+
+
+def refuse_held_mint(cfg: Config, repo: str) -> None:
+    """Raise MintHeld where a wait stands or `signed_out` is open."""
+
+    held = mint_held_line(cfg, repo)
+    if held is not None:
+        raise held
+
+
+# What the run decides to change in `conditions.json`, written once at its end.
+CONDITION_CHANGES: list[tuple] = []
+
+
+def queue_signed_out(cfg: Config, read_at: float) -> None:
+    """Have the run open `signed_out` for the host, with the time it read the sign-in token."""
+
+    host = api_host(cfg)
+    if host is not None:
+        CONDITION_CHANGES.append(("open", host, read_at, cfg.deadline))
+
+
+def queue_signed_out_close(cfg: Config) -> None:
+    """Have the run delete the host's entry, but only when an unlocked read finds one."""
+
+    host = api_host(cfg)
+    if host is not None and signed_out_entry(host) is not None:
+        CONDITION_CHANGES.append(("close", host, 0.0, cfg.deadline))
+
+
+def note_mint_failure(cfg: Config, exc: Exception, read_at: float) -> None:
+    """Write what a failed mint writes. The caller holds the mint's lock.
+
+    A `401` opens `signed_out`. A `429`, a `408`, a 5xx, no answer and an
+    answer with no token write the wait. Any other 4xx writes neither.
+    """
+
+    if isinstance(exc, ApiError):
+        if exc.status == 401:
+            queue_signed_out(cfg, read_at)
+        elif exc.status == 429:
+            write_mint_wait(cfg, wait_seconds(exc), failed=False)
+        elif exc.status == 408 or (exc.status is not None and exc.status >= 500):
+            write_mint_wait(cfg, wait_seconds(exc), failed=True)
+    elif isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect, UnusableApiUrl,
+                          OSError)):
+        write_mint_wait(cfg, MINT_WAIT_DEFAULT, failed=True)
+
+
+def flush_conditions() -> None:
+    """Write the run's changes to `conditions.json` once, under `conditions.lock`.
+
+    The lock is waited for CONDITIONS_LOCK_WAIT seconds, or until the sooner
+    deadline of a change. A lock not had, a file that cannot be written and
+    a lock that another run took over skip the write, and none is said. The
+    write drops an ignored entry for each host it names. No request is sent
+    and no other lock is taken while this one is held.
+    """
+
+    changes = list(CONDITION_CHANGES)
+    CONDITION_CHANGES.clear()
+    if not changes:
+        return
+    bound = time.monotonic() + CONDITIONS_LOCK_WAIT
+    for _, _, _, deadline in changes:
+        if deadline is not None:
+            bound = min(bound, deadline)
+    lock = config_home() / CONDITIONS_LOCK
+    try:
+        stamp = take_mint_lock(lock, bound, CONDITIONS_LOCK_STALE)
+    except (MintLockLate, MintLockUnwritten):
+        return
+    try:
+        path = config_home() / CONDITIONS_FILE
+        state = read_state_file(path)
+        opened = state.get("open") if isinstance(state.get("open"), dict) else {}
+        changed = False
+
+        def scope_of(host: str) -> dict:
+            scope = opened.get(host)
+            return scope if isinstance(scope, dict) else {}
+
+        def keep(host: str, scope: dict) -> None:
+            """Store `host`'s scope, or drop it once it holds nothing."""
+
+            if scope:
+                opened[host] = scope
+            else:
+                opened.pop(host, None)
+
+        for kind, host, read_at, _ in changes:
+            scope = scope_of(host)
+            entry = scope.get("signed_out")
+            if kind == "open":
+                kept = entry if counts_as_open(host, entry) else {}
+                scope["signed_out"] = {"opened_at": kept.get("opened_at", time.time()),
+                                       "read_at": read_at, "told_at": kept.get("told_at")}
+                keep(host, scope)
+                changed = True
+            elif "signed_out" in scope:
+                del scope["signed_out"]
+                keep(host, scope)
+                changed = True
+        for host in {change[1] for change in changes}:
+            scope = scope_of(host)
+            if "signed_out" in scope and not counts_as_open(host, scope["signed_out"]):
+                del scope["signed_out"]
+                changed = True
+            for stray in ("opened_at", "read_at", "told_at"):
+
+                # The keys of a `signed_out` entry that stood straight under the host.
+
+                if stray in scope:
+                    del scope[stray]
+                    changed = True
+            keep(host, scope)
+        state["open"] = opened
+        if changed and lock_is_mine(lock, stamp):
+            write_atomic(path, json.dumps(state, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+    finally:
+        if lock_is_mine(lock, stamp):
+            unlink_lock(lock)
+
+
+def lock_is_mine(path: Path, stamp: str) -> bool:
+    """Whether the lock file at `path` still holds `stamp`."""
+
+    try:
+        return path.read_text(encoding="utf-8") == stamp
+    except OSError:
+        return False
+
+
+# --- the refusal record --------------------------------------------------------
+#
+# A refusal under the keychain's token, with a code the arm answers, is recorded
+# in `refused/<name>.json` before the arm acts. `<name>` is the first 32 hex
+# characters of the SHA-256 of the keychain account. The file holds the account,
+# the token's mint time as `mint-times.json` has it, the code, `carried` and the
+# time. It holds no token and nothing derived from one. While it stands for the
+# token in hand, no request goes under that token, and each call takes the arm
+# from the record.
+
+
+def read_mint_times() -> tuple[str, dict]:
+    """`("ok" | "missing" | "unreadable", the file's mapping)` for `mint-times.json`.
+
+    A missing file is no time. A file that raises on a read, passes the size
+    cap, holds no JSON or holds no object is unreadable. Nothing is said.
+    """
+
+    path = config_home() / MINT_TIMES_FILE
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read(STATE_FILE_MAX_BYTES + 1)
+    except FileNotFoundError:
+        return "missing", {}
+    except OSError:
+        return "unreadable", {}
+    if len(raw) > STATE_FILE_MAX_BYTES:
+        return "unreadable", {}
+    try:
+        parsed = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return "unreadable", {}
+    return ("ok", parsed) if isinstance(parsed, dict) else ("unreadable", {})
+
+
+def account_mint_time(cfg: Config, repo: str) -> tuple[str, float | None]:
+    """`(the state of mint-times.json, the account's usable time or None)`."""
+
+    status, state = read_mint_times()
+    minted = state.get("minted")
+    try:
+        value = minted.get(keychain_account(repo, cfg.api_url)) if isinstance(minted, dict) else None
+    except CliError:
+        value = None
+    return status, (value if usable_time(value) else None)
+
+
+def refused_path(cfg: Config, repo: str) -> Path:
+    account = keychain_account(repo, cfg.api_url)
+    name = hashlib.sha256(account.encode("utf-8")).hexdigest()[:32]
+    return config_home() / REFUSED_DIR / f"{name}.json"
+
+
+def read_refusal_file(path: Path, account: str) -> dict | None:
+    """The record at `path`, or None when it does not read as a record of `account`."""
+
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read(STATE_FILE_MAX_BYTES + 1)
+        if len(raw) > STATE_FILE_MAX_BYTES:
+            return None
+        record = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError):
+        return None
+    if not isinstance(record, dict):
+        return None
+    minted = record.get("minted")
+    if not (isinstance(record.get("account"), str) and isinstance(record.get("code"), str)
+            and isinstance(record.get("carried"), bool) and usable_time(record.get("at"))
+            and (minted is None or usable_time(minted)) and "minted" in record):
+        return None
+    return record if record["account"] == account else None
+
+
+class Hold:
+    """A refusal record that stands. `unread` is True for a file that does not read."""
+
+    def __init__(self, unread: bool, record: dict | None) -> None:
+        self.unread = unread
+        self.record = record
+        self.code = record["code"] if record else "token_expired"
+        self.carried = record["carried"] if record else True
+
+
+def refusal_hold(cfg: Config, repo: str) -> Hold | None:
+    """The record that stands for `repo`'s token in the keychain, or None.
+
+    A record that reads stands unless `mint-times.json` reads and holds a
+    usable time for the account that differs from `minted`. One whose
+    `minted` is null stands unless that file holds a usable time later than
+    the record's `at`. A file that does not read stands for a token whose
+    mint time is not later than the file's modification time, and for every
+    token where either is unknown. A path whose existence cannot be learned
+    counts as such a file. A record that does not stand and is over 30 days
+    old is deleted. It sends no request and writes nothing else.
+    """
+
+    try:
+        account = keychain_account(repo, cfg.api_url)
+        path = refused_path(cfg, repo)
+    except CliError:
+        return None
+    try:
+        touched = os.stat(path).st_mtime
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError:
+        return Hold(True, None)
+    status, mint_time = account_mint_time(cfg, repo)
+    record = read_refusal_file(path, account)
+    if record is None:
+        return Hold(True, None) if mint_time is None or mint_time <= touched else None
+    minted = record["minted"]
+    if status == "unreadable":
+        standing = True
+    elif minted is None:
+        standing = mint_time is None or mint_time <= record["at"]
+    else:
+        standing = mint_time is None or mint_time == minted
+    if standing:
+        return Hold(False, record)
+    if time.time() - record["at"] > REFUSED_PRUNE_AGE:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+    return None
+
+
+def call_hold(cfg: Config, repo: str) -> Hold | None:
+    """`refusal_hold` for a call that goes under the keychain's token, and None under any other."""
+
+    return refusal_hold(cfg, repo) if bearer_kind(cfg.token) == "repo" else None
+
+
+def write_refusal_record(cfg: Config, repo: str, refusal: ApiError, *,
+                         carried: bool | None = None) -> bool:
+    """Record a refusal under the keychain's token. False only where the write failed.
+
+    A refusal of any other token, and a code the arm does not answer, write
+    nothing. One that carried nothing does not write over a record that stands
+    with `carried` true. `cfg.unrecorded` holds a failed write, so the arm
+    deletes a token it would keep.
+    """
+
+    cfg.unrecorded = False
+    if refusal.code not in EXPIRED_TOKEN_CODES or bearer_kind(cfg.token) != "repo":
+        return True
+    carried = refusal.carried if carried is None else carried
+    try:
+        account = keychain_account(repo, cfg.api_url)
+        existing = refusal_hold(cfg, repo)
+        if not carried and existing is not None and existing.record and existing.record["carried"]:
+            return True
+        status, mint_time = account_mint_time(cfg, repo)
+        at = time.time()
+
+        # A refusal that comes back after another run replaced the token names
+        # the old token, and a usable time for the account read above is then
+        # the new token's. Nothing is recorded in that case, so no record stands
+        # for a token Semantic.ly never refused (`hook-reviewer`'s Medium on
+        # `cc94e49`). The skip needs a token read back that differs: a keychain
+        # that reads no entry may be locked with the refused token still in it,
+        # so the record is written (`privacy-auditor`'s M1 on `e94948b`). With
+        # no usable time the record names `minted` null, and statement 155 lets
+        # it stand for a token stored with no time. The time and `at` are read
+        # first, so a token stored after this read has a later time and the
+        # record does not stand for it. In a run a hook started the read is
+        # bounded by the run's deadline, or by FAIL_CLOSED_ALLOWANCE where it
+        # has none, and a read cut off writes the record. It does not run past
+        # a deadline, so the fail-closed delete's own allowance is the only time
+        # a hook's run spends past it. In a run the person started the read
+        # opens the fail-closed step's one bound, FAIL_CLOSED_PERSON_CAP, which
+        # the delete then shares (the owner's answers of 2026-12-15).
+
+        if started_by_hook():
+            bound = cfg.deadline if cfg.deadline is not None else time.monotonic() + FAIL_CLOSED_ALLOWANCE
+        else:
+            bound = cfg.fail_closed_until = time.monotonic() + FAIL_CLOSED_PERSON_CAP
+        try:
+            held = keychain_get(repo, origin=cfg.api_url, deadline=bound, strict=True)
+        except CliError:
+            held = cfg.token
+        if held and held != cfg.token and mint_time is not None:
+            return True
+        body = {"account": account, "minted": mint_time if status == "ok" else None,
+                "code": refusal.code, "carried": carried, "at": at}
+        write_atomic(refused_path(cfg, repo), json.dumps(body, indent=2, sort_keys=True) + "\n")
+    except CliError:
+        return True
+    except OSError:
+        cfg.unrecorded = True
+        return False
+    return True
+
+
+def delete_refusal_record(cfg: Config, repo: str) -> None:
+    """Delete the account's record when one is there. A failure is ignored."""
+
+    try:
+        refused_path(cfg, repo).unlink(missing_ok=True)
+    except (CliError, OSError):
+        pass
+
+
+def held_line(cfg: Config, repo: str, hold: Hold | None = None) -> str:
+    """`ac-cli-refused-held`, or `ac-cli-refused-unread` for a file that does not read, in its form for the call."""
+
+    if hold is not None and hold.unread:
+        template = REFUSED_UNREAD_REMEMBER if cfg.remember else REFUSED_UNREAD
+    else:
+        template = REFUSED_HELD_REMEMBER if cfg.remember else REFUSED_HELD
+    return template.format(repo=repo)
+
+
+def say_lead(cfg: Config, repo: str) -> None:
+    """`ac-cli-remember-unsaved`, once, as the first line of a `remember` whose token is gone."""
+
+    if cfg.remember and not cfg.led:
+        cfg.led = True
+        print(REMEMBER_UNSAVED.format(repo=repo), file=sys.stderr)
+
+
+def scope_line(cfg: Config, repo: str, refusal: CliError) -> None:
+    """Word a repository token's `missing_scope` as the plugin's line, in the stored text.
+
+    The line stands in the place of the server's whole refusal, with no sentence of
+    the server's and no tokens-page link (B83, `ac-cli-scope-refused`). A `remember`
+    says that nothing was saved, unless its lead already did (`cfg.led`), and then
+    the line is the first form. It replaces `refusal.plain`, so a later `end_with`,
+    `drop_remedy` or `restore_login_remedy` rebuilds from the line and never from
+    the server's text. Any other refusal is left as it is. Calling it again, after
+    the lead has printed, words the line again.
+    """
+
+    if not (isinstance(refusal, ApiError) and refusal.repo_token
+            and refusal.code == "missing_scope"):
+        return
+    form = SCOPE_REFUSED_REMEMBER if cfg.remember and not cfg.led else SCOPE_REFUSED
+    refusal.replace_text(form.format(repo=repo))
+
+
+def record_refusal(cfg: Config, hold: Hold) -> ApiError:
+    """A refusal that stands in for the record, so the arm can run with none in hand."""
+
+    stand_in = ApiError(None, {"error": {"code": hold.code, "message": ""}}, cfg.token)
+    stand_in.carried = hold.carried
+    stand_in.from_record = True
+    stand_in.hold = hold
+    stand_in.after_delete = False
+    return stand_in
 
 
 def recall_lines(body: dict) -> list[dict]:
@@ -2643,6 +3605,7 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     if args.json:
         shown = {**body, "resolution": resolution} if isinstance(body, dict) else body
         print(json.dumps(shown, indent=2, sort_keys=True))
+        say_whoami_refused(cfg)
         return 0
     body = body if isinstance(body, dict) else {}
     print(f"org    {body.get('org') or '—'}")
@@ -2660,7 +3623,24 @@ def cmd_whoami(args: argparse.Namespace) -> int:
     print(f"repo   {resolution['repo'] or '—'}")
     print(f"basis  {phrase or '—'}")
     print(f"branch {resolution['branch'] or '—'}")
+    say_whoami_refused(cfg)
     return 0
+
+
+def say_whoami_refused(cfg: Config) -> None:
+    """`ac-cli-whoami-refused` on stderr where a record held the branch read back.
+
+    Where the branch read's refusal could not be recorded and the token was deleted,
+    the line is `ac-cli-refused-unrecorded` and stands in its place, because the
+    token is no longer held (`cfg.refused_line`).
+    """
+
+    if cfg.refused_line is not None:
+        print(cfg.refused_line, file=sys.stderr)
+    elif cfg.refused_note is not None:
+        repo, unread = cfg.refused_note
+        print((WHOAMI_REFUSED_UNREAD if unread else WHOAMI_REFUSED).format(repo=repo),
+              file=sys.stderr)
 
 
 def whoami_resolution(cfg: Config, args: argparse.Namespace) -> dict:
@@ -2689,16 +3669,36 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
     """The name of the branch row marked `bound`, read under `repo`'s own token.
 
     It is None with no repository token, for a reader the route refuses, and
-    when no row is bound. The route is read-only, so nothing is created.
+    when no row is bound. A refusal record that stands for the token sends
+    nothing and leaves a note on `cfg` for `whoami`. A refusal of the read
+    that EXPIRED_TOKEN_CODES names is recorded and leaves the same note. Where
+    the record cannot be written the token is deleted, and the note is
+    `ac-cli-refused-unrecorded` in the place of the first (`fail_closed_line`).
+    The route is read-only, so nothing is created and no token is requested.
     """
 
     token = repo_token(cfg, repo)
     if not token:
         return None
+    if not os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        hold = refusal_hold(cfg, repo)
+        if hold is not None:
+            cfg.refused_note = (repo, hold.unread)
+            return None
     cfg.token = token
     try:
         rows = list_branches(cfg, repo)
-    except CliError:
+    except CliError as exc:
+
+        # M1 (2026-12-15): a refusal as expired is recorded, so the next call sends nothing
+        # under the token, and `whoami` says so. It requests no token.
+
+        if isinstance(exc, ApiError) and exc.repo_token and exc.code in EXPIRED_TOKEN_CODES:
+            write_refusal_record(cfg, repo, exc, carried=True)
+            # Statement 95's remedy where statement 147 adds it, no run replacing the token.
+            cfg.refused_line = fail_closed_line(cfg, repo, DEFAULT_SURFACE, remedy=True)
+            if cfg.refused_line is None:
+                cfg.refused_note = (repo, False)
         return None
     return next((row["name"] for row in rows if row.get("bound") is True), None)
 
@@ -2748,14 +3748,15 @@ def start_run(session: str) -> int:
     deadline for all its requests and its keychain calls. Under a
     `.semanticly` file it sends nothing. Under a default with no announced
     entry it sends the lookup alone. A run that finishes writes one stderr
-    line at most. That line is the first failure it reported, and else the
-    first note a file read made. A run that raises writes the error's line
-    alone, which `main` prints.
+    line at most. When the expiry arm ran and reported a line, that is the
+    last line it reported. Otherwise it is the first failure the run
+    reported, and else the first note a file read made. A run that raises
+    writes the error's line alone, which `main` prints.
     """
 
-    global CAUSES
+    global CAUSES, ARM_FROM
     notes = io.StringIO()
-    CAUSES = []
+    CAUSES, ARM_FROM = [], None
     try:
         with contextlib.redirect_stderr(notes):
             status = run_start(session)
@@ -2765,7 +3766,9 @@ def start_run(session: str) -> int:
     causes, CAUSES = CAUSES, None
     shown = causes or [line for line in notes.getvalue().splitlines()
                        if line.startswith("semanticly:")]
-    if shown:
+    if ARM_FROM is not None and len(causes) > ARM_FROM:
+        print(causes[-1], file=sys.stderr)
+    elif shown:
         print(shown[0], file=sys.stderr)
     return status
 
@@ -2783,29 +3786,51 @@ def run_start(session: str) -> int:
         found = {"repo": local[0], "basis": "file", "level": None, "reason": None}
     else:
         found = lookup_or_none(cfg, retry=True)
-    announced, provision = None, None
+    announced, provision, held = None, None, None
     if found["basis"] in DEFAULT_BASES:
         announced = announced_entry(found["repo"], found["level"]) is not None
         provision = start_provision(cfg, found, announced, blocked=failure is not None)
+        held = token_held(cfg, found["repo"])
     origin = session_origin(session, earlier, found)
     write_session_repo(session, {
         "basis": found["basis"], "level": found["level"], "origin": origin,
         "provision": provision["status"] if provision else None,
-        "reason": found["reason"], "repo": found["repo"]})
+        "reason": found["reason"], "repo": found["repo"], "token_held": held})
     if time.monotonic() < deadline:
         clean_session_records()
-    print_resolution(found, announced, provision, origin)
+    print_resolution(found, announced, provision, origin, held)
     return 0
 
 
+def token_held(cfg: Config, repo: str) -> bool:
+    """Whether the run ended holding a token that its last `{}` call went under unrefused.
+
+    `start_provision` sets `cfg.token_held` where the call went. A mint stop
+    that stands as the run ends, whichever run wrote it, makes it False
+    unless the token is SEMANTICLY_TOKEN's. The stop file is read once more,
+    with no request and no keychain call.
+    """
+
+    if not cfg.token_held:
+        return False
+    if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        return True
+    return not mint_stopped(cfg, repo)
+
+
 def print_resolution(found: dict, announced: bool | None, provision: dict | None,
-                     origin: str | None) -> None:
-    """The one JSON line, with its seven keys."""
+                     origin: str | None, held: bool | None = None) -> None:
+    """The one JSON line, with its eight keys.
+
+    `token_held` is True when the run's last `{}` call went under a held token
+    and was not refused `401`, False when no usable token was held, and None
+    under a `.semanticly` file and with no default.
+    """
 
     print(json.dumps({
         "announced": announced, "basis": found["basis"], "level": found["level"],
         "origin": origin, "provision": provision, "reason": found["reason"],
-        "repo": found["repo"]}, sort_keys=True))
+        "repo": found["repo"], "token_held": held}, sort_keys=True))
 
 
 def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
@@ -2822,6 +3847,7 @@ def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
 
     try:
         token = token_for(cfg, None)
+        cfg.unscoped = token
     except NotSignedIn:
         return no_default("not_signed_in")
     except KeychainTimeout as exc:
@@ -2852,12 +3878,28 @@ def no_default(reason: str) -> dict:
     return {"repo": None, "basis": "none", "level": None, "reason": reason}
 
 
+def mint_unanswered(exc: Exception) -> bool:
+    """Whether a failed mint leaves a later session start to request the token.
+
+    A mint refused `401` is the sign-in's failure, and `login` repairs it. A
+    refusal with another status, a request with no answer, a redirect, an
+    unusable API URL and an answer with no token each pass on their own.
+    """
+
+    if isinstance(exc, MintHeld):
+        return exc.waiting
+    if isinstance(exc, ApiError):
+        return exc.status != 401
+    return isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect,
+                            UnusableApiUrl, OSError))
+
+
 def say_failure(cfg: Config, exc: Exception | None) -> None:
     """One stderr line for a failed request. A raw `OSError` is worded as a transport error."""
 
     if isinstance(exc, OSError) and not isinstance(exc, CliError):
         exc = CliError(f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}")
-    say(f"semanticly: {exc}")
+    say(str(exc) if getattr(exc, "bare", False) else f"semanticly: {exc}")
 
 
 def provision_status(status: str, branch: str | None = None, message: str | None = None) -> dict:
@@ -2871,11 +3913,20 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     that a failed delete, a reader and SEMANTICLY_TOKEN each end the run's
     work, with no mint and no provision call. Otherwise the run mints the
     repository's token when the keychain holds none and no mint stop
-    stands, and at `write` or above sends the `{}` call once and, in the run
-    that minted, the connector's call once. Nothing polls and no failure
-    fails the run. A keychain call that did not finish or did not read, a
-    mint lock not had by the deadline and a lock file not made are
-    `unanswered`, or `reader` for a reader, and send no mint.
+    stands, and at `write` or above sends the `{}` call and, in the run
+    that minted a first token, the connector's call once. A run that
+    re-minted after an expiry sends no connector call. A `{}` call refused
+    with a code in EXPIRED_TOKEN_CODES, `token_expired` or `missing_scope`, is
+    sent once more after one re-mint (`resend_after_expiry`), and that re-mint
+    says `ac-cli-token-replaced` after `missing_scope`. Nothing polls and no failure fails the run. A
+    keychain call that did not finish or did not read, a mint lock not had by
+    the deadline and a lock file not made are `unanswered`, or `reader` for a
+    reader, and send no mint. So is a first mint that failed for anything but
+    a `401`, because the next session start requests a token again. The
+    connector's call, refused with a code in EXPIRED_TOKEN_CODES, writes the
+    refusal record, and where the write fails the token is deleted and
+    `ac-cli-refused-unrecorded` is the run's one line in the place of the
+    refusal's. The `provision` object is as it was (`start_fail_closed`).
     """
 
     repo, reader = found["repo"], found["level"] == "read"
@@ -2885,6 +3936,7 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         return provision_status("reader" if reader else "failed",
                                 message=None if reader else RECORD_REPLACE_FAILED)
     if os.environ.get("SEMANTICLY_TOKEN", "").strip():
+        cfg.token_held = True
         return provision_status("reader") if reader else None
     try:
         token, minted = repository_token(cfg, repo)
@@ -2894,8 +3946,8 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     except MintLockLate:
         say(MINT_LOCK_TIMED_OUT.format(repo=repo))
         return provision_status("reader" if reader else "unanswered")
-    except (KeychainUnread, MintLockUnwritten) as exc:
-        say_failure(cfg, exc)
+    except (KeychainUnread, MintLockUnwritten, MintUnanswered) as exc:
+        say_failure(cfg, exc.cause if isinstance(exc, MintUnanswered) else exc)
         return provision_status("reader" if reader else "unanswered")
     if reader:
         return provision_status("reader")
@@ -2903,10 +3955,27 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         return provision_status("no_token")
     cfg.token = token
     path = nested_repo_path(repo, "/provision")
+    hold = call_hold(cfg, repo)
     try:
-        status, answer = api(cfg, "POST", path, {})
+        if hold is not None:
+
+            # A record stands for the token, so the call is not sent and the arm runs from it.
+
+            resent = resend_after_expiry(cfg, repo, path, record_refusal(cfg, hold))
+            if isinstance(resent, dict):
+                return resent
+            status, answer = resent
+        else:
+            cfg.token_held = True
+            status, answer = api(cfg, "POST", path, {})
     except ApiError as exc:
-        return refused_provision(cfg, repo, exc)
+        if exc.code not in EXPIRED_TOKEN_CODES:
+            return refused_provision(cfg, repo, exc)
+        write_refusal_record(cfg, repo, exc, carried=True)
+        resent = resend_after_expiry(cfg, repo, path, exc)
+        if isinstance(resent, dict):
+            return resent
+        status, answer = resent
     except (CliError, OSError) as exc:
         say_failure(cfg, exc)
         return provision_status("unanswered")
@@ -2922,8 +3991,199 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
         try:
             api(cfg, "POST", path, {"client_id": CLAUDE_CODE_CLIENT_ID})
         except (CliError, OSError) as exc:
+            if isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES:
+                write_refusal_record(cfg, repo, exc, carried=True)
+                # The record holds every capture back, or the token is deleted, so no
+                # token is usable for uploads: report none held, so the session message
+                # promises no upload (scope-keeper's Medium on 33fd268, Task 3.3's rule).
+                cfg.token_held = False
+                if cfg.unrecorded and start_fail_closed(cfg, repo, exc, status=outcome["status"]):
+                    return outcome
             say_failure(cfg, exc)
     return outcome
+
+
+def resend_after_expiry(cfg: Config, repo: str, path: str,
+                        refusal: ApiError) -> tuple[int, object] | dict:
+    """The answer to the `{}` call sent once more after an expiry, or a `provision` object.
+
+    `renewed_start_token` renews the token once, and `{}` goes again under it
+    with the run's one deadline. A re-minted token that is stored is said with
+    TOKEN_EXPIRED_LINE before the second call. A refusal the arm does not
+    answer, a second expiry, a keychain call or lock that ran late, a re-mint
+    that failed for anything but a `401` and a resend with no answer are
+    `unanswered`, and so is a re-mint held back by a mint wait. A re-mint
+    refused `401`, a stop that stands and a keychain entry that is no token are
+    `no_token`, and so is a token the keychain did not store. An open
+    `signed_out` keeps the token, and the run reports `signed_out`. Where the
+    refusal's record could not be written, the token the arm would keep is
+    deleted (`start_fail_closed`). The run then reports `no_token` under a
+    stop and on no road, `signed_out` under an open `signed_out`, with the
+    fail-closed line as its one line, and `unanswered` inside the floor and
+    after a second expiry. No expiry writes a stop. Any other
+    refusal of the second call is
+    `refused_provision`'s. A second expiry is said without the `login`
+    remedy, because the next session start requests a token, and the floor's
+    line follows it when the token's record is inside the floor. A refusal
+    relayed where a stop stands, or where no road names `repo`, keeps the
+    remedy.
+    """
+
+    global ARM_FROM
+    ARM_FROM = len(CAUSES) if CAUSES is not None else None
+    cfg.token_held = False
+    try:
+        token, deleted = renewed_start_token(cfg, repo, refusal)
+    except KeychainTimeout:
+        say(KEYCHAIN_TIMED_OUT.format(repo=repo))
+        return provision_status("unanswered")
+    except MintLockLate:
+        say(MINT_LOCK_TIMED_OUT.format(repo=repo))
+        return provision_status("unanswered")
+    except (KeychainUnread, MintLockUnwritten) as exc:
+        say_failure(cfg, exc)
+        return provision_status("unanswered")
+    except (CliError, OSError) as exc:
+        say_failure(cfg, exc)
+        return provision_status("unanswered" if mint_unanswered(exc) else "no_token")
+    if token is None:
+        if deleted:
+            return provision_status(getattr(refusal, "fail_closed", "no_token"))
+        if refusal.trailer:
+            say(refusal.trailer)
+        elif getattr(refusal, "from_record", False):
+            first = held_line(cfg, repo, refusal.hold)
+            if no_run_replaces(cfg, repo, DEFAULT_SURFACE):
+                first += " " + login_remedy(cfg, repo)
+            say(first)
+        else:
+            with_login_remedy(cfg, repo, DEFAULT_SURFACE, refusal)
+            say_failure(cfg, refusal)
+        return provision_status("signed_out" if getattr(refusal, "signed_out", False)
+                                else "unanswered")
+    if deleted:
+
+        # Statement 109 (the owner's ruling of 2026-12-16): a new token for `missing_scope`
+        # is said with TOKEN_REPLACED_LINE, because Semantic.ly did not say it had expired.
+
+        say((TOKEN_EXPIRED_LINE if refusal.code == "token_expired" else TOKEN_REPLACED_LINE
+             ).format(repo=repo))
+    cfg.token = token
+    cfg.token_held = True
+    try:
+        return api(cfg, "POST", path, {})
+    except ApiError as exc:
+        if exc.code not in EXPIRED_TOKEN_CODES:
+            return refused_provision(cfg, repo, exc)
+        cfg.token_held = False
+        write_refusal_record(cfg, repo, exc, carried=True)
+        if cfg.unrecorded and start_fail_closed(cfg, repo, exc, status="unanswered"):
+            return provision_status("unanswered")
+        if exc.code == "missing_scope":
+
+            # Q1 (2026-12-16): the lookup said `write`, so a second `missing_scope` for the new
+            # token is abnormal. It is `failed` with no message, says one line and no floor's.
+
+            say(MISSING_SCOPE_FRESH_LINE.format(repo=repo))
+            return provision_status("failed")
+        say_failure(cfg, exc)
+        floor = floor_line(cfg, repo, exc.code) if exc.repo_token else None
+        if floor:
+            say(floor)
+    except (CliError, OSError) as exc:
+        say_failure(cfg, exc)
+    return provision_status("unanswered")
+
+
+def start_fail_closed(cfg: Config, repo: str, refusal: ApiError, *,
+                      remedy: bool = False, status: str) -> bool:
+    """Delete a token the start run's arm would keep, where the refusal's record could not be written.
+
+    The run says `ac-cli-refused-unrecorded`, with the login remedy where no
+    run replaces the token and `remedy` is set. Under an open `signed_out` that
+    line is the start run's one line, and the session message carries the
+    `signed_out` sentence through the status (the owner's item 3 of 2026-12-14). `refusal.fail_closed` is the status the
+    run then reports. It is False, and the token stays, where the delete does
+    not take. In a run the person started, where a keychain call timed out or
+    FAIL_CLOSED_PERSON_CAP was reached, the run's one line is
+    `ac-cli-refused-keychain-slow` instead, the status is `unanswered`, and
+    it is True, so the caller says nothing more (`privacy-auditor`'s L1 on
+    `613454b`). The token may still be held then.
+    """
+
+    if not cfg.unrecorded or getattr(refusal, "from_record", False):
+        return False
+    if not fail_closed_delete(cfg, repo):
+        if not getattr(cfg, "fail_closed_slow", False):
+            return False
+        say(keychain_slow_line(cfg, repo, remedy, DEFAULT_SURFACE))
+        refusal.fail_closed = "unanswered"
+        return True
+    line = REFUSED_UNRECORDED.format(repo=repo)
+    if remedy and no_run_replaces(cfg, repo, DEFAULT_SURFACE):
+        line += " " + login_remedy(cfg, repo)
+    say(line)
+    refusal.fail_closed = status
+    return True
+
+
+def renewed_start_token(cfg: Config, repo: str, refusal: ApiError) -> tuple[str | None, bool]:
+    """`(token, deleted)` for the `{}` call's second send, found under the mint's lock.
+
+    The token is None when the refusal is relayed, and `deleted` is then True
+    when this run deleted the held token and the mint left none, and where
+    `start_fail_closed` said the keychain line, which ends the run's lines
+    with the token perhaps still held. A token the
+    keychain now holds that is not the one the call went under was stored by
+    another run, so it is used with no delete and no mint, unless a record
+    stands for it, and then the arm goes on with it. A road that
+    `expiry_road` does not call a default, a token inside EXPIRY_FLOOR and a
+    delete that did not take relay with nothing deleted, and the floor sets
+    `refusal.trailer`. An open `signed_out` relays the same way, with its line
+    as the `trailer` and `refusal.signed_out` set. Every other case deletes
+    the token and mints as
+    `start_mint` does, with no second read of a keychain the delete just
+    read back empty. `cfg.reminted` is set where the run takes another run's
+    token or stores a new one.
+    """
+
+    with mint_lock(lock_wait_bound(cfg.deadline)):
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+        if not held:
+            return None, False
+        if held != cfg.token:
+            cfg.reminted = True
+            if refusal_hold(cfg, repo) is None:
+                return held, False
+            cfg.token = held
+        if expiry_road(cfg, repo, DEFAULT_SURFACE, held=held) != "default":
+            if start_fail_closed(cfg, repo, refusal, remedy=True, status="no_token"):
+                return None, True
+            return None, False
+        floor = floor_line(cfg, repo, refusal.code)
+        if floor:
+            if start_fail_closed(cfg, repo, refusal, status="unanswered"):
+                return None, True
+            if not getattr(refusal, "from_record", False):
+                refusal.trailer = floor
+            return None, False
+        if signed_out_open(cfg):
+            gate = MINT_SIGNED_OUT.format(repo=repo)
+            if start_fail_closed(cfg, repo, refusal, status="signed_out"):
+                return None, True
+            refusal.trailer = gate
+            refusal.signed_out = True
+            return None, False
+        try:
+            if not keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True):
+                return None, False
+        except KeychainTimeout:
+            raise
+        except CliError:
+            return None, False
+        token, _ = mint_and_keep(cfg, repo)
+        cfg.reminted = cfg.reminted or token is not None
+        return token, True
 
 
 def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
@@ -2940,6 +4200,7 @@ def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
         return provision_status("unsupported")
     say_failure(cfg, exc)
     if exc.status == 401:
+        cfg.token_held = False
         set_mint_stop(keychain_account(repo, cfg.api_url), deadline=cfg.deadline)
         return provision_status("no_token")
     if exc.status is not None and exc.status >= 500:
@@ -2962,6 +4223,8 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
     KeychainUnread, writes no stop and mints nothing. The mint runs under
     the mint's lock. A lock not had by the deadline raises MintLockLate, a
     lock file not made raises MintLockUnwritten, and neither writes a stop.
+    A mint that fails for anything but a `401` raises MintUnanswered, because
+    the next session start requests a token again and `login` repairs nothing.
     """
 
     if mint_stopped(cfg, repo):
@@ -2977,6 +4240,8 @@ def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
     except (KeychainTimeout, KeychainUnread, MintLockLate, MintLockUnwritten):
         raise
     except (CliError, OSError) as exc:
+        if mint_unanswered(exc):
+            raise MintUnanswered(exc) from exc
         say_failure(cfg, exc)
         return None, False
 
@@ -2993,7 +4258,19 @@ def start_mint(cfg: Config, repo: str) -> tuple[str | None, bool]:
     held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
     if held:
         return held, False
-    cfg.token = token_for(cfg, None)
+    return mint_and_keep(cfg, repo)
+
+
+def mint_and_keep(cfg: Config, repo: str) -> tuple[str | None, bool]:
+    """`start_mint`'s mint and store, for a caller that holds the lock and knows none is stored.
+
+    It leaves the unscoped token in `cfg.token`. A wait that stands or an open
+    `signed_out` raises MintHeld before any request. A token the keychain did not
+    store gives none, says so and writes the mint stop.
+    """
+
+    refuse_held_mint(cfg, repo)
+    cfg.token = cfg.unscoped or token_for(cfg, None)
     token = request_repo_token(cfg, repo)
     try:
         keychain_set(repo, token, origin=cfg.api_url, deadline=cfg.deadline)
@@ -3003,6 +4280,7 @@ def start_mint(cfg: Config, repo: str) -> tuple[str | None, bool]:
         say(KEYCHAIN_NOT_STORED.format(repo=repo))
         set_mint_stop(keychain_account(repo, cfg.api_url), deadline=cfg.deadline)
         return None, True
+    record_mint_time(cfg, repo)
     return token, True
 
 
@@ -3012,28 +4290,38 @@ def cmd_recall(args: argparse.Namespace) -> int:
     The session file supplies the exclusions before the call and records the
     answer after it, and `print_recall` decides what reaches stdout. Under
     `--json` a refusal prints its envelope on stdout too, so a hook reads one
-    JSON document whatever the answer.
+    JSON document whatever the answer. Every request of the run, the expiry
+    arm and its resend included, ends within RECALL_DEADLINE of its start. The
+    one exception is the fail-closed step, where the refusal's record could
+    not be written: in a run a hook started it takes FAIL_CLOSED_ALLOWANCE past
+    the deadline, and in a run the person started it takes
+    FAIL_CLOSED_PERSON_CAP.
     """
 
     cfg = load_config()
+    cfg.deadline = time.monotonic() + RECALL_DEADLINE
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
     require_announced(repo, resolution["level"], resolution["basis"])
-    cfg.token = token_for(cfg, repo)
-    session = (args.session or "").strip()
+    cfg.token = token_for(cfg, repo, recall=True)
+    session = cfg.session = (args.session or "").strip()
     path = injected_path(session) if session else None
     state = read_injected(path) if path else empty_injected()
     exclusions = session_exclusions(state, repo, args.standing) if path else []
+    arguments = recall_arguments(args, repo, session, exclusions)
     try:
-        text, body = mcp_call(cfg, repo, "recall",
-                              recall_arguments(args, repo, session, exclusions), args.surface)
+        text, body = resent_on_expiry(
+            cfg, repo, args.surface,
+            lambda: mcp_call(cfg, repo, "recall", arguments, args.surface),
+            recall=True)
     except ApiError as exc:
         if args.json:
             print_refusal(exc)
         raise
     if path:
         record_recall(path, repo, state, body, args.standing)
+    record_level(cfg, repo, body)
     print_recall(body, strip_first_call_line(text), session=bool(session),
                  standing=args.standing, as_json=args.json)
     return 0
@@ -3108,10 +4396,14 @@ def cmd_remember(args: argparse.Namespace) -> int:
 
     statement = statement_from(args)
     cfg = load_config()
+    cfg.remember = True
+    cfg.session = (args.session or "").strip()
     resolution = resolve(cfg, args)
     repo = resolved_repo(resolution)
     cfg.under_default = resolution["basis"] in DEFAULT_BASES
     require_writer(repo, resolution)
+    if resolution["basis"] == "file":
+        hold_reader(cfg, repo)
     # A fact is uploaded, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
     arguments = remember_arguments(args, repo, statement)
@@ -3133,11 +4425,14 @@ def send_remember(cfg: Config, repo: str, arguments: dict, surface: str) -> tupl
     REMEMBER_RESEND_DEADLINE seconds after the first call began. A resend that
     would pass any of them is not made, so the refusal is relayed at once. The
     CLI picks no interval of its own, and it reads the code and never the text.
+    A record that comes to stand for the token in that time stops the loop.
     """
 
     deadline = time.monotonic() + REMEMBER_RESEND_DEADLINE
     waited, resends = 0.0, 0
     while True:
+        if resends and call_hold(cfg, repo) is not None:
+            raise RecordStands("")
         try:
             return mcp_call(cfg, repo, "remember", arguments, surface)
         except ApiError as exc:
@@ -3214,6 +4509,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     # Every arm uploads, which only the `write` statements announce.
     require_announced(repo, "write", resolution["basis"])
     session_id = checked_ingest_flags(args)
+    cfg.session, cfg.sweep_default = session_id, bool(args.under_default)
     if args.kind == "document":
         return ingest_document(cfg, repo, Path(args.file), args.surface, as_json=args.json)
     if args.sweep:
@@ -3315,11 +4611,15 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     """Post each `directory/*.jsonl` past its cursor, the file's stem its session.
 
     The server's cursor read is the gate. It refuses below `write` and
-    carries no transcript bytes, so no recorded level is consulted. A refusal
+    carries no transcript bytes, so no session's level is consulted. Off a
+    default, a `read` that the last recall on `repo` stored (`hold_reader`)
+    ends the sweep first, with no request. A refusal
     in SWEEP_STOP_STATUSES or SWEEP_STOP_CODES ends the sweep, because it
     holds for every file. Any other refusal, or an unreadable transcript,
     skips that session with one line on stderr, so one bad file never starves
     the sessions sorted after it. The exit is 1 when any session was skipped.
+    A refusal whose record could not be written, so that its token was
+    deleted (`fail_closed_after_arm`), ends the sweep too.
 
     Under a default (`under_default`) a transcript that belongs to another
     repository is passed over with no request and no output. With
@@ -3337,6 +4637,8 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
     transcripts = sorted(directory.glob("*.jsonl"))
     if not transcripts:
         return 0
+    if not under_default:
+        hold_reader(cfg, repo)
     foreign = foreign_transcripts(transcripts, repo) if under_default else set()
     cfg.token = capture_token(cfg, repo, surface)
     skipped = 0
@@ -3351,7 +4653,7 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
             body = resent_on_expiry(cfg, repo, surface, lambda: transcript_tail(
                 cfg, repo, session, transcript, surface))
         except ApiError as exc:
-            if sweep_stops_on(exc):
+            if sweep_stops_on(exc) or getattr(exc, "deleted_unrecorded", False):
                 raise
             skipped += 1
             print(f"semanticly: session `{session}` was skipped — {exc}", file=sys.stderr)
@@ -3526,50 +4828,56 @@ def mint_window(cfg: Config):
         cfg.deadline = earlier
 
 
-def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False) -> str:
+def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False,
+                 relay: bool = False) -> str:
     """`repo`'s token, checked, minted and stored under the mint's lock before `cfg.deadline`.
 
     Once the lock is held, a stop that now stands raises `refusal`, and a
     token now held is used with no mint. A deadline that passes, as a lock
     not had, a transport failure or a keychain call cut off, raises
     MINT_LATE, or MINT_LATE_REMEMBER for a fact, and writes no stop. Any
-    other failure raises as it came.
+    other failure raises as it came. A wait that stands or an open `signed_out`
+    raises MintHeld before any request. With `relay`, a `recall`'s, those two
+    messages and MINT_NOT_STORED give way to `refusal`, because they speak
+    of an upload.
     """
 
     late = MINT_LATE_REMEMBER if remember else MINT_LATE
     try:
         with mint_lock(cfg.deadline):
             if mint_stopped(cfg, repo):
+                restore_login_remedy(cfg, repo, refusal)
                 raise refusal
             held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
             if held:
                 return held
-            return mint_and_store(cfg, repo, refusal, remember=remember)
+            refuse_held_mint(cfg, repo)
+            return mint_and_store(cfg, repo, refusal, remember=remember, relay=relay)
     except (TransportError, KeychainTimeout, MintLockLate) as exc:
         # A transport failure with under MIN_CAP left is the deadline's cut.
         if not isinstance(exc, TransportError) or cfg.deadline - time.monotonic() < MIN_CAP:
+            if relay:
+                raise refusal from exc
             raise CliError(late.format(repo=repo)) from exc
         raise
 
 
-def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool) -> str:
-    """The unscoped token, the default check, the mint and the store, in that order.
+def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool,
+                   relay: bool = False) -> str:
+    """The unscoped token, the mint and the store, in that order.
 
-    A `list_repos` that names `repo` as a default raises `refusal`, because
-    only `login` and session start mint a default's token. An answer with no
-    `resolved` is an old server and goes on. A mint the server refuses with
-    a 4xx outside MINT_RETRY_STATUSES, and a store the keychain refused,
-    write the mint stop. The caller holds the mint's lock.
+    The mint is the one request, and it goes for a default's repository too,
+    because a `.semanticly` file is a sufficient basis. A mint the server
+    refuses with a 4xx outside MINT_RETRY_STATUSES, and a store the keychain
+    refused, write the mint stop. A store the keychain refused raises
+    `refusal` under `relay`, and MINT_NOT_STORED otherwise. The caller holds
+    the mint's lock.
     """
 
     unscoped = token_for(cfg, None)
     previous, cfg.token = cfg.token, unscoped
     try:
         try:
-            resolved = repos_body(cfg).get("resolved")
-            if (isinstance(resolved, dict) and resolved.get("repo") == repo
-                    and resolved.get("repo_basis") in DEFAULT_BASES):
-                raise refusal
             token = mint_or_stop(cfg, repo)
         except OSError as exc:
             raise TransportError(
@@ -3582,8 +4890,12 @@ def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool)
         raise
     except CliError as exc:
         set_mint_stop(keychain_account(repo, cfg.api_url))
+        if relay:
+            restore_login_remedy(cfg, repo, refusal)
+            raise refusal from exc
         said = MINT_NOT_STORED_REMEMBER if remember else MINT_NOT_STORED
         raise CliError(said.format(repo=repo)) from exc
+    record_mint_time(cfg, repo)
     return token
 
 
@@ -3603,33 +4915,718 @@ def mint_or_stop(cfg: Config, repo: str) -> str:
         raise
 
 
-def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bool = False):
-    """`send()`, sent once more under a new token when the server says the token expired.
+def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bool = False,
+                     recall: bool = False):
+    """`send()`, sent once more when the server says the keychain's token expired.
 
-    The arm runs once per run, and only where `capture_token` could mint.
-    It deletes the held token, mints as `capture_token` does and sends the
-    same call again. A delete that fails, or that reads back a token,
-    relays the refusal and mints nothing. A second expiry is relayed as it
-    came.
+    A refusal record that stands for the keychain's token holds the call
+    back, so it is not sent and the run takes the arm from the record
+    (`arm_from_record`). Otherwise a refusal under that token with a code the
+    arm answers is recorded first (`write_refusal_record`), ahead of the
+    guard on `cfg.reminted`, and then the arm runs.
+
+    The arm runs once per run, and only for the keychain's token for `repo`,
+    which `expiry_road` decides. It runs under the mint's lock, so a run that
+    meets another's mint waits, finds the token stored there and uses it with
+    no delete and no mint. A token recorded inside EXPIRY_FLOOR is kept,
+    nothing is minted, and the refusal is relayed. Under a file the arm
+    deletes the held token, mints as `capture_token` does and sends the same
+    call again. A delete that fails, or that reads back a token, relays the
+    refusal and mints nothing. Under a default the token is deleted and
+    nothing is minted. A `recall` (`recall`) goes once more under the
+    sign-in token, and every other call relays the refusal. A `recall`
+    refused at `tools/call`, by an HTTP status or by the tool, carried its
+    query (`ApiError.carried`), so it takes the arm and is never sent again.
+    A `recall` whose re-mint fails relays the mint's own refusal. A second
+    expiry is relayed as it came. The record is read again before the
+    resend, and a `recall` then goes under the sign-in token.
+
+    The arm's own line prints once the arm is done, and before the resend's
+    own failure. A refusal relayed at the arm, and a second expiry, carry it
+    as their `trailer`, so it is the run's last line. A second expiry of a
+    token whose record is inside EXPIRY_FLOOR adds the floor's line after it.
     """
 
     try:
+        if call_hold(cfg, repo) is not None:
+            raise RecordStands("")
         return send()
+    except RecordStands:
+        line = arm_from_record(cfg, repo, surface, remember=remember, recall=recall)
     except ApiError as refusal:
-        if (refusal.code not in EXPIRED_TOKEN_CODES or cfg.reminted
-                or not mint_allowed(cfg, repo, surface)):
+        scope_line(cfg, repo, refusal)
+        write_refusal_record(cfg, repo, refusal)
+        if refusal.code not in EXPIRED_TOKEN_CODES:
             raise
-        cfg.reminted = True
+        if cfg.reminted:
+            fail_closed_after_arm(cfg, repo, refusal)
+            raise
         with mint_window(cfg):
-            try:
-                deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline)
-            except CliError:
-                deleted = False
-            if not deleted:
-                raise refusal
-            cfg.token = capture_mint(cfg, repo, refusal, remember=remember)
-    print(TOKEN_EXPIRED_LINE.format(repo=repo), file=sys.stderr)
-    return send()
+            line = answer_expiry(cfg, repo, surface, refusal, remember=remember, recall=recall)
+    hold = call_hold(cfg, repo)
+    if hold is not None:
+        if not recall:
+            raise HeldBack([held_line(cfg, repo, hold)])
+        cfg.token = token_for(cfg, None)
+    try:
+        result = send()
+    except RecordStands:
+        raise HeldBack([held_line(cfg, repo, call_hold(cfg, repo))])
+    except CliError as exc:
+        again = isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES
+        if isinstance(exc, ApiError):
+            scope_line(cfg, repo, exc)
+            write_refusal_record(cfg, repo, exc)
+            if again and fail_closed_after_arm(cfg, repo, exc):
+                exc.trailer = "\n".join(part for part in (line, exc.trailer) if part)
+                raise
+        bare = default_road_line(line, repo)
+        if again and bare:
+
+            # The sign-in token itself was refused, so its refusal carries the remedy and comes last.
+
+            print(bare, file=sys.stderr)
+        elif again:
+            floor = floor_line(cfg, repo, exc.code) if exc.repo_token else None
+            exc.trailer = "\n".join(part for part in (line, floor) if part)
+        elif line:
+            print(line, file=sys.stderr)
+        raise
+    if line:
+        print(line, file=sys.stderr)
+    return result
+
+
+def arm_from_record(cfg: Config, repo: str, surface: str, *, remember: bool,
+                    recall: bool) -> str:
+    """The arm's work with the standing record in the place of a refusal.
+
+    It returns the arm's line when the call is to be sent once, under
+    `cfg.token`, and raises HeldBack for every other end. Where the token is
+    still held it prints the held line, and the gate's line after it, with
+    the remedy where no run replaces the token. After a delete it prints the
+    delete's own line, and the lead of a `remember` ahead of it.
+    """
+
+    hold = call_hold(cfg, repo)
+    if hold is None:
+        return ""
+    stand_in = record_refusal(cfg, hold)
+    cfg.unrecorded = False
+    try:
+        with mint_window(cfg):
+            return answer_expiry(cfg, repo, surface, stand_in, remember=remember, recall=recall)
+    except ApiError as ended:
+        if ended is not stand_in:
+            raise
+    trailer = [part for part in stand_in.trailer.split("\n") if part]
+    if stand_in.after_delete:
+        raise HeldBack(trailer)
+    first = held_line(cfg, repo, hold)
+    if no_run_replaces(cfg, repo, surface):
+        first += " " + login_remedy(cfg, repo)
+    raise HeldBack([first, *trailer])
+
+
+def started_by_hook() -> bool:
+    """Whether a hook started this run, by the marker its wrapper exports (HOOK_MARKER)."""
+
+    return os.environ.get(HOOK_MARKER, "").strip() == "1"
+
+
+def fail_closed_delete(cfg: Config, repo: str) -> bool:
+    """Delete the refused token where its record could not be written. True only when it is gone.
+
+    The delete removes the token only while the keychain still holds the one
+    the call went under (`cfg.token`). A token another run stored in the
+    meantime is not the refused one, so it is left, and the run goes on as one
+    holding a token that has not been refused (the owner's answer of 2026-12-15
+    on `privacy-auditor`'s Low 1). In a run a hook started, with a deadline or
+    with none, the read, the delete and its read-back share one bound,
+    FAIL_CLOSED_ALLOWANCE past the run's deadline, or past this call's start
+    where the run has none or it has passed, so the delete A42 asks for still
+    takes after a late lock and no hook waits on this step's keychain calls
+    longer. In a run the person started the calls share FAIL_CLOSED_PERSON_CAP
+    from the start of the record's keychain read, or from this call's start
+    where no read opened it. Where a call times out there, at KEYCHAIN_TIMEOUT
+    or at the cap, `cfg.fail_closed_slow` is set, so the caller prints
+    REFUSED_KEYCHAIN_SLOW (the owner's answers of 2026-12-15). The read-back is strict, so one that times out or that a
+    locked keychain fails is a delete that did not take, and nothing says the
+    token was deleted (`privacy-auditor`'s Low 1 on `769a13f`).
+    """
+
+    cfg.fail_closed_slow = False
+    hook = started_by_hook()
+    if hook:
+        now = time.monotonic()
+        deadline = max(now if cfg.deadline is None else cfg.deadline, now) + FAIL_CLOSED_ALLOWANCE
+    else:
+        deadline = getattr(cfg, "fail_closed_until", None)
+        if deadline is None:
+            deadline = time.monotonic() + FAIL_CLOSED_PERSON_CAP
+    try:
+        held = keychain_get(repo, origin=cfg.api_url, deadline=deadline, strict=True)
+        if not held or held != cfg.token:
+            return False
+        return keychain_delete(repo, origin=cfg.api_url, deadline=deadline, strict=True)
+    except KeychainTimeout:
+        cfg.fail_closed_slow = not hook
+        return False
+    except CliError:
+        return False
+
+
+def keychain_slow_line(cfg: Config, repo: str, remedy: bool, surface: str) -> str:
+    """`ac-cli-refused-keychain-slow`, with REMEDY_REPO only where it repairs the case.
+
+    `semanticly login --repo` stores a new token over the refused one, and
+    the plain `semanticly login` need not touch it. So the remedy follows
+    only with `remedy`, where no later run replaces the token, and where
+    `mint-times.json` holds a usable time, which is when statement 95 gives
+    the `--repo` form.
+    """
+
+    line = REFUSED_KEYCHAIN_SLOW.format(repo=repo)
+    if (remedy and recorded_mint_time(cfg, repo) is not None
+            and no_run_replaces(cfg, repo, surface)):
+        line += " " + REMEDY_REPO.format(repo=repo)
+    return line
+
+
+def fail_closed_line(cfg: Config, repo: str, surface: str, *, remedy: bool = False) -> str | None:
+    """Delete the refused token where its record could not be written, and return the line to say.
+
+    This is `end_arm`'s delete for a record site that is no arm (statement 147,
+    Task 7's second fix round). The line is `ac-cli-refused-unrecorded`, with
+    the login remedy after it only with `remedy`, and only where no run
+    replaces the token. In a run the person started where a keychain call timed
+    out it is `ac-cli-refused-keychain-slow`, with the remedy `keychain_slow_line`
+    allows. It is None, with nothing deleted and nothing said, where the record
+    was written or the delete did not take, and the site ends as it does with a
+    record. The delete follows `fail_closed_delete`'s bounds, so a hook's run
+    spends FAIL_CLOSED_ALLOWANCE on it and a person's run FAIL_CLOSED_PERSON_CAP.
+    """
+
+    if not cfg.unrecorded:
+        return None
+    if fail_closed_delete(cfg, repo):
+        line = REFUSED_UNRECORDED.format(repo=repo)
+        if remedy and no_run_replaces(cfg, repo, surface):
+            line += " " + login_remedy(cfg, repo)
+        return line
+    if getattr(cfg, "fail_closed_slow", False):
+        return keychain_slow_line(cfg, repo, remedy, surface)
+    return None
+
+
+def end_record_site(cfg: Config, repo: str, refusal: ApiError, trailer: str = "", *,
+                    gate: bool = True, remedy: bool = False) -> None:
+    """Where the refusal's record could not be written, end the run as `end_arm` does, which raises.
+
+    A site that is no arm calls this right after `write_refusal_record`. It does
+    nothing where the record was written, so that end stays the site's own.
+    `refusal.site_ended` is set, so `remedy_if_held` adds no second remedy to a
+    refusal `end_arm` has already ended.
+    """
+
+    if cfg.unrecorded:
+        refusal.site_ended = True
+        end_arm(cfg, repo, DEFAULT_SURFACE, refusal, trailer, gate=gate, remedy=remedy)
+
+
+def fail_closed_after_arm(cfg: Config, repo: str, refusal: ApiError) -> bool:
+    """Fail closed for a refusal met after the arm, at the resend or at a sweep's next transcript.
+
+    Where the refusal's record could not be written, the token is deleted as
+    `fail_closed_delete` allows, and the lines are the lead of a `remember`,
+    the refusal and then `ac-cli-refused-unrecorded`, which is the refusal's
+    `trailer`. The floor's line does not print. `refusal.deleted_unrecorded`
+    is set, so a sweep ends there and sends nothing more under a token that is
+    gone. Where a keychain call timed out, at KEYCHAIN_TIMEOUT or at
+    FAIL_CLOSED_PERSON_CAP, in a run the person started, the last line is `ac-cli-refused-keychain-slow`,
+    with no remedy, because this run minted or took the token (statement 94),
+    and a sweep ends there too. False, with nothing said, where the record was
+    written or the delete did not take.
+    """
+
+    if not cfg.unrecorded:
+        return False
+    if fail_closed_delete(cfg, repo):
+        line = REFUSED_UNRECORDED.format(repo=repo)
+    elif getattr(cfg, "fail_closed_slow", False):
+        line = REFUSED_KEYCHAIN_SLOW.format(repo=repo)
+    else:
+        return False
+    say_lead(cfg, repo)
+    scope_line(cfg, repo, refusal)
+    refusal.drop_remedy()
+    refusal.trailer = line
+    refusal.deleted_unrecorded = True
+    return True
+
+
+def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: str = "", *,
+            gate: bool = True, remedy: bool = False):
+    """End the arm with the token kept and `refusal` relayed, which this function raises.
+
+    `trailer` is the line that follows the refusal. Where the refusal's record
+    could not be written (`cfg.unrecorded`), the token is deleted at once, and
+    the lines are the lead of a `remember`, the refusal, `ac-cli-refused-unrecorded`
+    and then the trailer, which the floor's line never is (`gate` false). With
+    `remedy`, the login remedy follows where no run replaces the token. Where
+    a keychain call timed out, at KEYCHAIN_TIMEOUT or at
+    FAIL_CLOSED_PERSON_CAP, in a run the person started, `ac-cli-refused-keychain-slow` takes the unrecorded line's
+    place, with the remedy `keychain_slow_line` allows.
+    """
+
+    if cfg.unrecorded and not getattr(refusal, "from_record", False):
+        deleted = fail_closed_delete(cfg, repo)
+        if deleted or getattr(cfg, "fail_closed_slow", False):
+            say_lead(cfg, repo)
+            scope_line(cfg, repo, refusal)
+            if deleted:
+                line = REFUSED_UNRECORDED.format(repo=repo)
+                if remedy and no_run_replaces(cfg, repo, surface):
+                    line += " " + login_remedy(cfg, repo)
+            else:
+                line = keychain_slow_line(cfg, repo, remedy, surface)
+            refusal.drop_remedy()
+            refusal.trailer = "\n".join(part for part in (line, trailer if gate else "") if part)
+            raise refusal
+    from_record = getattr(refusal, "from_record", False)
+    if remedy and not from_record:
+        with_login_remedy(cfg, repo, surface, refusal)
+    if gate or not from_record:
+        refusal.trailer = trailer
+    raise refusal
+
+
+def answer_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
+                  remember: bool, recall: bool) -> str:
+    """The arm's work for `refusal`, and the line to say once the call goes again.
+
+    It returns when the call is to be sent once more, with `cfg.token` set for
+    it, and the line is empty when this run deleted nothing. Every other end
+    raises `refusal`. A lock not had, or a lock file not made, relays it too.
+    """
+
+    from_record = getattr(refusal, "from_record", False)
+    if expiry_road(cfg, repo, surface, held=cfg.token if from_record else None) is None:
+        if recall and not from_record and replaced_under_a_record(cfg, repo):
+            return ""
+        end_arm(cfg, repo, surface, refusal, remedy=True)
+    try:
+        with mint_lock(cfg.deadline):
+            return renewed_after_expiry(cfg, repo, surface, refusal,
+                                        remember=remember, recall=recall)
+    except (MintLockLate, MintLockUnwritten):
+        end_arm(cfg, repo, surface, refusal)
+
+
+def replaced_under_a_record(cfg: Config, repo: str) -> bool:
+    """Whether another run replaced the token the call went under, with a record standing for the new one.
+
+    The run then takes the new token as its own, so a `recall` goes under the
+    sign-in token and not under it.
+    """
+
+    try:
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+    except CliError:
+        return False
+    if not held or held == cfg.token or refusal_hold(cfg, repo) is None:
+        return False
+    cfg.token = held
+    cfg.reminted = True
+    return True
+
+
+def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
+                         remember: bool, recall: bool) -> str:
+    """`answer_expiry`'s steps, run while the mint's lock is held.
+
+    The token is read again, because the run that held the lock before this
+    one may have stored a new one. A token that is no longer the one the call
+    went under is used as it is, unless a record stands for it, and then the
+    arm goes on with it. A refusal that stands in for a record, and finds the
+    keychain empty, ends as a run that found no token. A token inside
+    EXPIRY_FLOOR is kept, and the floor's line is the refusal's `trailer`.
+    An open `signed_out` keeps it on either road, and a mint wait keeps it on
+    the file road, each with its own line as the `trailer`. The default road
+    deletes whatever the wait. After the default road's delete the line is
+    `default_arm_line`'s. A refusal relayed where no run replaces the token
+    keeps the remedy. Where the record could not be written, `end_arm` deletes
+    a token that would be kept.
+    """
+
+    from_record = getattr(refusal, "from_record", False)
+    once = not (recall and refusal.carried)
+    try:
+        held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+    except CliError:
+        end_arm(cfg, repo, surface, refusal)
+    if not held:
+        if from_record:
+            return no_token_arm(cfg, repo, surface, remember=remember, recall=recall)
+        raise refusal
+    if held != cfg.token:
+        standing = refusal_hold(cfg, repo)
+        if not once and standing is None:
+            raise refusal
+        cfg.token = held
+        cfg.reminted = True
+        if standing is None or recall:
+            return ""
+    road = expiry_road(cfg, repo, surface, held=held)
+    if road is None:
+        end_arm(cfg, repo, surface, refusal, remedy=True)
+    if signed_out_open(cfg):
+        end_arm(cfg, repo, surface, refusal, MINT_SIGNED_OUT.format(repo=repo))
+    if road == "file":
+        standing = mint_held_line(cfg, repo)
+        if standing is not None:
+            end_arm(cfg, repo, surface, refusal, str(standing))
+    floor = floor_line(cfg, repo, refusal.code)
+    if floor:
+        end_arm(cfg, repo, surface, refusal, floor, gate=False)
+    cfg.reminted = True
+    try:
+        deleted = keychain_delete(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+    except CliError:
+        deleted = False
+    if not deleted:
+        raise refusal
+    refusal.after_delete = True
+    if road == "default":
+        say_lead(cfg, repo)
+        scope_line(cfg, repo, refusal)
+        line = default_arm_line(cfg, repo)
+        refusal.drop_remedy()
+        if not recall or not once:
+            refusal.trailer = line
+            raise refusal
+        cfg.token = token_for(cfg, None)
+        return line
+    # From the record, the refusal is a stand-in with no message, so a mint
+    # that ends on it would print an empty line. It ends on the "No token"
+    # line instead, as `no_token_arm` does.
+
+    relayed = NoTokenFromRecord(repo) if from_record else refusal
+    try:
+        cfg.token = capture_mint(cfg, repo, relayed, remember=remember, relay=recall)
+    except CliError:
+        say_lead(cfg, repo)
+        raise
+    line = TOKEN_REPLACED_LINE.format(repo=repo)
+    if not once:
+        refusal.trailer = line
+        raise refusal
+    return line
+
+
+def no_token_arm(cfg: Config, repo: str, surface: str, *, remember: bool, recall: bool) -> str:
+    """What a run does that took the arm from a record and found the keychain empty.
+
+    It goes on as `capture_token` does for a run that found no token. On the
+    file road it requests one, and a failure prints the lead of a `remember`
+    and then its own line. On any other road it prints the lead and the
+    "No token" line, with `login` for a run that resolved the default and
+    `init` for any other.
+    """
+
+    if mint_allowed(cfg, repo, surface):
+        try:
+            cfg.token = capture_mint(cfg, repo, NoTokenFromRecord(repo),
+                                     remember=remember, relay=recall)
+        except CliError:
+            say_lead(cfg, repo)
+            raise
+        return ""
+    say_lead(cfg, repo)
+    step = "login" if cfg.under_default else "init"
+    raise HeldBack([f"semanticly: No token for `{repo}`. Run `semanticly {step}` in a terminal."])
+
+
+def default_arm_line(cfg: Config, repo: str) -> str:
+    """The line after the default road's delete for `repo`.
+
+    A run whose repository came from a default this computer can see says the
+    next session start requests a new token, unless a mint wait stands, which
+    that session start would meet. Any other run prints the short line, with
+    the remedy once `login` has announced another default.
+    """
+
+    if default_seen(cfg, repo) and not read_mint_wait(cfg):
+        return EXPIRED_DEFAULT_LINE.format(repo=repo)
+    line = EXPIRED_DEFAULT_HAND_LINE.format(repo=repo)
+    if newer_default_announced(cfg, repo):
+        line += " " + login_remedy(cfg, repo)
+    return line
+
+
+def default_road_line(line: str, repo: str) -> str | None:
+    """`line` without any remedy when it is the arm's line for the default road, else None."""
+
+    whole = EXPIRED_DEFAULT_LINE.format(repo=repo)
+    if line == whole:
+        return whole
+    short = EXPIRED_DEFAULT_HAND_LINE.format(repo=repo)
+    return short if line.startswith(short) else None
+
+
+def default_seen(cfg: Config, repo: str) -> bool:
+    """Whether this run's repository came from a default that this computer can see.
+
+    That holds when the run resolved the default, when a sweep passed
+    `--under-default`, and when the session the run names has a record that
+    holds `repo` with a basis in DEFAULT_BASES. It sends no request and
+    writes nothing.
+    """
+
+    if cfg.under_default or cfg.sweep_default:
+        return True
+    if not cfg.session:
+        return False
+    record = read_session_repo(cfg.session)
+    return bool(record) and record.get("repo") == repo and record.get("basis") in DEFAULT_BASES
+
+
+def newer_default_announced(cfg: Config, repo: str) -> bool:
+    """Whether `announced.json` holds an entry for another repository newer than `repo`'s.
+
+    It reads the entries of this sign-in name and API host. An entry whose
+    `at` is not in the form `login` writes counts as the oldest. Where one
+    stands, `login` has announced another default since, so no session start
+    requests a token for `repo`. It sends no request.
+    """
+
+    try:
+        prefix = announce_account(read_config_file()) + ":"
+    except CliError:
+        return False
+    oldest = datetime.min
+    own, newest = oldest, oldest
+    for key, entry in read_announced().items():
+        other = key[len(prefix):] if isinstance(key, str) and key.startswith(prefix) else ""
+        if not (REPO_RULE.fullmatch(other) and isinstance(entry, dict)):
+            continue
+        try:
+            at = datetime.strptime(str(entry.get("at")), "%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            at = oldest
+        if key == prefix + repo:
+            own = at
+        else:
+            newest = max(newest, at)
+    return newest > own
+
+
+def expiry_road(cfg: Config, repo: str, surface: str, *, held: str | None = None) -> str | None:
+    """`"file"`, `"default"`, or None when no arm answers an expiry of `repo`'s token.
+
+    The arm answers the keychain's token for `repo` alone, so none answers
+    `SEMANTICLY_TOKEN`, a Cowork run, a missing keychain, a standing mint
+    stop, or a call sent under any other token. It is a file road when the
+    nearest `.semanticly` reads as `repo`. It is a default road when the call
+    came from a default (`cfg.under_default`), or when no `.semanticly`
+    stands and `repo` is an announced default. Any other call gives none, a
+    `.semanticly` that names another repository included. With `held`, the
+    keychain's token is not read again.
+    """
+
+    if os.environ.get("SEMANTICLY_TOKEN", "").strip() or surface == "cowork":
+        return None
+    if mint_stopped(cfg, repo) or keychain_backend() is None:
+        return None
+    if held is None:
+        try:
+            held = keychain_get(repo, origin=cfg.api_url, deadline=cfg.deadline, strict=True)
+        except CliError:
+            return None
+    if not held or held != cfg.token:
+        return None
+    return named_road(cfg, repo)
+
+
+def named_road(cfg: Config, repo: str) -> str | None:
+    """`"file"`, `"default"`, or None when no `.semanticly` and no default names `repo`.
+
+    It reads the project and `announced.json` and no token. The gates on
+    SEMANTICLY_TOKEN, Cowork, a stop and the keychain are the caller's.
+    """
+
+    marker = find_semanticly(project_root())
+    if marker is not None:
+        try:
+            if read_semanticly(marker) == repo:
+                return "file"
+        except CliError:
+            pass
+    if cfg.under_default:
+        return "default"
+    if marker is None and announced_entry(repo, "read") is not None:
+        return "default"
+    return None
+
+
+def no_run_replaces(cfg: Config, repo: str, surface: str) -> bool:
+    """Whether no run of the plugin will request a new token for `repo`.
+
+    That holds while a mint stop stands, in a Cowork run, and where no road
+    names `repo`. Each of them leaves `semanticly login` the only repair.
+    """
+
+    return surface == "cowork" or mint_stopped(cfg, repo) or named_road(cfg, repo) is None
+
+
+def with_login_remedy(cfg: Config, repo: str, surface: str, refusal: CliError) -> None:
+    """Put the `login` remedy back on a refused repository token's expiry that no run replaces."""
+
+    if no_run_replaces(cfg, repo, surface):
+        restore_login_remedy(cfg, repo, refusal)
+
+
+def restore_login_remedy(cfg: Config, repo: str, refusal: CliError) -> None:
+    """End a refused repository token's expiry with the remedy, whatever else is true.
+
+    The remedy names `--repo={repo}` when `mint-times.json` holds a usable
+    time for it. A refusal `missing_scope` ends as an expiry does, because
+    signing in again repairs it (B82). Any other refusal is left as it is.
+    """
+
+    if isinstance(refusal, NoTokenFromRecord):
+        refusal.end_with(login_remedy(cfg, repo))
+    elif (isinstance(refusal, ApiError) and refusal.repo_token
+          and refusal.code in ("token_expired", "missing_scope")):
+        refusal.end_with(login_remedy(cfg, repo))
+
+
+def login_remedy(cfg: Config, repo: str) -> str:
+    """`REMEDY_REPO` when this computer holds a mint time for `repo`, else the plain remedy."""
+
+    if recorded_mint_time(cfg, repo) is None:
+        return REMEDIES["token_expired"]
+    return REMEDY_REPO.format(repo=repo)
+
+
+def mint_times() -> dict:
+    """The `minted` mapping of `mint-times.json`, or an empty one."""
+
+    minted = read_state_file(config_home() / MINT_TIMES_FILE).get("minted")
+    return minted if isinstance(minted, dict) else {}
+
+
+def recorded_mint_time(cfg: Config, repo: str) -> float | None:
+    """The time `mint-times.json` holds for `repo` on this host, or None unless it is usable.
+
+    A file that does not read, no entry, a boolean, a value that is no number,
+    NaN, a number no float holds and a time in the future are each none.
+    """
+
+    try:
+        recorded = mint_times().get(keychain_account(repo, cfg.api_url))
+    except CliError:
+        return None
+    if isinstance(recorded, bool) or not isinstance(recorded, (int, float)):
+        return None
+    try:
+        age = time.time() - recorded
+        return float(recorded) if math.isfinite(age) and age >= 0 else None
+    except OverflowError:
+        return None
+
+
+def floor_age(cfg: Config, repo: str) -> int | None:
+    """Whole seconds since `repo`'s token was minted when that is under EXPIRY_FLOOR, else None.
+
+    No record, a record that is no number, a number no float holds, NaN and a
+    time in the future count as old, so the arm may run.
+    """
+
+    recorded = recorded_mint_time(cfg, repo)
+    if recorded is None:
+        return None
+    age = time.time() - recorded
+    return int(age) if age < EXPIRY_FLOOR else None
+
+
+def floor_line(cfg: Config, repo: str, code: str) -> str | None:
+    """The floor's line for `repo` with its token's age, or None outside the floor.
+
+    A `token_expired` refusal keeps `EXPIRY_FLOOR_LINE`. Any other code
+    says `FLOOR_REFUSED_LINE`, because Semantic.ly refused the token and said
+    nothing of an expiry (the owner's Q2 of 2026-12-16).
+    """
+
+    age = floor_age(cfg, repo)
+    if age is None:
+        return None
+    template = EXPIRY_FLOOR_LINE if code == "token_expired" else FLOOR_REFUSED_LINE
+    return template.format(repo=repo, age=age)
+
+
+def inside_expiry_floor(cfg: Config, repo: str) -> bool:
+    """Whether `repo`'s token was minted less than EXPIRY_FLOOR seconds ago, by the record."""
+
+    return floor_age(cfg, repo) is not None
+
+
+def record_level(cfg: Config, repo: str, body: object) -> None:
+    """Store the level a recall on `repo` answered, keeping every other key.
+
+    An answer with no level stores nothing. A write that fails is ignored, and
+    the hold then reads the level stored before it, or none.
+    """
+
+    level = body.get("level") if isinstance(body, dict) else None
+    if not isinstance(level, str) or not level:
+        return
+    try:
+        path = config_home() / LEVELS_FILE
+        record = read_state_file(path)
+        levels = record.get("levels") if isinstance(record.get("levels"), dict) else {}
+        account = keychain_account(repo, cfg.api_url)
+        if levels.get(account) == level:
+            return
+        record["levels"] = {**levels, account: level}
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
+
+
+def hold_reader(cfg: Config, repo: str) -> None:
+    """Refuse with READ_ONLY when the last recall on `repo` answered `read`.
+
+    A missing or unreadable `levels.json` holds nothing, so the call goes as
+    before and the server refuses it.
+    """
+
+    levels = read_state_file(config_home() / LEVELS_FILE).get("levels")
+    if isinstance(levels, dict) and levels.get(keychain_account(repo, cfg.api_url)) == "read":
+        raise CliError(READ_ONLY.format(repo=repo))
+
+
+def record_mint_time(cfg: Config, repo: str) -> None:
+    """Record now as the time `repo`'s token was stored, keeping every other key.
+
+    The caller holds the mint's lock and has stored the token. The store
+    deletes the account's refusal record. The file holds no token. A file that
+    exists and does not read is written over by nothing. A write that fails is
+    ignored, because the token is stored.
+    """
+
+    delete_refusal_record(cfg, repo)
+    try:
+        path = config_home() / MINT_TIMES_FILE
+        status, record = read_mint_times()
+        if status == "unreadable":
+            return
+        minted = record.get("minted")
+        record["minted"] = {**(minted if isinstance(minted, dict) else {}),
+                            keychain_account(repo, cfg.api_url): time.time()}
+        write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
+    except (CliError, OSError):
+        pass
 
 
 def read_cursor(cfg: Config, repo: str, session_ref: str, surface: str) -> str | None:
@@ -3653,8 +5650,10 @@ def ingest_arguments(repo: str, session_ref: str, messages: list, surface: str,
 
 
 def post_slice(cfg: Config, repo: str, arguments: dict, surface: str) -> dict:
-    """One `ingest` post's answer."""
+    """One `ingest` post's answer. A record that stands for the token holds the post back."""
 
+    if call_hold(cfg, repo) is not None:
+        raise RecordStands("")
     _, body = mcp_call(cfg, repo, "ingest", arguments, surface)
     return body
 
@@ -3991,25 +5990,229 @@ def in_terminal() -> bool:
 def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
     """Pick a repository and one of its branches, then bind both connections.
 
-    `.semanticly` is written once the branch is bound, being created or
-    refused, and never on a run that binds nothing. The repository's
+    The list holds every repository the person reads. A `read` row, picked or
+    named by `--repo`, gets its token and no branch: the run lists no
+    branches, provisions nothing and binds nothing, and it writes
+    `.semanticly` and prints `INIT_READER` once the token is stored.
+    Otherwise `.semanticly` is written once the branch is bound, being
+    created or refused, and never on a run that binds nothing. The repository's
     token is minted only when the keychain holds none or a mint stop stands
-    for it, and every call after the listing goes under it. On a server with
-    this round the list opens with a row that provisions the person's own
-    branch.
+    for it, and every call after the listing goes under it. A held token whose
+    refusal record stands is treated as not held: inside the floor `init` prints
+    the held line and reads nothing, and otherwise it mints first and reads the
+    listing under the new token. A listing refused
+    `token_expired` for a held token takes one re-mint and is sent once more,
+    unless the token was minted within EXPIRY_FLOOR. A listing refused that way
+    under a token this run requested ends on the floor's line, as the second
+    listing does. A later call under a token held before the run keeps the
+    remedy only where no run replaces the token (`with_login_remedy`). Where it
+    would send a mint and `signed_out` is open, it sends none, prints the
+    signed-out line for the chosen repository and exits 1. A mint wait does not
+    stop it. On a server with this round the list opens with a row that
+    provisions the person's own branch. Each later call refused `missing_scope`
+    is recorded and takes the same single re-mint and resend, or ends on the
+    floor's line (`renewing_once`, the owner's M1 of 2026-12-15).
     """
 
     cfg.token = token_for(cfg, None)
     body = repos_body(cfg)
-    repo = choose_repo(writable_repos(body), (args.repo or "").strip())
+    rows = readable_repos(body)
+    repo = choose_repo(rows, (args.repo or "").strip())
     check_semanticly(repo)
+    cfg.token, held = init_token(cfg, repo)
+    level = next(row["level"] for row in rows if row["repo"] == repo)
+    # INIT_READER says nothing is uploaded, so the hold has the level before
+    # any recall has run (privacy-auditor's M1 on release step 1).
+    record_level(cfg, repo, {"level": level})
+    if level == "read":
+        write_semanticly(repo)
+        print(INIT_READER.format(repo=repo))
+        return 0
+    branches = renewing_once(cfg, repo, held, lambda: list_branches(cfg, repo), listing=True)
+    with remedy_if_held(cfg, repo, held):
+        return init_branch(cfg, repo, body, branches, held)
 
-    # Under a standing stop the held token is not used, so init mints and clears the stop.
+
+def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bool = False):
+    """`send()`, sent once more under one new token when `repo`'s token is refused as expired.
+
+    The owner's M1 of 2026-12-15, for `init`'s REST calls. A refusal with a
+    code in EXPIRED_TOKEN_CODES is recorded first (`write_refusal_record`),
+    so the record is on disk when the token is requested. `held` is the token
+    held before the run, or None where the run minted it. Where the token is
+    held and still the run's, `replace_refused_token` requests one new token
+    and `send` goes again under it. A second refusal is recorded and ends the
+    run on the floor's line.
+
+    Only the listing takes the arm for a `token_expired` refusal. After the
+    listing, a `token_expired` is recorded and relayed as it was before this
+    round, with no mint and no floor's line (`test_init` and `test_login`'s
+    G-q pin that). `missing_scope` takes the arm at every call, and takes it
+    through the floor (A52): `init` runs at a terminal alone, so the one new
+    token is requested whatever the floor says, under every other gate.
+
+    Where a record cannot be written the token is deleted as the arm deletes it
+    (`end_record_site`, statement 147). The run then requests none, writes no
+    `.semanticly` and prints the refusal and `ac-cli-refused-unrecorded`, with
+    no floor's line, and with the login remedy after the unrecorded line for a
+    `token_expired` after the listing, on a token held before the run, where no
+    run replaces it. Outside every gate `replace_refused_token` deletes it first
+    and then requests its one new token.
+    """
+
+    try:
+        return send()
+    except ApiError as refusal:
+        refusal.under_held = held is not None and cfg.token == held
+        if refusal.code not in EXPIRED_TOKEN_CODES:
+            raise
+        write_refusal_record(cfg, repo, refusal, carried=True)
+        if refusal.code == "token_expired" and not listing:
+            end_record_site(cfg, repo, refusal, remedy=held is not None and cfg.token == held)
+            raise
+        replace_refused_token(cfg, repo, held, refusal,
+                              through_floor=refusal.code == "missing_scope")
+    try:
+        return send()
+    except ApiError as again:
+        again.under_held = held is not None and cfg.token == held
+        if again.code in EXPIRED_TOKEN_CODES:
+            write_refusal_record(cfg, repo, again, carried=True)
+            trailer = ""
+            if listing or again.code != "token_expired":
+                trailer = floor_line(cfg, repo, again.code) or ""
+            end_record_site(cfg, repo, again, trailer, gate=False)
+            again.trailer = trailer
+        raise
+
+
+def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: ApiError,
+                          *, through_floor: bool = False) -> None:
+    """Take one new token for `repo` or raise `refusal` with its gate's line.
+
+    The caller has recorded `refusal`. A token this run requested is kept, as
+    is one minted inside EXPIRY_FLOOR, and the floor's line is the `trailer`.
+    An open `signed_out` sends no mint and says so. A mint that is refused
+    raises its own refusal, which carries its gate's line. At most one mint a
+    run, because the token minted here is no longer `held`. `.semanticly` is
+    never written on any of these ends.
+
+    Where the record could not be written (`cfg.unrecorded`) the refused token
+    is deleted at once, and no floor's line follows a delete that took. A token
+    this run requested, one inside the floor and an open `signed_out` each end
+    there (`end_record_site`), the last with its line after the unrecorded
+    line. Outside every gate the delete comes first and then the one mint, and
+    a mint that fails is preceded by the line the delete earns. Where the delete
+    does not take the site ends as it does with a record.
+
+    With `through_floor` (A52, `init` at a terminal after a `missing_scope`) the
+    floor does not hold the new token back, and no floor's line is said. The
+    other gates stand: a token this run requested, an open `signed_out`, the
+    mint lock, the server's cap and another run's stored token. Where the record
+    could not be written, the token is deleted and the one mint is still sent. A mint
+    that fails then follows the refusal's own line, the unrecorded line and its own.
+    """
+
+    if held is None or cfg.token != held:
+        trailer = floor_line(cfg, repo, refusal.code) or ""
+        end_record_site(cfg, repo, refusal, trailer, gate=False)
+        refusal.trailer = trailer
+        raise refusal
+    lead = None
+    if cfg.unrecorded:
+        floor = None if through_floor else floor_line(cfg, repo, refusal.code)
+        if floor:
+            # A token held before the run: statement 147 adds statement 95's remedy where
+            # no run replaces it (the owner's ruling of 2026-12-16).
+            end_record_site(cfg, repo, refusal, floor, gate=False, remedy=True)
+        if signed_out_open(cfg):
+            end_record_site(cfg, repo, refusal, MINT_SIGNED_OUT.format(repo=repo))
+        lead = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
+    cfg.token = token_for(cfg, None)
+    if signed_out_open(cfg) and (through_floor or not floor_line(cfg, repo, refusal.code)):
+        refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
+        raise refusal
+    try:
+        cfg.token = mint_repo_token(cfg, repo, before=held,
+                                    refused=None if through_floor else refusal)
+    except CliError:
+        if lead:
+            if through_floor:
+                # The refusal's stored text is the plugin's line (`ac-cli-scope-refused`), so the
+                # server's sentence and its link are not said. The mint's own refusal follows.
+                refusal.drop_remedy()
+                print(f"semanticly: {refusal}", file=sys.stderr)
+            print(lead, file=sys.stderr)
+        raise
+
+
+def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
+    """`repo`'s token for `init`, and the token held before the run, or None.
+
+    The second item is None when the run minted. Under a standing stop the held
+    token is not used, so `init` mints and clears the stop. A record that
+    stands for the held token makes `init` trust it for nothing and mint first.
+    """
+
     stopped = mint_stopped(cfg, repo)
     held = None if stopped else keychain_get(repo, origin=cfg.api_url)
-    cfg.token = held or mint_repo_token(
-        cfg, repo, before=readable_token(cfg, repo) if stopped else None)
-    branches = list_branches(cfg, repo)
+    hold = refusal_hold(cfg, repo) if held else None
+    if hold is not None:
+        if floor_line(cfg, repo, hold.code):
+            raise HeldBack([held_line(cfg, repo, hold)])
+        if signed_out_open(cfg):
+            raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
+        return mint_repo_token(cfg, repo, before=held), None
+    if not held and signed_out_open(cfg):
+        raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
+    return held or mint_repo_token(
+        cfg, repo, before=readable_token(cfg, repo) if stopped else None), held
+
+
+@contextlib.contextmanager
+def remedy_if_held(cfg: Config, repo: str, held: str | bool | None, *, record: bool = False):
+    """Run a block whose refused expiry keeps the remedy where no run replaces the token.
+
+    A token this run requested never does. `held` is the token held before the
+    run, and a refusal keeps the remedy only if the call went under it, which
+    `cfg.token` says at the moment the refusal arrives (statement 94). A block
+    that replaces the token, as `renewing_once` does, ends with a token the run
+    requested, and a later refusal under it gets none. `renewing_once` settles
+    that where the refusal arrives and sets `under_held` on it, because the
+    replacement changes `cfg.token` again before it raises the first refusal.
+    `held` is None where the run minted its token, and True where the block holds
+    a token that no block of the run replaces.
+    With `record`, a refusal with a code in EXPIRED_TOKEN_CODES is recorded
+    first (the owner's M1 of 2026-12-15), for a run that mints nothing. Where
+    that record cannot be written the token is deleted, and the refusal ends
+    with `ac-cli-refused-unrecorded` and the remedy after it where no run
+    replaces the token (`end_record_site`). A refusal a site has already ended
+    that way gets no second remedy.
+    """
+
+    try:
+        yield
+    except ApiError as refusal:
+        under = getattr(refusal, "under_held", None)
+        if under is None:
+            under = isinstance(held, str) and cfg.token == held
+        held_before = held is True or under
+        if record and refusal.code in EXPIRED_TOKEN_CODES:
+            write_refusal_record(cfg, repo, refusal, carried=True)
+            end_record_site(cfg, repo, refusal, remedy=held_before)
+        if held_before and not getattr(refusal, "site_ended", False):
+            with_login_remedy(cfg, repo, DEFAULT_SURFACE, refusal)
+        raise
+
+
+def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict],
+                held: str | None = None) -> int:
+    """`init_interactive`'s branch prompt, and the calls that bind the pick.
+
+    `held` is the token held before the run. A call refused as expired is
+    recorded and sent once more under one new token (`renewing_once`).
+    """
+
     own_row = "resolved" in body
     print_branch_list(branches, now=datetime.now(UTC), own_row=own_row)
     print_create_hint(cfg, repo)
@@ -4017,7 +6220,7 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
         return 0
     pick = read_choice("Branch", len(branches) + own_row)
     if own_row and pick == 0:
-        line = provision_both(cfg, repo)
+        line = renewing_once(cfg, repo, held, lambda: provision_both(cfg, repo))
         if line is not None:
             print(line)
             write_semanticly(repo)
@@ -4028,7 +6231,8 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
         print_branch_list(branches, now=datetime.now(UTC))
         pick = read_choice("Branch", len(branches)) + own_row
     branch = branches[pick - own_row]["name"]
-    bind_both(cfg, repo, branch)
+    renewing_once(cfg, repo, held, lambda: bind_cli(cfg, repo, branch))
+    renewing_once(cfg, repo, held, lambda: bind_connector(cfg, repo, branch))
     print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
     write_semanticly(repo)
     return 0
@@ -4037,6 +6241,8 @@ def init_interactive(cfg: Config, args: argparse.Namespace) -> int:
 def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
     """Print the repositories and the named one's branches. Writes nothing.
 
+    A repository the person only reads has no branches, so its line
+    (`BRANCH_READER`) stands in place of the list and nothing more is sent.
     The branch list needs the repository's own token, because this run mints
     none. Without it the run says where the list can be read. A default the
     person was never shown the statements for, named by `--repo` or by
@@ -4046,7 +6252,8 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
 
     cfg.token = token_for(cfg, None)
     body = repos_body(cfg)
-    print_repo_rows(writable_repos(body))
+    rows = readable_repos(body)
+    print_repo_rows(rows)
     local = local_repo(args)
     if local is None:
         found = default_resolution(body)
@@ -4055,11 +6262,22 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
         print(f"Bind a connection to a branch at {settings_link(cfg, 'connections')}.")
         return 0
     repo, source = local
+    if any(row["repo"] == repo and row["level"] == "read" for row in rows):
+        print(BRANCH_READER.format(repo=repo))
+
+        # Q3 (2026-12-16): the settings page, not the repository's console page, and no more.
+
+        print(f"See your connections at {settings_link(cfg, 'connections')}.")
+        return 0
     skip = source == "flag" and unannounced_default(body, repo)
     token = None if skip else repo_token(cfg, repo)
+    if token and not os.environ.get("SEMANTICLY_TOKEN", "").strip() and (
+            refusal_hold(cfg, repo) is not None):
+        token = None
     if token:
         cfg.token = token
-        print_branch_list(list_branches(cfg, repo), now=datetime.now(UTC))
+        with remedy_if_held(cfg, repo, True, record=True):
+            print_branch_list(list_branches(cfg, repo), now=datetime.now(UTC))
     else:
         print(TERMINAL_SENTENCE)
     print(f"Bind a connection to a branch at {console_link(cfg, repo, 'connections')}.")
@@ -4080,24 +6298,24 @@ def unannounced_default(body: dict, repo: str) -> bool:
     return found["repo"] == repo and unannounced(repo, found["basis"], found["level"])
 
 
-def writable_repos(body: dict) -> list[dict]:
-    """The `list_repos` rows held at `write` or above, in the tool's order."""
+def readable_repos(body: dict) -> list[dict]:
+    """The `list_repos` rows held at `read` or above, in the tool's order."""
 
     rows = body.get("repos")
     return [row for row in rows or [] if isinstance(row, dict)
-            and row.get("level") in CAPTURE_LEVELS and isinstance(row.get("repo"), str)]
+            and row.get("level") in READABLE_LEVELS and isinstance(row.get("repo"), str)]
 
 
 def choose_repo(rows: list[dict], preselected: str) -> str:
     """The repository `--repo` names among `rows`, or the one the person picks."""
 
     names = [row["repo"] for row in rows]
+    if not names:
+        raise CliError(INIT_NONE)
     if preselected:
         if preselected not in names:
-            raise CliError(f"You hold no write on `{preselected}`, so `init` cannot bind it.")
+            raise CliError(INIT_UNREADABLE.format(repo=preselected))
         return preselected
-    if not names:
-        raise CliError("You hold write on no repository, so `init` has nothing to bind.")
     print_repo_rows(rows)
     return names[read_choice("Repository", len(names))]
 
@@ -4105,7 +6323,7 @@ def choose_repo(rows: list[dict], preselected: str) -> str:
 def print_repo_rows(rows: list[dict]) -> None:
     """One numbered row per repository, with the level held on it."""
 
-    print("Repositories you can write to")
+    print(INIT_HEADING)
     for n, row in enumerate(rows, 1):
         print(f"  {n}. {row['repo']} · {row['level']}")
 
@@ -4141,10 +6359,17 @@ def named_repo(args: argparse.Namespace) -> str | None:
 
 
 def repo_token(cfg: Config, repo: str) -> str | None:
-    """SEMANTICLY_TOKEN, else the keychain's token for `repo`. Never the unscoped one."""
+    """SEMANTICLY_TOKEN, else the keychain's token for `repo`, which a mint stop passes over.
+
+    It is never the unscoped token.
+    """
 
     from_env = os.environ.get("SEMANTICLY_TOKEN", "").strip()
-    return token_for(cfg, None) if from_env else keychain_get(repo, origin=cfg.api_url)
+    if from_env:
+        return token_for(cfg, None)
+    if mint_stopped(cfg, repo):
+        return None
+    return keychain_get(repo, origin=cfg.api_url)
 
 
 def check_semanticly(repo: str) -> None:
@@ -4166,33 +6391,66 @@ def write_semanticly(repo: str) -> None:
 
 
 def request_repo_token(cfg: Config, repo: str) -> str:
-    """Mint `repo`'s token through the exchange under `cfg.token`, the unscoped one."""
+    """Mint `repo`'s token through the exchange under `cfg.token`, the unscoped one.
 
-    _, body = send_json(cfg, "POST", cfg.api_url + CLI_TOKEN_PATH, {"repo": repo})
+    Every caller holds the mint's lock, so the mint writes what it leaves
+    there. A failure writes the wait or opens `signed_out` (`note_mint_failure`),
+    except that a request the run's deadline had already passed for was
+    never sent. An answer with a token clears the wait and deletes the
+    `signed_out` entry when one stands.
+    """
+
+    read_at = cfg.signin_read_at or time.time()
+    sent = cfg.deadline is None or time.monotonic() < cfg.deadline
+    try:
+        _, body = send_json(cfg, "POST", cfg.api_url + CLI_TOKEN_PATH, {"repo": repo})
+    except (ApiError, TransportError, RefusedRedirect, UnusableApiUrl, OSError) as exc:
+        if sent or isinstance(exc, ApiError):
+            note_mint_failure(cfg, exc, read_at)
+        raise
     token = body.get("token") if isinstance(body, dict) else None
     if not isinstance(token, str):
-        raise CliError(f"The exchange answered without a token for `{repo}`.")
+        failure = NoTokenInAnswer(f"The exchange answered without a token for `{repo}`.")
+        note_mint_failure(cfg, failure, read_at)
+        raise failure
+    note_repo_token(token, repo)
+    clear_mint_wait(cfg)
+    queue_signed_out_close(cfg)
     return token
 
 
-def mint_repo_token(cfg: Config, repo: str, *, before: str | None) -> str:
+def mint_repo_token(cfg: Config, repo: str, *, before: str | None,
+                    refused: ApiError | None = None) -> str:
     """Mint `repo`'s token, store it, and clear the mint stop for its account.
 
     It all runs under the mint's lock, waited for up to `lock_wait` seconds.
     `before` is the token held before the wait. A token held once the lock
     is had that is not `before` was stored by another run meanwhile, so it
-    is used with no mint. A lock not had raises MINT_LOCK_HELD and requests
-    nothing.
+    is used with no mint, unless a refusal record stands for it. A lock not had raises MINT_LOCK_HELD and requests
+    nothing. With `refused`, the expiry `before` met, a `before` recorded
+    inside EXPIRY_FLOOR is kept, nothing is minted, and `refused` is raised
+    with the floor's line as its `trailer`.
     """
 
     try:
         with mint_lock(lock_wait_bound(None)):
             held = readable_token(cfg, repo)
-            if held and held != before:
+            if held and held != before and refusal_hold(cfg, repo) is None:
                 token = held
             else:
-                token = request_repo_token(cfg, repo)
+                floor = floor_line(cfg, repo, refused.code) if refused is not None else None
+                if floor:
+                    refused.trailer = floor
+                    raise refused
+                try:
+                    token = request_repo_token(cfg, repo)
+                except ApiError as limited:
+                    if limited.status == 429:
+                        limited.trailer = MINT_LIMITED.format(
+                            minutes=wait_minutes(wait_seconds(limited)))
+                    raise
                 keychain_set(repo, token, origin=cfg.api_url)
+                record_mint_time(cfg, repo)
             clear_mint_stop(keychain_account(repo, cfg.api_url))
     except MintLockLate as exc:
         raise CliError(MINT_LOCK_HELD.format(path=config_home() / MINT_LOCK,
@@ -4269,8 +6527,13 @@ def last_write_phrase(value: object, now: datetime) -> str:
 
     if value is None:
         return "no writes yet"
+    text = str(value)
+    # The route writes UTC as a trailing `Z`, which `fromisoformat` reads only
+    # from Python 3.11. On the 3.9 floor it raised, and the clause vanished.
+    if text.endswith("Z"):
+        text = text[:-1] + "+00:00"
     try:
-        when = datetime.fromisoformat(str(value))
+        when = datetime.fromisoformat(text)
     except ValueError:
         return ""
     if when.tzinfo is None:
@@ -4290,8 +6553,18 @@ def bind_both(cfg: Config, repo: str, branch: str) -> None:
     """Bind the CLI's connection and the Claude Code connector to `branch`."""
 
     bind_cli(cfg, repo, branch)
+    bind_connector(cfg, repo, branch)
+
+
+def bind_connector(cfg: Config, repo: str, branch: str) -> None:
+    """Bind the Claude Code connector to `branch`, replacing any binding it had.
+
+    Without `"replace": true` the server answers `409 already_bound` over a
+    binding to another branch (ruling 25).
+    """
+
     api(cfg, "PUT", nested_repo_path(repo, "/client-binding"),
-        {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch})
+        {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch, "replace": True})
 
 
 def bind_cli(cfg: Config, repo: str, branch: str) -> None:
@@ -4372,7 +6645,11 @@ def login_default(cfg: Config, found: dict) -> int:
     if level == "read":
         print(BRANCH_READER.format(repo=repo))
         return 0
-    line = provision_both(cfg, repo)
+    try:
+        line = provision_both(cfg, repo)
+    except ApiError as exc:
+        refused_at_login(cfg, repo, exc)
+        raise
     if line is None:
         return login_choose(cfg, repo, own_row=False)
     print(line)
@@ -4438,7 +6715,11 @@ def provision_both(cfg: Config, repo: str) -> str | None:
     refusal of it goes to stderr and ends only its own calls. A `404` or
     `405` with no envelope on the `{}` call answers None, so the caller falls
     back to the existing branches, and the connector's call is never sent
-    after any refusal of the `{}` call.
+    after any refusal of the `{}` call. A connector call refused with a code
+    in EXPIRED_TOKEN_CODES is recorded, and where the record cannot be written
+    the token is deleted and `ac-cli-refused-unrecorded` follows the refusal
+    (`fail_closed_line`). Either way no call goes under that token again, so
+    the loop ends, and the run's exit and its line are as they were.
     """
 
     path = nested_repo_path(repo, "/provision")
@@ -4455,6 +6736,12 @@ def provision_both(cfg: Config, repo: str) -> str | None:
             except CliError as exc:
                 print(f"semanticly: {exc}", file=sys.stderr)
                 connector = False
+                if isinstance(exc, ApiError) and exc.code in EXPIRED_TOKEN_CODES:
+                    write_refusal_record(cfg, repo, exc, carried=True)
+                    unrecorded = fail_closed_line(cfg, repo, DEFAULT_SURFACE)
+                    if unrecorded:
+                        print(unrecorded, file=sys.stderr)
+                    break
         first = False
         remaining = deadline - time.monotonic()
         if settled or remaining <= 0:
@@ -4730,16 +7017,25 @@ def exchange(cfg: Config, jwt: str) -> dict:
 
 
 def store_login(cfg: Config, answer: dict) -> None:
-    """The unscoped token to the keychain, then the three config keys.
+    """The unscoped token to the keychain, then the config keys.
 
-    `cfg` takes the token and both console keys, so later calls in this run
-    use them.
+    `signed_in` maps this API host to the time just after the store, and keeps
+    the other hosts' times. The run then deletes the host's `signed_out` entry
+    when one stands, under `conditions.lock` at its end. `cfg` takes the token
+    and both console keys, so later calls in this run use them.
     """
 
     keychain_set(UNSCOPED, answer["token"], origin=cfg.api_url)
+    signed_in_at = time.time()
     console_url = str(answer.get("console_url") or "")
     username = str(answer.get("username") or "")
-    write_config({"api_url": cfg.api_url, "console_url": console_url, "username": username})
+    signed_in = read_config_file().get("signed_in")
+    signed_in = dict(signed_in) if isinstance(signed_in, dict) else {}
+    signed_in[origin_host(cfg.api_url)] = signed_in_at
+    write_config({"api_url": cfg.api_url, "console_url": console_url, "username": username,
+                  "signed_in": signed_in})
+    cfg.signin_read_at = signed_in_at
+    queue_signed_out_close(cfg)
     cfg.token = answer["token"]
     cfg.console_url = console_url.rstrip("/")
     cfg.username = username
@@ -4764,6 +7060,7 @@ def login_choose(cfg: Config, repo: str, *, own_row: bool) -> int:
     try:
         branches = list_branches(cfg, repo)
     except ApiError as exc:
+        refused_at_login(cfg, repo, exc)
         if exc.code != "insufficient_level":
             raise
         print_read_only(repo)
@@ -4773,19 +7070,47 @@ def login_choose(cfg: Config, repo: str, *, own_row: bool) -> int:
         print_nothing_bound(cfg, repo)
         return 0
     if own_row and pick == 0:
-        line = provision_both(cfg, repo)
+        try:
+            line = provision_both(cfg, repo)
+        except ApiError as exc:
+            refused_at_login(cfg, repo, exc)
+            raise
         if line is not None:
             print(line)
             return 0
         return login_choose(cfg, repo, own_row=False)
     branch = branches[pick - own_row]["name"]
-    if own_row:
-        bind_both(cfg, repo, branch)
-        print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
-    else:
-        bind_cli(cfg, repo, branch)
-        print_bound(repo, branch)
+    try:
+        if own_row:
+            bind_both(cfg, repo, branch)
+            print(f"Bound the CLI and Claude Code to {branch} on {repo}.")
+        else:
+            bind_cli(cfg, repo, branch)
+            print_bound(repo, branch)
+    except ApiError as exc:
+        refused_at_login(cfg, repo, exc)
+        raise
     return 0
+
+
+def refused_at_login(cfg: Config, repo: str, exc: ApiError) -> None:
+    """End a refusal of a call under the token `login` requested moments ago, as `login` ends it.
+
+    A code in EXPIRED_TOKEN_CODES is recorded, and no second token is requested
+    (M1 of 2026-12-15, and Task 7's second fix round for the provision and binding
+    calls). A `missing_scope` ends on the floor's line. A `token_expired` ends as it
+    did, because G-q of `test_login` pins that. Where the record cannot be written
+    the token is deleted and the refusal ends with `ac-cli-refused-unrecorded` and
+    no floor's line, and no remedy, because this run requested the token
+    (`end_record_site`). Any other code is left for the caller to raise.
+    """
+
+    if exc.code not in EXPIRED_TOKEN_CODES:
+        return
+    write_refusal_record(cfg, repo, exc, carried=True)
+    trailer = "" if exc.code == "token_expired" else floor_line(cfg, repo, exc.code) or ""
+    end_record_site(cfg, repo, exc, trailer, gate=False)
+    exc.trailer = trailer
 
 
 def print_signed_in(cfg: Config) -> None:
@@ -4830,8 +7155,9 @@ def cmd_export(args: argparse.Namespace) -> int:
     if local is None:
         raise CliError(NO_REPO_EXPORT)
     repo = local[0]
-    cfg.token = token_for(cfg, repo)
-    facts, ref, branch, stopped = walk_facts(cfg, repo, args.ref, args.topic)
+    cfg.token = token_for(cfg, repo, recall=True)
+    with remedy_if_held(cfg, repo, True):
+        facts, ref, branch, stopped = walk_facts(cfg, repo, args.ref, args.topic)
     if args.json:
         # The interchange document has no room for a notice, and an importer
         # would read a part as the whole. A short walk writes nothing.
@@ -5153,11 +7479,16 @@ def use_utf8_streams() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     use_utf8_streams()
+    REPO_TOKENS.clear()
+    REPO_TOKEN_REPOS.clear()
+    CONDITION_CHANGES.clear()
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
     except CliError as exc:
-        print(f"semanticly: {exc}", file=sys.stderr)
+        print(str(exc) if getattr(exc, "bare", False) else f"semanticly: {exc}", file=sys.stderr)
+        if exc.trailer:
+            print(exc.trailer, file=sys.stderr)
         return exc.exit_code
     except BrokenPipeError:
         return 0
@@ -5167,6 +7498,8 @@ def main(argv: list[str] | None = None) -> int:
                                  f"{exc.strerror or exc}")
         print(f"semanticly: {failure}", file=sys.stderr)
         return failure.exit_code
+    finally:
+        flush_conditions()
 
 
 def main_api_url() -> str:

@@ -18,6 +18,7 @@ import stat
 import subprocess
 import time
 import unittest
+import urllib.parse
 from pathlib import Path
 
 from proof import (
@@ -33,6 +34,7 @@ from proof import (
 )
 from strings import (
     CAPTURE_OFF,
+    EXPIRY_FLOOR_AFTER,
     FOREIGN,
     LOOKUP_SENTENCE,
     MEMORY_SENTENCE,
@@ -45,12 +47,14 @@ from strings import (
     ROW_16,
     ROW_17,
     ROW_24,
+    ROW_NO_TOKEN_HELD,
     SENTENCE_12A,
     SENTENCE_12B,
     SENTENCE_12C,
     SENTENCE_12D,
     SENTENCE_A,
     SENTENCE_B,
+    SIGNED_OUT_SENTENCE,
     UNANNOUNCED_LINE,
     VARIANT_1,
     VARIANT_2,
@@ -60,10 +64,12 @@ from strings import (
     contract,
     default_header,
     fill,
+    logged,
 )
 from test_session_start import (
     COWORK_PROJECT_DIR,
     REPO,
+    cli,
     context,
     line,
     writes,
@@ -215,7 +221,7 @@ class DefaultSentenceTests(DefaultTestCase):
         """An empty standing layer or a refused recall leaves the sentence alone."""
 
         for name, answer in (("an empty standing layer", None),
-                             ("a refused recall", fakes.refusal("missing_scope", "No."))):
+                             ("a refused recall", fakes.refusal("insufficient_level", "No."))):
             with self.subTest(recall=name):
                 self.reset()
                 self.default()
@@ -230,7 +236,7 @@ class DefaultSentenceTests(DefaultTestCase):
         """Parts 2 to 4 print when the recall is refused."""
 
         self.default()
-        self.mount.script["recall"] = fakes.refusal("missing_scope", "No.")
+        self.mount.script["recall"] = fakes.refusal("insufficient_level", "No.")
         _, out = self.start()
         lines = self.lines(out)
         self.assertEqual(lines[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT)
@@ -392,6 +398,76 @@ class FileFailureTests(DefaultTestCase):
         self.later_hooks_send_nothing()
 
 
+class ExpiryStartTests(DefaultTestCase):
+    """G-r. The start run's re-mint arm, as the hook's log and the session message tell it."""
+
+    EXPIRED = {"error": {"code": "token_expired", "message": "The token has expired."}}
+
+    def expired_first(self, mint: dict | None = None) -> None:
+        """A default whose first `{}` call is refused `token_expired`, and whose mint answers `mint`."""
+
+        self.default()
+        self.mount.script[PROVISION] = [fakes.http_answer(401, self.EXPIRED), bound()]
+        if mint is not None:
+            self.mount.script[MINT] = mint
+
+    @staticmethod
+    def logged(line: str) -> str:
+        """`line` as the hook logs it, with its own prefix in the place of the CLI's."""
+
+        return line.removeprefix("semanticly: ")
+
+    def test_after_a_re_mint_that_is_stored_the_log_holds_the_arms_line_and_the_message_does_not(self):
+        """Item 6, row 35. Drives a re-mint that the keychain stores.
+
+        The hook's one log line carries `TOKEN_EXPIRED_LINE`. Neither
+        `systemMessage` nor `additionalContext` says the token had expired.
+        """
+
+        self.expired_first()
+        result, out = self.start()
+        self.assertIn(self.logged(contract.TOKEN_EXPIRED_LINE.format(repo=REPO)), result.stderr)
+        self.assertNotIn("had expired", json.dumps(out))
+
+    def test_inside_the_floor_the_log_holds_the_floors_line_and_the_message_does_not(self):
+        """Items 4 and 5, row 12. Drives an expiry for a token recorded a minute old.
+
+        The log's line is the floor's. The message holds neither "abnormal"
+        nor the remedy.
+        """
+
+        self.expired_first()
+        account = cli.keychain_account(REPO, self.origin)
+        (self.sem / "mint-times.json").write_text(
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+        result, out = self.start()
+        lines = {self.logged(EXPIRY_FLOOR_AFTER.format(repo=REPO, age=age))
+                 for age in range(60, 63)}
+        self.assertTrue(any(line in result.stderr for line in lines), result.stderr)
+        self.assertNotIn("abnormal", json.dumps(out))
+        self.assertNotIn("semanticly login", json.dumps(out))
+
+    def test_after_a_re_mint_answered_503_the_message_does_not_send_the_person_to_login(self):
+        """Item 3, row 15. Drives a re-mint the server answers `503`.
+
+        No token is held, but `login` repairs nothing, so the message holds no
+        step.
+        """
+
+        self.expired_first(fakes.http_answer(503, {"error": {"code": "internal",
+                                                              "message": "Oops."}}))
+        _, out = self.start()
+        self.assertNotIn("Run `semanticly login` in a terminal.", self.system(out) or "")
+
+    def test_after_a_re_mint_refused_401_the_message_holds_the_no_token_sentence(self):
+        """Item 3's exception, row 14. Drives a re-mint under a sign-in the server refuses."""
+
+        self.expired_first(fakes.http_answer(401, {"error": {
+            "code": "invalid_token", "message": "That token is unknown, expired, or revoked."}}))
+        _, out = self.start()
+        self.assertIn(fill(NO_TOKEN, REPO), self.system(out) or "")
+
+
 class UnannouncedTests(DefaultTestCase):
     def test_an_unannounced_default_sends_the_lookup_alone_and_tells_the_model(self):
         """Drives all four bases and levels with no `announced.json` entry."""
@@ -533,8 +609,8 @@ class EarlierSessionsTests(DefaultTestCase):
                 self.plant_record(origin="acme/other")
             elif name == "a no_token record":
                 self.default(repo_token=False)
-                self.mount.script[MINT] = fakes.http_answer(403, {"error": {
-                    "code": "missing_scope", "message": "No."}})
+                self.mount.script[MINT] = fakes.http_answer(401, {"error": {
+                    "code": "invalid_token", "message": "No."}})
 
         for name in ("a reader", "an empty directory", "a later session", "a failed branch",
                      "capture off", "a foreign session", "a no_token record"):
@@ -615,8 +691,8 @@ class CauseTests(DefaultTestCase):
 
         def no_token():
             self.default(repo_token=False)
-            self.mount.script[MINT] = fakes.http_answer(403, {"error": {
-                "code": "missing_scope", "message": "No."}})
+            self.mount.script[MINT] = fakes.http_answer(401, {"error": {
+                "code": "invalid_token", "message": "No."}})
 
         rows = (
             ("row 3a, unannounced", lambda: self.default(announced=False),
@@ -824,14 +900,14 @@ class NoneAnswerTests(DefaultTestCase):
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             self.skipTest("root writes a mode-500 directory")
         self.default()
-        self.mount.script["recall"] = fakes.refusal("missing_scope", "No.")
+        self.mount.script["recall"] = fakes.refusal("insufficient_level", "No.")
         directory = self.sem / "checkpoints"
         directory.mkdir()
         directory.chmod(0o500)
         self.addCleanup(directory.chmod, 0o700)
         result, _ = self.start()
         self.assertEqual(len(result.stderr.splitlines()), 1)
-        self.assertIn("missing_scope", result.stderr, NONE_WAIT)
+        self.assertIn("insufficient_level", result.stderr, NONE_WAIT)
 
         self.reset()
         self.default(announced=False)
@@ -922,7 +998,7 @@ class EncoderTests(DefaultTestCase):
                 "level": "write", "why": "", "provision": {"status": "bound", "branch": None,
                                                            "message": None},
                 "foreign": False, "prompt_recall": True, "capture": True, "earlier": 0,
-                "first_session": False}
+                "first_session": False, "token_held": True}
         return json.dumps({**base, **fields})
 
     def test_the_encoder_reads_the_context_and_the_recall_from_stdin(self):
@@ -939,6 +1015,158 @@ class EncoderTests(DefaultTestCase):
 
         bad = self.run_encoder("this is not a context line\n" + recall)
         self.assertEqual((bad.returncode, bad.stdout), (1, ""))
+
+
+class TokenHeldEncoderTests(DefaultTestCase):
+    """G-w. The encoder reads `token_held` from the context line, and a line with no key reads as false."""
+
+    ENCODER = EncoderTests.ENCODER
+    run_encoder = EncoderTests.run_encoder
+    context_line = EncoderTests.context_line
+
+    def test_a_context_line_with_no_token_held_key_reads_as_not_held(self):
+        """Drives the encoder over a bound writer's line with the key left out, then set to true."""
+
+        recall = json.dumps(context([]))
+        bare = json.loads(self.context_line())
+        bare.pop("token_held")
+        with self.subTest(key="absent"):
+            done = self.run_encoder(json.dumps(bare) + "\n" + recall)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(json.loads(done.stdout)["systemMessage"], fill(VARIANT_2, REPO))
+        with self.subTest(key="true"):
+            done = self.run_encoder(self.context_line() + "\n" + recall)
+            self.assertEqual(json.loads(done.stdout)["systemMessage"].split("\n")[:2],
+                             [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)])
+
+
+class TokenHeldMessageTests(DefaultTestCase):
+    """G-w. The message says a session is uploaded only when the start run held a token."""
+
+    def refused_mint(self, code: int = 503) -> dict:
+        return fakes.http_answer(code, {"error": {"code": "internal", "message": "Oops."}})
+
+    def no_token_held(self, case: str, config: dict | None = None,
+                      **env) -> tuple[subprocess.CompletedProcess, dict]:
+        """A start run that ends `unanswered` with no token held, for `case`."""
+
+        expired = fakes.http_answer(401, {"error": {"code": "token_expired",
+                                                    "message": "The token has expired."}})
+        if case == "a first mint answered 503":
+            self.default(repo_token=False, config=config)
+            self.mount.script[MINT] = self.refused_mint()
+        elif case == "a re-mint answered 503":
+            self.default(config=config)
+            self.mount.script[PROVISION] = [expired, bound()]
+            self.mount.script[MINT] = self.refused_mint()
+        else:
+            self.default(config=config)
+            self.mount.script[PROVISION] = [expired, bound()]
+            self.keychain.slow_store(10)
+            env["SEMANTICLY_START_CAP"] = "4"
+        return self.start(**env)
+
+    CASES = ("a first mint answered 503", "a re-mint answered 503", "a store past the deadline")
+
+    def test_a_start_that_held_no_token_says_nothing_of_an_upload(self):
+        """Drives the start run over each way it ends `unanswered` with no token held.
+
+        The message is variant 2, or variant 4 with per-prompt recall off, and
+        nothing else. No `memory` sentence, no sentence on earlier sessions and
+        no word of `login` follows it, though other transcripts stand beside this one.
+        """
+
+        for case in self.CASES:
+            for recall_on in (True, False):
+                with self.subTest(case=case, recall=recall_on):
+                    self.reset()
+                    self.add_transcripts(2)
+                    _, out = self.no_token_held(
+                        case, None if recall_on else {"prompt_recall": False})
+                    self.assertEqual(self.system(out),
+                                     fill(VARIANT_2 if recall_on else VARIANT_4, REPO))
+                    self.assertNotIn("uploaded", self.system(out))
+                    self.assertNotIn("semanticly login", self.system(out))
+
+    def test_a_start_that_held_a_token_keeps_the_upload_sentences_whatever_the_status(self):
+        """Drives a `{}` call answered `503` under a held token, which is `unanswered` with the token held."""
+
+        self.default()
+        self.add_transcripts(2)
+        self.mount.script[PROVISION] = fakes.http_answer(503, {"error": {
+            "code": "internal", "message": "Oops."}})
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)])
+
+    def test_a_start_whose_mint_was_refused_401_keeps_the_no_token_sentence(self):
+        """Drives a first mint refused `401`, which `login` repairs."""
+
+        self.default(repo_token=False)
+        self.mount.script[MINT] = fakes.http_answer(401, {"error": {
+            "code": "invalid_token", "message": "No."}})
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)])
+
+
+class SignedOutMessageTests(DefaultTestCase):
+    """H-140's subtest for the status `signed_out`, with `sv-4` read from the contract's fixture."""
+
+    def open_entry(self) -> None:
+        host = urllib.parse.urlsplit(self.origin).netloc
+        now = time.time()
+        (self.sem / "conditions.json").write_text(json.dumps({"open": {host: {
+            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
+            encoding="utf-8")
+
+    def test_a_token_kept_under_an_open_signed_out_gets_the_contracts_sentence(self):
+        """Drives a start run whose `{}` call is refused under a held token, with `signed_out` open.
+
+        The message is variant 2, or variant 4 with per-prompt recall off, and
+        then the contract's sentence in the place of the `no token` sentence.
+        A later `ingest.sh` run sends nothing and logs the D155 row.
+        """
+
+        for recall_on in (True, False):
+            with self.subTest(recall=recall_on):
+                self.reset()
+                self.default(config=None if recall_on else {"prompt_recall": False})
+                self.mount.script[PROVISION] = fakes.http_answer(401, {"error": {
+                    "code": "token_expired", "message": "The token has expired."}})
+                self.open_entry()
+                _, out = self.start()
+                variant = VARIANT_2 if recall_on else VARIANT_4
+                self.assertEqual(self.lines(out)[:2], [fill(variant, REPO), SIGNED_OUT_SENTENCE])
+                self.assertNotIn(fill(NO_TOKEN, REPO), self.system(out))
+        with self.subTest(case="a later capture hook"):
+            before = len(self.mount.requests)
+            result = self.fire("ingest", event="SessionEnd")
+            self.assertEqual(result.stderr, logged(ROW_NO_TOKEN_HELD, "ingest"))
+            self.assertEqual(len(self.mount.requests), before)
+
+    def test_a_token_deleted_because_its_refusal_could_not_be_recorded_still_gets_the_contracts_sentence(self):
+        """Drives the A42 fail-closed delete in the start run, with `signed_out` open and `refused` unwritable.
+
+        The start run's status is `signed_out`, so the message is variant 2
+        and then the contract's sentence, and the `no token` sentence is absent.
+        """
+
+        self.default()
+        self.mount.script[PROVISION] = fakes.http_answer(401, {"error": {
+            "code": "token_expired", "message": "The token has expired."}})
+        self.open_entry()
+        (self.sem / "refused").write_text("", encoding="utf-8")
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), SIGNED_OUT_SENTENCE])
+        self.assertNotIn(fill(NO_TOKEN, REPO), self.system(out))
+
+    def test_no_token_held_under_an_open_signed_out_keeps_the_no_token_sentence(self):
+        """Drives a start run that would have sent a first mint, with `signed_out` open."""
+
+        self.default(repo_token=False)
+        self.open_entry()
+        _, out = self.start()
+        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)])
+        self.assertNotIn(SIGNED_OUT_SENTENCE, self.system(out))
 
 
 class CapTests(DefaultTestCase):

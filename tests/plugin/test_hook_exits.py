@@ -333,7 +333,7 @@ class HookExitTests(ProofTestCase):
         directory.mkdir()
         directory.chmod(0o500)
         self.addCleanup(directory.chmod, 0o700)
-        self.mount.script["recall"] = fakes.refusal("missing_scope", "No.")
+        self.mount.script["recall"] = fakes.refusal("insufficient_level", "No.")
         self.check(name, ("session-start",))
         self.child_ran(log)
 

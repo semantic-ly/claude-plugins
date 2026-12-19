@@ -11,7 +11,17 @@ import io
 import json
 import unittest.mock
 
+import fakes
+from test_ingest import (
+    EXPIRED_CODE,
+    LOGIN_REMEDY,
+    OLD_SECRET,
+    SERVER_MESSAGE,
+    ExpiryRoadTestCase,
+    refusal_text,
+)
 from test_keychain import REPO_SECRET, KeychainTestCase
+from test_resolve import ORG_DEFAULT, REPO
 from test_semanticly import CliTestCase, cli
 
 OTHER_SECRET = "slt_other_99887766554433221100ffeeddccbb"
@@ -87,7 +97,8 @@ class ExportTests(CliTestCase):
         self.assertEqual(code, 0, err)
         served = [row["id"] for row in PAGE_ONE + PAGE_TWO]
         positions = [out.index(row["body"]) for row in PAGE_ONE + PAGE_TWO]
-        rendered = [display for _, display in sorted(zip(positions, served, strict=True))]
+        self.assertEqual(len(positions), len(served))
+        rendered = [display for _, display in sorted(zip(positions, served))]
         self.assertEqual(rendered, list(reversed(served)))
 
     def test_the_export_carries_no_clock(self):
@@ -311,3 +322,54 @@ class ExportTokenTests(KeychainTestCase):
             self.assertEqual(code, 0, err)
             walk = api.requests[before:]
             self.assertEqual({r["auth"] for r in walk}, {f"Bearer {secret}"}, repo)
+
+
+class ExportRefusalRoadTests(ExpiryRoadTestCase):
+    """`export` against a mount that refuses the repository's held token."""
+
+    def test_an_export_refused_token_expired_keeps_the_remedy_only_where_no_run_requests_a_token(self):
+        """G-o. Drives `export` under the repository's held token, refused `token_expired`.
+
+        A file road and a default road have an arm, so the line holds no
+        remedy. A stop that another run wrote and a repository on no road
+        have none, so the line ends with the remedy of statement 95.
+        """
+
+        facts = "GET /v1/repos/acme%2Fsupport/facts"
+        refused = fakes.http_answer(401, {"error": {"code": EXPIRED_CODE, "message": SERVER_MESSAGE}})
+        argv = ["export", "--repo", REPO]
+        plain = refusal_text(EXPIRED_CODE)
+
+        def stopping(mount_holder):
+            def answer(_):
+                self.plant_stop(mount_holder["mount"])
+                return refused
+            return answer
+
+        for name in ("a file road", "a default road", "a stop", "no road"):
+            with self.subTest(road=name):
+                (self.project / ".semanticly").unlink(missing_ok=True)
+                self.stop_path().unlink(missing_ok=True)
+                holder = {}
+                if name == "a file road":
+                    mount = self.start({facts: refused})
+                    self.hold(mount, OLD_SECRET)
+                    expected = plain
+                elif name == "a default road":
+                    mount = self.start({facts: refused}, resolved=ORG_DEFAULT, repo_token=True,
+                                       bind=None)
+                    self.announce(mount)
+                    expected = plain
+                elif name == "a stop":
+                    mount = self.start({facts: stopping(holder)})
+                    self.hold(mount, OLD_SECRET)
+                    expected = f"{plain} {LOGIN_REMEDY}"
+                else:
+                    mount = self.start({facts: refused}, resolved=self.OTHER_DEFAULT, bind=None)
+                    self.announce(mount, repo="acme/docs")
+                    self.hold(mount, OLD_SECRET)
+                    expected = f"{plain} {LOGIN_REMEDY}"
+                holder["mount"] = mount
+                code, out, err = self.run_cli(argv)
+                self.assertEqual((code, out), (cli.EXIT_API, ""), err)
+                self.assertEqual(self.refused_by_code(err, EXPIRED_CODE), expected, err)

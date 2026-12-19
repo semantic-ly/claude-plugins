@@ -9,12 +9,15 @@ the bearer each request carries.
 from __future__ import annotations
 
 import json
+import os
 
 import contract
 import fakes
 from test_init import GUIDANCE, TERMINAL_SENTENCE
+from test_ingest import ENV_TOKEN_REFUSED
 from test_mcp_client import REPO_SECRET, UNSCOPED_SECRET
 from test_resolve import MEMBER_DEFAULT, ORG_DEFAULT, REPO, DefaultTestCase
+from test_semanticly import cli
 
 WHOAMI = {"agent": None, "org": "acme", "scopes": ["read"], "token": "dana-cli"}
 BRANCHES_PATH = "/v1/repos/acme/support/branches"
@@ -142,6 +145,33 @@ class WhoamiRepositoryTests(WhoamiTestCase):
         self.assertEqual(shown["resolution"], {"basis": "org_default", "branch": "agents/dana",
                                                "level": "write", "repo": REPO})
 
+
+
+class RefusedTokenTests(WhoamiTestCase):
+    def test_a_whoami_refused_under_semanticly_token_ends_on_its_sentence_for_both_codes(self):
+        """G-n. Drives `GET /v1/whoami` under the variable's token, refused with each code.
+
+        `login` stores a token the variable hides, so the line ends with the
+        sentence for the variable. Nothing is deleted or minted.
+        """
+
+        secret = "slt_env_99887766554433221100ffeeddcc"
+        for code in ("token_expired", "invalid_token"):
+            with self.subTest(code=code):
+                mount = self.start_mount({"GET /v1/whoami": fakes.http_answer(401, {"error": {
+                    "code": code, "message": "The token has expired."}})})
+                os.environ["SEMANTICLY_TOKEN"] = secret
+                self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
+
+                status, out, err = self.run_cli(["whoami"])
+
+                self.assertEqual((status, out), (cli.EXIT_API, ""), err)
+                [line] = [line for line in err.splitlines() if line.startswith("semanticly")]
+                self.assertEqual(line, f"semanticly: 401 {code} \N{EM DASH} The token has "
+                                       f"expired. {ENV_TOKEN_REFUSED}")
+                self.assertNotIn(secret, err)
+                self.assertEqual(self.shim.deletes(), [])
+                self.assertEqual([r for r in mount.requests if r["path"] == "/mcp/cli-token"], [])
 
 
 class UnannouncedDefaultTests(WhoamiTestCase):

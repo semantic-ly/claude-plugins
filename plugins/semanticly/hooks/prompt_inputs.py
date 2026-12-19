@@ -19,6 +19,7 @@ Cowork reader is `session_repo.py`'s.
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -31,6 +32,14 @@ from session_repo import DEFAULT_BASES, ONLY_REPO, ONLY_REPO_ROW, session_repo  
 # as its head, so a long paste is never refused.
 MAX_QUERY_CHARS = 2000
 
+# §6.9. A leading block opens with a bare lowercase tag at the text's start.
+LEADING_TAG = re.compile(r"<([a-z][a-z0-9_-]{0,63})>")
+# `ac-hook-log-injected-only` and `ac-hook-log-injected-unclosed`. Neither
+# holds any of the prompt's text.
+INJECTED_ONLY = "the prompt held only text the app put there; nothing recalled"
+INJECTED_UNCLOSED = ("the prompt began with a block that never closes, so its text could not be "
+                     "told from yours; nothing recalled")
+
 
 def read_prompt(raw: str) -> tuple[str, str, str]:
     """The payload's session id, prompt and transcript path."""
@@ -39,6 +48,42 @@ def read_prompt(raw: str) -> tuple[str, str, str]:
     if not payload["session_id"] or not payload["prompt"]:
         raise Stop("the hook payload named no session and prompt; nothing recalled")
     return payload["session_id"], payload["prompt"], payload["transcript_path"]
+
+
+def strip_injected(prompt: str) -> str:
+    """The prompt without the blocks the app put at its start, and the whitespace around them.
+
+    Only leading blocks go, repeated until the text no longer begins with one.
+    A block ends at the close that balances the opens of its own name, so a
+    block of one name inside another leaves no tail. Nothing after the first
+    character that is not a block is read. The scan moves forward only, so a
+    long prompt with many `<` costs one pass. A leading block that never
+    closes, and a prompt of blocks alone, raise Stop and send no query.
+    """
+
+    at, end = 0, len(prompt)
+    while True:
+        while at < end and prompt[at].isspace():
+            at += 1
+        tag = LEADING_TAG.match(prompt, at)
+        if tag is None:
+            break
+        opening, closing = f"<{tag.group(1)}>", f"</{tag.group(1)}>"
+        depth, at, close = 1, tag.end(), -1
+        while depth:
+            if close < at:
+                close = prompt.find(closing, at)
+                if close < 0:
+                    raise Stop(INJECTED_UNCLOSED)
+            inner = prompt.find(opening, at, close)
+            if inner >= 0:
+                depth, at = depth + 1, inner + len(opening)
+            else:
+                depth, at = depth - 1, close + len(closing)
+    rest = prompt[at:]
+    if not rest:
+        raise Stop(INJECTED_ONLY)
+    return rest
 
 
 def pick_repo(cli, cowork: bool, transcript: str, session: str) -> str:
@@ -85,6 +130,7 @@ def main(argv: list[str]) -> int:
     notes = [typo] if typo else []
     try:
         session, prompt, transcript = read_prompt(sys.stdin.read())
+        prompt = strip_injected(prompt)
         repo = pick_repo(cli, argv[1:2] == ["1"], transcript, session)
     except Stop as stop:
         print("; ".join([*notes, str(stop)]), file=sys.stderr)

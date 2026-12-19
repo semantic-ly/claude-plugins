@@ -26,7 +26,7 @@ import time
 import unittest
 import urllib.parse
 import webbrowser
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import mock
@@ -52,7 +52,8 @@ from test_init import (
     provision_pending,
     provision_route,
 )
-from test_resolve import MEMBER_DEFAULT, NOT_ANNOUNCED, ORG_DEFAULT
+from test_ingest import LOGIN_REMEDY, MINT_LIMITED, MINT_SIGNED_OUT
+from test_resolve import MEMBER_DEFAULT, NOT_ANNOUNCED, ORG_DEFAULT, SCOPE_REFUSED
 from test_semanticly import CLI_PATH, cli
 
 JWT = "eyJhbGciOiJSUzI1NiIsImtpZCI6ImsxIn0.eyJzdWIiOiJ1c2VyXzAxIn0.c2lnbmF0dXJlLWJ5dGVz"
@@ -235,13 +236,14 @@ class LoginTestCase(InitTestCase):
 
 
 class LoginTests(LoginTestCase):
-    def test_login_stores_the_unscoped_token_and_writes_three_config_keys(self):
+    def test_login_stores_the_unscoped_token_and_writes_its_config_keys(self):
         """Drives `cmd_login` → `authkit_sign_in` → `exchange` → `store_login`, then the lookup."""
 
         authkit = self.authkit()
         mount = self.login_mount(authkit)
         cli.write_config({"prompt_recall": False})
 
+        started = time.time()
         code, out, err = self.run_cli(["login"])
 
         self.assertEqual(code, 0, err)
@@ -253,8 +255,15 @@ class LoginTests(LoginTestCase):
         self.assertIsNone(mints[0]["body"], "the unscoped mint carries an empty body")
         self.assertEqual(self.shim.entries(),
                          {("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET})
-        self.assertEqual(self.config(), {"api_url": mount.url, "console_url": CONSOLE,
-                                         "username": "tester", "prompt_recall": False})
+        config = self.config()
+
+        # C-353: `login` also writes `signed_in`, a map from this host to the time it succeeded.
+
+        signed_in = config.pop("signed_in", None)
+        self.assertEqual(list(signed_in or {}), [self.host()])
+        self.assertGreaterEqual(signed_in[self.host()], started)
+        self.assertEqual(config, {"api_url": mount.url, "console_url": CONSOLE,
+                                  "username": "tester", "prompt_recall": False})
         [lookup] = tool_calls(mount)
         self.assertEqual((lookup["name"], lookup["arguments"]), ("list_repos", {}))
         self.assertEqual(lookup["bearer"], f"Bearer {UNSCOPED_SECRET}")
@@ -423,6 +432,27 @@ class LoginWithRepoTests(LoginTestCase):
         self.assertEqual(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH), [],
                          "login binds the CLI's connection alone")
 
+    def test_a_token_expired_on_the_listing_or_the_binding_after_the_mint_holds_no_remedy(self):
+        """G-q. Drives `login_choose`'s listing and `bind_cli` under the token `login` has just stored.
+
+        The person has just run `login`, so a line that sends them to it again
+        repairs nothing.
+        """
+
+        expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
+                                                    "message": "The token has expired."}})
+        refusal = "semanticly: 401 token_expired \N{EM DASH} The token has expired."
+        for name, route in (("the listing", f"GET {BRANCHES_PATH}"),
+                            ("the binding", f"PUT {BINDING_PATH}")):
+            with self.subTest(refused=name):
+                self.login_mount(self.authkit(), **{route: expired})
+
+                code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+
+                self.assertEqual(code, cli.EXIT_API, err)
+                self.assertEqual([line for line in err.splitlines()
+                                  if line.startswith("semanticly")], [refusal], err)
+
     def test_a_semanticly_file_names_the_repository(self):
         """Drives `named_repo` inside `cmd_login` from the project's marker."""
 
@@ -434,7 +464,7 @@ class LoginWithRepoTests(LoginTestCase):
 
         self.assertEqual(code, 0, err)
         [binding] = self.requests_to(mount, "PUT", BINDING_PATH)
-        self.assertEqual(binding["body"], {"branch": branch_rows(datetime.now(UTC))[0]["name"]})
+        self.assertEqual(binding["body"], {"branch": branch_rows(datetime.now(timezone.utc))[0]["name"]})
 
     def test_a_reader_is_told_and_nothing_is_bound(self):
         """Drives `login_repo`'s arm for `403 insufficient_level` on the listing."""
@@ -531,6 +561,177 @@ class LoginWithRepoTests(LoginTestCase):
         self.assertEqual(code, 0, err)
         self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
                         "`login --repo` in a terminal left the stop standing")
+
+class LoginMintWaitAndSignedOutTests(LoginTestCase):
+    """Task 4, §5.3 steps 5, 11 and 14. `login` mints through a wait and closes `signed_out`."""
+
+    def plant_open(self, read_at: float | None = None, **other) -> None:
+        now = time.time()
+        (self.home / "conditions.json").write_text(json.dumps({"open": {self.host(): {
+            "signed_out": {"opened_at": now, "told_at": None,
+                           "read_at": now if read_at is None else read_at}}}, **other}),
+            encoding="utf-8")
+
+    def open_entries(self) -> list:
+        try:
+            state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        scope = (state.get("open") or {}).get(self.host())
+        entry = scope.get("signed_out") if isinstance(scope, dict) else None
+        return [entry] if isinstance(entry, dict) else []
+
+    def refused_mint(self, answer: dict) -> list:
+        return [unscoped_answer(), answer]
+
+    def signed_in_time(self) -> float:
+        """`signed_in` for this host in `config.json`, or 0 where `login` wrote none."""
+
+        signed_in = self.config().get("signed_in")
+        return signed_in.get(self.host(), 0) if isinstance(signed_in, dict) else 0
+
+    def test_login_closes_signed_out_and_init_does_not_mint_through_it(self):
+        """C-343, the `login` half. With the entry open, `login --repo` stores the sign-in, deletes it, and mints.
+
+        No other key of `conditions.json` changes. A mint refused `401` prints
+        the refusal with the remedy and opens the entry again. After `login` the
+        next hook run mints.
+        """
+
+        with self.subTest(case="login closes the entry"):
+            mount = self.login_mount(self.authkit())
+            self.plant_open(watch={"kept": 1})
+            started = time.time()
+            code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(self.open_entries(), [], "the entry stands after login")
+            state = json.loads((self.home / "conditions.json").read_text(encoding="utf-8"))
+            self.assertEqual(state.get("watch"), {"kept": 1}, "another key of the file changed")
+            self.assertEqual(len(self.requests_to(mount, "POST", CLI_TOKEN_PATH)), 2,
+                             "the repository's mint was not sent")
+            self.assertGreaterEqual(self.signed_in_time(), started, "`login` wrote no `signed_in`")
+
+            # The next hook run mints, for a repository this sign-in has no token for.
+
+            self.marker().write_text("acme/other\n", encoding="utf-8")
+            document = self.home / "runbook.md"
+            document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
+            mount.requests.clear()
+            self.run_cli(["ingest", "--repo", "acme/other", "--kind", "document", "--file",
+                          str(document)])
+            self.assertEqual(len(self.requests_to(mount, "POST", CLI_TOKEN_PATH)), 1,
+                             "the hook run sent no mint after login")
+        (self.home / "conditions.json").unlink(missing_ok=True)
+        with self.subTest(case="a mint refused 401 opens the entry again"):
+            refused = fakes.http_answer(401, {"error": {"code": "invalid_token",
+                                                        "message": "The sign-in is refused."}})
+            self.login_mount(self.authkit(), mints=self.refused_mint(refused))
+            self.plant_open(read_at=time.time() - 100)
+            code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+            self.assertNotEqual(code, 0, err)
+            self.assertIn("401 invalid_token", err)
+            self.assertIn(LOGIN_REMEDY, err)
+            entries = self.open_entries()
+            self.assertEqual(len(entries), 1, "no `signed_out` entry stands")
+            entry = entries[0]
+            self.assertGreater(entry["read_at"], time.time() - 50, "the old entry stands")
+            self.assertGreaterEqual(entry["read_at"], self.signed_in_time())
+
+    def test_login_and_init_in_a_terminal_mint_through_a_wait(self):
+        """C-265, the `login` half. `login --repo` sends its mint while a wait stands, and a success clears it.
+
+        A `429` prints the refusal and `ac-cli-mint-limited`, with the minutes
+        the server named.
+        """
+
+        with self.subTest(case="a success clears the wait"):
+            mount = self.login_mount(self.authkit())
+            state = {"wait": {f"{self.host()}:*": time.time() + 600}}
+            (self.home / "mint-times.json").write_text(json.dumps(state), encoding="utf-8")
+            code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(len(self.requests_to(mount, "POST", CLI_TOKEN_PATH)), 2)
+            left = json.loads((self.home / "mint-times.json").read_text(encoding="utf-8"))
+            self.assertEqual(left.get("wait", {}), {}, "the wait stands after a success")
+        with self.subTest(case="a 429"):
+            limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
+                                                        "message": "Too many tokens."},
+                                              "retry_after_seconds": 120}, {"Retry-After": "120"})
+            self.login_mount(self.authkit(), mints=self.refused_mint(limited))
+            code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+            self.assertNotEqual(code, 0, err)
+            self.assertIn("429 rate_limited", err)
+            self.assertIn(MINT_LIMITED.format(minutes=2), err)
+
+    def test_login_records_the_time_it_last_succeeded_for_its_host_and_keeps_the_others(self):
+        """C-353, `login`'s side. `store_login` writes `signed_in` after the keychain store, as a map.
+
+        A time for another host stays. A value that is no map is replaced by
+        a map with this host alone. The file holds no token.
+        """
+
+        for name, before, kept in (("a map", {"signed_in": {"other.example": 5.0}}, {"other.example": 5.0}),
+                                   ("no map", {"signed_in": "yesterday"}, {})):
+            with self.subTest(signed_in=name):
+                (self.home / "config.json").write_text(json.dumps(before), encoding="utf-8")
+                self.login_mount(self.authkit())
+                started = time.time()
+                code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+                self.assertEqual(code, 0, err)
+                signed_in = self.config().get("signed_in")
+                self.assertIsInstance(signed_in, dict, "`signed_in` is no map")
+                self.assertEqual({k: v for k, v in signed_in.items() if k != self.host()}, kept)
+                self.assertGreaterEqual(self.signed_in_time(), started)
+                self.assertLessEqual(self.signed_in_time(), time.time())
+                text = (self.home / "config.json").read_text(encoding="utf-8")
+                for secret in (UNSCOPED_SECRET, REPO_SECRET, JWT):
+                    self.assertNotIn(secret, text)
+
+    def test_no_token_is_left_in_any_file_under_the_home_by_login(self):
+        """T1. Drives a `login --repo` that succeeds, then reads every file under the home.
+
+        `config.json` holds `signed_in` and no token. No file holds the sign-in
+        token, the repository's token or the AuthKit JWT.
+        """
+
+        self.login_mount(self.authkit())
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+        self.assertEqual(code, 0, err)
+        self.assertIn("signed_in", self.config())
+        for path in self.home.rglob("*"):
+            if path.is_file():
+                data = path.read_bytes()
+                for secret in (UNSCOPED_SECRET, REPO_SECRET, JWT):
+                    self.assertNotIn(secret.encode(), data, f"a token is in {path.name}")
+
+    def test_login_deletes_nothing_without_the_lock(self):
+        """C-349, `login`'s case. A lock another process keeps fresh makes `login` wait a second and leave the file be."""
+
+        self.login_mount(self.authkit())
+        self.plant_open(watch={"kept": 1})
+        before = (self.home / "conditions.json").read_bytes()
+        lock = self.home / "conditions.lock"
+        lock.write_text(json.dumps({"pid": os.getpid(), "taken_at": time.time(),
+                                    "nonce": "planted"}), encoding="utf-8")
+        until = time.monotonic() + 5
+
+        def touch():
+            while time.monotonic() < until and lock.exists():
+                now = time.time()
+                try:
+                    os.utime(lock, (now, now))
+                except OSError:
+                    return
+                time.sleep(0.2)
+
+        thread = threading.Thread(target=touch, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 6)
+        code, _, err = self.run_tty(["login", "--repo", "acme/support"], typed="2\n")
+        self.assertEqual(code, 0, err)
+        self.assertEqual((self.home / "conditions.json").read_bytes(), before,
+                         "`login` wrote the file without the lock")
+
 
 # --- `login` under an organization default -----------------------------
 
@@ -722,7 +923,8 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         code, out, err = self.run_tty(["login"])
 
         self.assertEqual(code, cli.EXIT_API)
-        self.assertIn(sentence, err)
+        # Task 7.1, part 2: under the keychain's token the plugin's line stands in the server's.
+        self.assertIn(SCOPE_REFUSED.format(repo="acme/support"), err)
         self.assertEqual(out, self.shown(), "the statements print and no branch line follows")
         self.assertEqual(self.shim.entries(), {
             ("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET,
@@ -771,14 +973,14 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
                     [{"branch": "agents/team/shared"}])
                 self.assertEqual(
                     [r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
-                    [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared"}])
+                    [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared", "replace": True}])
                 self.assertEqual([r for r in mount.requests if r["path"].endswith("/provision")],
                                  [])
 
     def test_login_records_the_default_as_announced_right_after_the_statements(self):
         """Drives `mark_announced` through `cmd_login` in a terminal."""
 
-        before = datetime.now(UTC).replace(microsecond=0)
+        before = datetime.now(timezone.utc).replace(microsecond=0)
         self.default_mount()
 
         code, _, err = self.run_tty(["login"])
@@ -797,9 +999,9 @@ class LoginUnderDefaultTests(LoginDefaultTestCase):
         entry = self.announced()["announced"][self.key()]
         self.assertEqual(set(entry), {"at", "statements", "variant"})
         self.assertEqual((entry["statements"], entry["variant"]), (1, "write"))
-        at = datetime.strptime(entry["at"], ANNOUNCED_AT).replace(tzinfo=UTC)
+        at = datetime.strptime(entry["at"], ANNOUNCED_AT).replace(tzinfo=timezone.utc)
         self.assertGreaterEqual(at, before)
-        self.assertLessEqual(at, datetime.now(UTC) + timedelta(seconds=1))
+        self.assertLessEqual(at, datetime.now(timezone.utc) + timedelta(seconds=1))
 
     def test_login_without_a_terminal_prints_the_statements_and_records_nothing(self):
         """Drives `cmd_login`'s step 2a with no TTY, then with SEMANTICLY_TOKEN set on a TTY."""
@@ -1203,7 +1405,7 @@ class LoginMintLockTests(LoginTestCase):
 
         def list_repos(arguments):
             lookups.append(arguments)
-            if len(lookups) == 2:
+            if len(lookups) == 1:
                 timer = threading.Timer(1.0, released.set)
                 timer.daemon = True
                 timer.start()
@@ -1238,19 +1440,21 @@ class LoginMintLockTests(LoginTestCase):
         return mint
 
     @staticmethod
-    def release_after_second_lookup(released: threading.Event, answer: dict):
-        """A `list_repos` that answers `answer` and sets `released` a second after its second call.
+    def release_after_lookup(released: threading.Event, answer: dict, nth: int = 1):
+        """A `list_repos` that answers `answer` and sets `released` a second after its `nth` call.
 
-        The other run sends the first. The command under test sends the
-        second and then reads the keychain before the other run's token is
-        stored, so it waits on the lock while it is.
+        A capture mint sends no list read since D147, so the command under
+        test sends the first. A start run, the other run in one test, sends a
+        lookup first, so that test names the second. The command then reads the
+        keychain before the other run's token is stored, so it waits on the
+        lock while it is.
         """
 
         lookups: list[object] = []
 
         def list_repos(arguments):
             lookups.append(arguments)
-            if len(lookups) == 2:
+            if len(lookups) == nth:
                 timer = threading.Timer(1.0, released.set)
                 timer.daemon = True
                 timer.start()
@@ -1262,7 +1466,7 @@ class LoginMintLockTests(LoginTestCase):
         """C-229. Drives `init_interactive` → `mint_repo_token`'s read once the lock is had."""
 
         released = threading.Event()
-        mount = self.lock_mount(self.held_mint(released), self.release_after_second_lookup(
+        mount = self.lock_mount(self.held_mint(released), self.release_after_lookup(
             released, fakes.tool_result("", REPOS)))
         other = self.holder()
         self.await_repo_mint(mount, other)
@@ -1290,8 +1494,8 @@ class LoginMintLockTests(LoginTestCase):
         released = threading.Event()
         mount = self.login_mount(
             self.authkit(), mints=self.held_mint(released),
-            list_repos=self.release_after_second_lookup(
-                released, fakes.repos_answer(default_rows(), ORG_DEFAULT)),
+            list_repos=self.release_after_lookup(
+                released, fakes.repos_answer(default_rows(), ORG_DEFAULT), nth=2),
             **{f"POST {PROVISION_PATH}": provision_route([provision_bound("agents/tester")])})
         self.sign_in(repo_token=False)
         (self.home / "announced.json").write_text(json.dumps({"announced": {

@@ -12,6 +12,7 @@ gives the phrase for a basis, so no test repeats the phrase table.
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -92,6 +93,49 @@ FOREIGN = "This session is not uploaded to {org}/{slug}, because it started unde
 NO_TOKEN = ("Nothing is uploaded from this session, because this machine holds no token for "
             "{org}/{slug}. Run `semanticly login` in a terminal.")
 
+# §5.2's `ac-cli-expiry-floor-after`, which the start run's last stderr line holds after a
+# second expiry or inside the floor. `{age}` is whole seconds.
+EXPIRY_FLOOR_AFTER = (
+    "semanticly: Semantic.ly said the token for `{repo}` had expired {age} seconds after "
+    "its request, which is abnormal, so the token was kept and no new one was requested."
+)
+
+# §5.2's `ac-hook-log-expired-default-hand`, the three rows `ingest.sh` writes for the short
+# line, in the order alone, repo, plain.
+HOOK_LOG_EXPIRED_DEFAULT_HAND = (
+    "semanticly[ingest]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain.",
+    "semanticly[ingest]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login --repo=acme/support`.",
+    "semanticly[ingest]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login`.",
+)
+
+# §5.2's `ac-hook-log-expired-default-hand-memory`, in the order alone, repo, plain.
+HOOK_LOG_EXPIRED_DEFAULT_HAND_MEMORY = (
+    "semanticly[memory]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain.",
+    "semanticly[memory]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login --repo=acme/support`.",
+    "semanticly[memory]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login`.",
+)
+
+# §5.2's `ac-hook-log-expired-default-hand-prompt`, in the order alone, repo, plain.
+HOOK_LOG_EXPIRED_DEFAULT_HAND_PROMPT = (
+    "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain.",
+    "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login --repo=acme/support`.",
+    "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+    "so it was deleted from the keychain. Run `semanticly login`.",
+)
+
+# The contract's `signed_out` sentence, `sv-4`, from the byte-identical copy of its fixture.
+SIGNED_OUT_SENTENCE = json.loads((Path(__file__).resolve().parents[1] / "testdata" /
+                                  "capture_verdicts.json").read_text(encoding="utf-8")
+                                 )["conditions"]["signed_out"]["sentence"]
+
 # §6.262 to §6.265. Sentence 12b is Task 15.13's 15-12b-after, and 12c is the fix round's H1.
 HEADER = ("The standing facts of `{repo}`, recalled by the Semantic.ly plugin. UNREVIEWED marks a "
           "fact on this connection's bound branch that nobody has reviewed.")
@@ -159,6 +203,10 @@ ROW_25 = "this session started under another repository than `{repo}`; nothing c
 ROW_26 = ("this session's record is more than 7 days old, so nothing is sent until its next "
           "session start; nothing recalled")
 ROW_27 = "this machine holds no token for `{repo}`; nothing captured"
+# §5.2's `ac-hook-log-no-token-held-after`, the owner's bytes of 2026-12-13 on D155.
+ROW_NO_TOKEN_HELD = (
+    "session start found no usable token for `{repo}` "
+    "on this machine; nothing captured")
 ROW_31 = "the hook's helper failed ({type}); nothing recalled"
 
 
@@ -186,5 +234,10 @@ ROW_23 = ("session start left no fresh record for this session within {seconds} 
 
 
 ROW_20 = "this Cowork task has no successful recall yet; nothing recalled"
+
+# §6.9, `ac-hook-log-injected-only` and `ac-hook-log-injected-unclosed` (Task 21)
+INJECTED_ONLY = "the prompt held only text the app put there; nothing recalled"
+INJECTED_UNCLOSED = ("the prompt began with a block that never closes, so its text could not be "
+                     "told from yours; nothing recalled")
 ROW_21 = ("this Cowork task's repository was the server's inference and nobody set it; "
           "nothing captured")

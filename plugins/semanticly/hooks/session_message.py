@@ -38,6 +38,7 @@ SENTENCES = {
     "capture off": 'Nothing is uploaded from this session, because "capture" is false in ~/.semanticly/config.json.',
     "foreign": "This session is not uploaded to {org}/{slug}, because it started under another repository.",
     "no token": "Nothing is uploaded from this session, because this machine holds no token for {org}/{slug}. Run `semanticly login` in a terminal.",
+    "signed out": "Semantic.ly could not renew this machine's access, so capture has stopped. Run `semanticly login` to resume it.",
     "pending": "Your branch on {org}/{slug} is still being created. Recall reads main until it exists, and capture waits.",
     "sentence a": "Earlier sessions of this project on this machine ({n}), including any from before this install, are uploaded to {org}/{slug} in the background, starting at this session start or a later one. Left out are what it already holds and any session that ran, or may have run, under another repository.",
     "sentence b": "Earlier sessions of this project on this machine ({n}), including any from before this install, will be uploaded to {org}/{slug} when a later session starts in this project. Left out are any that ran, or may have run, under another repository.",
@@ -170,7 +171,8 @@ def default_output(ctx: dict, body: object) -> dict:
     level = ctx.get("level")
     asked_read = isinstance(body, dict) and body.get("level") == "read"
     uploads = (level in ("write", "admin") and not asked_read and capture_on
-               and not ctx.get("foreign") and status != "no_token")
+               and not ctx.get("foreign") and status not in ("no_token", "signed_out")
+               and ctx.get("token_held") is True)
     if uploads:
         variant, upload_parts = ("variant 1" if recall_on else "variant 3"), [say("memory", ctx)]
     else:
@@ -183,6 +185,8 @@ def default_output(ctx: dict, body: object) -> dict:
             cause = say("foreign", ctx)
         elif status == "no_token":
             cause = say("no token", ctx)
+        elif status == "signed_out":
+            cause = say("signed out", ctx)
     earlier = ctx.get("earlier")
     earlier_part = ""
     if uploads and isinstance(earlier, int) and earlier >= 1 and ctx.get("first_session"):

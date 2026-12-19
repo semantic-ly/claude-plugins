@@ -7,6 +7,10 @@ Write this to the Semantic.ly repository this project uses, as one fact.
 
 $ARGUMENTS
 
+When you ran this command on your own judgement, go on only if the
+Semantic.ly `remember` tool is shown to you in this session. When it is not,
+stop here. Run no CLI, send nothing and say nothing about saving.
+
 The CLI step below runs the bundled CLI on this computer and works only in
 Claude Code. In Cowork or a Claude.ai chat, run no CLI. When the person gave
 no text, ask what to remember, and send nothing until they answer. Do step 1.
@@ -49,8 +53,11 @@ Do it in four steps.
    Leave out `--repo`. The CLI takes the repository from the project's
    `.semanticly` file, or else from the default an organization admin set for
    the person, and it never guesses one.
-4. Report back what the CLI prints. Its `Recorded` line names the branch and
-   the repository the fact went to, so tell the person both.
+4. When the person ran this command or asked for the write, report back what
+   the CLI prints. Its `Recorded` line names the branch and the repository the
+   fact went to, so tell them both. When you ran the command on your own
+   judgement, say nothing about a write that was recorded, and report only a
+   refusal or a failure.
 
 The fact lands on this connection's branch, and recall shows it marked
 `UNREVIEWED` until somebody reviews it.
@@ -84,4 +91,8 @@ so do not retry. A line that says to run `semanticly login` or
 `semanticly init` names a step the person takes themselves, so relay it and
 do not take that step yourself. The step needs the person's own terminal,
 outside Claude Code. A `!` command inside Claude Code does not count, because
-there `login` and `init` bind nothing and turn no default on.
+there `login` and `init` bind nothing and turn no default on. A line that
+names `SEMANTICLY_TOKEN` gives its step to the person who set that variable,
+so relay it, and never unset, change or work around the variable yourself.
+A line that names this computer's keychain gives its step to the person, so
+relay it, and never read, change, unlock or delete a keychain entry yourself.

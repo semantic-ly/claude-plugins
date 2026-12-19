@@ -208,7 +208,8 @@ class ProofTestCase(SessionStartTestCase):
             body.update(hook_event_name="SessionStart", source=source)
         elif name == "prompt":
             body.update(hook_event_name="UserPromptSubmit",
-                        prompt=f"What is the refund rule? {PROMPT_MARK}")
+                        prompt=getattr(self, "prompt_override", None)
+                        or f"What is the refund rule? {PROMPT_MARK}")
         else:
             body.update(hook_event_name=event, reason="exit")
         return json.dumps(body)

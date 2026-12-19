@@ -1,5 +1,5 @@
 ---
-description: Show which Semantic.ly repository this project uses, the repositories you can write to, and where to bind this project.
+description: Show which Semantic.ly repository this project uses, the repositories you can read or write to, and where to bind this project.
 ---
 
 Show the person which repository this project's Semantic.ly memory uses, and
@@ -47,16 +47,29 @@ carries the person's level, so do not report `scopes read` as a problem.
   not take it yourself.
 
 Run from here, `init` binds nothing. The Bash tool gives it no terminal, so it
-only prints. It prints the repositories the person can write to and the
-console link where a connection is bound to a branch. It prints the branches
-of the repository `.semanticly` names only when the keychain holds that
-repository's token. Otherwise it prints a sentence saying the branch list
-needs `semanticly init` or `semanticly login` in a terminal. It writes no
-`.semanticly`, no token and no binding, and it creates no branch.
+only prints. It prints the repositories the person can read or write to, each
+with its level, and a console link: where a connection is bound to a branch,
+or, for a repository the person only reads, where their connections are
+listed.
+It prints the branches of the repository `.semanticly` names only when the
+keychain holds that repository's token and the person can write there. When
+the person only reads that repository, it prints a sentence saying so.
+Otherwise it prints a sentence saying the branch list needs `semanticly init`
+or `semanticly login` in a terminal. It writes no `.semanticly`, no token and
+no binding, and it creates no branch.
+
+A person who reads a repository and cannot write to it still gets recall from
+it. Nothing is uploaded from their sessions, and they have no branch. Relay
+the sentence that says so, and do not suggest another repository.
 
 Relay what both commands print. Then tell the person they choose the
-repository and the branch themselves, either at that console link or by
-running `semanticly init` in their own terminal, outside Claude Code. A `!`
+repository, and the branch when they write there, themselves, either at that
+console link or by running `semanticly init` in their own terminal, outside
+Claude Code. A `!`
 command inside Claude Code does not count, because there `login` and `init`
 bind nothing and turn no default on. Never choose either for them, and
-never write or change a `.semanticly` file yourself.
+never write or change a `.semanticly` file yourself. A line that names
+`SEMANTICLY_TOKEN` gives its step to the person who set that variable, so
+relay it, and never unset, change or work around the variable yourself.
+A line that names this computer's keychain gives its step to the person, so
+relay it, and never read, change, unlock or delete a keychain entry yourself.
