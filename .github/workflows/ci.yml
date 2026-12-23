@@ -159,8 +159,12 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
+          # Any failure here fails the step. Only a baseline file that is
+          # missing at a base ref that was read passes.
           git fetch --depth=1 origin "$BASE_REF"
-          if git show FETCH_HEAD:lint-baseline.json > "$RUNNER_TEMP/base-baseline.json"; then
+          git rev-parse --verify --quiet "FETCH_HEAD^{commit}" > /dev/null
+          if [ -n "$(git ls-tree --name-only FETCH_HEAD lint-baseline.json)" ]; then
+            git show FETCH_HEAD:lint-baseline.json > "$RUNNER_TEMP/base-baseline.json"
             python3 scripts/lint_ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
           else
             echo "The base branch has no lint-baseline.json; nothing to compare."

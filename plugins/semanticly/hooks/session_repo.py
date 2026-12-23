@@ -45,7 +45,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_STOP, LOG_ROWS, Stop, load_cli  # noqa: E402 -- the hooks directory joins sys.path above
+from hook_inputs import EXIT_STOP, LOG_ROWS, Stop, load_cli  # noqa: E402 -- after sys.dont_write_bytecode, so importing a sibling writes no __pycache__
 
 RECALL_TOOL = re.compile(r"mcp__(?P<server>.+)__recall")
 CONNECTOR = "semanticly"

@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import (  # noqa: E402 -- the hooks directory joins sys.path above
+from hook_inputs import (  # noqa: E402 -- after sys.dont_write_bytecode, so importing a sibling writes no __pycache__
     EXIT_OFF,
     EXIT_STOP,
     LOG_ROWS,
@@ -36,7 +36,7 @@ from hook_inputs import (  # noqa: E402 -- the hooks directory joins sys.path ab
     log_line,
     read_payload,
 )
-from session_repo import DEFAULT_BASES, ONLY_REPO, ONLY_REPO_ROW, session_repo  # noqa: E402 -- as above
+from session_repo import DEFAULT_BASES, ONLY_REPO, ONLY_REPO_ROW, session_repo  # noqa: E402 -- after sys.dont_write_bytecode, so importing a sibling writes no __pycache__
 
 # `utterance_too_long`'s ceiling, in code points. A longer prompt is queried
 # as its head, so a long paste is never refused.

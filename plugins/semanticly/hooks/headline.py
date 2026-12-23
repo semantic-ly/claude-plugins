@@ -14,7 +14,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_STOP, Stop, load_cli  # noqa: E402 -- the hooks directory joins sys.path above
+from hook_inputs import EXIT_STOP, Stop, load_cli  # noqa: E402 -- after sys.dont_write_bytecode, so importing a sibling writes no __pycache__
 
 
 def main() -> int:

@@ -12,6 +12,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("lint_ratchet", ROOT / "scripts" / "lint_ratchet.py")
@@ -69,24 +70,69 @@ class AgainstTheBaseBranch(unittest.TestCase):
             new_path = Path(tmp) / "new.json"
             old_path.write_text(json.dumps(old), encoding="utf-8")
             new_path.write_text(json.dumps(new), encoding="utf-8")
-            ratchet.BASELINE, saved = new_path, ratchet.BASELINE
-            try:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    return ratchet.against(["--against", str(old_path)])
-            finally:
-                ratchet.BASELINE = saved
+            with contextlib.redirect_stdout(io.StringIO()):
+                return ratchet.against(old_path, new_path)
 
     def test_an_edited_baseline_with_a_higher_count_fails(self):
         self.assertEqual(self.run_against({"a.py": {"F401": 1}}, {"a.py": {"F401": 5}}), 1)
 
     def test_an_edited_baseline_with_a_new_pair_fails(self):
-        self.assertEqual(
-            self.run_against({"a.py": {"F401": 1}}, {"a.py": {"F401": 1, "B007": 1}}), 1
-        )
+        new = {"a.py": {"F401": 1, "B007": 1}}
+        self.assertEqual(self.run_against({"a.py": {"F401": 1}}, new), 1)
 
     def test_a_smaller_or_equal_baseline_passes(self):
         self.assertEqual(self.run_against({"a.py": {"F401": 2}}, {"a.py": {"F401": 1}}), 0)
         self.assertEqual(self.run_against({"a.py": {"F401": 2}}, {"a.py": {"F401": 2}}), 0)
+
+
+class Check(unittest.TestCase):
+    """`check` with ruff's findings stubbed, against a temporary baseline."""
+
+    def run_check(self, baseline, found: list[dict], update: bool = False):
+        """Return (exit status, baseline file's content or None afterwards)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lint-baseline.json"
+            if baseline is not None:
+                path.write_text(json.dumps(baseline), encoding="utf-8")
+            with (
+                mock.patch.object(ratchet, "run_ruff", return_value=found),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                status = ratchet.check(update, path)
+            content = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+            return status, content
+
+    def test_an_equal_count_passes(self):
+        status, _ = self.run_check({"a.py": {"F401": 1}}, [diagnostic("a.py", "F401")])
+        self.assertEqual(status, 0)
+
+    def test_a_shrunk_count_fails_without_update(self):
+        status, content = self.run_check({"a.py": {"F401": 2}}, [diagnostic("a.py", "F401")])
+        self.assertEqual(status, 1)
+        self.assertEqual(content, {"a.py": {"F401": 2}})
+
+    def test_update_records_a_shrunk_count(self):
+        status, content = self.run_check(
+            {"a.py": {"F401": 2}}, [diagnostic("a.py", "F401")], update=True
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(content, {"a.py": {"F401": 1}})
+
+    def test_update_refuses_growth(self):
+        found = [diagnostic("a.py", "F401"), diagnostic("a.py", "F401")]
+        status, content = self.run_check({"a.py": {"F401": 1}}, found, update=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(content, {"a.py": {"F401": 1}})
+
+    def test_a_missing_baseline_fails(self):
+        status, content = self.run_check(None, [diagnostic("a.py", "F401")])
+        self.assertEqual(status, 1)
+        self.assertIsNone(content)
+
+    def test_update_creates_a_missing_baseline(self):
+        status, content = self.run_check(None, [diagnostic("a.py", "F401")], update=True)
+        self.assertEqual(status, 0)
+        self.assertEqual(content, {"a.py": {"F401": 1}})
 
 
 if __name__ == "__main__":

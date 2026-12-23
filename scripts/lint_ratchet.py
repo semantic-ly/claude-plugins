@@ -4,20 +4,25 @@
 Ruff has no baseline of its own. The baseline is a checked-in count of
 violations per file and rule. New code must be clean, so a count may not rise
 and a (file, rule) pair that is not in the baseline may not appear. A count
-that falls is fine; run with --update to record it. --update refuses to write
-a baseline that has grown.
+that falls also fails until the baseline is lowered with --update, so the gain
+is kept.
 
-    python3 scripts/lint_ratchet.py            # check
-    python3 scripts/lint_ratchet.py --update   # lower the baseline
-    python3 scripts/lint_ratchet.py --against OLD.json
-        # fail when lint-baseline.json holds more than OLD.json (CI passes the
-        # base branch's copy, so editing the baseline cannot beat the check)
+    python3 scripts/lint_ratchet.py                  # check
+    python3 scripts/lint_ratchet.py --update         # lower the baseline
+    python3 scripts/lint_ratchet.py --against OLD    # compare two baselines
 
-Needs `ruff` on PATH (CI pins the version) and nothing else.
+--update refuses to write a baseline that has grown. It creates one only when
+none exists. --against fails when lint-baseline.json holds more than the file
+OLD; CI passes the base branch's copy, so editing the baseline cannot beat the
+check. Linting does not run on tests (see ruff.toml).
+
+Needs `ruff` on PATH (the version is pinned in scripts/lint-requirements.txt)
+and nothing else.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -59,6 +64,10 @@ def shrunk(baseline: dict, current: dict) -> list[str]:
     return lines
 
 
+def total(counts: dict) -> int:
+    return sum(sum(rules.values()) for rules in counts.values())
+
+
 def run_ruff() -> list[dict]:
     done = subprocess.run(
         ["ruff", "check", "--output-format", "json", "--exit-zero", str(ROOT)],
@@ -73,45 +82,57 @@ def run_ruff() -> list[dict]:
     return json.loads(done.stdout)
 
 
-def against(argv: list[str]) -> int:
-    """Compare the checked-in baseline with the base branch's copy."""
-    old = json.loads(Path(argv[argv.index("--against") + 1]).read_text(encoding="utf-8"))
-    new = json.loads(BASELINE.read_text(encoding="utf-8"))
+def report(title: str, lines: list[str]) -> None:
+    print(title)
+    print("\n".join(f"  {line}" for line in lines))
+
+
+def against(old_path: Path, new_path: Path) -> int:
+    """Compare a baseline with the base branch's copy of it."""
+    old = json.loads(old_path.read_text(encoding="utf-8"))
+    new = json.loads(new_path.read_text(encoding="utf-8"))
     worse = grown(old, new)
     if worse:
-        print("lint-baseline.json holds more than the base branch's copy:")
-        print("\n".join(f"  {line}" for line in worse))
+        report("The baseline holds more than the base branch's copy:", worse)
         print("The baseline may only shrink. Fix the violations instead.")
         return 1
-    print("lint-baseline.json does not exceed the base branch's copy.")
+    print("The baseline does not exceed the base branch's copy.")
+    return 0
+
+
+def check(update: bool, baseline_path: Path = BASELINE) -> int:
+    """Compare ruff's findings with the baseline; with `update`, lower it."""
+    if not baseline_path.exists() and not update:
+        print(f"{baseline_path.name} is missing. Create it with --update.")
+        return 1
+    creating_baseline = not baseline_path.exists()
+    baseline = {} if creating_baseline else json.loads(baseline_path.read_text(encoding="utf-8"))
+    current = count(run_ruff(), ROOT)
+    worse = grown(baseline, current)
+    if worse and not creating_baseline:
+        report("Lint violations rose above the baseline:", worse)
+        print("Fix them. The baseline may only shrink.")
+        return 1
+    if update:
+        baseline_path.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote {baseline_path.name}: {total(current)} violations.")
+        return 0
+    better = shrunk(baseline, current)
+    if better:
+        report("Violations fell below the baseline; run with --update to record it:", better)
+        return 1
+    print(f"Lint ratchet holds: {total(current)} baselined violations, none new.")
     return 0
 
 
 def main(argv: list[str]) -> int:
-    if "--against" in argv:
-        return against(argv)
-    update = "--update" in argv
-    first_run = not BASELINE.exists()
-    baseline = {} if first_run else json.loads(BASELINE.read_text(encoding="utf-8"))
-    current = count(run_ruff(), ROOT)
-    total = sum(sum(rules.values()) for rules in current.values())
-    worse = grown(baseline, current)
-    if worse and not (update and first_run):
-        print("Lint violations rose above lint-baseline.json:")
-        print("\n".join(f"  {line}" for line in worse))
-        print("Fix them. The baseline may only shrink.")
-        return 1
-    better = shrunk(baseline, current)
-    if update:
-        BASELINE.write_text(json.dumps(current, indent=2) + "\n", encoding="utf-8")
-        print(f"Wrote {BASELINE.name}: {total} violations.")
-        return 0
-    if better:
-        print("Violations fell below the baseline; run with --update to record it:")
-        print("\n".join(f"  {line}" for line in better))
-        return 1
-    print(f"Lint ratchet holds: {total} baselined violations, none new.")
-    return 0
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--update", action="store_true", help="lower the baseline")
+    parser.add_argument("--against", type=Path, metavar="OLD", help="the base branch's baseline")
+    args = parser.parse_args(argv)
+    if args.against:
+        return against(args.against, BASELINE)
+    return check(args.update)
 
 
 if __name__ == "__main__":
