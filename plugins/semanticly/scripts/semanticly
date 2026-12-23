@@ -106,25 +106,38 @@ ACCEPTED_STATUSES = ("queued", "extracting", "done")
 # person did not type. A text block that holds an attached tag anywhere is
 # dropped first. The row is then judged without its blank blocks, and a row
 # whose first block opens with an untyped tag is dropped.
-UNTYPED_ROW_TAGS = ("<local-command-stdout>", "<local-command-stderr>",
-                    "<local-command-caveat>", "<bash-input>", "<bash-stdout>",
-                    "<bash-stderr>", "<task-notification>")
+UNTYPED_ROW_TAGS = (
+    "<local-command-stdout>",
+    "<local-command-stderr>",
+    "<local-command-caveat>",
+    "<bash-input>",
+    "<bash-stdout>",
+    "<bash-stderr>",
+    "<task-notification>",
+)
 ATTACHED_BLOCK_TAGS = ("<ide_opened_file>", "<ide_selection>")
 
 # The notices Claude Code writes when the person interrupts, and the model of
 # a reply Claude Code writes itself. Each marks text the person or the model
 # did not write. A row longer than INTERRUPT_SPAN is not compared.
-INTERRUPT_NOTICES = ("[Request interrupted by user]",
-                     "[Request interrupted by user for tool use]")
+INTERRUPT_NOTICES = ("[Request interrupted by user]", "[Request interrupted by user for tool use]")
 INTERRUPT_SPAN = max(len(notice) for notice in INTERRUPT_NOTICES) + 64
 SYNTHETIC_MODEL = "<synthetic>"
 
 # The refusals that end a sweep, because they hold for every session in it.
 # Any other refusal skips its own session and the sweep goes on.
 SWEEP_STOP_STATUSES = (401, 403, 503)
-SWEEP_STOP_CODES = ("invalid_token", "token_expired", "insufficient_level", "no_branch",
-                    "ingest_disabled", "queue_unavailable", "branch_pending",
-                    "missing_scope", "writer_branch_unavailable")
+SWEEP_STOP_CODES = (
+    "invalid_token",
+    "token_expired",
+    "insufficient_level",
+    "no_branch",
+    "ingest_disabled",
+    "queue_unavailable",
+    "branch_pending",
+    "missing_scope",
+    "writer_branch_unavailable",
+)
 
 # Claude Code's own memory. The kept entry types, the surface
 # and session_ref prefix its posts carry, and the frontmatter delimiter.
@@ -164,8 +177,17 @@ STOPPED_PAGE_BOUND = "page_bound"
 # reads. `sha` joins these from the listing's `sha_full`.
 INTERCHANGE_SCHEMA = 1
 INTERCHANGE_FIELDS = (
-    "body", "kind", "term", "aliases", "topics", "rationale", "confidence",
-    "valid_from", "valid_to", "assertions", "display_id",
+    "body",
+    "kind",
+    "term",
+    "aliases",
+    "topics",
+    "rationale",
+    "confidence",
+    "valid_from",
+    "valid_to",
+    "assertions",
+    "display_id",
 )
 
 # The public agent API origin. The plugin's connector names the same value, so
@@ -204,8 +226,15 @@ FIRST_CALL_LINE = re.compile(
 
 # The refusals on which `ingest` holds its cursor and the same tail is posted
 # later (contract §7.6). `remember` resends on `branch_pending` alone.
-RESENDABLE_CODES = ("daily_cap", "queue_unavailable", "stranded", "extraction_failed",
-                    "no_branch", "branch_pending", "writer_branch_unavailable")
+RESENDABLE_CODES = (
+    "daily_cap",
+    "queue_unavailable",
+    "stranded",
+    "extraction_failed",
+    "no_branch",
+    "branch_pending",
+    "writer_branch_unavailable",
+)
 
 # What bounds `remember`'s resends on `branch_pending`, each read at call
 # time. The interval of each wait is the server's. The waits sum to
@@ -373,8 +402,7 @@ EXPIRED_DEFAULT_LINE = (
 # The default road's line for a run whose repository came from no default this
 # computer can see. The remedy may follow it, one space on.
 EXPIRED_DEFAULT_HAND_LINE = (
-    "semanticly: Semantic.ly refused the token for `{repo}`, so it was deleted from the "
-    "keychain."
+    "semanticly: Semantic.ly refused the token for `{repo}`, so it was deleted from the keychain."
 )
 
 # `{age}` is whole seconds since the token's mint, rounded down.
@@ -554,8 +582,7 @@ NOT_ANNOUNCED = (
 )
 
 # What a refusal's code tells a person to do, appended to the server's sentence.
-REMEDIES = {"invalid_token": "Run `semanticly login`.",
-            "token_expired": "Run `semanticly login`."}
+REMEDIES = {"invalid_token": "Run `semanticly login`.", "token_expired": "Run `semanticly login`."}
 
 # The remedy of an expired repository token that this computer has a mint time for.
 REMEDY_REPO = "Run `semanticly login --repo={repo}`."
@@ -580,9 +607,7 @@ GUIDANCE = (
     "a team of agents on one project should share one branch; give an untrusted "
     "or external writer its own."
 )
-TERMINAL_SENTENCE = (
-    "The branch list needs `semanticly init` or `semanticly login` in a terminal."
-)
+TERMINAL_SENTENCE = "The branch list needs `semanticly init` or `semanticly login` in a terminal."
 
 # The first row of a branch list on a server that provisions. Picking it
 # creates the person's branch from the template.
@@ -599,8 +624,8 @@ UNCONFIRMED_BASIS = (
 # call goes out.
 STATEMENT_USING = "Semantic.ly will use {repo}, {phrase}, on this machine."
 STATEMENT_PROMPTS = (
-    '- Every prompt in every project on this machine is sent as a search query to '
-    '{repo}, including projects that have nothing to do with {org}. Set '
+    "- Every prompt in every project on this machine is sent as a search query to "
+    "{repo}, including projects that have nothing to do with {org}. Set "
     '"prompt_recall": false in ~/.semanticly/config.json to turn this off.'
 )
 STATEMENT_SESSIONS = (
@@ -850,8 +875,12 @@ def retry_seconds(payload: object, header: str | None) -> float | None:
     """
 
     value = payload.get("retry_after_seconds") if isinstance(payload, dict) else None
-    if (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value) and value > 0):
+    if (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value > 0
+    ):
         return value
     if header and header.strip().isascii() and header.strip().isdigit() and int(header.strip()) > 0:
         return int(header.strip())
@@ -916,7 +945,7 @@ class ApiError(CliError):
         The stored text changes, so `end_with` and `drop_remedy` rebuild from `text`.
         """
 
-        ending = self.args[0][len(self.plain):] if self.args[0].startswith(self.plain) else ""
+        ending = self.args[0][len(self.plain) :] if self.args[0].startswith(self.plain) else ""
         self.plain = text
         self.args = (text + ending,)
 
@@ -1021,9 +1050,15 @@ class Config:
     token, which a `signed_out` entry records.
     """
 
-    def __init__(self, api_url: str, token: str = "", console_url: str = "",
-                 username: str = "", prompt_recall: bool = True,
-                 timeout: float = 30.0) -> None:
+    def __init__(
+        self,
+        api_url: str,
+        token: str = "",
+        console_url: str = "",
+        username: str = "",
+        prompt_recall: bool = True,
+        timeout: float = 30.0,
+    ) -> None:
         self.api_url = api_url
         self.token = token
         self.console_url = console_url.rstrip("/")
@@ -1096,8 +1131,9 @@ def prompt_recall_from(file_cfg: dict) -> tuple[bool, str]:
 
     if "prompt_recall" not in file_cfg or isinstance(file_cfg["prompt_recall"], bool):
         return file_cfg.get("prompt_recall") is not False, ""
-    return True, (f"`prompt_recall` in {config_path()} is not true or false, "
-                  "so per-prompt recall stays on")
+    return True, (
+        f"`prompt_recall` in {config_path()} is not true or false, so per-prompt recall stays on"
+    )
 
 
 def prompt_recall_setting() -> tuple[bool, str]:
@@ -1126,8 +1162,9 @@ def capture_from(file_cfg: dict) -> tuple[bool, str]:
         return True, ""
     if file_cfg["capture"] is False:
         return False, ""
-    return False, (f"`capture` in {config_path()} is not true or false, "
-                   "so background capture is off")
+    return False, (
+        f"`capture` in {config_path()} is not true or false, so background capture is off"
+    )
 
 
 def capture_setting() -> tuple[bool, str]:
@@ -1213,8 +1250,14 @@ def is_loopback_host(host: str) -> bool:
 # --- the token ----------------------------------------------------------------
 
 
-def token_for(cfg: Config, repo: str | None, *, write: bool = False,
-              strict: bool = False, recall: bool = False) -> str:
+def token_for(
+    cfg: Config,
+    repo: str | None,
+    *,
+    write: bool = False,
+    strict: bool = False,
+    recall: bool = False,
+) -> str:
     """The bearer for one call.
 
     `SEMANTICLY_TOKEN` wins when set. Otherwise the keychain's token for the
@@ -1296,8 +1339,9 @@ def origin_host(origin: str) -> str:
     return host
 
 
-def run_keychain_tool(argv: list[str], stdin: str,
-                      deadline: float | None = None) -> subprocess.CompletedProcess | None:
+def run_keychain_tool(
+    argv: list[str], stdin: str, deadline: float | None = None
+) -> subprocess.CompletedProcess | None:
     """One run of the tool with every stream captured, or None when it cannot run.
 
     The run waits KEYCHAIN_TIMEOUT, or the time left before `deadline`, a
@@ -1313,8 +1357,9 @@ def run_keychain_tool(argv: list[str], stdin: str,
         if timeout <= 0:
             raise KeychainTimeout(KEYCHAIN_SLOW)
     try:
-        return subprocess.run(argv, input=stdin, capture_output=True, text=True,
-                              timeout=timeout, check=False)
+        return subprocess.run(
+            argv, input=stdin, capture_output=True, text=True, timeout=timeout, check=False
+        )
     except subprocess.TimeoutExpired as exc:
         if deadline is not None:
             raise KeychainTimeout(KEYCHAIN_SLOW) from exc
@@ -1341,8 +1386,9 @@ def bound_wincred(deadline: float | None, call, *args):
         raise KeychainTimeout(KEYCHAIN_SLOW) from exc
 
 
-def keychain_get(scope: str, *, origin: str | None = None,
-                 deadline: float | None = None, strict: bool = False) -> str | None:
+def keychain_get(
+    scope: str, *, origin: str | None = None, deadline: float | None = None, strict: bool = False
+) -> str | None:
     """The stored token for `scope`, or None when there is none to read.
 
     `deadline` bounds the tool's run, as `run_keychain_tool` reads it, and a
@@ -1365,8 +1411,9 @@ def keychain_get(scope: str, *, origin: str | None = None,
             secret = bound_wincred(deadline, wincred_read, wincred_target(account)) or ""
         except KeychainUnread as exc:
             if strict:
-                raise KeychainUnread(f"The Windows Credential Manager did not read the token "
-                                     f"for `{scope}`.") from exc
+                raise KeychainUnread(
+                    f"The Windows Credential Manager did not read the token for `{scope}`."
+                ) from exc
             secret = ""
     else:
         if Path(tool).name == "security":
@@ -1376,8 +1423,9 @@ def keychain_get(scope: str, *, origin: str | None = None,
         done = run_keychain_tool(argv, "", deadline)
         if done is None or done.returncode != 0:
             if strict and (done is None or not nothing_found(tool, done)):
-                raise KeychainUnread(f"The OS keychain (`{Path(tool).name}`) did not read the "
-                                     f"token for `{scope}`.")
+                raise KeychainUnread(
+                    f"The OS keychain (`{Path(tool).name}`) did not read the token for `{scope}`."
+                )
             return None
         secret = done.stdout.strip()
     if not secret:
@@ -1389,8 +1437,9 @@ def keychain_get(scope: str, *, origin: str | None = None,
     return secret
 
 
-def keychain_set(scope: str, secret: str, *, origin: str | None = None,
-                 deadline: float | None = None) -> None:
+def keychain_set(
+    scope: str, secret: str, *, origin: str | None = None, deadline: float | None = None
+) -> None:
     """Store `secret` for `scope`, with the secret on the tool's stdin.
 
     `security -i` reads its command from stdin, so the secret never reaches
@@ -1405,33 +1454,45 @@ def keychain_set(scope: str, secret: str, *, origin: str | None = None,
         raise CliError(f"The token for `{scope}` is malformed, so nothing was stored.")
     account = keychain_account(scope, origin)
     if tool == WINDOWS_CREDENTIALS:
-        stored = bound_wincred(deadline, wincred_write, wincred_target(account), account,
-                               secret)
+        stored = bound_wincred(deadline, wincred_write, wincred_target(account), account, secret)
         if not stored or keychain_get(scope, origin=origin, deadline=deadline) != secret:
-            raise CliError(f"The Windows Credential Manager did not store the token "
-                           f"for `{scope}`.")
+            raise CliError(f"The Windows Credential Manager did not store the token for `{scope}`.")
         if scope != UNSCOPED:
             note_repo_token(secret, scope)
         return
     if Path(tool).name == "security":
         argv = [tool, "-i"]
-        stdin = (f"add-generic-password -U -s {KEYCHAIN_SERVICE} "
-                 f"-a {security_quote(account)} -w {secret}\n")
+        stdin = (
+            f"add-generic-password -U -s {KEYCHAIN_SERVICE} "
+            f"-a {security_quote(account)} -w {secret}\n"
+        )
     else:
-        argv = [tool, "store", f"--label=Semantic.ly {account}",
-                "service", KEYCHAIN_SERVICE, "account", account]
+        argv = [
+            tool,
+            "store",
+            f"--label=Semantic.ly {account}",
+            "service",
+            KEYCHAIN_SERVICE,
+            "account",
+            account,
+        ]
         stdin = secret
     done = run_keychain_tool(argv, stdin, deadline)
-    if (done is None or done.returncode != 0
-            or keychain_get(scope, origin=origin, deadline=deadline) != secret):
-        raise CliError(f"The OS keychain (`{Path(tool).name}`) did not store the token "
-                       f"for `{scope}`.")
+    if (
+        done is None
+        or done.returncode != 0
+        or keychain_get(scope, origin=origin, deadline=deadline) != secret
+    ):
+        raise CliError(
+            f"The OS keychain (`{Path(tool).name}`) did not store the token for `{scope}`."
+        )
     if scope != UNSCOPED:
         note_repo_token(secret, scope)
 
 
-def keychain_delete(scope: str, *, origin: str | None = None,
-                    deadline: float | None = None, strict: bool = False) -> bool:
+def keychain_delete(
+    scope: str, *, origin: str | None = None, deadline: float | None = None, strict: bool = False
+) -> bool:
     """Delete the stored token for `scope`. True only when a read-back finds none.
 
     No secret goes on argv. A tool's run that `nothing_found` reads as no
@@ -1520,8 +1581,12 @@ def wincred_api():
     pointer = ctypes.POINTER(Credential)
     advapi32.CredWriteW.argtypes = [pointer, wintypes.DWORD]
     advapi32.CredWriteW.restype = wintypes.BOOL
-    advapi32.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
-                                   ctypes.POINTER(pointer)]
+    advapi32.CredReadW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        ctypes.POINTER(pointer),
+    ]
     advapi32.CredReadW.restype = wintypes.BOOL
     advapi32.CredFree.argtypes = [ctypes.c_void_p]
     advapi32.CredFree.restype = None
@@ -1548,8 +1613,7 @@ def wincred_read(target: str) -> str | None:
             raise KeychainUnread()
         return None
     try:
-        blob = ctypes.string_at(found.contents.CredentialBlob,
-                                found.contents.CredentialBlobSize)
+        blob = ctypes.string_at(found.contents.CredentialBlob, found.contents.CredentialBlobSize)
     finally:
         advapi32.CredFree(found)
     try:
@@ -1718,8 +1782,10 @@ def default_resolution(body: dict) -> dict:
         return none("default_unusable")
     rows = body.get("repos")
     rows = rows if isinstance(rows, list) else []
-    level = next((row.get("level") for row in rows
-                  if isinstance(row, dict) and row.get("repo") == repo), None)
+    level = next(
+        (row.get("level") for row in rows if isinstance(row, dict) and row.get("repo") == repo),
+        None,
+    )
     if level not in LEVELS:
         return none("default_unusable")
     return {"repo": repo, "basis": basis, "level": level, "reason": None}
@@ -1786,8 +1852,7 @@ def announced_entry(repo: str, level: str | None) -> dict | None:
 def unannounced(repo: str | None, basis: str, level: str | None) -> bool:
     """Whether `repo` came from a default whose statements were never shown."""
 
-    return (repo is not None and basis in DEFAULT_BASES
-            and announced_entry(repo, level) is None)
+    return repo is not None and basis in DEFAULT_BASES and announced_entry(repo, level) is None
 
 
 def require_writer(repo: str, resolution: dict) -> None:
@@ -1846,7 +1911,8 @@ def safe_url(url: str) -> str:
     if parsed.port:
         host += f":{parsed.port}"
     return urllib.parse.urlunsplit(
-        (parsed.scheme, host, parsed.path, parsed.query, parsed.fragment))
+        (parsed.scheme, host, parsed.path, parsed.query, parsed.fragment)
+    )
 
 
 class NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -1882,8 +1948,9 @@ def nested_repo_path(repo: str, suffix: str) -> str:
     return f"/repos/{quote(org, safe='')}/{quote(slug, safe='')}{suffix}"
 
 
-def api(cfg: Config, method: str, path: str, body: dict | None = None,
-        query: dict | None = None) -> tuple[int, object]:
+def api(
+    cfg: Config, method: str, path: str, body: dict | None = None, query: dict | None = None
+) -> tuple[int, object]:
     url = cfg.api_url + "/v1" + path
     if query:
         url += "?" + urllib.parse.urlencode({k: v for k, v in query.items() if v not in (None, "")})
@@ -1903,8 +1970,9 @@ def send_json(cfg: Config, method: str, url: str, body: dict | None = None) -> t
         return resp.status, decode_json(resp.read())
 
 
-def public_json(cfg: Config, method: str, url: str, *, json_body: dict | None = None,
-                form: dict | None = None) -> tuple[int, object]:
+def public_json(
+    cfg: Config, method: str, url: str, *, json_body: dict | None = None, form: dict | None = None
+) -> tuple[int, object]:
     """One request carrying no bearer, for the authorization server's endpoints."""
 
     data, content_type = None, None
@@ -2125,8 +2193,9 @@ def http_open(cfg: Config, req: urllib.request.Request):
         cutoff.finish()
 
 
-def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff: Cutoff,
-                where: str):
+def open_within(
+    cfg: Config, req: urllib.request.Request, timeout: float, cutoff: Cutoff, where: str
+):
     """The body of `http_open`: open `req` under `cutoff` and yield its response."""
 
     try:
@@ -2159,14 +2228,14 @@ def open_within(cfg: Config, req: urllib.request.Request, timeout: float, cutoff
         raise TransportError(f"{where} did not answer in time.") from exc
     except http.client.RemoteDisconnected as exc:
         raise TransportError(
-            f"Could not reach {where}: the connection closed without an answer.") from exc
+            f"Could not reach {where}: the connection closed without an answer."
+        ) from exc
     except http.client.HTTPException as exc:
         # A malformed base URL lands here rather than as a URLError — an
         # `InvalidURL` from a stray `@` or a non-numeric port, for one. A
         # traceback in a hook log would print the whole configured URL.
         raise UnusableApiUrl(
-            f"{where} is not a usable API URL: {type(exc).__name__}. "
-            "Check SEMANTICLY_API_URL."
+            f"{where} is not a usable API URL: {type(exc).__name__}. Check SEMANTICLY_API_URL."
         ) from exc
 
 
@@ -2174,7 +2243,7 @@ def bearer_of(req: urllib.request.Request) -> str | None:
     """The token in `req`'s Authorization header, for `ApiError` to classify and never to print."""
 
     header = req.get_header("Authorization") or ""
-    return header[len("Bearer "):] if header.startswith("Bearer ") else None
+    return header[len("Bearer ") :] if header.startswith("Bearer ") else None
 
 
 def request_origin(cfg: Config, req: urllib.request.Request) -> str:
@@ -2220,8 +2289,11 @@ def read_rpc_response(resp, request_id: int) -> dict:
         elif not line and data:
             message = decode_json("\n".join(data).encode("utf-8"))
             data = []
-            if (isinstance(message, dict) and message.get("id") == request_id
-                    and ("result" in message or "error" in message)):
+            if (
+                isinstance(message, dict)
+                and message.get("id") == request_id
+                and ("result" in message or "error" in message)
+            ):
                 return message
         if not raw:
             break
@@ -2233,8 +2305,9 @@ def rpc_result(message: dict) -> dict:
 
     error = message.get("error")
     if isinstance(error, dict):
-        raise ApiError(None, {"error": {"code": "mcp_error",
-                                        "message": str(error.get("message") or "")}})
+        raise ApiError(
+            None, {"error": {"code": "mcp_error", "message": str(error.get("message") or "")}}
+        )
     result = message.get("result")
     return result if isinstance(result, dict) else {}
 
@@ -2243,8 +2316,11 @@ def tool_text(result: dict) -> str:
     """The text blocks of a `CallToolResult`, joined by blank lines."""
 
     blocks = result.get("content")
-    return "\n\n".join(str(b.get("text") or "") for b in blocks or []
-                       if isinstance(b, dict) and b.get("type") == "text")
+    return "\n\n".join(
+        str(b.get("text") or "")
+        for b in blocks or []
+        if isinstance(b, dict) and b.get("type") == "text"
+    )
 
 
 class McpClient:
@@ -2284,8 +2360,11 @@ class McpClient:
 
         self.next_id += 1
         request_id = self.next_id
-        body = {"method": "tools/call", "params": {"name": tool, "arguments": arguments},
-                "id": request_id}
+        body = {
+            "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments},
+            "id": request_id,
+        }
         try:
             with self.post(body) as resp:
                 result = rpc_result(read_rpc_response(resp, request_id))
@@ -2293,11 +2372,13 @@ class McpClient:
             structured = structured if isinstance(structured, dict) else {}
             text = tool_text(result)
             if result.get("isError"):
-                envelope = structured if isinstance(structured.get("error"), dict) else {
-                    "error": {"code": "tool_error", "message": text}}
+                envelope = (
+                    structured
+                    if isinstance(structured.get("error"), dict)
+                    else {"error": {"code": "tool_error", "message": text}}
+                )
                 raise ApiError(None, envelope, self.token)
         except ApiError as exc:
-
             # The refused request held the arguments, so a caller must not send them again.
 
             exc.carried = True
@@ -2335,8 +2416,9 @@ class McpClient:
         return req
 
 
-def mcp_call(cfg: Config, repo: str | None, tool: str, arguments: dict,
-             surface: str) -> tuple[str, dict]:
+def mcp_call(
+    cfg: Config, repo: str | None, tool: str, arguments: dict, surface: str
+) -> tuple[str, dict]:
     """One tool call in its own session, `(text, structured)`.
 
     The bearer is `cfg.token` when a command set it, else the read token for
@@ -2374,8 +2456,11 @@ def read_state_file(path: Path) -> dict:
     except OSError:
         return {}
     if len(raw) > STATE_FILE_MAX_BYTES:
-        print(f"semanticly: {path} is over {STATE_FILE_MAX_BYTES} bytes and was "
-              "not read, so this run behaves as if it were absent.", file=sys.stderr)
+        print(
+            f"semanticly: {path} is over {STATE_FILE_MAX_BYTES} bytes and was "
+            "not read, so this run behaves as if it were absent.",
+            file=sys.stderr,
+        )
         return {}
     try:
         parsed = json.loads(raw.decode("utf-8"))
@@ -2446,9 +2531,11 @@ def write_injected(path: Path, record: dict) -> None:
             Path(tmp).unlink(missing_ok=True)
             raise
     except OSError as exc:
-        print(f"semanticly: could not record what this session was handed "
-              f"({exc.strerror or exc}); the next recall may repeat it.",
-              file=sys.stderr)
+        print(
+            f"semanticly: could not record what this session was handed "
+            f"({exc.strerror or exc}); the next recall may repeat it.",
+            file=sys.stderr,
+        )
 
 
 # The lines the start run holds to print one of at the end, or None outside it.
@@ -2521,9 +2608,11 @@ def usable_record(record: dict) -> bool:
         return False
     if not math.isfinite(written):
         return False
-    return all(record.get(key) is None
-               or (isinstance(record[key], str) and REPO_RULE.fullmatch(record[key]))
-               for key in ("repo", "origin"))
+    return all(
+        record.get(key) is None
+        or (isinstance(record[key], str) and REPO_RULE.fullmatch(record[key]))
+        for key in ("repo", "origin")
+    )
 
 
 def stored_session_repo(session_id: str) -> dict | None:
@@ -2636,10 +2725,14 @@ def write_session_repo(session_id: str, fields: dict) -> dict | None:
     """
 
     try:
-        record = {**fields, "account": announce_account(read_config_file()),
-                  "written_at": time.time()}
-        write_atomic(session_repo_path(session_id),
-                     json.dumps(record, indent=2, sort_keys=True) + "\n")
+        record = {
+            **fields,
+            "account": announce_account(read_config_file()),
+            "written_at": time.time(),
+        }
+        write_atomic(
+            session_repo_path(session_id), json.dumps(record, indent=2, sort_keys=True) + "\n"
+        )
     except (CliError, OSError) as exc:
         reason = exc.strerror if isinstance(exc, OSError) and exc.strerror else exc
         say(RECORD_WRITE_FAILED.format(reason=reason))
@@ -2655,9 +2748,18 @@ def record_file_session(session_id: str, repo: str) -> dict | None:
     """
 
     begin_session(session_id)
-    return write_session_repo(session_id, {
-        "basis": "file", "level": None, "origin": repo, "provision": None,
-        "reason": None, "repo": repo, "token_held": None})
+    return write_session_repo(
+        session_id,
+        {
+            "basis": "file",
+            "level": None,
+            "origin": repo,
+            "provision": None,
+            "reason": None,
+            "repo": repo,
+            "token_held": None,
+        },
+    )
 
 
 def injected_repo(session_id: str) -> str | None:
@@ -2747,8 +2849,9 @@ def set_mint_stop(account: str, *, deadline: float | None = None) -> None:
         with mint_lock(lock_wait_bound(deadline)):
             stops = mint_stops()
             stops[account] = {"written_at": time.time()}
-            write_atomic(mint_stop_path(),
-                         json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
+            write_atomic(
+                mint_stop_path(), json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n"
+            )
     except (CliError, OSError):
         pass
 
@@ -2778,8 +2881,9 @@ def drop_mint_stop(account: str) -> None:
     del stops[account]
     try:
         if stops:
-            write_atomic(mint_stop_path(),
-                         json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n")
+            write_atomic(
+                mint_stop_path(), json.dumps({"stops": stops}, indent=2, sort_keys=True) + "\n"
+            )
         else:
             mint_stop_path().unlink(missing_ok=True)
     except OSError:
@@ -2827,8 +2931,9 @@ def mint_lock(deadline: float):
     stamp = take_mint_lock(path, deadline)
     MINT_LOCK_DEPTH[0] = 1
     stop = threading.Event()
-    beat = threading.Thread(target=touch_mint_lock, args=(path, stop),
-                            name="semanticly-mint-lock", daemon=True)
+    beat = threading.Thread(
+        target=touch_mint_lock, args=(path, stop), name="semanticly-mint-lock", daemon=True
+    )
     beat.start()
     try:
         yield
@@ -2880,8 +2985,9 @@ def take_mint_lock(path: Path, deadline: float, stale: float | None = None) -> s
             if not (isinstance(exc, PermissionError) and sys.platform == "win32"):
                 raise MintLockUnwritten(f"Could not write {path}: {exc.strerror or exc}") from exc
         else:
-            stamp = json.dumps({"pid": os.getpid(), "taken_at": time.time(),
-                                "nonce": secrets.token_hex(8)})
+            stamp = json.dumps(
+                {"pid": os.getpid(), "taken_at": time.time(), "nonce": secrets.token_hex(8)}
+            )
             try:
                 with os.fdopen(fd, "w", encoding="utf-8") as handle:
                     handle.write(stamp)
@@ -3006,7 +3112,8 @@ def clear_mint_wait(cfg: Config) -> None:
         account = sign_in_account(cfg)
         waits, whys = record.get("wait"), record.get("wait_why")
         found = (isinstance(waits, dict) and account in waits) or (
-            isinstance(whys, dict) and account in whys)
+            isinstance(whys, dict) and account in whys
+        )
         if not found:
             return
         if isinstance(waits, dict):
@@ -3088,8 +3195,7 @@ def mint_held_line(cfg: Config, repo: str) -> MintHeld | None:
     standing = read_mint_wait(cfg)
     if standing:
         template = MINT_WAITING_FAILED if standing[1] else MINT_WAITING
-        return MintHeld(template.format(repo=repo, minutes=wait_minutes(standing[0])),
-                        waiting=True)
+        return MintHeld(template.format(repo=repo, minutes=wait_minutes(standing[0])), waiting=True)
     return None
 
 
@@ -3135,8 +3241,9 @@ def note_mint_failure(cfg: Config, exc: Exception, read_at: float) -> None:
             write_mint_wait(cfg, wait_seconds(exc), failed=False)
         elif exc.status == 408 or (exc.status is not None and exc.status >= 500):
             write_mint_wait(cfg, wait_seconds(exc), failed=True)
-    elif isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect, UnusableApiUrl,
-                          OSError)):
+    elif isinstance(
+        exc, (TransportError, NoTokenInAnswer, RefusedRedirect, UnusableApiUrl, OSError)
+    ):
         write_mint_wait(cfg, MINT_WAIT_DEFAULT, failed=True)
 
 
@@ -3186,8 +3293,11 @@ def flush_conditions() -> None:
             entry = scope.get("signed_out")
             if kind == "open":
                 kept = entry if counts_as_open(host, entry) else {}
-                scope["signed_out"] = {"opened_at": kept.get("opened_at", time.time()),
-                                       "read_at": read_at, "told_at": kept.get("told_at")}
+                scope["signed_out"] = {
+                    "opened_at": kept.get("opened_at", time.time()),
+                    "read_at": read_at,
+                    "told_at": kept.get("told_at"),
+                }
                 keep(host, scope)
                 changed = True
             elif "signed_out" in scope:
@@ -3200,7 +3310,6 @@ def flush_conditions() -> None:
                 del scope["signed_out"]
                 changed = True
             for stray in ("opened_at", "read_at", "told_at"):
-
                 # The keys of a `signed_out` entry that stood straight under the host.
 
                 if stray in scope:
@@ -3267,7 +3376,9 @@ def account_mint_time(cfg: Config, repo: str) -> tuple[str, float | None]:
     status, state = read_mint_times()
     minted = state.get("minted")
     try:
-        value = minted.get(keychain_account(repo, cfg.api_url)) if isinstance(minted, dict) else None
+        value = (
+            minted.get(keychain_account(repo, cfg.api_url)) if isinstance(minted, dict) else None
+        )
     except CliError:
         value = None
     return status, (value if usable_time(value) else None)
@@ -3293,9 +3404,14 @@ def read_refusal_file(path: Path, account: str) -> dict | None:
     if not isinstance(record, dict):
         return None
     minted = record.get("minted")
-    if not (isinstance(record.get("account"), str) and isinstance(record.get("code"), str)
-            and isinstance(record.get("carried"), bool) and usable_time(record.get("at"))
-            and (minted is None or usable_time(minted)) and "minted" in record):
+    if not (
+        isinstance(record.get("account"), str)
+        and isinstance(record.get("code"), str)
+        and isinstance(record.get("carried"), bool)
+        and usable_time(record.get("at"))
+        and (minted is None or usable_time(minted))
+        and "minted" in record
+    ):
         return None
     return record if record["account"] == account else None
 
@@ -3361,8 +3477,9 @@ def call_hold(cfg: Config, repo: str) -> Hold | None:
     return refusal_hold(cfg, repo) if bearer_kind(cfg.token) == "repo" else None
 
 
-def write_refusal_record(cfg: Config, repo: str, refusal: ApiError, *,
-                         carried: bool | None = None) -> bool:
+def write_refusal_record(
+    cfg: Config, repo: str, refusal: ApiError, *, carried: bool | None = None
+) -> bool:
     """Record a refusal under the keychain's token. False only where the write failed.
 
     A refusal of any other token, and a code the arm does not answer, write
@@ -3402,7 +3519,11 @@ def write_refusal_record(cfg: Config, repo: str, refusal: ApiError, *,
         # the delete then shares (the owner's answers of 2026-12-15).
 
         if started_by_hook():
-            bound = cfg.deadline if cfg.deadline is not None else time.monotonic() + FAIL_CLOSED_ALLOWANCE
+            bound = (
+                cfg.deadline
+                if cfg.deadline is not None
+                else time.monotonic() + FAIL_CLOSED_ALLOWANCE
+            )
         else:
             bound = cfg.fail_closed_until = time.monotonic() + FAIL_CLOSED_PERSON_CAP
         try:
@@ -3411,8 +3532,13 @@ def write_refusal_record(cfg: Config, repo: str, refusal: ApiError, *,
             held = cfg.token
         if held and held != cfg.token and mint_time is not None:
             return True
-        body = {"account": account, "minted": mint_time if status == "ok" else None,
-                "code": refusal.code, "carried": carried, "at": at}
+        body = {
+            "account": account,
+            "minted": mint_time if status == "ok" else None,
+            "code": refusal.code,
+            "carried": carried,
+            "at": at,
+        }
         write_atomic(refused_path(cfg, repo), json.dumps(body, indent=2, sort_keys=True) + "\n")
     except CliError:
         return True
@@ -3461,8 +3587,9 @@ def scope_line(cfg: Config, repo: str, refusal: CliError) -> None:
     the lead has printed, words the line again.
     """
 
-    if not (isinstance(refusal, ApiError) and refusal.repo_token
-            and refusal.code == "missing_scope"):
+    if not (
+        isinstance(refusal, ApiError) and refusal.repo_token and refusal.code == "missing_scope"
+    ):
         return
     form = SCOPE_REFUSED_REMEMBER if cfg.remember and not cfg.led else SCOPE_REFUSED
     refusal.replace_text(form.format(repo=repo))
@@ -3509,10 +3636,13 @@ def bounded_tail(standing: list[str], tail: list[str]) -> list[str]:
     room = max(MAX_SESSION_EXCLUSIONS - len(standing), 0)
     if len(tail) <= room:
         return tail
-    print(f"semanticly: this session holds more than {MAX_SESSION_EXCLUSIONS} facts, so "
-          f"the {len(tail) - room} oldest left its exclusion list and can be recalled "
-          "into it again.", file=sys.stderr)
-    return tail[len(tail) - room:]
+    print(
+        f"semanticly: this session holds more than {MAX_SESSION_EXCLUSIONS} facts, so "
+        f"the {len(tail) - room} oldest left its exclusion list and can be recalled "
+        "into it again.",
+        file=sys.stderr,
+    )
+    return tail[len(tail) - room :]
 
 
 def session_exclusions(state: dict, repo: str, standing: bool) -> list[str]:
@@ -3528,9 +3658,12 @@ def session_exclusions(state: dict, repo: str, standing: bool) -> list[str]:
         return []
     held = state["standing"]
     if len(held) > SERVER_MAX_EXCLUSIONS:
-        print(f"semanticly: this session holds {len(held)} standing facts, so only the "
-              f"newest {SERVER_MAX_EXCLUSIONS} are excluded and the rest can be recalled "
-              "into it again.", file=sys.stderr)
+        print(
+            f"semanticly: this session holds {len(held)} standing facts, so only the "
+            f"newest {SERVER_MAX_EXCLUSIONS} are excluded and the rest can be recalled "
+            "into it again.",
+            file=sys.stderr,
+        )
         return held[-SERVER_MAX_EXCLUSIONS:]
     return held + bounded_tail(held, state["fact_ids"])
 
@@ -3550,21 +3683,27 @@ def record_recall(path: Path, repo: str, stored: dict, body: dict, standing: boo
     lines = [row for row in recall_lines(body) if row.get("sha")]
     if standing or stored["repo"] != repo:
         stored = empty_injected()
-    held = unique(stored["standing"] + [str(row["sha"]) for row in lines
-                                        if row.get("label") == "standing"])
-    tail = unique(stored["fact_ids"] + [str(row["sha"]) for row in lines
-                                        if row.get("label") != "standing"])
+    held = unique(
+        stored["standing"] + [str(row["sha"]) for row in lines if row.get("label") == "standing"]
+    )
+    tail = unique(
+        stored["fact_ids"] + [str(row["sha"]) for row in lines if row.get("label") != "standing"]
+    )
     tail = [sha for sha in tail if sha not in set(held)]
     level = body.get("level")
-    write_injected(path, {
-        "repo": repo,
-        "level": level if isinstance(level, str) else "",
-        "standing": held,
-        "fact_ids": bounded_tail(held, tail),
-    })
+    write_injected(
+        path,
+        {
+            "repo": repo,
+            "level": level if isinstance(level, str) else "",
+            "standing": held,
+            "fact_ids": bounded_tail(held, tail),
+        },
+    )
 
 
 # --- relative time ----------------------------------------------------------
+
 
 def ago_full(when: datetime, now: datetime) -> str:
     """An age as the console prints it, `now`, `5m ago`, `3h ago`, `6d ago`, `4w ago`.
@@ -3639,8 +3778,9 @@ def say_whoami_refused(cfg: Config) -> None:
         print(cfg.refused_line, file=sys.stderr)
     elif cfg.refused_note is not None:
         repo, unread = cfg.refused_note
-        print((WHOAMI_REFUSED_UNREAD if unread else WHOAMI_REFUSED).format(repo=repo),
-              file=sys.stderr)
+        print(
+            (WHOAMI_REFUSED_UNREAD if unread else WHOAMI_REFUSED).format(repo=repo), file=sys.stderr
+        )
 
 
 def whoami_resolution(cfg: Config, args: argparse.Namespace) -> dict:
@@ -3658,8 +3798,12 @@ def whoami_resolution(cfg: Config, args: argparse.Namespace) -> dict:
         return unknown
     if unannounced(found["repo"], found["basis"], found["level"]):
         return {**unknown, "basis": "unannounced"}
-    resolution = {"basis": found["basis"], "branch": None, "level": found["level"],
-                  "repo": found["repo"]}
+    resolution = {
+        "basis": found["basis"],
+        "branch": None,
+        "level": found["level"],
+        "repo": found["repo"],
+    }
     if found["repo"] is not None:
         resolution["branch"] = bound_branch(cfg, found["repo"])
     return resolution
@@ -3689,7 +3833,6 @@ def bound_branch(cfg: Config, repo: str) -> str | None:
     try:
         rows = list_branches(cfg, repo)
     except CliError as exc:
-
         # M1 (2026-12-15): a refusal as expired is recorded, so the next call sends nothing
         # under the token, and `whoami` says so. It requests no token.
 
@@ -3731,8 +3874,11 @@ def read_only_run(args: argparse.Namespace) -> int:
 
     cfg = load_config()
     local = local_repo(args)
-    found = ({"repo": local[0], "basis": local[1], "level": None, "reason": None}
-             if local else lookup_or_none(cfg, retry=False))
+    found = (
+        {"repo": local[0], "basis": local[1], "level": None, "reason": None}
+        if local
+        else lookup_or_none(cfg, retry=False)
+    )
     announced = None
     if found["basis"] in DEFAULT_BASES:
         announced = announced_entry(found["repo"], found["level"]) is not None
@@ -3764,8 +3910,9 @@ def start_run(session: str) -> int:
         CAUSES = None
         raise
     causes, CAUSES = CAUSES, None
-    shown = causes or [line for line in notes.getvalue().splitlines()
-                       if line.startswith("semanticly:")]
+    shown = causes or [
+        line for line in notes.getvalue().splitlines() if line.startswith("semanticly:")
+    ]
     if ARM_FROM is not None and len(causes) > ARM_FROM:
         print(causes[-1], file=sys.stderr)
     elif shown:
@@ -3792,10 +3939,18 @@ def run_start(session: str) -> int:
         provision = start_provision(cfg, found, announced, blocked=failure is not None)
         held = token_held(cfg, found["repo"])
     origin = session_origin(session, earlier, found)
-    write_session_repo(session, {
-        "basis": found["basis"], "level": found["level"], "origin": origin,
-        "provision": provision["status"] if provision else None,
-        "reason": found["reason"], "repo": found["repo"], "token_held": held})
+    write_session_repo(
+        session,
+        {
+            "basis": found["basis"],
+            "level": found["level"],
+            "origin": origin,
+            "provision": provision["status"] if provision else None,
+            "reason": found["reason"],
+            "repo": found["repo"],
+            "token_held": held,
+        },
+    )
     if time.monotonic() < deadline:
         clean_session_records()
     print_resolution(found, announced, provision, origin, held)
@@ -3818,8 +3973,13 @@ def token_held(cfg: Config, repo: str) -> bool:
     return not mint_stopped(cfg, repo)
 
 
-def print_resolution(found: dict, announced: bool | None, provision: dict | None,
-                     origin: str | None, held: bool | None = None) -> None:
+def print_resolution(
+    found: dict,
+    announced: bool | None,
+    provision: dict | None,
+    origin: str | None,
+    held: bool | None = None,
+) -> None:
     """The one JSON line, with its eight keys.
 
     `token_held` is True when the run's last `{}` call went under a held token
@@ -3827,10 +3987,21 @@ def print_resolution(found: dict, announced: bool | None, provision: dict | None
     under a `.semanticly` file and with no default.
     """
 
-    print(json.dumps({
-        "announced": announced, "basis": found["basis"], "level": found["level"],
-        "origin": origin, "provision": provision, "reason": found["reason"],
-        "repo": found["repo"], "token_held": held}, sort_keys=True))
+    print(
+        json.dumps(
+            {
+                "announced": announced,
+                "basis": found["basis"],
+                "level": found["level"],
+                "origin": origin,
+                "provision": provision,
+                "reason": found["reason"],
+                "repo": found["repo"],
+                "token_held": held,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 def lookup_or_none(cfg: Config, *, retry: bool) -> dict:
@@ -3890,8 +4061,9 @@ def mint_unanswered(exc: Exception) -> bool:
         return exc.waiting
     if isinstance(exc, ApiError):
         return exc.status != 401
-    return isinstance(exc, (TransportError, NoTokenInAnswer, RefusedRedirect,
-                            UnusableApiUrl, OSError))
+    return isinstance(
+        exc, (TransportError, NoTokenInAnswer, RefusedRedirect, UnusableApiUrl, OSError)
+    )
 
 
 def say_failure(cfg: Config, exc: Exception | None) -> None:
@@ -3933,8 +4105,9 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     if not announced:
         return provision_status("unannounced")
     if blocked:
-        return provision_status("reader" if reader else "failed",
-                                message=None if reader else RECORD_REPLACE_FAILED)
+        return provision_status(
+            "reader" if reader else "failed", message=None if reader else RECORD_REPLACE_FAILED
+        )
     if os.environ.get("SEMANTICLY_TOKEN", "").strip():
         cfg.token_held = True
         return provision_status("reader") if reader else None
@@ -3958,7 +4131,6 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     hold = call_hold(cfg, repo)
     try:
         if hold is not None:
-
             # A record stands for the token, so the call is not sent and the arm runs from it.
 
             resent = resend_after_expiry(cfg, repo, path, record_refusal(cfg, hold))
@@ -4003,8 +4175,9 @@ def start_provision(cfg: Config, found: dict, announced: bool, *, blocked: bool)
     return outcome
 
 
-def resend_after_expiry(cfg: Config, repo: str, path: str,
-                        refusal: ApiError) -> tuple[int, object] | dict:
+def resend_after_expiry(
+    cfg: Config, repo: str, path: str, refusal: ApiError
+) -> tuple[int, object] | dict:
     """The answer to the `{}` call sent once more after an expiry, or a `provision` object.
 
     `renewed_start_token` renews the token once, and `{}` goes again under it
@@ -4059,15 +4232,18 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
         else:
             with_login_remedy(cfg, repo, DEFAULT_SURFACE, refusal)
             say_failure(cfg, refusal)
-        return provision_status("signed_out" if getattr(refusal, "signed_out", False)
-                                else "unanswered")
+        return provision_status(
+            "signed_out" if getattr(refusal, "signed_out", False) else "unanswered"
+        )
     if deleted:
-
         # Statement 109 (the owner's ruling of 2026-12-16): a new token for `missing_scope`
         # is said with TOKEN_REPLACED_LINE, because Semantic.ly did not say it had expired.
 
-        say((TOKEN_EXPIRED_LINE if refusal.code == "token_expired" else TOKEN_REPLACED_LINE
-             ).format(repo=repo))
+        say(
+            (TOKEN_EXPIRED_LINE if refusal.code == "token_expired" else TOKEN_REPLACED_LINE).format(
+                repo=repo
+            )
+        )
     cfg.token = token
     cfg.token_held = True
     try:
@@ -4080,7 +4256,6 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
         if cfg.unrecorded and start_fail_closed(cfg, repo, exc, status="unanswered"):
             return provision_status("unanswered")
         if exc.code == "missing_scope":
-
             # Q1 (2026-12-16): the lookup said `write`, so a second `missing_scope` for the new
             # token is abnormal. It is `failed` with no message, says one line and no floor's.
 
@@ -4095,8 +4270,9 @@ def resend_after_expiry(cfg: Config, repo: str, path: str,
     return provision_status("unanswered")
 
 
-def start_fail_closed(cfg: Config, repo: str, refusal: ApiError, *,
-                      remedy: bool = False, status: str) -> bool:
+def start_fail_closed(
+    cfg: Config, repo: str, refusal: ApiError, *, remedy: bool = False, status: str
+) -> bool:
     """Delete a token the start run's arm would keep, where the refusal's record could not be written.
 
     The run says `ac-cli-refused-unrecorded`, with the login remedy where no
@@ -4206,7 +4382,9 @@ def refused_provision(cfg: Config, repo: str, exc: ApiError) -> dict:
     if exc.status is not None and exc.status >= 500:
         return provision_status("unanswered")
     message = exc.payload["error"].get("message") if enveloped else None
-    return provision_status("failed", message=message if isinstance(message, str) and message else None)
+    return provision_status(
+        "failed", message=message if isinstance(message, str) and message else None
+    )
 
 
 def repository_token(cfg: Config, repo: str) -> tuple[str | None, bool]:
@@ -4312,9 +4490,12 @@ def cmd_recall(args: argparse.Namespace) -> int:
     arguments = recall_arguments(args, repo, session, exclusions)
     try:
         text, body = resent_on_expiry(
-            cfg, repo, args.surface,
+            cfg,
+            repo,
+            args.surface,
             lambda: mcp_call(cfg, repo, "recall", arguments, args.surface),
-            recall=True)
+            recall=True,
+        )
     except ApiError as exc:
         if args.json:
             print_refusal(exc)
@@ -4322,8 +4503,13 @@ def cmd_recall(args: argparse.Namespace) -> int:
     if path:
         record_recall(path, repo, state, body, args.standing)
     record_level(cfg, repo, body)
-    print_recall(body, strip_first_call_line(text), session=bool(session),
-                 standing=args.standing, as_json=args.json)
+    print_recall(
+        body,
+        strip_first_call_line(text),
+        session=bool(session),
+        standing=args.standing,
+        as_json=args.json,
+    )
     return 0
 
 
@@ -4338,8 +4524,9 @@ def strip_first_call_line(text: str) -> str:
     return rest if FIRST_CALL_LINE.fullmatch(first) else text
 
 
-def recall_arguments(args: argparse.Namespace, repo: str, session: str,
-                     exclusions: list[str]) -> dict:
+def recall_arguments(
+    args: argparse.Namespace, repo: str, session: str, exclusions: list[str]
+) -> dict:
     """The `recall` tool's arguments, from the flags.
 
     `standing` always goes. Each run opens a fresh MCP session, and an unset
@@ -4354,12 +4541,14 @@ def recall_arguments(args: argparse.Namespace, repo: str, session: str,
         "session_ref": session,
         "exclude_facts": exclusions,
     }
-    return {"repo": repo, "standing": args.standing,
-            **{key: value for key, value in optional.items() if value}}
+    return {
+        "repo": repo,
+        "standing": args.standing,
+        **{key: value for key, value in optional.items() if value},
+    }
 
 
-def print_recall(body: dict, text: str, *, session: bool, standing: bool,
-                 as_json: bool) -> None:
+def print_recall(body: dict, text: str, *, session: bool, standing: bool, as_json: bool) -> None:
     """Print one recall's answer.
 
     `--json` echoes the structured body. Outside a session the text prints.
@@ -4373,8 +4562,9 @@ def print_recall(body: dict, text: str, *, session: bool, standing: bool,
         print(json.dumps(body, indent=2, sort_keys=True))
         return
     lines = recall_lines(body)
-    if session and not (lines if standing else
-                        any(row.get("layer") in NEW_LAYERS for row in lines)):
+    if session and not (
+        lines if standing else any(row.get("layer") in NEW_LAYERS for row in lines)
+    ):
         return
     if text:
         print(text)
@@ -4409,8 +4599,12 @@ def cmd_remember(args: argparse.Namespace) -> int:
     arguments = remember_arguments(args, repo, statement)
     cfg.token = capture_token(cfg, repo, args.surface, remember=True)
     text, body = resent_on_expiry(
-        cfg, repo, args.surface, lambda: send_remember(cfg, repo, arguments, args.surface),
-        remember=True)
+        cfg,
+        repo,
+        args.surface,
+        lambda: send_remember(cfg, repo, arguments, args.surface),
+        remember=True,
+    )
     print_remember(body, text, as_json=args.json)
     return 0
 
@@ -4437,13 +4631,19 @@ def send_remember(cfg: Config, repo: str, arguments: dict, surface: str) -> tupl
             return mcp_call(cfg, repo, "remember", arguments, surface)
         except ApiError as exc:
             pause = resend_interval(exc)
-            if (pause is None or resends >= REMEMBER_RESEND_MAX
-                    or waited + pause > REMEMBER_RESEND_TOTAL
-                    or time.monotonic() + pause > deadline):
+            if (
+                pause is None
+                or resends >= REMEMBER_RESEND_MAX
+                or waited + pause > REMEMBER_RESEND_TOTAL
+                or time.monotonic() + pause > deadline
+            ):
                 raise
             resends += 1
-            print(f"semanticly: the branch on {repo} is still being created, so the same "
-                  f"call goes again in {pause} seconds.", file=sys.stderr)
+            print(
+                f"semanticly: the branch on {repo} is still being created, so the same "
+                f"call goes again in {pause} seconds.",
+                file=sys.stderr,
+            )
             time.sleep(pause)
             waited += pause
 
@@ -4494,8 +4694,11 @@ def remember_arguments(args: argparse.Namespace, repo: str, statement: str) -> d
         "session_ref": (args.session or "").strip(),
         "confidence": args.confidence,
     }
-    return {"repo": repo, "facts": [{"body": statement}],
-            **{key: value for key, value in optional.items() if value not in ([], "", None)}}
+    return {
+        "repo": repo,
+        "facts": [{"body": statement}],
+        **{key: value for key, value in optional.items() if value not in ([], "", None)},
+    }
 
 
 def cmd_ingest(args: argparse.Namespace) -> int:
@@ -4514,16 +4717,22 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         return ingest_document(cfg, repo, Path(args.file), args.surface, as_json=args.json)
     if args.sweep:
         under_default = cfg.under_default or args.under_default
-        return ingest_sweep(cfg, repo, Path(args.sweep), args.surface, as_json=args.json,
-                            under_default=under_default,
-                            record_session=session_id if args.under_default else None)
+        return ingest_sweep(
+            cfg,
+            repo,
+            Path(args.sweep),
+            args.surface,
+            as_json=args.json,
+            under_default=under_default,
+            record_session=session_id if args.under_default else None,
+        )
     if args.transcript:
-        return ingest_transcript(cfg, repo, session_id, Path(args.transcript),
-                                 args.surface, as_json=args.json)
+        return ingest_transcript(
+            cfg, repo, session_id, Path(args.transcript), args.surface, as_json=args.json
+        )
     if args.memory_dir:
         return ingest_memory(cfg, repo, session_id, Path(args.memory_dir), as_json=args.json)
-    return ingest_file(cfg, repo, session_id, Path(args.file), args.surface,
-                       as_json=args.json)
+    return ingest_file(cfg, repo, session_id, Path(args.file), args.surface, as_json=args.json)
 
 
 def checked_ingest_flags(args: argparse.Namespace) -> str:
@@ -4541,18 +4750,30 @@ def checked_ingest_flags(args: argparse.Namespace) -> str:
     if args.memory_dir and args.surface != DEFAULT_SURFACE:
         raise CliError(f"--memory-dir always posts as `{MEMORY_SURFACE}`, so drop --surface.")
     session_id = (args.session_id or "").strip()
-    takes_one = (bool(args.transcript) or bool(args.memory_dir)
-                 or (bool(args.file) and args.kind == "session"))
+    takes_one = (
+        bool(args.transcript)
+        or bool(args.memory_dir)
+        or (bool(args.file) and args.kind == "session")
+    )
     if takes_one and not session_id:
         raise CliError("--transcript, --memory-dir and a --file slice need --session-id.")
     if session_id and not takes_one and not (args.sweep and args.under_default):
-        raise CliError("--sweep takes each session from its file's stem and a document "
-                       "carries none, so drop --session-id.")
+        raise CliError(
+            "--sweep takes each session from its file's stem and a document "
+            "carries none, so drop --session-id."
+        )
     return session_id
 
 
-def ingest_transcript(cfg: Config, repo: str, session_id: str, transcript: Path,
-                      surface: str, *, as_json: bool = False) -> int:
+def ingest_transcript(
+    cfg: Config,
+    repo: str,
+    session_id: str,
+    transcript: Path,
+    surface: str,
+    *,
+    as_json: bool = False,
+) -> int:
     """Post what `transcript` holds past the server's cursor.
 
     The recorded level gates first, so a session below `write` touches no
@@ -4564,14 +4785,16 @@ def ingest_transcript(cfg: Config, repo: str, session_id: str, transcript: Path,
     if not transcript.is_file():
         raise TranscriptError(f"Could not read {transcript}: no such file.")
     cfg.token = capture_token(cfg, repo, surface)
-    body = resent_on_expiry(cfg, repo, surface,
-                            lambda: transcript_tail(cfg, repo, session_id, transcript, surface))
+    body = resent_on_expiry(
+        cfg, repo, surface, lambda: transcript_tail(cfg, repo, session_id, transcript, surface)
+    )
     print_ingest_answer(body, as_json=as_json)
     return 0
 
 
-def ingest_memory(cfg: Config, repo: str, session_id: str, memory_dir: Path, *,
-                  as_json: bool = False) -> int:
+def ingest_memory(
+    cfg: Config, repo: str, session_id: str, memory_dir: Path, *, as_json: bool = False
+) -> int:
     """Post every kept entry of Claude Code's memory directory.
 
     The recorded level gates first. The post reads no cursor, because the
@@ -4585,10 +4808,10 @@ def ingest_memory(cfg: Config, repo: str, session_id: str, memory_dir: Path, *,
     if not messages:
         return 0
     cfg.token = capture_token(cfg, repo, DEFAULT_SURFACE)
-    arguments = ingest_arguments(repo, memory_session_ref(memory_dir), messages,
-                                 MEMORY_SURFACE)
-    body = resent_on_expiry(cfg, repo, DEFAULT_SURFACE,
-                            lambda: post_slice(cfg, repo, arguments, MEMORY_SURFACE))
+    arguments = ingest_arguments(repo, memory_session_ref(memory_dir), messages, MEMORY_SURFACE)
+    body = resent_on_expiry(
+        cfg, repo, DEFAULT_SURFACE, lambda: post_slice(cfg, repo, arguments, MEMORY_SURFACE)
+    )
     print_ingest_answer(body, as_json=as_json)
     return 0
 
@@ -4605,9 +4828,16 @@ def memory_session_ref(memory_dir: Path) -> str:
     return MEMORY_REF_PREFIX + hashlib.sha256(project.encode("utf-8")).hexdigest()[:32]
 
 
-def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
-                 as_json: bool = False, under_default: bool = False,
-                 record_session: str | None = None) -> int:
+def ingest_sweep(
+    cfg: Config,
+    repo: str,
+    directory: Path,
+    surface: str,
+    *,
+    as_json: bool = False,
+    under_default: bool = False,
+    record_session: str | None = None,
+) -> int:
     """Post each `directory/*.jsonl` past its cursor, the file's stem its session.
 
     The server's cursor read is the gate. It refuses below `write` and
@@ -4650,8 +4880,9 @@ def ingest_sweep(cfg: Config, repo: str, directory: Path, surface: str, *,
             print(SWEEP_RECORD_CHANGED, file=sys.stderr)
             return 0
         try:
-            body = resent_on_expiry(cfg, repo, surface, lambda: transcript_tail(
-                cfg, repo, session, transcript, surface))
+            body = resent_on_expiry(
+                cfg, repo, surface, lambda: transcript_tail(cfg, repo, session, transcript, surface)
+            )
         except ApiError as exc:
             if sweep_stops_on(exc) or getattr(exc, "deleted_unrecorded", False):
                 raise
@@ -4699,10 +4930,14 @@ def sweep_record_changed(session_id: str, repo: str) -> bool:
     """
 
     record = read_session_repo(session_id)
-    return (record is None or not capture_setting()[0]
-            or record.get("basis") not in DEFAULT_BASES
-            or record.get("repo") != repo or record.get("level") == "read"
-            or record.get("provision") in NO_SWEEP_PROVISIONS)
+    return (
+        record is None
+        or not capture_setting()[0]
+        or record.get("basis") not in DEFAULT_BASES
+        or record.get("repo") != repo
+        or record.get("level") == "read"
+        or record.get("provision") in NO_SWEEP_PROVISIONS
+    )
 
 
 def sweep_stops_on(exc: ApiError) -> bool:
@@ -4711,8 +4946,9 @@ def sweep_stops_on(exc: ApiError) -> bool:
     return exc.status in SWEEP_STOP_STATUSES or exc.code in SWEEP_STOP_CODES
 
 
-def transcript_tail(cfg: Config, repo: str, session_id: str, transcript: Path,
-                    surface: str) -> dict:
+def transcript_tail(
+    cfg: Config, repo: str, session_id: str, transcript: Path, surface: str
+) -> dict:
     """The answer to posting what `transcript` holds past the server's cursor.
 
     The file is checked before the cursor read, so a missing transcript costs
@@ -4726,32 +4962,37 @@ def transcript_tail(cfg: Config, repo: str, session_id: str, transcript: Path,
     messages = slice_transcript(transcript, cursor)
     if not messages:
         return {"cursor": cursor}
-    return post_slice(cfg, repo, ingest_arguments(repo, session_id, messages, surface,
-                                                  after=cursor), surface)
+    return post_slice(
+        cfg, repo, ingest_arguments(repo, session_id, messages, surface, after=cursor), surface
+    )
 
 
-def ingest_file(cfg: Config, repo: str, session_id: str, path: Path, surface: str,
-                *, as_json: bool = False) -> int:
+def ingest_file(
+    cfg: Config, repo: str, session_id: str, path: Path, surface: str, *, as_json: bool = False
+) -> int:
     """Post a prepared wire slice. A person's explicit post is not gated."""
 
     messages = read_prepared_slice(path)
     arguments = ingest_arguments(repo, session_id, messages, surface)
     cfg.token = capture_token(cfg, repo, surface)
-    body = resent_on_expiry(cfg, repo, surface,
-                            lambda: post_slice(cfg, repo, arguments, surface))
+    body = resent_on_expiry(cfg, repo, surface, lambda: post_slice(cfg, repo, arguments, surface))
     print_ingest_answer(body, as_json=as_json)
     return 0
 
 
-def ingest_document(cfg: Config, repo: str, path: Path, surface: str, *,
-                    as_json: bool = False) -> int:
+def ingest_document(
+    cfg: Config, repo: str, path: Path, surface: str, *, as_json: bool = False
+) -> int:
     """Post a whole file as one document. A person's explicit post is not gated."""
 
-    arguments = {"repo": repo, "kind": "document", "slice": read_document(path),
-                 "source_surface": surface}
+    arguments = {
+        "repo": repo,
+        "kind": "document",
+        "slice": read_document(path),
+        "source_surface": surface,
+    }
     cfg.token = capture_token(cfg, repo, surface)
-    body = resent_on_expiry(cfg, repo, surface,
-                            lambda: post_slice(cfg, repo, arguments, surface))
+    body = resent_on_expiry(cfg, repo, surface, lambda: post_slice(cfg, repo, arguments, surface))
     print_ingest_answer(body, as_json=as_json)
     return 0
 
@@ -4769,8 +5010,9 @@ def capture_allowed(session_id: str, repo: str, captured: str) -> bool:
     if level in CAPTURE_LEVELS:
         return True
     held = f"holds `{level}` on" if level else "has no recorded level on"
-    print(f"semanticly: this session {held} `{repo}`, so {captured} is not captured.",
-          file=sys.stderr)
+    print(
+        f"semanticly: this session {held} `{repo}`, so {captured} is not captured.", file=sys.stderr
+    )
     return False
 
 
@@ -4828,8 +5070,9 @@ def mint_window(cfg: Config):
         cfg.deadline = earlier
 
 
-def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = False,
-                 relay: bool = False) -> str:
+def capture_mint(
+    cfg: Config, repo: str, refusal: CliError, *, remember: bool = False, relay: bool = False
+) -> str:
     """`repo`'s token, checked, minted and stored under the mint's lock before `cfg.deadline`.
 
     Once the lock is held, a stop that now stands raises `refusal`, and a
@@ -4862,8 +5105,9 @@ def capture_mint(cfg: Config, repo: str, refusal: CliError, *, remember: bool = 
         raise
 
 
-def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool,
-                   relay: bool = False) -> str:
+def mint_and_store(
+    cfg: Config, repo: str, refusal: CliError, *, remember: bool, relay: bool = False
+) -> str:
     """The unscoped token, the mint and the store, in that order.
 
     The mint is the one request, and it goes for a default's repository too,
@@ -4881,7 +5125,8 @@ def mint_and_store(cfg: Config, repo: str, refusal: CliError, *, remember: bool,
             token = mint_or_stop(cfg, repo)
         except OSError as exc:
             raise TransportError(
-                f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}") from exc
+                f"Could not reach {safe_url(cfg.api_url)}: {exc.strerror or exc}"
+            ) from exc
     finally:
         cfg.token = previous
     try:
@@ -4909,14 +5154,18 @@ def mint_or_stop(cfg: Config, repo: str) -> str:
     try:
         return request_repo_token(cfg, repo)
     except ApiError as exc:
-        if (exc.status is not None and 400 <= exc.status < 500
-                and exc.status not in MINT_RETRY_STATUSES):
+        if (
+            exc.status is not None
+            and 400 <= exc.status < 500
+            and exc.status not in MINT_RETRY_STATUSES
+        ):
             set_mint_stop(keychain_account(repo, cfg.api_url))
         raise
 
 
-def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bool = False,
-                     recall: bool = False):
+def resent_on_expiry(
+    cfg: Config, repo: str, surface: str, send, *, remember: bool = False, recall: bool = False
+):
     """`send()`, sent once more when the server says the keychain's token expired.
 
     A refusal record that stands for the keychain's token holds the call
@@ -4982,7 +5231,6 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
                 raise
         bare = default_road_line(line, repo)
         if again and bare:
-
             # The sign-in token itself was refused, so its refusal carries the remedy and comes last.
 
             print(bare, file=sys.stderr)
@@ -4997,8 +5245,7 @@ def resent_on_expiry(cfg: Config, repo: str, surface: str, send, *, remember: bo
     return result
 
 
-def arm_from_record(cfg: Config, repo: str, surface: str, *, remember: bool,
-                    recall: bool) -> str:
+def arm_from_record(cfg: Config, repo: str, surface: str, *, remember: bool, recall: bool) -> str:
     """The arm's work with the standing record in the place of a refusal.
 
     It returns the arm's line when the call is to be sent once, under
@@ -5087,8 +5334,7 @@ def keychain_slow_line(cfg: Config, repo: str, remedy: bool, surface: str) -> st
     """
 
     line = REFUSED_KEYCHAIN_SLOW.format(repo=repo)
-    if (remedy and recorded_mint_time(cfg, repo) is not None
-            and no_run_replaces(cfg, repo, surface)):
+    if remedy and recorded_mint_time(cfg, repo) is not None and no_run_replaces(cfg, repo, surface):
         line += " " + REMEDY_REPO.format(repo=repo)
     return line
 
@@ -5119,8 +5365,15 @@ def fail_closed_line(cfg: Config, repo: str, surface: str, *, remedy: bool = Fal
     return None
 
 
-def end_record_site(cfg: Config, repo: str, refusal: ApiError, trailer: str = "", *,
-                    gate: bool = True, remedy: bool = False) -> None:
+def end_record_site(
+    cfg: Config,
+    repo: str,
+    refusal: ApiError,
+    trailer: str = "",
+    *,
+    gate: bool = True,
+    remedy: bool = False,
+) -> None:
     """Where the refusal's record could not be written, end the run as `end_arm` does, which raises.
 
     A site that is no arm calls this right after `write_refusal_record`. It does
@@ -5165,8 +5418,16 @@ def fail_closed_after_arm(cfg: Config, repo: str, refusal: ApiError) -> bool:
     return True
 
 
-def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: str = "", *,
-            gate: bool = True, remedy: bool = False):
+def end_arm(
+    cfg: Config,
+    repo: str,
+    surface: str,
+    refusal: ApiError,
+    trailer: str = "",
+    *,
+    gate: bool = True,
+    remedy: bool = False,
+):
     """End the arm with the token kept and `refusal` relayed, which this function raises.
 
     `trailer` is the line that follows the refusal. Where the refusal's record
@@ -5201,8 +5462,9 @@ def end_arm(cfg: Config, repo: str, surface: str, refusal: ApiError, trailer: st
     raise refusal
 
 
-def answer_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
-                  remember: bool, recall: bool) -> str:
+def answer_expiry(
+    cfg: Config, repo: str, surface: str, refusal: ApiError, *, remember: bool, recall: bool
+) -> str:
     """The arm's work for `refusal`, and the line to say once the call goes again.
 
     It returns when the call is to be sent once more, with `cfg.token` set for
@@ -5217,8 +5479,9 @@ def answer_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
         end_arm(cfg, repo, surface, refusal, remedy=True)
     try:
         with mint_lock(cfg.deadline):
-            return renewed_after_expiry(cfg, repo, surface, refusal,
-                                        remember=remember, recall=recall)
+            return renewed_after_expiry(
+                cfg, repo, surface, refusal, remember=remember, recall=recall
+            )
     except (MintLockLate, MintLockUnwritten):
         end_arm(cfg, repo, surface, refusal)
 
@@ -5241,8 +5504,9 @@ def replaced_under_a_record(cfg: Config, repo: str) -> bool:
     return True
 
 
-def renewed_after_expiry(cfg: Config, repo: str, surface: str, refusal: ApiError, *,
-                         remember: bool, recall: bool) -> str:
+def renewed_after_expiry(
+    cfg: Config, repo: str, surface: str, refusal: ApiError, *, remember: bool, recall: bool
+) -> str:
     """`answer_expiry`'s steps, run while the mint's lock is held.
 
     The token is read again, because the run that held the lock before this
@@ -5336,8 +5600,9 @@ def no_token_arm(cfg: Config, repo: str, surface: str, *, remember: bool, recall
 
     if mint_allowed(cfg, repo, surface):
         try:
-            cfg.token = capture_mint(cfg, repo, NoTokenFromRecord(repo),
-                                     remember=remember, relay=recall)
+            cfg.token = capture_mint(
+                cfg, repo, NoTokenFromRecord(repo), remember=remember, relay=recall
+            )
         except CliError:
             say_lead(cfg, repo)
             raise
@@ -5407,7 +5672,7 @@ def newer_default_announced(cfg: Config, repo: str) -> bool:
     oldest = datetime.min
     own, newest = oldest, oldest
     for key, entry in read_announced().items():
-        other = key[len(prefix):] if isinstance(key, str) and key.startswith(prefix) else ""
+        other = key[len(prefix) :] if isinstance(key, str) and key.startswith(prefix) else ""
         if not (REPO_RULE.fullmatch(other) and isinstance(entry, dict)):
             continue
         try:
@@ -5496,8 +5761,11 @@ def restore_login_remedy(cfg: Config, repo: str, refusal: CliError) -> None:
 
     if isinstance(refusal, NoTokenFromRecord):
         refusal.end_with(login_remedy(cfg, repo))
-    elif (isinstance(refusal, ApiError) and refusal.repo_token
-          and refusal.code in ("token_expired", "missing_scope")):
+    elif (
+        isinstance(refusal, ApiError)
+        and refusal.repo_token
+        and refusal.code in ("token_expired", "missing_scope")
+    ):
         refusal.end_with(login_remedy(cfg, repo))
 
 
@@ -5622,8 +5890,10 @@ def record_mint_time(cfg: Config, repo: str) -> None:
         if status == "unreadable":
             return
         minted = record.get("minted")
-        record["minted"] = {**(minted if isinstance(minted, dict) else {}),
-                            keychain_account(repo, cfg.api_url): time.time()}
+        record["minted"] = {
+            **(minted if isinstance(minted, dict) else {}),
+            keychain_account(repo, cfg.api_url): time.time(),
+        }
         write_atomic(path, json.dumps(record, indent=2, sort_keys=True) + "\n")
     except (CliError, OSError):
         pass
@@ -5638,12 +5908,18 @@ def read_cursor(cfg: Config, repo: str, session_ref: str, surface: str) -> str |
     return cursor if isinstance(cursor, str) and cursor else None
 
 
-def ingest_arguments(repo: str, session_ref: str, messages: list, surface: str,
-                     after: str | None = None) -> dict:
+def ingest_arguments(
+    repo: str, session_ref: str, messages: list, surface: str, after: str | None = None
+) -> dict:
     """The `ingest` tool's arguments for one session slice. `after` goes when known."""
 
-    arguments = {"repo": repo, "session_ref": session_ref, "slice": messages,
-                 "kind": "session", "source_surface": surface}
+    arguments = {
+        "repo": repo,
+        "session_ref": session_ref,
+        "slice": messages,
+        "kind": "session",
+        "source_surface": surface,
+    }
     if after:
         arguments["after"] = after
     return arguments
@@ -5729,8 +6005,11 @@ def read_wire(path: Path) -> list[tuple[object, dict | None]]:
 def wire_message(record: object) -> dict | None:
     """One transcript row as a wire message, or None when it carries no conversation."""
 
-    if (not isinstance(record, dict) or record.get("type") not in TRANSCRIPT_ROLES
-            or record.get("isSidechain")):
+    if (
+        not isinstance(record, dict)
+        or record.get("type") not in TRANSCRIPT_ROLES
+        or record.get("isSidechain")
+    ):
         return None
     uuid, message = record.get("uuid"), record.get("message")
     if not isinstance(uuid, str) or uuid_refused(uuid) or not isinstance(message, dict):
@@ -5739,8 +6018,11 @@ def wire_message(record: object) -> dict | None:
         return None
     content = wire_content(message.get("content"))
     if record["type"] == "user":
-        content = [block for block in content
-                   if not any(tag in block["text"] for tag in ATTACHED_BLOCK_TAGS)]
+        content = [
+            block
+            for block in content
+            if not any(tag in block["text"] for tag in ATTACHED_BLOCK_TAGS)
+        ]
         if untyped_row(record, [block for block in content if block["text"].strip()]):
             return None
     if not any(block["text"].strip() for block in content):
@@ -5760,10 +6042,13 @@ def untyped_row(record: dict, content: list[dict]) -> bool:
     """
 
     origin = record.get("origin")
-    return bool(record.get("isMeta") or record.get("isCompactSummary")
-                or (isinstance(origin, dict) and origin.get("kind") != "human")
-                or interrupt_notice(content)
-                or (content and content[0]["text"].lstrip().startswith(UNTYPED_ROW_TAGS)))
+    return bool(
+        record.get("isMeta")
+        or record.get("isCompactSummary")
+        or (isinstance(origin, dict) and origin.get("kind") != "human")
+        or interrupt_notice(content)
+        or (content and content[0]["text"].lstrip().startswith(UNTYPED_ROW_TAGS))
+    )
 
 
 def interrupt_notice(content: list[dict]) -> bool:
@@ -5773,8 +6058,10 @@ def interrupt_notice(content: list[dict]) -> bool:
     never joined.
     """
 
-    return (sum(len(block["text"]) for block in content) <= INTERRUPT_SPAN
-            and "".join(block["text"] for block in content).strip() in INTERRUPT_NOTICES)
+    return (
+        sum(len(block["text"]) for block in content) <= INTERRUPT_SPAN
+        and "".join(block["text"] for block in content).strip() in INTERRUPT_NOTICES
+    )
 
 
 def uuid_refused(uuid: str) -> bool:
@@ -5784,8 +6071,11 @@ def uuid_refused(uuid: str) -> bool:
     holding a C0 control, DEL or a C1 control.
     """
 
-    return (not uuid or len(uuid) > MAX_UUID_CHARS
-            or any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in uuid))
+    return (
+        not uuid
+        or len(uuid) > MAX_UUID_CHARS
+        or any(ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F for ch in uuid)
+    )
 
 
 def wire_content(content: object) -> list[dict]:
@@ -5795,9 +6085,13 @@ def wire_content(content: object) -> list[dict]:
         return [{"type": "text", "text": content}]
     if not isinstance(content, list):
         return []
-    return [{"type": "text", "text": block["text"]} for block in content
-            if isinstance(block, dict) and block.get("type") == "text"
-            and isinstance(block.get("text"), str)]
+    return [
+        {"type": "text", "text": block["text"]}
+        for block in content
+        if isinstance(block, dict)
+        and block.get("type") == "text"
+        and isinstance(block.get("text"), str)
+    ]
 
 
 def cut_after(rows: list[tuple[object, dict | None]], after: str | None) -> list[dict]:
@@ -5812,8 +6106,11 @@ def cut_after(rows: list[tuple[object, dict | None]], after: str | None) -> list
     if after is not None:
         start = next((index + 1 for index, (uuid, _) in enumerate(rows) if uuid == after), 0)
         if not start:
-            print(f"semanticly: the cursor `{after}` is not in this transcript, so this run "
-                  "posts the whole transcript.", file=sys.stderr)
+            print(
+                f"semanticly: the cursor `{after}` is not in this transcript, so this run "
+                "posts the whole transcript.",
+                file=sys.stderr,
+            )
     return [message for _, message in rows[start:] if message is not None]
 
 
@@ -5847,8 +6144,11 @@ def memory_message(relpath: str, kind: str, entry: str) -> dict:
     """One kept entry as an assistant message whose uuid is sha256(relpath + entry)."""
 
     uuid = hashlib.sha256((relpath + entry).encode("utf-8")).hexdigest()
-    return {"uuid": uuid, "role": "assistant",
-            "content": [{"type": "text", "text": f"type: {kind}\n{entry}"}]}
+    return {
+        "uuid": uuid,
+        "role": "assistant",
+        "content": [{"type": "text", "text": f"type: {kind}\n{entry}"}],
+    }
 
 
 def memory_file_entries(path: Path) -> list[tuple[str, str]]:
@@ -5871,8 +6171,7 @@ def memory_file_entries(path: Path) -> list[tuple[str, str]]:
         return []
     # `bounds` is built from `starts`, so the two always have one length.
     bounds = [start for start, _ in starts[1:]] + [len(lines)]
-    return [(kind, "".join(lines[start:end]).strip())
-            for (start, kind), end in zip(starts, bounds)]  # noqa: B905
+    return [(kind, "".join(lines[start:end]).strip()) for (start, kind), end in zip(starts, bounds)]  # noqa: B905
 
 
 def frontmatter_at(lines: list[str], index: int) -> tuple[str, int] | None:
@@ -5927,8 +6226,10 @@ def ingest_headline(body: dict) -> str:
     if body.get("confirm_url"):
         return f"confirm at {body['confirm_url']} (import {body.get('import') or '—'})"
     if accepted_batch(body):
-        return (f"accepted through {body.get('accepted_through') or '—'} "
-                f"(batch {body.get('id') or '—'})")
+        return (
+            f"accepted through {body.get('accepted_through') or '—'} "
+            f"(batch {body.get('id') or '—'})"
+        )
     if status == "refused":
         return f"refused: {body.get('refused_reason') or '—'}"
     if status:
@@ -6070,8 +6371,9 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
         if refusal.code == "token_expired" and not listing:
             end_record_site(cfg, repo, refusal, remedy=held is not None and cfg.token == held)
             raise
-        replace_refused_token(cfg, repo, held, refusal,
-                              through_floor=refusal.code == "missing_scope")
+        replace_refused_token(
+            cfg, repo, held, refusal, through_floor=refusal.code == "missing_scope"
+        )
     try:
         return send()
     except ApiError as again:
@@ -6086,8 +6388,9 @@ def renewing_once(cfg: Config, repo: str, held: str | None, send, *, listing: bo
         raise
 
 
-def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: ApiError,
-                          *, through_floor: bool = False) -> None:
+def replace_refused_token(
+    cfg: Config, repo: str, held: str | None, refusal: ApiError, *, through_floor: bool = False
+) -> None:
     """Take one new token for `repo` or raise `refusal` with its gate's line.
 
     The caller has recorded `refusal`. A token this run requested is kept, as
@@ -6133,8 +6436,9 @@ def replace_refused_token(cfg: Config, repo: str, held: str | None, refusal: Api
         refusal.trailer = MINT_SIGNED_OUT.format(repo=repo)
         raise refusal
     try:
-        cfg.token = mint_repo_token(cfg, repo, before=held,
-                                    refused=None if through_floor else refusal)
+        cfg.token = mint_repo_token(
+            cfg, repo, before=held, refused=None if through_floor else refusal
+        )
     except CliError:
         if lead:
             if through_floor:
@@ -6166,7 +6470,8 @@ def init_token(cfg: Config, repo: str) -> tuple[str, str | None]:
     if not held and signed_out_open(cfg):
         raise MintHeld(MINT_SIGNED_OUT.format(repo=repo), waiting=False, exit_code=EXIT_API)
     return held or mint_repo_token(
-        cfg, repo, before=readable_token(cfg, repo) if stopped else None), held
+        cfg, repo, before=readable_token(cfg, repo) if stopped else None
+    ), held
 
 
 @contextlib.contextmanager
@@ -6205,8 +6510,9 @@ def remedy_if_held(cfg: Config, repo: str, held: str | bool | None, *, record: b
         raise
 
 
-def init_branch(cfg: Config, repo: str, body: dict, branches: list[dict],
-                held: str | None = None) -> int:
+def init_branch(
+    cfg: Config, repo: str, body: dict, branches: list[dict], held: str | None = None
+) -> int:
     """`init_interactive`'s branch prompt, and the calls that bind the pick.
 
     `held` is the token held before the run. A call refused as expired is
@@ -6271,8 +6577,11 @@ def init_read_only(cfg: Config, args: argparse.Namespace) -> int:
         return 0
     skip = source == "flag" and unannounced_default(body, repo)
     token = None if skip else repo_token(cfg, repo)
-    if token and not os.environ.get("SEMANTICLY_TOKEN", "").strip() and (
-            refusal_hold(cfg, repo) is not None):
+    if (
+        token
+        and not os.environ.get("SEMANTICLY_TOKEN", "").strip()
+        and (refusal_hold(cfg, repo) is not None)
+    ):
         token = None
     if token:
         cfg.token = token
@@ -6302,8 +6611,13 @@ def readable_repos(body: dict) -> list[dict]:
     """The `list_repos` rows held at `read` or above, in the tool's order."""
 
     rows = body.get("repos")
-    return [row for row in rows or [] if isinstance(row, dict)
-            and row.get("level") in READABLE_LEVELS and isinstance(row.get("repo"), str)]
+    return [
+        row
+        for row in rows or []
+        if isinstance(row, dict)
+        and row.get("level") in READABLE_LEVELS
+        and isinstance(row.get("repo"), str)
+    ]
 
 
 def choose_repo(rows: list[dict], preselected: str) -> str:
@@ -6419,8 +6733,9 @@ def request_repo_token(cfg: Config, repo: str) -> str:
     return token
 
 
-def mint_repo_token(cfg: Config, repo: str, *, before: str | None,
-                    refused: ApiError | None = None) -> str:
+def mint_repo_token(
+    cfg: Config, repo: str, *, before: str | None, refused: ApiError | None = None
+) -> str:
     """Mint `repo`'s token, store it, and clear the mint stop for its account.
 
     It all runs under the mint's lock, waited for up to `lock_wait` seconds.
@@ -6447,14 +6762,18 @@ def mint_repo_token(cfg: Config, repo: str, *, before: str | None,
                 except ApiError as limited:
                     if limited.status == 429:
                         limited.trailer = MINT_LIMITED.format(
-                            minutes=wait_minutes(wait_seconds(limited)))
+                            minutes=wait_minutes(wait_seconds(limited))
+                        )
                     raise
                 keychain_set(repo, token, origin=cfg.api_url)
                 record_mint_time(cfg, repo)
             clear_mint_stop(keychain_account(repo, cfg.api_url))
     except MintLockLate as exc:
-        raise CliError(MINT_LOCK_HELD.format(path=config_home() / MINT_LOCK,
-                                             seconds=f"{lock_wait():g}", repo=repo)) from exc
+        raise CliError(
+            MINT_LOCK_HELD.format(
+                path=config_home() / MINT_LOCK, seconds=f"{lock_wait():g}", repo=repo
+            )
+        ) from exc
     return token
 
 
@@ -6493,8 +6812,10 @@ def print_branch_list(rows: list[dict], *, now: datetime, own_row: bool = False)
 def mono_line(row: dict, now: datetime) -> str:
     """The sharing count, the last write and `bound`, joined by ` · `."""
 
-    parts = [sharing_phrase(row.get("bound_connections")),
-             last_write_phrase(row.get("last_write_at"), now)]
+    parts = [
+        sharing_phrase(row.get("bound_connections")),
+        last_write_phrase(row.get("last_write_at"), now),
+    ]
     if row.get("bound") is True:
         parts.append("bound")
     return " · ".join(part for part in parts if part)
@@ -6563,8 +6884,12 @@ def bind_connector(cfg: Config, repo: str, branch: str) -> None:
     binding to another branch (ruling 25).
     """
 
-    api(cfg, "PUT", nested_repo_path(repo, "/client-binding"),
-        {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch, "replace": True})
+    api(
+        cfg,
+        "PUT",
+        nested_repo_path(repo, "/client-binding"),
+        {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": branch, "replace": True},
+    )
 
 
 def bind_cli(cfg: Config, repo: str, branch: str) -> None:
@@ -6685,9 +7010,11 @@ def record_announced(cfg: Config, repo: str, level: str) -> None:
     entries = state.get("announced")
     entries = entries if isinstance(entries, dict) else {}
     key = f"{cfg.username.strip()}@{keychain_account(repo, cfg.api_url)}"
-    entries[key] = {"at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    "statements": STATEMENTS_VERSION,
-                    "variant": "read" if level == "read" else "write"}
+    entries[key] = {
+        "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "statements": STATEMENTS_VERSION,
+        "variant": "read" if level == "read" else "write",
+    }
     body = json.dumps({**state, "announced": entries}, indent=2, sort_keys=True) + "\n"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -6808,20 +7135,34 @@ def authkit_sign_in(cfg: Config) -> str:
     redirect_uri = receiver.redirect_uri
     try:
         client_id = register_client(cfg, meta, redirect_uri)
-        url = authorize_url(meta, {
-            "response_type": "code", "client_id": client_id,
-            "redirect_uri": redirect_uri, "code_challenge": challenge,
-            "code_challenge_method": "S256", "state": state, "resource": resource,
-        })
+        url = authorize_url(
+            meta,
+            {
+                "response_type": "code",
+                "client_id": client_id,
+                "redirect_uri": redirect_uri,
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+                "state": state,
+                "resource": resource,
+            },
+        )
         open_browser(url)
         code = receiver.wait(state)
     finally:
         receiver.close()
-    return redeem_code(cfg, meta, {
-        "grant_type": "authorization_code", "code": code,
-        "redirect_uri": redirect_uri, "client_id": client_id,
-        "code_verifier": verifier, "resource": resource,
-    })
+    return redeem_code(
+        cfg,
+        meta,
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": redirect_uri,
+            "client_id": client_id,
+            "code_verifier": verifier,
+            "resource": resource,
+        },
+    )
 
 
 def discover_authkit(cfg: Config) -> dict:
@@ -6831,8 +7172,10 @@ def discover_authkit(cfg: Config) -> dict:
         _, doc = public_json(cfg, "GET", cfg.api_url + RESOURCE_METADATA_PATH)
     except ApiError as exc:
         if exc.status == 404:
-            raise CliError(f"{safe_url(cfg.api_url)} serves no MCP mount, so `login` has "
-                           "nothing to sign in to.") from exc
+            raise CliError(
+                f"{safe_url(cfg.api_url)} serves no MCP mount, so `login` has "
+                "nothing to sign in to."
+            ) from exc
         raise
     servers = doc.get("authorization_servers") if isinstance(doc, dict) else None
     issuer = servers[0] if isinstance(servers, list) and servers else None
@@ -6870,8 +7213,9 @@ def checked_endpoint(url: str, label: str) -> str:
     """`url` when it is HTTPS, or HTTP on a loopback host."""
 
     parts = urllib.parse.urlsplit(url)
-    if parts.scheme == "https" or (parts.scheme == "http"
-                                   and is_loopback_host(parts.hostname or "")):
+    if parts.scheme == "https" or (
+        parts.scheme == "http" and is_loopback_host(parts.hostname or "")
+    ):
         return url
     raise CliError(f"The {label} at {safe_url(url)} is not HTTPS, so `login` stops.")
 
@@ -6887,13 +7231,18 @@ def pkce_pair() -> tuple[str, str]:
 def register_client(cfg: Config, meta: dict, redirect_uri: str) -> str:
     """Register a public client for this run's loopback redirect (RFC 7591)."""
 
-    _, body = public_json(cfg, "POST", meta["registration_endpoint"], json_body={
-        "client_name": CLI_CLIENT_NAME,
-        "redirect_uris": [redirect_uri],
-        "grant_types": ["authorization_code"],
-        "response_types": ["code"],
-        "token_endpoint_auth_method": "none",
-    })
+    _, body = public_json(
+        cfg,
+        "POST",
+        meta["registration_endpoint"],
+        json_body={
+            "client_name": CLI_CLIENT_NAME,
+            "redirect_uris": [redirect_uri],
+            "grant_types": ["authorization_code"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        },
+    )
     client_id = body.get("client_id") if isinstance(body, dict) else None
     if not isinstance(client_id, str) or not client_id:
         raise CliError("AuthKit registered no client, so `login` stops.")
@@ -6982,13 +7331,13 @@ class LoopbackReceiver:
         while self.query is None:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise CliError("The browser sign-in did not finish within five minutes, "
-                               "so nothing was stored.")
+                raise CliError(
+                    "The browser sign-in did not finish within five minutes, so nothing was stored."
+                )
             self.server.timeout = remaining
             self.server.handle_request()
         if not secrets.compare_digest(self.query.get("state", ""), state):
-            raise CliError("The sign-in redirect carried a different state, so nothing "
-                           "was stored.")
+            raise CliError("The sign-in redirect carried a different state, so nothing was stored.")
         if self.query.get("error"):
             raise CliError(f"AuthKit refused the sign-in ({self.query['error']}).")
         code = self.query.get("code", "")
@@ -7032,8 +7381,14 @@ def store_login(cfg: Config, answer: dict) -> None:
     signed_in = read_config_file().get("signed_in")
     signed_in = dict(signed_in) if isinstance(signed_in, dict) else {}
     signed_in[origin_host(cfg.api_url)] = signed_in_at
-    write_config({"api_url": cfg.api_url, "console_url": console_url, "username": username,
-                  "signed_in": signed_in})
+    write_config(
+        {
+            "api_url": cfg.api_url,
+            "console_url": console_url,
+            "username": username,
+            "signed_in": signed_in,
+        }
+    )
     cfg.signin_read_at = signed_in_at
     queue_signed_out_close(cfg)
     cfg.token = answer["token"]
@@ -7122,16 +7477,16 @@ def print_read_only(repo: str) -> None:
 
 
 def print_nothing_bound(cfg: Config, repo: str) -> None:
-    print(f"Nothing was bound. Create or choose a branch at "
-          f"{console_link(cfg, repo, 'branches')}.")
+    print(f"Nothing was bound. Create or choose a branch at {console_link(cfg, repo, 'branches')}.")
 
 
 def print_bound(repo: str, branch: str) -> None:
     print(f"Bound the CLI to {branch} on {repo}.")
 
 
-def choose_branch(cfg: Config, repo: str, branches: list[dict], *,
-                  own_row: bool = False) -> int | None:
+def choose_branch(
+    cfg: Config, repo: str, branches: list[dict], *, own_row: bool = False
+) -> int | None:
     """The index of the row the person picks, or None for no row or Enter.
 
     With `own_row` the row that provisions a branch is index 0 and the
@@ -7227,7 +7582,9 @@ def render_interchange(facts: list[dict]) -> str:
 
     return json.dumps(
         {"schema": INTERCHANGE_SCHEMA, "facts": [interchange_entry(row) for row in facts]},
-        indent=2, sort_keys=True)
+        indent=2,
+        sort_keys=True,
+    )
 
 
 def interchange_entry(row: dict) -> dict:
@@ -7248,16 +7605,19 @@ def stop_notice(stopped: str) -> str:
     """The sentence that says why a walk stopped short."""
 
     if stopped == STOPPED_NO_CURSOR:
-        return ("This export stopped early. The listing said there was more and "
-                "handed back no cursor to continue with, so what follows is a part, "
-                "not the whole.")
-    return (f"This export stopped at its own {MAX_PAGES}-page limit with a "
-            "cursor still in hand, so what follows is a part, not the whole. "
-            "Narrow it with --topic, or raise MAX_PAGES.")
+        return (
+            "This export stopped early. The listing said there was more and "
+            "handed back no cursor to continue with, so what follows is a part, "
+            "not the whole."
+        )
+    return (
+        f"This export stopped at its own {MAX_PAGES}-page limit with a "
+        "cursor still in hand, so what follows is a part, not the whole. "
+        "Narrow it with --topic, or raise MAX_PAGES."
+    )
 
 
-def render_claude_md(repo: str, ref: str, facts: list[dict], stopped: str,
-                     pinned: bool) -> str:
+def render_claude_md(repo: str, ref: str, facts: list[dict], stopped: str, pinned: bool) -> str:
     """The markdown an agent reads, rendered here so no markdown enters Go.
 
     No relative time, no "last sync", no trailing-window count — every one of
@@ -7308,16 +7668,19 @@ def render_claude_md(repo: str, ref: str, facts: list[dict], stopped: str,
 # --- the parser --------------------------------------------------------------
 
 
-def add_repo_flag(parser: argparse.ArgumentParser, *, reads_default: bool = False,
-                  note: str = "") -> None:
+def add_repo_flag(
+    parser: argparse.ArgumentParser, *, reads_default: bool = False, note: str = ""
+) -> None:
     """`--repo`, whose help names the default only for a command that reads one.
 
     `note` follows the help for a command with more to say about it.
     """
 
     if reads_default:
-        help_text = ("org/slug. Defaults to the nearest .semanticly file, then to the default "
-                     "an organization admin set for you, and is never guessed.")
+        help_text = (
+            "org/slug. Defaults to the nearest .semanticly file, then to the default "
+            "an organization admin set for you, and is never guessed."
+        )
     else:
         help_text = "org/slug. Defaults to the nearest .semanticly file, and is never guessed."
     parser.add_argument("--repo", help=f"{help_text} {note}" if note else help_text)
@@ -7327,8 +7690,10 @@ def add_surface_flag(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--surface",
         default=DEFAULT_SURFACE,
-        help=("The client slug, sent to the mount as clientInfo.name and, on "
-              "ingest, as source_surface."),
+        help=(
+            "The client slug, sent to the mount as clientInfo.name and, on "
+            "ingest, as source_surface."
+        ),
     )
 
 
@@ -7350,14 +7715,19 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("query", nargs="*", help="The query. Omit to read without one.")
     p.add_argument("--ref", help="A published tag. Defaults to the current state.")
     p.add_argument("--token-budget", type=int)
-    p.add_argument("--standing", action="store_true",
-                   help="Add the repo's standing facts, as a session's first recall does.")
+    p.add_argument(
+        "--standing",
+        action="store_true",
+        help="Add the repo's standing facts, as a session's first recall does.",
+    )
     p.add_argument(
         "--session",
         default="",
-        help=("Recall incrementally for this session. Excludes the facts it "
-              "has already been handed, records the ones this call hands it, "
-              "and prints nothing when nothing is new."),
+        help=(
+            "Recall incrementally for this session. Excludes the facts it "
+            "has already been handed, records the ones this call hands it, "
+            "and prints nothing when nothing is new."
+        ),
     )
     add_surface_flag(p)
     p.add_argument("--json", action="store_true")
@@ -7366,8 +7736,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("remember", help="Write one fact to the repo's writer branch.")
     add_repo_flag(p, reads_default=True)
     p.add_argument("body", nargs="*", help="The fact. Read from stdin when omitted.")
-    p.add_argument("--topic", action="append",
-                   help="A topic for the fact. Repeat the flag for more than one.")
+    p.add_argument(
+        "--topic", action="append", help="A topic for the fact. Repeat the flag for more than one."
+    )
     p.add_argument("--confidence", type=float)
     p.add_argument("--session", default="", help="The session this fact came from.")
     add_surface_flag(p)
@@ -7376,23 +7747,45 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("ingest", help="Post a transcript slice or a document for extraction.")
     add_repo_flag(p, reads_default=True)
-    p.add_argument("--session-id",
-                   help=("The session, sent as session_ref. --transcript, --memory-dir "
-                         "and a --file slice need it."))
+    p.add_argument(
+        "--session-id",
+        help=(
+            "The session, sent as session_ref. --transcript, --memory-dir "
+            "and a --file slice need it."
+        ),
+    )
     p.add_argument("--under-default", action="store_true", help=argparse.SUPPRESS)
     source = p.add_mutually_exclusive_group(required=True)
-    source.add_argument("--transcript",
-                        help="A Claude Code transcript. Posts what follows the server's cursor.")
-    source.add_argument("--sweep", metavar="DIR",
-                        help="Post each DIR/*.jsonl as --transcript does, its stem the session.")
-    source.add_argument("--memory-dir", metavar="DIR",
-                        help=("Claude Code's memory directory. Posts its project and "
-                              "feedback entries as claude-code-memory."))
-    source.add_argument("--file", help=("A prepared wire slice as a JSON list of messages, "
-                                        "posted as written and unfiltered, or with --kind "
-                                        "document the whole document."))
-    p.add_argument("--kind", choices=["session", "document"], default="session",
-                   help="What --file holds. A document is confirmed in the console.")
+    source.add_argument(
+        "--transcript", help="A Claude Code transcript. Posts what follows the server's cursor."
+    )
+    source.add_argument(
+        "--sweep",
+        metavar="DIR",
+        help="Post each DIR/*.jsonl as --transcript does, its stem the session.",
+    )
+    source.add_argument(
+        "--memory-dir",
+        metavar="DIR",
+        help=(
+            "Claude Code's memory directory. Posts its project and "
+            "feedback entries as claude-code-memory."
+        ),
+    )
+    source.add_argument(
+        "--file",
+        help=(
+            "A prepared wire slice as a JSON list of messages, "
+            "posted as written and unfiltered, or with --kind "
+            "document the whole document."
+        ),
+    )
+    p.add_argument(
+        "--kind",
+        choices=["session", "document"],
+        default="session",
+        help="What --file holds. A document is confirmed in the console.",
+    )
     add_surface_flag(p)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_ingest)
@@ -7408,12 +7801,17 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     add_repo_flag(p)
-    p.add_argument("--ref", default="", help="A published tag. Omit to read the repo's current basis.")
+    p.add_argument(
+        "--ref", default="", help="A published tag. Omit to read the repo's current basis."
+    )
     p.add_argument("--topic", default="")
     rendering = p.add_mutually_exclusive_group()
     rendering.add_argument("--format", choices=["claude-md"], default="claude-md")
-    rendering.add_argument("--json", action="store_true",
-                           help="Write the interchange document the console's import reads.")
+    rendering.add_argument(
+        "--json",
+        action="store_true",
+        help="Write the interchange document the console's import reads.",
+    )
     p.set_defaults(func=cmd_export)
 
     p = sub.add_parser(
@@ -7440,14 +7838,18 @@ def build_parser() -> argparse.ArgumentParser:
             "your branch and prints what the plugin will send."
         ),
     )
-    add_repo_flag(p, reads_default=True,
-                  note="With no repository named, `login` reads that default.")
+    add_repo_flag(
+        p, reads_default=True, note="With no repository named, `login` reads that default."
+    )
     p.set_defaults(func=cmd_login)
 
     p = sub.add_parser("resolve-repo", help=RESOLVE_HELP, description=RESOLVE_HELP)
     add_repo_flag(p, reads_default=True, note="Not with --session.")
-    p.add_argument("--session", metavar="ID",
-                   help="Run as session start for this session id. Replaces the session's record.")
+    p.add_argument(
+        "--session",
+        metavar="ID",
+        help="Run as session start for this session id. Replaces the session's record.",
+    )
     p.set_defaults(func=cmd_resolve_repo)
 
     p = sub.add_parser("whoami", help="Show what the token is.")
@@ -7469,9 +7871,11 @@ def use_utf8_streams() -> None:
 
     if sys.platform != "win32":
         return
-    for stream, options in ((sys.stdin, {"errors": "strict"}),
-                            (sys.stdout, {"errors": "replace", "newline": "\n"}),
-                            (sys.stderr, {"errors": "replace", "newline": "\n"})):
+    for stream, options in (
+        (sys.stdin, {"errors": "strict"}),
+        (sys.stdout, {"errors": "replace", "newline": "\n"}),
+        (sys.stderr, {"errors": "replace", "newline": "\n"}),
+    ):
         reconfigure = getattr(stream, "reconfigure", None)
         if reconfigure is not None:
             reconfigure(encoding="utf-8", **options)
@@ -7494,8 +7898,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except OSError as exc:
         # A raw `OSError`, such as a reset mid-answer, ends as a transport error.
-        failure = TransportError(f"Could not reach {safe_url(main_api_url())}: "
-                                 f"{exc.strerror or exc}")
+        failure = TransportError(
+            f"Could not reach {safe_url(main_api_url())}: {exc.strerror or exc}"
+        )
         print(f"semanticly: {failure}", file=sys.stderr)
         return failure.exit_code
     finally:

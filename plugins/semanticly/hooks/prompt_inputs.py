@@ -25,7 +25,17 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_OFF, EXIT_STOP, LOG_ROWS, Off, Stop, load_cli, locate, log_line, read_payload  # noqa: E402
+from hook_inputs import (
+    EXIT_OFF,
+    EXIT_STOP,
+    LOG_ROWS,
+    Off,
+    Stop,
+    load_cli,
+    locate,
+    log_line,
+    read_payload,
+)  # noqa: E402
 from session_repo import DEFAULT_BASES, ONLY_REPO, ONLY_REPO_ROW, session_repo  # noqa: E402
 
 # `utterance_too_long`'s ceiling, in code points. A longer prompt is queried
@@ -37,8 +47,10 @@ LEADING_TAG = re.compile(r"<([a-z][a-z0-9_-]{0,63})>")
 # `ac-hook-log-injected-only` and `ac-hook-log-injected-unclosed`. Neither
 # holds any of the prompt's text.
 INJECTED_ONLY = "the prompt held only text the app put there; nothing recalled"
-INJECTED_UNCLOSED = ("the prompt began with a block that never closes, so its text could not be "
-                     "told from yours; nothing recalled")
+INJECTED_UNCLOSED = (
+    "the prompt began with a block that never closes, so its text could not be "
+    "told from yours; nothing recalled"
+)
 
 
 def read_prompt(raw: str) -> tuple[str, str, str]:
@@ -114,8 +126,10 @@ def cut_query(prompt: str) -> tuple[str, str]:
 
     if len(prompt) <= MAX_QUERY_CHARS:
         return prompt, ""
-    return (prompt[:MAX_QUERY_CHARS],
-            f"the prompt was queried as its first {MAX_QUERY_CHARS} characters")
+    return (
+        prompt[:MAX_QUERY_CHARS],
+        f"the prompt was queried as its first {MAX_QUERY_CHARS} characters",
+    )
 
 
 def main(argv: list[str]) -> int:

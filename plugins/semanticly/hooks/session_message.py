@@ -61,8 +61,11 @@ SENTENCES = {
 REMINDER_WHY = ("no_default", "not_default", "signed_out", "old_server")
 ASKED_WHY = ("no_default", "not_default")
 DEFAULT_BASES = ("member_default", "org_default")
-RECEIPT_ORDER = (("awaiting_review", "awaiting"), ("waiting_on_quota", "quota"),
-                 ("open_proposals", "proposal"))
+RECEIPT_ORDER = (
+    ("awaiting_review", "awaiting"),
+    ("waiting_on_quota", "quota"),
+    ("open_proposals", "proposal"),
+)
 
 
 class Unreadable(Exception):
@@ -74,8 +77,9 @@ def say(key: str, ctx: dict, **more) -> str:
 
     repo = str(ctx.get("repo") or "")
     org, _, slug = repo.partition("/")
-    return SENTENCES[key].format(org=org, slug=slug, repo=repo,
-                                 phrase=str(ctx.get("phrase") or ""), **more)
+    return SENTENCES[key].format(
+        org=org, slug=slug, repo=repo, phrase=str(ctx.get("phrase") or ""), **more
+    )
 
 
 def receipt(writes: object) -> str:
@@ -149,30 +153,47 @@ def none_output(ctx: dict) -> dict:
     why = ctx.get("why")
     message = say("reminder", ctx) if why in REMINDER_WHY else say("lookup", ctx)
     context = say("12b", ctx) if why in ASKED_WHY else say("12c", ctx)
-    return {"systemMessage": message, "hookSpecificOutput": {
-        "hookEventName": "SessionStart", "additionalContext": context}}
+    return {
+        "systemMessage": message,
+        "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context},
+    }
 
 
 def default_output(ctx: dict, body: object) -> dict:
     provision = ctx.get("provision") if isinstance(ctx.get("provision"), dict) else {}
     status = provision.get("status")
     if status == "unannounced":
-        return {"systemMessage": say("unannounced", ctx), "hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": say("12d", ctx)}}
+        return {
+            "systemMessage": say("unannounced", ctx),
+            "hookSpecificOutput": {
+                "hookEventName": "SessionStart",
+                "additionalContext": say("12d", ctx),
+            },
+        }
     if status == "failed":
         refusal = provision.get("message")
         return with_message(
-            {"hookSpecificOutput": {"hookEventName": "SessionStart",
-                                    "additionalContext": say("context", ctx)}},
-            [say("variant 5", ctx), refusal if isinstance(refusal, str) else ""])
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": say("context", ctx),
+                }
+            },
+            [say("variant 5", ctx), refusal if isinstance(refusal, str) else ""],
+        )
 
     recall_on = ctx.get("prompt_recall") is not False
     capture_on = ctx.get("capture") is not False
     level = ctx.get("level")
     asked_read = isinstance(body, dict) and body.get("level") == "read"
-    uploads = (level in ("write", "admin") and not asked_read and capture_on
-               and not ctx.get("foreign") and status not in ("no_token", "signed_out")
-               and ctx.get("token_held") is True)
+    uploads = (
+        level in ("write", "admin")
+        and not asked_read
+        and capture_on
+        and not ctx.get("foreign")
+        and status not in ("no_token", "signed_out")
+        and ctx.get("token_held") is True
+    )
     if uploads:
         variant, upload_parts = ("variant 1" if recall_on else "variant 3"), [say("memory", ctx)]
     else:
@@ -191,8 +212,14 @@ def default_output(ctx: dict, body: object) -> dict:
     earlier_part = ""
     if uploads and isinstance(earlier, int) and earlier >= 1 and ctx.get("first_session"):
         earlier_part = say("sentence b" if status == "pending" else "sentence a", ctx, n=earlier)
-    parts = [say(variant, ctx), *upload_parts, cause,
-             say("pending", ctx) if status == "pending" else "", earlier_part, tail(ctx, body)]
+    parts = [
+        say(variant, ctx),
+        *upload_parts,
+        cause,
+        say("pending", ctx) if status == "pending" else "",
+        earlier_part,
+        tail(ctx, body),
+    ]
     return with_message(context_output(say("context", ctx), ctx, body), parts)
 
 

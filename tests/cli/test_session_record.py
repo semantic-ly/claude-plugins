@@ -69,8 +69,9 @@ class RecordReadTests(ResolveRepoTestCase):
             "no JSON": "{not json",
             "oversized": json.dumps({"repo": REPO}) + " " * 300000,
             "a malformed repository": json.dumps({**self.plant(), "repo": "acme/support!"}),
-            "no written_at": json.dumps({k: v for k, v in self.plant().items()
-                                         if k != "written_at"}),
+            "no written_at": json.dumps(
+                {k: v for k, v in self.plant().items() if k != "written_at"}
+            ),
             "a text written_at": json.dumps({**self.plant(), "written_at": "soon"}),
         }
         for name, text in bad.items():
@@ -98,8 +99,9 @@ class RecordReadTests(ResolveRepoTestCase):
         self.assertIsNone(self.read(), "a record written for another account")
         (self.home / "config.json").write_text("{not json", encoding="utf-8")
         self.assertIsNone(self.read(), "a config.json that does not parse")
-        self.plant(basis="file", level=None, provision=None, origin="acme/checkout",
-                   repo="acme/checkout")
+        self.plant(
+            basis="file", level=None, provision=None, origin="acme/checkout", repo="acme/checkout"
+        )
         self.assertIsNone(self.read(), "a file record counts as absent under it too")
 
     def test_a_record_older_than_7_days_counts_as_absent(self):
@@ -134,14 +136,25 @@ class RecordReadTests(ResolveRepoTestCase):
         self.announce(mount)
         old = 31 * DAY
         kept = {
-            "c125-file": {"basis": "file", "level": None, "provision": None, "repo": "acme/x",
-                          "origin": "acme/x"},
+            "c125-file": {
+                "basis": "file",
+                "level": None,
+                "provision": None,
+                "repo": "acme/x",
+                "origin": "acme/x",
+            },
             "c125-foreign": {"origin": "acme/other"},
         }
         gone = {
             "c125-same": {},
-            "c125-null": {"basis": "none", "level": None, "provision": None, "repo": None,
-                          "origin": None, "reason": "no_default"},
+            "c125-null": {
+                "basis": "none",
+                "level": None,
+                "provision": None,
+                "repo": None,
+                "origin": None,
+                "reason": "no_default",
+            },
         }
         for session, fields in {**kept, **gone}.items():
             self.plant(session, age=old, **fields)
@@ -182,8 +195,11 @@ class RecordWriteTests(ResolveRepoTestCase):
         record = self.record()
         self.assertEqual(record["provision"], "bound")
         self.assertGreater(record["written_at"], started)
-        self.assertEqual([c for c in calls if c.endswith(".repo.json")],
-                         [str(self.record_path())], "the file was written once")
+        self.assertEqual(
+            [c for c in calls if c.endswith(".repo.json")],
+            [str(self.record_path())],
+            "the file was written once",
+        )
 
     def test_the_origin_follows_its_four_rules(self):
         """Drives the start run over a file, an earlier record, an injected file and neither."""
@@ -204,7 +220,8 @@ class RecordWriteTests(ResolveRepoTestCase):
         with self.subTest(rule="the injected file"):
             self.record_path("c124-3", "injected.json").parent.mkdir(parents=True, exist_ok=True)
             self.record_path("c124-3", "injected.json").write_text(
-                json.dumps({"repo": "acme/docs"}), encoding="utf-8")
+                json.dumps({"repo": "acme/docs"}), encoding="utf-8"
+            )
             self.start("c124-3")
             self.assertEqual(self.record("c124-3")["origin"], "acme/docs")
         with self.subTest(rule="the default"):
@@ -230,6 +247,7 @@ class RecordWriteTests(ResolveRepoTestCase):
                     attempts.append(str(path))
                     raise PermissionError(13, "in use")
                 return real(path, *args, **kwargs)
+
             return wrapper
 
         def refuse_replace(source, target, *args, **kwargs):
@@ -237,13 +255,14 @@ class RecordWriteTests(ResolveRepoTestCase):
                 raise PermissionError(13, "in use")
             return real_replace(source, target, *args, **kwargs)
 
-        with mock.patch.object(os, "unlink", refuse(real_unlink)), \
-                mock.patch.object(os, "remove", refuse(real_remove)):
+        with (
+            mock.patch.object(os, "unlink", refuse(real_unlink)),
+            mock.patch.object(os, "remove", refuse(real_remove)),
+        ):
             line, err = self.start()
         self.assertEqual(len(attempts), 3, "the delete is tried three times")
         self.assertEqual(len(self.said(err)), 1, err)
-        self.assertEqual(line["provision"], {"branch": None, "message": ROW_23,
-                                             "status": "failed"})
+        self.assertEqual(line["provision"], {"branch": None, "message": ROW_23, "status": "failed"})
         self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
         self.assertEqual(self.tool_names(mount), ["list_repos"])
         marker = self.record_path(kind="repo.block")
@@ -251,9 +270,11 @@ class RecordWriteTests(ResolveRepoTestCase):
         self.assertEqual(self.record()["provision"], "failed")
 
         stayed = self.record_path().read_bytes()
-        with mock.patch.object(os, "unlink", refuse(real_unlink)), \
-                mock.patch.object(os, "remove", refuse(real_remove)), \
-                mock.patch.object(os, "replace", refuse_replace):
+        with (
+            mock.patch.object(os, "unlink", refuse(real_unlink)),
+            mock.patch.object(os, "remove", refuse(real_remove)),
+            mock.patch.object(os, "replace", refuse_replace),
+        ):
             self.start()
         self.assertEqual(self.record_path().read_bytes(), stayed, "the earlier record stays")
         self.assertIsNone(cli.read_session_repo(self.SESSION), "the marker silences it")
@@ -280,9 +301,13 @@ class RecordWriteTests(ResolveRepoTestCase):
 
         self.assertFalse(self.record_path().exists(), "neither the old record nor a new one")
         self.assertFalse(self.record_path(kind="repo.block").exists(), "the delete worked")
-        self.assertEqual(self.said(err), [
-            "semanticly: could not write this session's record (in use), so the session "
-            "sends nothing until its next session start."])
+        self.assertEqual(
+            self.said(err),
+            [
+                "semanticly: could not write this session's record (in use), so the session "
+                "sends nothing until its next session start."
+            ],
+        )
         self.assertEqual(line["provision"]["status"], "bound")
         self.assertNotIn(ROW_23, json.dumps(line))
         self.assertIsNone(cli.read_session_repo(self.SESSION))
@@ -330,9 +355,18 @@ class CapRuleTests(CliTestCase):
     def test_a_cap_variable_can_only_lower_its_built_in_value(self):
         """Drives `env_cap_seconds`, the rule the start run's deadline reads."""
 
-        for value, expected in (("3", 3.0), ("0.1", 0.1), ("15", 15.0), ("20", 15),
-                                ("0.05", 15), ("nan", 15), ("inf", 15), ("-inf", 15),
-                                ("soon", 15), ("", 15)):
+        for value, expected in (
+            ("3", 3.0),
+            ("0.1", 0.1),
+            ("15", 15.0),
+            ("20", 15),
+            ("0.05", 15),
+            ("nan", 15),
+            ("inf", 15),
+            ("-inf", 15),
+            ("soon", 15),
+            ("", 15),
+        ):
             with self.subTest(value=value):
                 os.environ["SEMANTICLY_TEST_CAP"] = value
                 self.addCleanup(os.environ.pop, "SEMANTICLY_TEST_CAP", None)

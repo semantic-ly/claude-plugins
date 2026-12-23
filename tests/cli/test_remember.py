@@ -33,8 +33,16 @@ REPO = "acme/support"
 REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 UNSCOPED_SECRET = "slt_unscoped_00112233445566778899aabbccdd"
 WRITTEN = {"written": [{"id": "F-9", "sha": "f9f9f9"}], "branch": "agent/claude-code/ci"}
-NOT_ALLOWED = ("supersedes", "supports", "contradicts", "term", "aliases", "rationale",
-               "external_id", "external_ids")
+NOT_ALLOWED = (
+    "supersedes",
+    "supports",
+    "contradicts",
+    "term",
+    "aliases",
+    "rationale",
+    "external_id",
+    "external_ids",
+)
 
 
 class RememberTestCase(McpTestCase):
@@ -48,8 +56,11 @@ class RememberTestCase(McpTestCase):
         return self.run_cli(["remember", "--repo", REPO, *flags], stdin=stdin)
 
     def calls(self) -> list[dict]:
-        return [r["body"]["params"] for r in self.fake.requests
-                if r["method"] == "POST" and r["body"].get("method") == "tools/call"]
+        return [
+            r["body"]["params"]
+            for r in self.fake.requests
+            if r["method"] == "POST" and r["body"].get("method") == "tools/call"
+        ]
 
     def sent(self) -> dict:
         calls = self.calls()
@@ -61,18 +72,26 @@ class RememberArgumentTests(RememberTestCase):
     def test_remember_sends_topics_session_ref_and_no_unstated_confidence(self):
         """Drives `cmd_remember` → `remember_arguments` → `mcp_call`, with and without flags."""
 
-        code, out, err = self.remember("--topic", "billing", "--topic", "refunds",
-                                       "--session", "s1", "Refunds are 30 days.")
+        code, out, err = self.remember(
+            "--topic", "billing", "--topic", "refunds", "--session", "s1", "Refunds are 30 days."
+        )
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sent(), {
-            "repo": REPO, "facts": [{"body": "Refunds are 30 days."}],
-            "topics": ["billing", "refunds"], "session_ref": "s1"})
+        self.assertEqual(
+            self.sent(),
+            {
+                "repo": REPO,
+                "facts": [{"body": "Refunds are 30 days."}],
+                "topics": ["billing", "refunds"],
+                "session_ref": "s1",
+            },
+        )
         self.assertIn("F-9 fact:f9f9f9", out)
 
         code, _, err = self.remember("--confidence", "0.7", "Refunds.")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sent(), {
-            "repo": REPO, "facts": [{"body": "Refunds."}], "confidence": 0.7})
+        self.assertEqual(
+            self.sent(), {"repo": REPO, "facts": [{"body": "Refunds."}], "confidence": 0.7}
+        )
 
         code, _, err = self.remember("Plain.")
         self.assertEqual(code, 0, err)
@@ -83,8 +102,7 @@ class RememberArgumentTests(RememberTestCase):
     def test_remember_sends_one_statement_object(self):
         """Drives `remember_arguments`' `facts`, over arguments and stdin."""
 
-        for stdin, words in (("", ["Refunds", "are", "30", "days."]),
-                             ("  From stdin.  \n", [])):
+        for stdin, words in (("", ["Refunds", "are", "30", "days."]), ("  From stdin.  \n", [])):
             with self.subTest(stdin=stdin):
                 code, _, err = self.remember(*words, stdin=stdin)
                 self.assertEqual(code, 0, err)
@@ -135,8 +153,7 @@ class RememberTokenTests(RememberTestCase):
         cli_module.keychain_set(REPO, REPO_SECRET, origin=self.fake.url)
         code, _, err = self.remember("A fact.")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.fake.requests[0]["headers"]["authorization"],
-                         f"Bearer {REPO_SECRET}")
+        self.assertEqual(self.fake.requests[0]["headers"]["authorization"], f"Bearer {REPO_SECRET}")
 
 
 class RememberSurfaceTests(RememberTestCase):
@@ -154,16 +171,21 @@ class RememberSurfaceTests(RememberTestCase):
         self.assertEqual(self.client_name(), "cowork")
 
 
-PENDING = ("This connection's branch in `acme/support` is still being created, so nothing "
-           "was written. Send the same call again after `retry_after_seconds`.")
+PENDING = (
+    "This connection's branch in `acme/support` is still being created, so nothing "
+    "was written. Send the same call again after `retry_after_seconds`."
+)
 RECORDED = "Recorded 1 fact on agents/dana in acme/support."
 
 
 def pending(seconds: object = 1, *, inside: bool = False) -> dict:
     """A `branch_pending` refusal, with the interval beside `error` or inside it."""
 
-    where = {"inside": {"retry_after_seconds": seconds}} if inside else {
-        "beside": {"retry_after_seconds": seconds}}
+    where = (
+        {"inside": {"retry_after_seconds": seconds}}
+        if inside
+        else {"beside": {"retry_after_seconds": seconds}}
+    )
     return fakes.refusal("branch_pending", PENDING, **where)
 
 
@@ -174,8 +196,10 @@ class ResendTests(RememberTestCase):
         self.fake.script["remember"] = list(entries)
 
     def resend_note(self, seconds: object) -> str:
-        return (f"semanticly: the branch on {REPO} is still being created, so the same call "
-                f"goes again in {seconds} seconds.\n")
+        return (
+            f"semanticly: the branch on {REPO} is still being created, so the same call "
+            f"goes again in {seconds} seconds.\n"
+        )
 
     def test_branch_pending_is_sent_again_after_the_servers_interval(self):
         """Drives `cmd_remember`'s resend over a `branch_pending` that clears on the second call."""
@@ -251,8 +275,10 @@ class ResendTests(RememberTestCase):
         """Drives the wall-clock deadline, which counts the time the calls themselves take."""
 
         self.answers(pending(0.001))
-        with unittest.mock.patch.object(cli, "REMEMBER_RESEND_DEADLINE", 0.0), \
-                unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.05):
+        with (
+            unittest.mock.patch.object(cli, "REMEMBER_RESEND_DEADLINE", 0.0),
+            unittest.mock.patch.object(cli, "REMEMBER_RESEND_TOTAL", 0.05),
+        ):
             code, out, err = self.remember("A fact.")
         self.assertEqual((code, out), (cli.EXIT_API, ""))
         self.assertEqual(err, f"semanticly: branch_pending — {PENDING}\n")
@@ -309,8 +335,9 @@ class RememberMintTests(CaptureMintTestCase):
         self.shim.refuse_store()
         code, out, err = self.remember()
         self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
-        self.assertEqual(self.said(err), [
-            f"semanticly: {contract.MINT_NOT_STORED_REMEMBER.format(repo=REPO)}"])
+        self.assertEqual(
+            self.said(err), [f"semanticly: {contract.MINT_NOT_STORED_REMEMBER.format(repo=REPO)}"]
+        )
         self.assertEqual(self.sequence(mount), ["mint"])
         self.assertTrue(self.stop_path().exists(), "the refused store left no mint stop")
         self.assertIn(self.account(mount), self.stop_path().read_text(encoding="utf-8"))
@@ -319,14 +346,19 @@ class RememberMintTests(CaptureMintTestCase):
         """Drives `cmd_remember` → `capture_token` with `MINT_DEADLINE` lowered and a stalled mint."""
 
         with mint_deadline(2.0):
-            mount = self.start({MINT: [fakes.stalled(mint_answer()), mint_answer()],
-                                "remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)})
+            mount = self.start(
+                {
+                    MINT: [fakes.stalled(mint_answer()), mint_answer()],
+                    "remember": fakes.tool_result("F-9 fact:f9f9f9", WRITTEN),
+                }
+            )
             started = time.monotonic()
             code, out, err = self.remember()
             self.assertLess(time.monotonic() - started, 5, "the deadline did not end the run")
         self.assertEqual((code, out), (cli.EXIT_USAGE, ""))
-        self.assertEqual(self.said(err), [
-            f"semanticly: {contract.MINT_LATE_REMEMBER.format(repo=REPO)}"])
+        self.assertEqual(
+            self.said(err), [f"semanticly: {contract.MINT_LATE_REMEMBER.format(repo=REPO)}"]
+        )
         self.assertFalse(self.stop_path().exists(), "a late mint wrote a stop")
         self.assertIsNone(self.held(mount))
         self.assertNotIn("remember", self.sequence(mount))
@@ -345,8 +377,14 @@ class RememberMintTests(CaptureMintTestCase):
     def test_a_fact_refused_as_expired_deletes_the_token_mints_once_and_is_written_again(self):
         """C-191. Drives the expiry arm on `send_remember`, with `EXPIRED_TOKEN_CODES` patched."""
 
-        mount = self.start({"remember": [fakes.http_answer(401, EXPIRED),
-                                         fakes.tool_result("F-9 fact:f9f9f9", WRITTEN)]})
+        mount = self.start(
+            {
+                "remember": [
+                    fakes.http_answer(401, EXPIRED),
+                    fakes.tool_result("F-9 fact:f9f9f9", WRITTEN),
+                ]
+            }
+        )
         self.hold(mount, OLD_SECRET)
         with expiry_codes(EXPIRED_CODE):
             code, out, err = self.remember()
@@ -354,10 +392,12 @@ class RememberMintTests(CaptureMintTestCase):
         self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)])
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
         self.assertEqual(self.sequence(mount), ["remember", "mint", "remember"])
-        self.assertEqual(self.bearers(mount, "remember"),
-                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
-        refused, resent = (c["arguments"] for c in self.tool_calls(mount)
-                           if c["name"] == "remember")
+        self.assertEqual(
+            self.bearers(mount, "remember"), [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"]
+        )
+        refused, resent = (
+            c["arguments"] for c in self.tool_calls(mount) if c["name"] == "remember"
+        )
         self.assertEqual(resent, refused, "the same fact was not sent again")
         self.assertEqual(self.held(mount), REPO_SECRET)
 
@@ -371,7 +411,9 @@ class RememberMintTests(CaptureMintTestCase):
         self.assertEqual((code, out), (cli.EXIT_API, ""))
         said = self.said(err)
         self.assertEqual(len(said), 3, err)
-        self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
+        self.assertEqual(
+            said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired."
+        )
         self.assertEqual(said[1], TOKEN_REPLACED_LINE.format(repo=REPO))
         self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.mints(mount)), 1)
@@ -382,7 +424,9 @@ class RememberMintTests(CaptureMintTestCase):
 class RememberRefusalRoadTests(ExpiryRoadTestCase):
     """`remember` against a mount that refuses its token, on the roads of §5.2's table of places."""
 
-    def test_inside_the_floor_a_remember_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(self):
+    def test_inside_the_floor_a_remember_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(
+        self,
+    ):
         """G-b. Drives the arm's floor check under a file and under an announced default."""
 
         self.check_floor("remember")
@@ -397,7 +441,9 @@ class RememberRefusalRoadTests(ExpiryRoadTestCase):
 
         self.check_env_refusal("remember")
 
-    def test_a_remember_refused_expired_under_a_file_that_names_the_default_replaces_its_token(self):
+    def test_a_remember_refused_expired_under_a_file_that_names_the_default_replaces_its_token(
+        self,
+    ):
         """F-l (a). Drives `remember` under each default basis, with one mint and no read before it."""
 
         self.check_replaced("remember")
@@ -442,7 +488,8 @@ class RememberReaderHoldTests(RememberTestCase):
 
     def recall_answers(self, level: str) -> None:
         self.fake.script["recall"] = fakes.tool_result(
-            "", {"lines": [], "text": "", "level": level})
+            "", {"lines": [], "text": "", "level": level}
+        )
         code, _, err = self.run_cli(["recall", "--session", "s1", "--standing"])
         self.assertEqual(code, 0, err)
 
@@ -475,7 +522,8 @@ class RememberReaderHoldTests(RememberTestCase):
         """Drives the per-repository key."""
 
         self.fake.script["recall"] = fakes.tool_result(
-            "", {"lines": [], "text": "", "level": "read"})
+            "", {"lines": [], "text": "", "level": "read"}
+        )
         code, _, err = self.run_cli(["recall", "--repo", "acme/docs", "q"])
         self.assertEqual(code, 0, err)
         code, _, err = self.run_cli(["remember", "A fact."])

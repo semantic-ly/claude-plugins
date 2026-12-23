@@ -35,8 +35,13 @@ NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
 
 
 def record(uuid: str, kind: str, content: str) -> dict:
-    return {"uuid": uuid, "type": kind, "sessionId": "x", "cwd": "/Users/someone",
-            "message": {"role": kind, "content": content}}
+    return {
+        "uuid": uuid,
+        "type": kind,
+        "sessionId": "x",
+        "cwd": "/Users/someone",
+        "message": {"role": kind, "content": content},
+    }
 
 
 class SweepTestCase(SessionStartTestCase):
@@ -46,8 +51,10 @@ class SweepTestCase(SessionStartTestCase):
         super().setUp()
         self.transcripts = self.home / "transcripts"
         self.transcripts.mkdir()
-        self.mount.script["ingest"] = [fakes.tool_result("cursor", {"cursor": None}),
-                                       fakes.tool_result("Accepted.", ACCEPTED)]
+        self.mount.script["ingest"] = [
+            fakes.tool_result("cursor", {"cursor": None}),
+            fakes.tool_result("Accepted.", ACCEPTED),
+        ]
 
     def session_file(self, session: str, *records: dict) -> Path:
         path = self.transcripts / f"{session}.jsonl"
@@ -55,10 +62,15 @@ class SweepTestCase(SessionStartTestCase):
         return path
 
     def payload(self) -> str:
-        return json.dumps({
-            "session_id": "live", "transcript_path": str(self.transcripts / "live.jsonl"),
-            "cwd": str(self.project), "hook_event_name": "SessionStart", "source": "startup",
-        })
+        return json.dumps(
+            {
+                "session_id": "live",
+                "transcript_path": str(self.transcripts / "live.jsonl"),
+                "cwd": str(self.project),
+                "hook_event_name": "SessionStart",
+                "source": "startup",
+            }
+        )
 
     def run_sweep(self, **env) -> subprocess.CompletedProcess:
         return self.run_hook(SWEEP, **env)
@@ -89,8 +101,9 @@ class Sweep(SweepTestCase):
         self.store_token()
         self.session_file("older", record("a1", "user", "one"))
         self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
-        result = self.run_hook(self.plugin_root / "hooks" / "sweep.sh",
-                               CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
+        result = self.run_hook(
+            self.plugin_root / "hooks" / "sweep.sh", CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR
+        )
         self.assertEqual((result.stdout, result.stderr), ("", ""))
         self.assertEqual(self.mount.requests, [])
 
@@ -122,8 +135,10 @@ class BranchPendingSweep(SweepTestCase):
         self.store_token()
         self.session_file("sa", record("a1", "user", "one"))
         self.session_file("sb", record("b1", "user", "two"))
-        pending = ("This connection's branch in `acme/support` is still being created, so "
-                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+        pending = (
+            "This connection's branch in `acme/support` is still being created, so "
+            "nothing was written. Send the same call again after `retry_after_seconds`."
+        )
         state = {"refuse": True, "posts": [], "reads": []}
 
         def ingest(arguments):
@@ -157,8 +172,8 @@ class SweepExitsZero(SweepTestCase):
         self.store_token()
         self.session_file("older", record("a1", "user", "one"))
         self.mount.script["ingest"] = fakes.tool_result(
-            "no", {"error": {"code": "insufficient_level", "message": "Read only."}},
-            is_error=True)
+            "no", {"error": {"code": "insufficient_level", "message": "Read only."}}, is_error=True
+        )
         result = self.run_sweep()
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("semanticly[sweep]:", result.stderr)
@@ -176,8 +191,14 @@ class SweepExitsZero(SweepTestCase):
         self.bind()
         self.store_token()
         result = subprocess.run(
-            [str(SWEEP)], input="not json", env=self.env(), cwd=str(self.home),
-            capture_output=True, text=True, timeout=60)
+            [str(SWEEP)],
+            input="not json",
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("transcript", result.stderr)
@@ -209,19 +230,28 @@ class CaptureMint(SweepTestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(len(mints(self.mount)), 1, "the sweep minted no token")
         self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"] * 2)
-        self.assertEqual(self.keychain.entries().get(
-            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))), CAPTURE_TOKEN)
+        self.assertEqual(
+            self.keychain.entries().get(
+                (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))
+            ),
+            CAPTURE_TOKEN,
+        )
 
         self.mount.script["recall"] = fakes.tool_result("", context([], level="write"))
         recorded = subprocess.run(
             [str(CLI_PATH), "recall", "--repo", REPO, "--session", "live", "--standing"],
-            env=self.env(), cwd=str(self.home), capture_output=True, text=True, timeout=60)
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(recorded.returncode, 0, recorded.stderr)
         memory = self.transcripts / "memory"
         memory.mkdir()
         (memory / "release.md").write_text(
-            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n",
-            encoding="utf-8")
+            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n", encoding="utf-8"
+        )
         self.mount.requests.clear()
         self.mount.script["ingest"] = fakes.tool_result("Accepted.", ACCEPTED)
         self.run_hook(PLUGIN / "hooks" / "memory.sh")
@@ -241,7 +271,8 @@ class FallbackLog(SweepTestCase):
         log = self.home / "rm.log"
         (directory / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
         (directory / "rm").write_text(
-            f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n', encoding="utf-8")
+            f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n', encoding="utf-8"
+        )
         for name in ("mktemp", "rm"):
             (directory / name).chmod(0o755)
         return directory, log
@@ -275,12 +306,20 @@ class EmptyNoBranchMessage(SweepTestCase):
         self.bind()
         self.store_token()
         self.mount.script["recall"] = fakes.tool_result(
-            "no_branch", {"error": {"code": "no_branch"}}, is_error=True)
+            "no_branch", {"error": {"code": "no_branch"}}, is_error=True
+        )
         result = self.run_hook(SESSION_START)
         self.assertNotIn('"systemMessage"', result.stdout)
         self.assertNotEqual(result.stdout, "", "the context is row 12a alone, not nothing")
-        self.assertEqual(json.loads(result.stdout), {"hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": fill(SENTENCE_12A, "acme/support")}})
+        self.assertEqual(
+            json.loads(result.stdout),
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": fill(SENTENCE_12A, "acme/support"),
+                }
+            },
+        )
 
 
 if __name__ == "__main__":

@@ -22,10 +22,10 @@ from test_semanticly import CLI_PATH, CliTestCase, cli
 UNSCOPED_SECRET = "slt_unscoped_00112233445566778899aabbccdd"
 REPO_SECRET = "slt_repo_fedcba9876543210fedcba98765432"
 ACCEPT = "application/json, text/event-stream"
-INVALID_TOKEN = {"error": {"code": "invalid_token",
-                           "message": "That token is unknown, expired, or revoked."}}
-EXPIRED_TOKEN = {"error": {"code": contract.TOKEN_EXPIRED,
-                           "message": "The token has expired."}}
+INVALID_TOKEN = {
+    "error": {"code": "invalid_token", "message": "That token is unknown, expired, or revoked."}
+}
+EXPIRED_TOKEN = {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
 LOGIN_REMEDY = "Run `semanticly login`."
 MESSAGE = "The token has expired. See https://console.semantic.ly/tokens."
 REPO = "acme/support"
@@ -35,6 +35,7 @@ def plan():
     """`test_ingest`, which holds the plan's new strings. It imports this module, so it loads late."""
 
     import test_ingest
+
     return test_ingest
 
 
@@ -44,17 +45,20 @@ class McpTestCase(CliTestCase):
         self.addCleanup(mount.close)
         return mount
 
-    def call(self, mount, tool="list_repos", arguments=None, repo=None,
-             surface="claude-code"):
+    def call(self, mount, tool="list_repos", arguments=None, repo=None, surface="claude-code"):
         """`mcp_call` against `mount`, with the token from SEMANTICLY_TOKEN."""
 
         os.environ.setdefault("SEMANTICLY_TOKEN", "slt_test")
         return cli.mcp_call(cli.Config(mount.url), repo, tool, arguments or {}, surface)
 
     def run_process(self, argv) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(CLI_PATH), *argv],
-                              env=dict(os.environ), capture_output=True,
-                              text=True, timeout=30)
+        return subprocess.run(
+            [sys.executable, str(CLI_PATH), *argv],
+            env=dict(os.environ),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
 
 
 # --- one invocation ---------------------------------------------------------
@@ -64,12 +68,14 @@ class SequenceTests(McpTestCase):
     def test_one_call_is_initialize_initialized_call_then_delete(self):
         """Drives `mcp_call` → `McpClient.open`, `tools_call` and `close`."""
 
-        mount = self.mount({"list_repos": fakes.tool_result(
-            "acme/support", {"repos": [{"repo": "acme/support"}]})})
+        mount = self.mount(
+            {"list_repos": fakes.tool_result("acme/support", {"repos": [{"repo": "acme/support"}]})}
+        )
         text, structured = self.call(mount, surface="claude-code-memory")
 
-        self.assertEqual(mount.rpc_methods(), [
-            "initialize", "notifications/initialized", "tools/call", "DELETE"])
+        self.assertEqual(
+            mount.rpc_methods(), ["initialize", "notifications/initialized", "tools/call", "DELETE"]
+        )
         self.assertEqual({r["path"] for r in mount.requests}, {"/mcp"})
         for request in mount.requests:
             self.assertEqual(request["headers"]["authorization"], "Bearer slt_test")
@@ -85,12 +91,15 @@ class SequenceTests(McpTestCase):
 
         params = first["body"]["params"]
         self.assertEqual(params["protocolVersion"], "2025-06-18")
-        self.assertEqual(params["clientInfo"],
-                         {"name": "claude-code-memory", "version": cli.VERSION})
-        self.assertEqual(mount.requests[2]["body"]["params"],
-                         {"name": "list_repos", "arguments": {}})
-        self.assertEqual((text, structured),
-                         ("acme/support", {"repos": [{"repo": "acme/support"}]}))
+        self.assertEqual(
+            params["clientInfo"], {"name": "claude-code-memory", "version": cli.VERSION}
+        )
+        self.assertEqual(
+            mount.requests[2]["body"]["params"], {"name": "list_repos", "arguments": {}}
+        )
+        self.assertEqual(
+            (text, structured), ("acme/support", {"repos": [{"repo": "acme/support"}]})
+        )
 
     def test_the_arguments_are_sent_as_the_caller_built_them(self):
         """Drives `mcp_call`'s arguments into `tools/call` unchanged.
@@ -112,8 +121,9 @@ class SequenceTests(McpTestCase):
 
         mount = self.mount({"list_repos": fakes.tool_result("", {"repos": []})})
         self.call(mount, tool="list_repos", arguments={}, repo="acme/support")
-        self.assertEqual(mount.requests[2]["body"]["params"],
-                         {"name": "list_repos", "arguments": {}})
+        self.assertEqual(
+            mount.requests[2]["body"]["params"], {"name": "list_repos", "arguments": {}}
+        )
 
     def test_the_protocol_header_follows_the_negotiated_version(self):
         """Drives `McpClient.open`'s read of `initialize`'s `protocolVersion`.
@@ -123,8 +133,8 @@ class SequenceTests(McpTestCase):
         """
 
         mount = fakes.FakeMount(
-            {"list_repos": fakes.tool_result("", {"repos": []})},
-            protocol_version="2025-03-26")
+            {"list_repos": fakes.tool_result("", {"repos": []})}, protocol_version="2025-03-26"
+        )
         self.addCleanup(mount.close)
         self.call(mount)
         first, *rest = mount.requests
@@ -140,13 +150,20 @@ class SequenceTests(McpTestCase):
         """
 
         decoys = [
-            {"jsonrpc": "2.0", "method": "notifications/progress",
-             "params": {"progressToken": 1, "progress": 0.5}},
-            {"jsonrpc": "2.0", "id": 99,
-             "result": {"content": [{"type": "text", "text": "not yours"}]}},
+            {
+                "jsonrpc": "2.0",
+                "method": "notifications/progress",
+                "params": {"progressToken": 1, "progress": 0.5},
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 99,
+                "result": {"content": [{"type": "text", "text": "not yours"}]},
+            },
         ]
-        mount = self.mount({"list_repos": fakes.tool_result(
-            "yours", {"repos": []}, sse=True, before=decoys)})
+        mount = self.mount(
+            {"list_repos": fakes.tool_result("yours", {"repos": []}, sse=True, before=decoys)}
+        )
         text, structured = self.call(mount)
         self.assertEqual((text, structured), ("yours", {"repos": []}))
         self.assertEqual(mount.rpc_methods()[-1], "DELETE")
@@ -167,8 +184,13 @@ class RefusalTests(McpTestCase):
             with self.subTest(status=status):
                 target = self.mount()
                 netloc = urllib.parse.urlsplit(target.url).netloc
-                mount = self.mount({"initialize": fakes.http_answer(
-                    status, None, {"Location": f"http://bob:hunter2@{netloc}/mcp"})})
+                mount = self.mount(
+                    {
+                        "initialize": fakes.http_answer(
+                            status, None, {"Location": f"http://bob:hunter2@{netloc}/mcp"}
+                        )
+                    }
+                )
 
                 with self.assertRaises(cli.CliError) as caught:
                     self.call(mount)
@@ -186,17 +208,29 @@ class RefusalTests(McpTestCase):
     def test_an_is_error_result_exits_1_with_the_servers_sentence(self):
         """Drives `tools_call`'s `isError` arm into `ApiError`, and `close` after it."""
 
-        envelope = {"error": {"code": "insufficient_level",
-                              "message": "You hold read on acme/support; this needs write."}}
-        mount = self.mount({"remember": fakes.tool_result(
-            "insufficient_level: You hold read on acme/support; this needs write.",
-            envelope, is_error=True)})
+        envelope = {
+            "error": {
+                "code": "insufficient_level",
+                "message": "You hold read on acme/support; this needs write.",
+            }
+        }
+        mount = self.mount(
+            {
+                "remember": fakes.tool_result(
+                    "insufficient_level: You hold read on acme/support; this needs write.",
+                    envelope,
+                    is_error=True,
+                )
+            }
+        )
 
         with self.assertRaises(cli.ApiError) as caught:
             self.call(mount, tool="remember", repo="acme/support")
         self.assertEqual(caught.exception.exit_code, cli.EXIT_API)
-        self.assertEqual(str(caught.exception),
-                         "insufficient_level — You hold read on acme/support; this needs write.")
+        self.assertEqual(
+            str(caught.exception),
+            "insufficient_level — You hold read on acme/support; this needs write.",
+        )
         self.assertEqual(caught.exception.payload, envelope)
         self.assertEqual(mount.rpc_methods()[-1], "DELETE", "the session closes on a refusal")
 
@@ -209,10 +243,12 @@ class RefusalTests(McpTestCase):
         The remedy under the sign-in token is C-250's.
         """
 
-        mount = self.mount({
-            "initialize": fakes.http_answer(401, INVALID_TOKEN),
-            "GET /v1/whoami": fakes.http_answer(401, INVALID_TOKEN),
-        })
+        mount = self.mount(
+            {
+                "initialize": fakes.http_answer(401, INVALID_TOKEN),
+                "GET /v1/whoami": fakes.http_answer(401, INVALID_TOKEN),
+            }
+        )
         with self.assertRaises(cli.ApiError) as caught:
             self.call(mount)
         self.assertEqual(caught.exception.exit_code, cli.EXIT_API)
@@ -230,7 +266,6 @@ class RefusalTests(McpTestCase):
         self.assertNotIn("semanticly login", err)
         self.assertNotIn("slt_test", err)
 
-
     def test_an_expired_sign_in_token_names_login(self):
         """C-250. Drives the opener's 401 arm from `initialize` and from `/v1/whoami`.
 
@@ -238,10 +273,12 @@ class RefusalTests(McpTestCase):
         applies. The refusal names `login` and nothing is deleted or minted.
         """
 
-        mount = self.mount({
-            "initialize": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
-            "GET /v1/whoami": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
-        })
+        mount = self.mount(
+            {
+                "initialize": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
+                "GET /v1/whoami": fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED_TOKEN),
+            }
+        )
         os.environ["SEMANTICLY_API_URL"] = mount.url
         os.environ.pop("SEMANTICLY_TOKEN", None)
         shim = self.install_keychain()
@@ -258,8 +295,11 @@ class RefusalTests(McpTestCase):
                 self.assertIn(LOGIN_REMEDY, err)
                 self.assertNotIn(UNSCOPED_SECRET, err)
                 self.assertEqual(shim.deletes(), [], "the sign-in token was deleted")
-                self.assertEqual([r for r in mount.requests if r["path"] == "/mcp/cli-token"], [],
-                                 "a mint was sent")
+                self.assertEqual(
+                    [r for r in mount.requests if r["path"] == "/mcp/cli-token"],
+                    [],
+                    "a mint was sent",
+                )
                 self.assertEqual(shim.entries()[("semanticly", f"{netloc}:*")], UNSCOPED_SECRET)
 
 
@@ -276,8 +316,9 @@ class RemedyMatrixTests(McpTestCase):
         os.environ.pop("SEMANTICLY_TOKEN", None)
 
     def refusing(self, code: str) -> fakes.FakeMount:
-        mount = self.mount({"initialize": fakes.http_answer(
-            401, {"error": {"code": code, "message": MESSAGE}})})
+        mount = self.mount(
+            {"initialize": fakes.http_answer(401, {"error": {"code": code, "message": MESSAGE}})}
+        )
         os.environ["SEMANTICLY_API_URL"] = mount.url
         return mount
 
@@ -298,8 +339,9 @@ class RemedyMatrixTests(McpTestCase):
                 cli.keychain_set("*", UNSCOPED_SECRET, origin=mount.url)
                 status, out, err = self.run_cli(["recall", "refunds"])
                 self.assertEqual((status, out), (cli.EXIT_API, ""), err)
-                self.assertEqual(self.refused_line(err, code),
-                                 f"{self.refusal(code)} {LOGIN_REMEDY}")
+                self.assertEqual(
+                    self.refused_line(err, code), f"{self.refusal(code)} {LOGIN_REMEDY}"
+                )
 
     def test_under_the_repository_token_invalid_token_ends_with_the_remedy(self):
         """Row 28. Drives a revoked repository token under a file. Nothing is replaced."""
@@ -310,8 +352,10 @@ class RemedyMatrixTests(McpTestCase):
         (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
         status, out, err = self.run_cli(["recall", "refunds"])
         self.assertEqual((status, out), (cli.EXIT_API, ""), err)
-        self.assertEqual(self.refused_line(err, "invalid_token"),
-                         f"{self.refusal('invalid_token')} {LOGIN_REMEDY}")
+        self.assertEqual(
+            self.refused_line(err, "invalid_token"),
+            f"{self.refusal('invalid_token')} {LOGIN_REMEDY}",
+        )
         self.assertEqual(self.shim.deletes(), [])
 
     def test_under_the_repository_token_token_expired_inside_the_floor_names_no_login(self):
@@ -327,7 +371,8 @@ class RemedyMatrixTests(McpTestCase):
         (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
         account = cli.keychain_account(REPO, mount.url)
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8"
+        )
         status, out, err = self.run_cli(["recall", "refunds"])
         self.assertEqual((status, out), (cli.EXIT_API, ""), err)
         self.assertNotIn("semanticly login", err)
@@ -343,8 +388,10 @@ class RemedyMatrixTests(McpTestCase):
         cli.keychain_set(REPO, REPO_SECRET, origin=mount.url)
         status, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
         self.assertEqual((status, out), (cli.EXIT_API, ""), err)
-        self.assertEqual(self.refused_line(err, "token_expired"),
-                         f"{self.refusal('token_expired')} {LOGIN_REMEDY}")
+        self.assertEqual(
+            self.refused_line(err, "token_expired"),
+            f"{self.refusal('token_expired')} {LOGIN_REMEDY}",
+        )
         self.assertEqual(self.shim.deletes(), [])
 
     def test_under_semanticly_token_both_codes_end_on_the_sentence_for_the_variable(self):
@@ -357,8 +404,9 @@ class RemedyMatrixTests(McpTestCase):
                 self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
                 status, out, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
                 self.assertEqual((status, out), (cli.EXIT_API, ""), err)
-                self.assertEqual(self.refused_line(err, code),
-                                 f"{self.refusal(code)} {plan().ENV_TOKEN_REFUSED}")
+                self.assertEqual(
+                    self.refused_line(err, code), f"{self.refusal(code)} {plan().ENV_TOKEN_REFUSED}"
+                )
                 self.assertNotIn("semanticly login", err)
 
 
@@ -374,11 +422,14 @@ class WhoamiTests(McpTestCase):
         repository's. SEMANTICLY_TOKEN wins when set, for both.
         """
 
-        mount = self.mount({
-            "GET /v1/whoami": fakes.http_answer(
-                200, {"org": "tester", "token": "cli", "agent": None, "scopes": ["read"]}),
-            "GET /v1/repos/acme/support/branches": fakes.http_answer(200, {"branches": []}),
-        })
+        mount = self.mount(
+            {
+                "GET /v1/whoami": fakes.http_answer(
+                    200, {"org": "tester", "token": "cli", "agent": None, "scopes": ["read"]}
+                ),
+                "GET /v1/repos/acme/support/branches": fakes.http_answer(200, {"branches": []}),
+            }
+        )
         os.environ["SEMANTICLY_API_URL"] = mount.url
         os.environ.pop("SEMANTICLY_TOKEN", None)
         (self.project / ".semanticly").write_text("acme/support\n", encoding="utf-8")
@@ -400,8 +451,11 @@ class WhoamiTests(McpTestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual(bearers("/v1/whoami")[-1], "Bearer slt_ci")
         self.assertEqual(len(bearers("/v1/whoami")), 2)
-        self.assertEqual({r["path"].split("/")[1] for r in mount.requests}, {"v1"},
-                         "a repository named by a file needs no MCP session")
+        self.assertEqual(
+            {r["path"].split("/")[1] for r in mount.requests},
+            {"v1"},
+            "a repository named by a file needs no MCP session",
+        )
 
 
 class CheckpointGoneTests(McpTestCase):
@@ -411,6 +465,11 @@ class CheckpointGoneTests(McpTestCase):
         done = self.run_process(["checkpoint", "show", "--session", "s"])
         self.assertEqual(done.returncode, cli.EXIT_USAGE)
         self.assertIn("invalid choice: 'checkpoint'", done.stderr)
-        for name in ("cmd_checkpoint", "checkpoint_path", "read_checkpoint",
-                     "write_checkpoint", "write_checkpoint_or_fail"):
+        for name in (
+            "cmd_checkpoint",
+            "checkpoint_path",
+            "read_checkpoint",
+            "write_checkpoint",
+            "write_checkpoint_or_fail",
+        ):
             self.assertFalse(hasattr(cli, name), name)

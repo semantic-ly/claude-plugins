@@ -22,8 +22,14 @@ FIELDS = {
     "console_url": URL,
     "repo": REPO,
 }
-SAMPLE = {"org": "acme", "slug": "support", "url": URL, "origin": "http://console.test",
-          "ref": "acme/nope", "token org": "acme"}
+SAMPLE = {
+    "org": "acme",
+    "slug": "support",
+    "url": URL,
+    "origin": "http://console.test",
+    "ref": "acme/nope",
+    "token org": "acme",
+}
 
 
 def refusal_for(code: str, message: str) -> dict:
@@ -32,10 +38,22 @@ def refusal_for(code: str, message: str) -> dict:
     spec = contract.REFUSALS[code]
     fence = None
     if "repos" in spec["inside"]:
-        fence = "\n".join([contract.FENCE_OPEN, contract.FENCE_ROW.format(
-            org="acme", slug="docs", level="write", description="Docs"), contract.FENCE_CLOSE])
-    return fakes.refusal(code, message, {key: FIELDS[key] for key in spec["inside"]},
-                         {"retry_after_seconds": 5} if spec["beside"] else None, fenced=fence)
+        fence = "\n".join(
+            [
+                contract.FENCE_OPEN,
+                contract.FENCE_ROW.format(
+                    org="acme", slug="docs", level="write", description="Docs"
+                ),
+                contract.FENCE_CLOSE,
+            ]
+        )
+    return fakes.refusal(
+        code,
+        message,
+        {key: FIELDS[key] for key in spec["inside"]},
+        {"retry_after_seconds": 5} if spec["beside"] else None,
+        fenced=fence,
+    )
 
 
 class RefusalTestCase(McpTestCase):
@@ -46,9 +64,12 @@ class RefusalTestCase(McpTestCase):
         os.environ["SEMANTICLY_TOKEN"] = "slt_test"
 
     def calls(self, tool: str) -> list[dict]:
-        return [r["body"]["params"]["arguments"] for r in self.fake.requests
-                if (r["body"] or {}).get("method") == "tools/call"
-                and r["body"]["params"]["name"] == tool]
+        return [
+            r["body"]["params"]["arguments"]
+            for r in self.fake.requests
+            if (r["body"] or {}).get("method") == "tools/call"
+            and r["body"]["params"]["name"] == tool
+        ]
 
 
 class RefusalRelayTests(RefusalTestCase):
@@ -66,14 +87,20 @@ class RefusalRelayTests(RefusalTestCase):
                     # Under SEMANTICLY_TOKEN a `missing_scope` keeps the server's
                     # sentence and ends on the variable's line (B83, 2026-12-16).
                     ending = f" {cli.ENV_TOKEN_REFUSED}" if code == "missing_scope" else ""
-                    self.assertEqual(err, f"semanticly: {code} — {message}{ending}\n",
-                                     "the fence or a field leaked into the line")
+                    self.assertEqual(
+                        err,
+                        f"semanticly: {code} — {message}{ending}\n",
+                        "the fence or a field leaked into the line",
+                    )
 
     def test_a_refusals_list_fields_print_verbatim_under_json(self):
         """Drives `cmd_recall --json` over the two envelope shapes of contract §7.1."""
 
-        for code, variant in (("repo_unresolved", "holds_some"), ("repo_unconfirmed", "only_repo"),
-                              ("branch_pending", "pending")):
+        for code, variant in (
+            ("repo_unresolved", "holds_some"),
+            ("repo_unconfirmed", "only_repo"),
+            ("branch_pending", "pending"),
+        ):
             with self.subTest(code=code):
                 message = contract.REFUSALS[code]["texts"][variant].format_map(SAMPLE)
                 entry = refusal_for(code, message)
@@ -95,14 +122,17 @@ class RefusalCodeTests(RefusalTestCase):
         return fakes.tool_result(
             self.LINE.format(code=text_code),
             {"error": {"code": envelope_code, "message": message}, "retry_after_seconds": 0.05},
-            is_error=True)
+            is_error=True,
+        )
 
     def test_the_cli_branches_on_error_code_and_never_on_the_text(self):
         """Drives `cmd_remember`'s resend and `sweep_stops_on` over a disagreeing text."""
 
         with self.subTest(command="remember", envelope="branch_pending"):
-            self.fake.script["remember"] = [self.mismatched("no_branch", "branch_pending"),
-                                            fakes.tool_result("Recorded.", {"written": []})]
+            self.fake.script["remember"] = [
+                self.mismatched("no_branch", "branch_pending"),
+                fakes.tool_result("Recorded.", {"written": []}),
+            ]
             code, out, err = self.run_cli(["remember", "--repo", REPO, "A fact."])
             self.assertEqual((code, out), (0, "Recorded.\n"), err)
             self.assertEqual(len(self.calls("remember")), 2)
@@ -118,8 +148,11 @@ class RefusalCodeTests(RefusalTestCase):
         sweep = self.home / "transcripts"
         sweep.mkdir()
         for session in ("sa", "sb"):
-            record = {"type": "user", "uuid": f"{session}1",
-                      "message": {"role": "user", "content": "one"}}
+            record = {
+                "type": "user",
+                "uuid": f"{session}1",
+                "message": {"role": "user", "content": "one"},
+            }
             (sweep / f"{session}.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
 
         with self.subTest(command="sweep", envelope="branch_pending"):
@@ -127,8 +160,9 @@ class RefusalCodeTests(RefusalTestCase):
             self.fake.script["ingest"] = self.mismatched("daily_cap", "branch_pending")
             code, out, err = self.run_cli(["ingest", "--repo", REPO, "--sweep", str(sweep)])
             self.assertEqual(code, cli.EXIT_API)
-            self.assertEqual(err, "semanticly: branch_pending — The envelope names "
-                                  "branch_pending.\n")
+            self.assertEqual(
+                err, "semanticly: branch_pending — The envelope names branch_pending.\n"
+            )
             self.assertEqual(len(self.calls("ingest")), 1, "the sweep goes on past a stop")
 
         with self.subTest(command="sweep", envelope="extraction_failed"):

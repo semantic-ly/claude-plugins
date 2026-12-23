@@ -44,8 +44,7 @@ SKIP_REASON = (
 
 def load_cli():
     loader = SourceFileLoader("semanticly_layout_cli", str(CLI_PATH))
-    module = importlib.util.module_from_spec(
-        importlib.util.spec_from_loader(loader.name, loader))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
 
@@ -54,11 +53,17 @@ KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 
 class PluginLayout(unittest.TestCase):
-
     def test_the_manifest_carries_the_named_fields(self):
         manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
-        for field in ("name", "version", "description", "author",
-                      "repository", "license", "keywords"):
+        for field in (
+            "name",
+            "version",
+            "description",
+            "author",
+            "repository",
+            "license",
+            "keywords",
+        ):
             self.assertIn(field, manifest)
 
     def hooks_config(self) -> dict:
@@ -67,8 +72,11 @@ class PluginLayout(unittest.TestCase):
     def registrations(self, event: str) -> dict:
         """The event's hooks keyed by script name."""
 
-        return {hook["command"].rsplit("/", 1)[1].rstrip('"'): hook
-                for entry in self.hooks_config()["hooks"][event] for hook in entry["hooks"]}
+        return {
+            hook["command"].rsplit("/", 1)[1].rstrip('"'): hook
+            for entry in self.hooks_config()["hooks"][event]
+            for hook in entry["hooks"]
+        }
 
     def test_every_hook_command_is_reached_through_the_plugin_root(self):
         config = self.hooks_config()
@@ -88,8 +96,10 @@ class PluginLayout(unittest.TestCase):
         self.assertEqual(seen["SessionEnd"], ["ingest.sh", "memory.sh"])
 
     def test_the_matcher_carries_compact(self):
-        self.assertEqual(self.hooks_config()["hooks"]["SessionStart"][0]["matcher"],
-                         "startup|resume|clear|compact")
+        self.assertEqual(
+            self.hooks_config()["hooks"]["SessionStart"][0]["matcher"],
+            "startup|resume|clear|compact",
+        )
 
     def test_the_sweep_and_capture_registrations_are_async(self):
         self.assertIs(self.registrations("SessionStart")["sweep.sh"].get("async"), True)
@@ -132,8 +142,10 @@ class PluginLayout(unittest.TestCase):
         self.assertGreaterEqual(len(scripts), 6, scripts)
         for script in scripts:
             body = "\n".join(
-                line for line in script.read_text(encoding="utf-8").splitlines()
-                if not line.lstrip().startswith("#"))
+                line
+                for line in script.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            )
             for banned in ("curl", "wget", "psql", "urllib.request", "http.client", "nc "):
                 self.assertNotIn(banned, body, f"{script.name} uses {banned}")
 
@@ -144,36 +156,64 @@ class PluginLayout(unittest.TestCase):
         self.assertGreaterEqual(len(modules), 3, modules)
         for module in modules:
             body = "\n".join(
-                line for line in module.read_text(encoding="utf-8").splitlines()
-                if not line.lstrip().startswith("#"))
-            for banned in ("urllib.request", "http.client", "socket", "urlopen", "mcp_call",
-                           "McpClient"):
+                line
+                for line in module.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            )
+            for banned in (
+                "urllib.request",
+                "http.client",
+                "socket",
+                "urlopen",
+                "mcp_call",
+                "McpClient",
+            ):
                 self.assertNotIn(banned, body, f"{module.name} names {banned}")
 
     def test_every_hook_names_the_bundled_cli_and_no_other(self):
         """L-07. Each wrapper runs `"$root/scripts/semanticly"`, and nothing looks for one on PATH."""
 
-        wrappers = [PLUGIN / "hooks" / name for name in (
-            "session-start.sh", "prompt-recall.sh", "ingest.sh", "memory.sh", "sweep.sh")]
+        wrappers = [
+            PLUGIN / "hooks" / name
+            for name in (
+                "session-start.sh",
+                "prompt-recall.sh",
+                "ingest.sh",
+                "memory.sh",
+                "sweep.sh",
+            )
+        ]
         for script in wrappers:
             text = script.read_text(encoding="utf-8")
             self.assertIn('cli="$root/scripts/semanticly"', text, script.name)
-        self.assertIn('CLI_PATH = Path(__file__).resolve().parents[1] / "scripts" / "semanticly"\n',
-                      (PLUGIN / "hooks" / "hook_inputs.py").read_text(encoding="utf-8"))
-        for script in [*sorted((PLUGIN / "hooks").glob("*.sh")),
-                       *sorted((PLUGIN / "hooks").glob("*.py"))]:
+        self.assertIn(
+            'CLI_PATH = Path(__file__).resolve().parents[1] / "scripts" / "semanticly"\n',
+            (PLUGIN / "hooks" / "hook_inputs.py").read_text(encoding="utf-8"),
+        )
+        for script in [
+            *sorted((PLUGIN / "hooks").glob("*.sh")),
+            *sorted((PLUGIN / "hooks").glob("*.py")),
+        ]:
             text = script.read_text(encoding="utf-8")
             self.assertNotIn("bin/semanticly", text, script.name)
             self.assertNotIn('"bin"', text, script.name)
         # A command word opens a shell command. A backtick opens a quoted name inside a
         # sentence, so it is no boundary.
-        bare = re.compile(r'(^|[\s|;&(])semanticly\s+(recall|remember|ingest|resolve-repo|'
-                          r'export|init|login|whoami)\b')
-        scripts = [*wrappers, *sorted((PLUGIN / "hooks").glob("*.sh")),
-                   *sorted((PLUGIN / "hooks").glob("*.py"))]
+        bare = re.compile(
+            r"(^|[\s|;&(])semanticly\s+(recall|remember|ingest|resolve-repo|"
+            r"export|init|login|whoami)\b"
+        )
+        scripts = [
+            *wrappers,
+            *sorted((PLUGIN / "hooks").glob("*.sh")),
+            *sorted((PLUGIN / "hooks").glob("*.py")),
+        ]
         for script in scripts:
-            code = "\n".join(line for line in script.read_text(encoding="utf-8").splitlines()
-                             if not line.lstrip().startswith("#"))
+            code = "\n".join(
+                line
+                for line in script.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            )
             self.assertNotIn("command -v semanticly", code, script.name)
             self.assertNotIn('shutil.which("semanticly")', code, script.name)
             self.assertNotIn("shutil.which('semanticly')", code, script.name)
@@ -203,13 +243,20 @@ class PluginLayout(unittest.TestCase):
     def test_every_wrapper_passes_the_repository_in_one_word(self):
         """Each wrapper holds `--repo="$repo"`, and the session as one word too (L-05)."""
 
-        wrappers = {"session-start.sh": None, "prompt-recall.sh": '--session="$session"',
-                    "ingest.sh": '--session-id="$session"', "memory.sh": '--session-id="$session"',
-                    "sweep.sh": None}
+        wrappers = {
+            "session-start.sh": None,
+            "prompt-recall.sh": '--session="$session"',
+            "ingest.sh": '--session-id="$session"',
+            "memory.sh": '--session-id="$session"',
+            "sweep.sh": None,
+        }
         for name, session in wrappers.items():
             with self.subTest(wrapper=name):
-                code = "\n".join(l for l in (PLUGIN / "hooks" / name).read_text(
-                    encoding="utf-8").splitlines() if not l.lstrip().startswith("#"))
+                code = "\n".join(
+                    l
+                    for l in (PLUGIN / "hooks" / name).read_text(encoding="utf-8").splitlines()
+                    if not l.lstrip().startswith("#")
+                )
                 self.assertIn('--repo="$repo"', code)
                 self.assertNotIn('--repo "$repo"', code)
                 if session:
@@ -219,11 +266,14 @@ class PluginLayout(unittest.TestCase):
     def test_the_helper_and_the_wrapper_hold_the_same_hook_deadline(self):
         """The helper bounds its scan by the deadline the wrapper keeps, so the two numbers agree."""
 
-        wrapper = re.search(r"^HOOK_DEADLINE=(\d+)$", SESSION_START.read_text(encoding="utf-8"),
-                            re.MULTILINE)
-        helper = re.search(r"^HOOK_DEADLINE = ([\d.]+)$",
-                           (PLUGIN / "hooks" / "hook_inputs.py").read_text(encoding="utf-8"),
-                           re.MULTILINE)
+        wrapper = re.search(
+            r"^HOOK_DEADLINE=(\d+)$", SESSION_START.read_text(encoding="utf-8"), re.MULTILINE
+        )
+        helper = re.search(
+            r"^HOOK_DEADLINE = ([\d.]+)$",
+            (PLUGIN / "hooks" / "hook_inputs.py").read_text(encoding="utf-8"),
+            re.MULTILINE,
+        )
         self.assertIsNotNone(wrapper)
         self.assertIsNotNone(helper)
         self.assertEqual(float(wrapper.group(1)), float(helper.group(1)))
@@ -232,8 +282,10 @@ class PluginLayout(unittest.TestCase):
         """`session-start.sh` has no encoder heredoc and no sentence. `session_message.py` holds each once."""
 
         import sys
+
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         import strings
+
         wrapper = SESSION_START.read_text(encoding="utf-8")
         code = "\n".join(l for l in wrapper.splitlines() if not l.lstrip().startswith("#"))
         self.assertNotIn("<<'PY'", code, "the wrapper holds an encoder heredoc")
@@ -243,11 +295,25 @@ class PluginLayout(unittest.TestCase):
         self.assertTrue(encoder.exists(), "there is no message module (Task 7)")
         module = encoder.read_text(encoding="utf-8")
         sentences = (
-            strings.REMINDER, strings.LOOKUP_SENTENCE, strings.UNANNOUNCED_LINE,
-            strings.SENTENCE_12D, strings.VARIANT_2, strings.VARIANT_3, strings.VARIANT_4,
-            strings.VARIANT_5, strings.MEMORY_SENTENCE, strings.CAPTURE_OFF, strings.FOREIGN,
-            strings.NO_TOKEN, strings.SENTENCE_A, strings.SENTENCE_B, strings.SENTENCE_12A,
-            strings.SENTENCE_12B, strings.SENTENCE_12C, strings.PENDING_LINE)
+            strings.REMINDER,
+            strings.LOOKUP_SENTENCE,
+            strings.UNANNOUNCED_LINE,
+            strings.SENTENCE_12D,
+            strings.VARIANT_2,
+            strings.VARIANT_3,
+            strings.VARIANT_4,
+            strings.VARIANT_5,
+            strings.MEMORY_SENTENCE,
+            strings.CAPTURE_OFF,
+            strings.FOREIGN,
+            strings.NO_TOKEN,
+            strings.SENTENCE_A,
+            strings.SENTENCE_B,
+            strings.SENTENCE_12A,
+            strings.SENTENCE_12B,
+            strings.SENTENCE_12C,
+            strings.PENDING_LINE,
+        )
         for sentence in sentences:
             literal = max(re.split(r"\{[^}]*\}", sentence), key=len)
             self.assertEqual(module.count(literal), 1, f"{literal[:60]!r} is not held once")
@@ -259,8 +325,10 @@ class PluginLayout(unittest.TestCase):
         self.assertGreaterEqual(len(scripts), 6, scripts)
         for script in scripts:
             body = "\n".join(
-                line for line in script.read_text(encoding="utf-8").splitlines()
-                if not line.lstrip().startswith("#"))
+                line
+                for line in script.read_text(encoding="utf-8").splitlines()
+                if not line.lstrip().startswith("#")
+            )
             for banned in ("trigger", "reason", "custom_instructions"):
                 self.assertNotIn(banned, body, f"{script.name} reads {banned}")
 
@@ -280,9 +348,12 @@ class PluginManifest(unittest.TestCase):
         claude_bin = shutil.which("claude")
         assert claude_bin is not None
         for target in (PLUGIN, REPO_ROOT):
-            done = subprocess.run([claude_bin, "plugin", "validate", str(target), "--strict"],
-                                  capture_output=True, text=True,
-                                  timeout=VALIDATOR_TIMEOUT_SECONDS)
+            done = subprocess.run(
+                [claude_bin, "plugin", "validate", str(target), "--strict"],
+                capture_output=True,
+                text=True,
+                timeout=VALIDATOR_TIMEOUT_SECONDS,
+            )
             output = done.stdout + done.stderr
             self.assertNotIn(VALIDATOR_FAIL_MARKER, output, output)
             self.assertEqual(done.returncode, 0, output)
@@ -326,8 +397,10 @@ class PluginManifest(unittest.TestCase):
     def test_the_description_names_both_sources_of_the_repository(self):
         """L-06. Both manifests name the `.semanticly` file and the default an admin set."""
 
-        for where, description in (("plugin.json", self.manifest()["description"]),
-                                   ("marketplace.json", self.marketplace_description())):
+        for where, description in (
+            ("plugin.json", self.manifest()["description"]),
+            ("marketplace.json", self.marketplace_description()),
+        ):
             with self.subTest(manifest=where):
                 self.assertIn(".semanticly", description)
                 self.assertIn("default an organization admin set", description)
@@ -335,8 +408,10 @@ class PluginManifest(unittest.TestCase):
     def test_both_descriptions_are_the_planned_value(self):
         """The planned text is in both manifests, and the old text is in neither."""
 
-        for where, description in (("plugin.json", self.manifest()["description"]),
-                                   ("marketplace.json", self.marketplace_description())):
+        for where, description in (
+            ("plugin.json", self.manifest()["description"]),
+            ("marketplace.json", self.marketplace_description()),
+        ):
             with self.subTest(manifest=where):
                 self.assertEqual(description, BLOCKS["M-after"])
 
@@ -357,8 +432,9 @@ class PluginManifest(unittest.TestCase):
 
         servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
         self.assertEqual(list(servers), ["semanticly"])
-        self.assertEqual(servers["semanticly"],
-                         {"type": "http", "url": "https://api.semantic.ly/mcp"})
+        self.assertEqual(
+            servers["semanticly"], {"type": "http", "url": "https://api.semantic.ly/mcp"}
+        )
         url = servers["semanticly"]["url"]
         self.assertNotIn("${", url)
         self.assertEqual(url, load_cli().PUBLIC_API_ORIGIN + "/mcp")
@@ -396,8 +472,9 @@ class Release(unittest.TestCase):
         ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
         for banned in ("package.sh", "tests/package", "skill.zip"):
             self.assertNotIn(banned, ci)
-        self.assertIn("sha256sum semanticly > SHA256SUMS",
-                      [line.strip() for line in ci.splitlines()])
+        self.assertIn(
+            "sha256sum semanticly > SHA256SUMS", [line.strip() for line in ci.splitlines()]
+        )
 
 
 if __name__ == "__main__":

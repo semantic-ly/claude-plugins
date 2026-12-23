@@ -33,8 +33,14 @@ from test_session_start import (
 MEMORY = PLUGIN / "hooks" / "memory.sh"
 PROJECT = "-Users-someone-project"
 SESSION_REF = "claude-code-memory:" + hashlib.sha256(PROJECT.encode()).hexdigest()[:32]
-ACCEPTED = {"id": "ib_9", "repo": REPO, "branch": "team/support",
-            "accepted_through": "x", "status": "queued", "note": "queued"}
+ACCEPTED = {
+    "id": "ib_9",
+    "repo": REPO,
+    "branch": "team/support",
+    "accepted_through": "x",
+    "status": "queued",
+    "note": "queued",
+}
 
 
 def entry(kind: str, body: str, name: str = "note") -> str:
@@ -58,11 +64,15 @@ class MemoryHookTestCase(SessionStartTestCase):
         self.mount.script["ingest"] = fakes.tool_result("Accepted.", ACCEPTED)
 
     def payload(self) -> str:
-        return json.dumps({
-            "session_id": SESSION,
-            "transcript_path": str(self.project_store / f"{SESSION}.jsonl"),
-            "cwd": str(self.project), "hook_event_name": "SessionEnd", "reason": "exit",
-        })
+        return json.dumps(
+            {
+                "session_id": SESSION,
+                "transcript_path": str(self.project_store / f"{SESSION}.jsonl"),
+                "cwd": str(self.project),
+                "hook_event_name": "SessionEnd",
+                "reason": "exit",
+            }
+        )
 
     def write_memory(self, name: str, text: str | bytes) -> None:
         path = self.memory / name
@@ -77,7 +87,12 @@ class MemoryHookTestCase(SessionStartTestCase):
         self.answer(context([], level=level))
         result = subprocess.run(
             [str(CLI_PATH), "recall", "--repo", repo, "--session", SESSION, "--standing"],
-            env=self.env(), cwd=str(self.home), capture_output=True, text=True, timeout=60)
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.mount.requests.clear()
 
@@ -103,15 +118,20 @@ class Entries(MemoryHookTestCase):
 
     def test_only_project_and_feedback_entries_are_posted_in_path_then_position_order(self):
         self.ready()
-        self.write_memory("b_mixed.md", entry("user", "The tester likes tea.", "u")
-                          + entry("feedback", "Prefer short replies.", "f")
-                          + entry("reference", "Docs live at /docs.", "r")
-                          + entry("project", "The release is Friday.", "p"))
+        self.write_memory(
+            "b_mixed.md",
+            entry("user", "The tester likes tea.", "u")
+            + entry("feedback", "Prefer short replies.", "f")
+            + entry("reference", "Docs live at /docs.", "r")
+            + entry("project", "The release is Friday.", "p"),
+        )
         self.write_memory("a_first.md", entry("project", "Lane 3.5 ships the plugin.", "a"))
         self.run_memory()
         bodies = [m["content"][0]["text"].splitlines()[-1] for m in self.posted()]
-        self.assertEqual(bodies, ["Lane 3.5 ships the plugin.", "Prefer short replies.",
-                                  "The release is Friday."])
+        self.assertEqual(
+            bodies,
+            ["Lane 3.5 ships the plugin.", "Prefer short replies.", "The release is Friday."],
+        )
         self.assertEqual({m["role"] for m in self.posted()}, {"assistant"})
 
     def test_the_uuid_is_sha256_of_relpath_and_entry_and_stable_across_runs(self):
@@ -124,8 +144,10 @@ class Entries(MemoryHookTestCase):
         self.mount.script["ingest"] = fakes.tool_result("Accepted.", ACCEPTED)
         self.run_memory()
         self.assertEqual(self.posted(), once)
-        self.assertEqual([m["uuid"] for m in once],
-                         [uuid_of("notes.md", first.strip()), uuid_of("notes.md", second.strip())])
+        self.assertEqual(
+            [m["uuid"] for m in once],
+            [uuid_of("notes.md", first.strip()), uuid_of("notes.md", second.strip())],
+        )
 
     def test_the_type_rides_the_first_line(self):
         self.ready()
@@ -133,8 +155,9 @@ class Entries(MemoryHookTestCase):
         self.write_memory("feedback_suite.md", text)
         self.run_memory()
         (message,) = self.posted()
-        self.assertEqual(message["content"], [{"type": "text",
-                                               "text": "type: feedback\n" + text.strip()}])
+        self.assertEqual(
+            message["content"], [{"type": "text", "text": "type: feedback\n" + text.strip()}]
+        )
 
     def test_memory_md_and_unparseable_files_are_skipped(self):
         self.ready()
@@ -145,8 +168,10 @@ class Entries(MemoryHookTestCase):
         self.write_memory("kept.md", entry("project", "Kept."))
         self.write_memory("ignored.txt", entry("project", "Not markdown."))
         self.run_memory()
-        self.assertEqual([m["uuid"] for m in self.posted()],
-                         [uuid_of("kept.md", entry("project", "Kept.").strip())])
+        self.assertEqual(
+            [m["uuid"] for m in self.posted()],
+            [uuid_of("kept.md", entry("project", "Kept.").strip())],
+        )
 
     def test_a_rule_in_a_body_is_not_a_new_entry(self):
         """A `---` line followed by prose is the body's, so the entry stays whole."""
@@ -168,9 +193,15 @@ class Post(MemoryHookTestCase):
         result = self.run_memory()
         (call,) = self.ingest_calls()
         self.assertIn("slice", call)
-        self.assertEqual({k: v for k, v in call.items() if k != "slice"},
-                         {"repo": REPO, "session_ref": SESSION_REF, "kind": "session",
-                          "source_surface": "claude-code-memory"})
+        self.assertEqual(
+            {k: v for k, v in call.items() if k != "slice"},
+            {
+                "repo": REPO,
+                "session_ref": SESSION_REF,
+                "kind": "session",
+                "source_surface": "claude-code-memory",
+            },
+        )
         self.assertEqual(result.stderr, "semanticly[memory]: accepted through x (batch ib_9)\n")
 
     def test_no_kept_entry_posts_nothing_and_says_nothing(self):
@@ -187,24 +218,28 @@ class Post(MemoryHookTestCase):
         self.store_token()
         self.write_memory("p.md", entry("project", "One."))
         result = self.run_memory()
-        self.assertEqual(result.stderr,
-                         f"semanticly[memory]: this session has no recorded level on `{REPO}`, "
-                         "so the project's memory is not captured.\n")
+        self.assertEqual(
+            result.stderr,
+            f"semanticly[memory]: this session has no recorded level on `{REPO}`, "
+            "so the project's memory is not captured.\n",
+        )
         self.assertEqual(self.mount.requests, [])
 
         self.record_level("read")
         result = self.run_memory()
-        self.assertEqual(result.stderr,
-                         f"semanticly[memory]: this session holds `read` on `{REPO}`, "
-                         "so the project's memory is not captured.\n")
+        self.assertEqual(
+            result.stderr,
+            f"semanticly[memory]: this session holds `read` on `{REPO}`, "
+            "so the project's memory is not captured.\n",
+        )
         self.assertEqual(self.mount.requests, [])
 
     def test_no_branch_ends_at_exit_0_with_the_sentence(self):
         self.ready()
         self.write_memory("p.md", entry("project", "One."))
         self.mount.script["ingest"] = fakes.tool_result(
-            CLI_NO_BRANCH, {"error": {"code": "no_branch", "message": CLI_NO_BRANCH}},
-            is_error=True)
+            CLI_NO_BRANCH, {"error": {"code": "no_branch", "message": CLI_NO_BRANCH}}, is_error=True
+        )
         result = self.run_memory()
         self.assertEqual(result.stderr, f"semanticly[memory]: no_branch — {CLI_NO_BRANCH}\n")
         self.assertEqual(len(self.ingest_calls()), 1)
@@ -218,9 +253,15 @@ class Post(MemoryHookTestCase):
 
     def test_a_payload_without_a_transcript_exits_0_with_one_line(self):
         self.ready()
-        result = subprocess.run([str(MEMORY)], input=json.dumps({"session_id": SESSION}),
-                                env=self.env(), cwd=str(self.home), capture_output=True,
-                                text=True, timeout=60)
+        result = subprocess.run(
+            [str(MEMORY)],
+            input=json.dumps({"session_id": SESSION}),
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("named no session and transcript", result.stderr)
@@ -238,25 +279,35 @@ class Cowork(MemoryHookTestCase):
         self.ready()
         self.write_memory("p.md", entry("project", "One."))
         self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
-        result = self.run_memory(self.plugin_root / "hooks" / "memory.sh",
-                                 CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
+        result = self.run_memory(
+            self.plugin_root / "hooks" / "memory.sh", CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR
+        )
         self.assertEqual((result.stdout, result.stderr), ("", ""))
         self.assertEqual(self.mount.requests, [])
 
+
 class BranchPending(MemoryHookTestCase):
-    def test_branch_pending_on_the_memory_post_exits_0_and_the_next_run_posts_the_same_entries(self):
+    def test_branch_pending_on_the_memory_post_exits_0_and_the_next_run_posts_the_same_entries(
+        self,
+    ):
         """Run 1 relays the gap refusal in one line, and run 2 posts the same entries and uuids."""
 
         self.ready()
-        self.write_memory("notes.md", entry("project", "One.", "one") + entry("feedback", "Two.", "two"))
-        pending = ("This connection's branch in `acme/support` is still being created, so "
-                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+        self.write_memory(
+            "notes.md", entry("project", "One.", "one") + entry("feedback", "Two.", "two")
+        )
+        pending = (
+            "This connection's branch in `acme/support` is still being created, so "
+            "nothing was written. Send the same call again after `retry_after_seconds`."
+        )
         self.mount.script["ingest"] = [
             fakes.refusal("branch_pending", pending, beside={"retry_after_seconds": 5}),
-            fakes.tool_result("Accepted.", ACCEPTED)]
+            fakes.tool_result("Accepted.", ACCEPTED),
+        ]
         first = self.run_memory()
-        self.assertEqual((first.stdout, first.stderr),
-                         ("", f"semanticly[memory]: branch_pending — {pending}\n"))
+        self.assertEqual(
+            (first.stdout, first.stderr), ("", f"semanticly[memory]: branch_pending — {pending}\n")
+        )
         refused = self.ingest_calls()[0]["slice"]
         self.mount.requests.clear()
         self.run_memory()
@@ -284,20 +335,37 @@ class CaptureMint(MemoryHookTestCase):
         result = self.run_memory()
         self.assertEqual(result.stdout, "")
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
-        self.assertTrue(result.stderr.startswith("semanticly[memory]: accepted through"),
-                        result.stderr)
+        self.assertTrue(
+            result.stderr.startswith("semanticly[memory]: accepted through"), result.stderr
+        )
         self.assertEqual(len(mints(self.mount)), 1, "the memory hook minted no token")
         self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"])
-        self.assertEqual(self.keychain.entries().get(
-            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))), CAPTURE_TOKEN)
+        self.assertEqual(
+            self.keychain.entries().get(
+                (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))
+            ),
+            CAPTURE_TOKEN,
+        )
 
         self.mount.requests.clear()
-        (self.project_store / "older.jsonl").write_text(json.dumps({
-            "uuid": "o1", "type": "user", "sessionId": "x", "cwd": "/Users/someone",
-            "message": {"role": "user", "content": "one"}}) + "\n", encoding="utf-8")
+        (self.project_store / "older.jsonl").write_text(
+            json.dumps(
+                {
+                    "uuid": "o1",
+                    "type": "user",
+                    "sessionId": "x",
+                    "cwd": "/Users/someone",
+                    "message": {"role": "user", "content": "one"},
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         self.mount.script["ingest"] = lambda arguments: (
-            fakes.tool_result("cursor", {"cursor": None}) if "slice" not in arguments
-            else fakes.tool_result("Accepted.", ACCEPTED))
+            fakes.tool_result("cursor", {"cursor": None})
+            if "slice" not in arguments
+            else fakes.tool_result("Accepted.", ACCEPTED)
+        )
         self.run_hook(SWEEP)
         self.assertEqual(mints(self.mount), [], "the sweep minted a second token")
         self.assertNotIn("list_repos", [c["name"] for c in self.tool_calls()])

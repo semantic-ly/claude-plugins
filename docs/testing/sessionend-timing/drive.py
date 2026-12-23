@@ -7,6 +7,7 @@ The interactive modes run claude on a pty, accept the workspace-trust dialog
 for the empty `proj` folder if it shows, send one trivial prompt, and then end
 the session by /exit, by SIGHUP to claude, or by closing the pty master.
 """
+
 import os, pty, re, select, signal, subprocess, sys, time
 
 OUT = os.environ["SESSIONEND_OUT"]
@@ -31,14 +32,19 @@ cmd = ["claude", "--setting-sources", "project", "--settings", OUT + "/hooks-set
 os.chdir(OUT + "/proj")
 if mode == "p":
     log("TRIGGER-p-launch")
-    subprocess.run(cmd + ["-p", "Reply with OK."], env=env,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(
+        cmd + ["-p", "Reply with OK."],
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
     log("EXIT-p-returned")
     sys.exit()
 pid, fd = pty.fork()
 if pid == 0:
     os.execvpe("claude", cmd, env)
 import fcntl, struct, termios  # noqa: E402
+
 fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
 buf = b""
 
@@ -63,8 +69,13 @@ pump(8)
 txt = re.sub(rb"\x1b\[[0-9;?]*[a-zA-Z]", b"", buf).decode("utf8", "ignore")
 if re.search("trust", txt, re.I):
     log("TRUST-PROMPT-ACCEPTED")
-    os.write(fd, b"\x1b[B"); pump(1); os.write(fd, b"\r"); buf = b""; pump(8)
-os.write(fd, b"Reply with OK.\r"); pump(12)
+    os.write(fd, b"\x1b[B")
+    pump(1)
+    os.write(fd, b"\r")
+    buf = b""
+    pump(8)
+os.write(fd, b"Reply with OK.\r")
+pump(12)
 log("TRIGGER-" + mode)
 if mode == "exit":
     os.write(fd, b"/exit\r")

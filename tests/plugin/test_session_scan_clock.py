@@ -23,8 +23,13 @@ class ScanClockTests(DefaultTestCase):
         self.add_transcripts(2)
         result = subprocess.run(
             ["python3", str(HELPER), "session-start", "", used],
-            input=self.payload_for("session-start"), capture_output=True, text=True,
-            env=self.hook_env(), cwd=str(self.home), timeout=60)
+            input=self.payload_for("session-start"),
+            capture_output=True,
+            text=True,
+            env=self.hook_env(),
+            cwd=str(self.home),
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         return result, json.loads(result.stdout.splitlines()[2])
 

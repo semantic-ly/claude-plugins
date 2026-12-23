@@ -33,8 +33,9 @@ class RecordTests(unittest.TestCase):
         connection.getresponse().read()
         connection.close()
 
-        self.assertEqual([r["method"] for r in mount.requests],
-                         ["HEAD", "PATCH", "OPTIONS", "POST"])
+        self.assertEqual(
+            [r["method"] for r in mount.requests], ["HEAD", "PATCH", "OPTIONS", "POST"]
+        )
         wire = mount.wire()
         self.assertEqual(wire[-1].raw, b"zq7chunked-body")
         self.assertIn(b"zq7chunked-body", wire[-1].blob())

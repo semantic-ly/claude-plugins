@@ -49,7 +49,8 @@ class SweepCase(ProofTestCase):
     def serve(self, resolved=ORG_DEFAULT, rows=None) -> None:
         super().serve(resolved, rows)
         self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
-            200, {"repo": REPO, "branch": "agents/dana"})
+            200, {"repo": REPO, "branch": "agents/dana"}
+        )
 
     def ready(self, *, level: str = "write", announced: bool = True, **record) -> None:
         self.sign_in(repo_token=True)
@@ -59,9 +60,17 @@ class SweepCase(ProofTestCase):
         self.plant_record(level=level, **record)
 
     def other_record(self, stem: str, **fields) -> None:
-        record = {"account": f"dana@{self.host()}", "basis": "org_default", "level": "write",
-                  "origin": REPO, "provision": "bound", "reason": None, "repo": REPO,
-                  "written_at": time.time(), **fields}
+        record = {
+            "account": f"dana@{self.host()}",
+            "basis": "org_default",
+            "level": "write",
+            "origin": REPO,
+            "provision": "bound",
+            "reason": None,
+            "repo": REPO,
+            "written_at": time.time(),
+            **fields,
+        }
         path = self.sem / "checkpoints" / f"{stem}.repo.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record), encoding="utf-8")
@@ -69,8 +78,10 @@ class SweepCase(ProofTestCase):
     def injected_for(self, stem: str, repo: str) -> None:
         path = self.sem / "checkpoints" / f"{stem}.injected.json"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"repo": repo, "level": "write", "standing": [],
-                                    "fact_ids": []}), encoding="utf-8")
+        path.write_text(
+            json.dumps({"repo": repo, "level": "write", "standing": [], "fact_ids": []}),
+            encoding="utf-8",
+        )
 
     def refs(self, kind: str = "post") -> list[str]:
         """The session refs the mount received, for a cursor read or for a post."""
@@ -103,13 +114,23 @@ class SweepUploadTests(SweepCase):
         """A `none` record, a `file` record with no file and no record end the sweep with no request."""
 
         log, _ = self.argv_recorder()
-        none = dict(basis="none", level=None, provision=None, repo=None, origin=None,
-                    reason="no_default")
-        for name, fields in (("a none record", none),
-                             ("a file record with no file", dict(
-                                 basis="file", level=None, provision=None,
-                                 repo="acme/checkout", origin="acme/checkout")),
-                             ("no record", None)):
+        none = dict(
+            basis="none", level=None, provision=None, repo=None, origin=None, reason="no_default"
+        )
+        for name, fields in (
+            ("a none record", none),
+            (
+                "a file record with no file",
+                dict(
+                    basis="file",
+                    level=None,
+                    provision=None,
+                    repo="acme/checkout",
+                    origin="acme/checkout",
+                ),
+            ),
+            ("no record", None),
+        ):
             with self.subTest(record=name):
                 self.reset()
                 log, _ = self.argv_recorder()
@@ -120,8 +141,11 @@ class SweepUploadTests(SweepCase):
                     self.plant_record(**fields)
                 self.fire("sweep")
                 self.nothing_sent()
-                self.assertEqual([e for e in self.logged(log) if e["argv"][:1] == ["resolve-repo"]],
-                                 [], "the sweep started a lookup child")
+                self.assertEqual(
+                    [e for e in self.logged(log) if e["argv"][:1] == ["resolve-repo"]],
+                    [],
+                    "the sweep started a lookup child",
+                )
 
     def nothing_sent(self) -> None:
         self.assertEqual(self.mount.requests, [], WAIT)
@@ -137,8 +161,15 @@ class SweepUploadTests(SweepCase):
         self.fire("sweep")
         later = self.tool_calls()[before:]
         self.assertNotIn("list_repos", [c["name"] for c in later])
-        self.assertIn("earlier", [c["arguments"]["session_ref"] for c in later
-                                  if c["name"] == "ingest" and "slice" in c["arguments"]], WAIT)
+        self.assertIn(
+            "earlier",
+            [
+                c["arguments"]["session_ref"]
+                for c in later
+                if c["name"] == "ingest" and "slice" in c["arguments"]
+            ],
+            WAIT,
+        )
 
     def test_the_sweep_accepts_a_record_no_older_than_its_start_minus_30_seconds(self):
         """A 60-second-old record is not acted on, and a record written during the wait is."""
@@ -151,9 +182,14 @@ class SweepUploadTests(SweepCase):
         self.ready(written_at=time.time() - 60)
         self._payload = self.payload_for("sweep")
         child = subprocess.Popen(
-            [str(HOOKS["sweep"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, cwd=str(self.home),
-            env=self.hook_env(SEMANTICLY_SWEEP_WAIT="6"))
+            [str(HOOKS["sweep"])],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(self.home),
+            env=self.hook_env(SEMANTICLY_SWEEP_WAIT="6"),
+        )
         threading.Timer(1.0, self.plant_record).start()
         stdout, stderr = child.communicate(self._payload, timeout=30)
         self.assertEqual(child.returncode, 0, stderr)
@@ -198,8 +234,11 @@ class SweepGateTests(SweepCase):
         self.ready(announced=False)
         self.swept_nothing(logged(ROW_17, "sweep"))
         self.assertEqual(self.mount.requests, [])
-        self.assertEqual([e for e in self.logged(log) if e["argv"][:1] == ["ingest"]], [],
-                         "the CLI's sweep started with no announced entry")
+        self.assertEqual(
+            [e for e in self.logged(log) if e["argv"][:1] == ["ingest"]],
+            [],
+            "the CLI's sweep started with no announced entry",
+        )
 
     def test_the_sweep_never_mints_and_never_provisions(self):
         """With a `no_token` record the sweep, `ingest.sh` and `memory.sh` start no CLI process."""
@@ -242,7 +281,8 @@ class SweepGateTests(SweepCase):
                 self.reset()
                 self.ready()
                 (self.sem / "config.json").write_text(
-                    json.dumps({"username": "dana", "capture": False}), encoding="utf-8")
+                    json.dumps({"username": "dana", "capture": False}), encoding="utf-8"
+                )
                 env = {}
                 if source == "a file":
                     self.bind()
@@ -250,7 +290,9 @@ class SweepGateTests(SweepCase):
                     env["CLAUDE_PROJECT_DIR"] = COWORK_PROJECT_DIR
                 result = self.fire("sweep", **env)
                 self.assertEqual((result.stdout, result.stderr), ("", ""), source)
-                self.assertEqual(self.mount.requests, [], f"{source}: the sweep sent with capture off")
+                self.assertEqual(
+                    self.mount.requests, [], f"{source}: the sweep sent with capture off"
+                )
                 self.assertEqual(self.connections(), 0)
 
     def test_a_reader_is_not_swept(self):
@@ -268,13 +310,21 @@ class ForeignTests(SweepCase):
         for stem in ("f1", "d1", "i1", "bare"):
             self.write_transcript(self.store / f"{stem}.jsonl", f"{stem}u")
         self.ready()
-        self.other_record("f1", basis="file", level=None, provision=None,
-                          repo="acme/checkout", origin="acme/checkout")
+        self.other_record(
+            "f1",
+            basis="file",
+            level=None,
+            provision=None,
+            repo="acme/checkout",
+            origin="acme/checkout",
+        )
         self.other_record("d1", repo=OTHER, origin=OTHER)
         self.injected_for("i1", OTHER)
         self.fire("sweep")
         seen = set(self.refs("post") + self.refs("read"))
-        self.assertFalse(seen & {"f1", "d1", "i1"}, f"a foreign transcript reached the mount: {seen}")
+        self.assertFalse(
+            seen & {"f1", "d1", "i1"}, f"a foreign transcript reached the mount: {seen}"
+        )
         self.assertNotIn("bare", seen, "a bare transcript beside foreign ones was uploaded")
         self.assertNotEqual(self.mount.requests, [], f"the sweep never ran: {WAIT}")
 

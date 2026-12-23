@@ -96,13 +96,15 @@ class FakeAPI:
                 raw = self.rfile.read(length) if length else b""
                 body = json.loads(raw.decode("utf-8")) if raw else None
                 query = dict(urllib.parse.parse_qsl(parsed.query))
-                outer.requests.append({
-                    "method": method,
-                    "path": parsed.path,
-                    "query": query,
-                    "body": body,
-                    "auth": self.headers.get("Authorization"),
-                })
+                outer.requests.append(
+                    {
+                        "method": method,
+                        "path": parsed.path,
+                        "query": query,
+                        "body": body,
+                        "auth": self.headers.get("Authorization"),
+                    }
+                )
                 result = outer.route(method, parsed.path, query, body)
                 status, payload = result[0], result[1]
                 extra = result[2] if len(result) > 2 else {}
@@ -143,10 +145,17 @@ class CliTestCase(unittest.TestCase):
         self._home = TemporaryDirectory()
         self.home = Path(self._home.name)
         self.addCleanup(self._home.cleanup)
-        for name in ("SEMANTICLY_HOME", "SEMANTICLY_API_URL", "SEMANTICLY_TOKEN",
-                     "SEMANTICLY_REPO", "SEMANTICLY_ALLOW_HTTP",
-                     "CLAUDE_PLUGIN_OPTION_API_URL", "CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION",
-                     "CLAUDE_PROJECT_DIR"):
+        for name in (
+            "SEMANTICLY_HOME",
+            "SEMANTICLY_API_URL",
+            "SEMANTICLY_TOKEN",
+            "SEMANTICLY_REPO",
+            "SEMANTICLY_ALLOW_HTTP",
+            "CLAUDE_PLUGIN_OPTION_API_URL",
+            "CLAUDECODE",
+            "CLAUDE_CODE_CHILD_SESSION",
+            "CLAUDE_PROJECT_DIR",
+        ):
             self._unset(name)
         os.environ["SEMANTICLY_HOME"] = str(self.home)
 
@@ -226,28 +235,35 @@ class SourceTests(unittest.TestCase):
         text = CLI_PATH.read_text(encoding="utf-8")
         docs = " ".join(
             re.findall(r'help=\s*\(?\s*["\'](.*?)["\']\s*\)?[,)]', text, re.S)
-            + re.findall(r'description=\s*\(?\s*(.*?)\s*\)?,\n', text, re.S)
+            + re.findall(r"description=\s*\(?\s*(.*?)\s*\)?,\n", text, re.S)
         ).lower()
         for overclaim in ("immutable", "frozen", "reproducible forever", "never change"):
             self.assertNotIn(overclaim, docs)
 
 
-NO_REPO_EXPORT = ("No repo. Neither --repo nor a .semanticly file names one, and `export` "
-                  "does not read an organization default. A repository chosen in Cowork or on "
-                  "Claude.ai does not apply to this CLI, which the plugin's hooks and commands "
-                  "run in Claude Code. Run `semanticly init` in a terminal to write a "
-                  ".semanticly file at the project root.")
-REPO_HELP = ("org/slug. Defaults to the nearest .semanticly file, then to the default an "
-             "organization admin set for you, and is never guessed.")
-DESCRIPTION_SENTENCE = ("The repo comes from --repo, the nearest .semanticly file or the "
-                        "default an organization admin set for you, and is never guessed.")
+NO_REPO_EXPORT = (
+    "No repo. Neither --repo nor a .semanticly file names one, and `export` "
+    "does not read an organization default. A repository chosen in Cowork or on "
+    "Claude.ai does not apply to this CLI, which the plugin's hooks and commands "
+    "run in Claude Code. Run `semanticly init` in a terminal to write a "
+    ".semanticly file at the project root."
+)
+REPO_HELP = (
+    "org/slug. Defaults to the nearest .semanticly file, then to the default an "
+    "organization admin set for you, and is never guessed."
+)
+DESCRIPTION_SENTENCE = (
+    "The repo comes from --repo, the nearest .semanticly file or the "
+    "default an organization admin set for you, and is never guessed."
+)
 
 
 LOGIN_DESCRIPTION = (
     "Runs AuthKit's PKCE flow with a loopback redirect and stores the unscoped token in the OS "
     "keychain. In a terminal, with a repository named by --repo or .semanticly, also mints its token and "
     "binds the CLI to a branch. In a terminal with neither, under an organization default, it mints that "
-    "repository's token, creates your branch and prints what the plugin will send.")
+    "repository's token, creates your branch and prints what the plugin will send."
+)
 LOGIN_REPO_HELP = REPO_HELP + " With no repository named, `login` reads that default."
 
 
@@ -258,8 +274,11 @@ class HelpTests(CliTestCase):
         os.environ["COLUMNS"] = "200"
         self.addCleanup(os.environ.pop, "COLUMNS", None)
         out = io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()), \
-                self.assertRaises(SystemExit) as stopped:
+        with (
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as stopped,
+        ):
             cli.main([*argv, "--help"])
         self.assertEqual(stopped.exception.code, 0)
         return " ".join(out.getvalue().split())
@@ -274,8 +293,11 @@ class HelpTests(CliTestCase):
         with self.subTest(help="login --help"):
             self.assertIn(LOGIN_DESCRIPTION, self.help_text("login"))
         with self.subTest(help="resolve-repo --help"):
-            self.assertIn("Print the repository a call would use, its basis and your level, "
-                          "as one JSON line.", self.help_text("resolve-repo"))
+            self.assertIn(
+                "Print the repository a call would use, its basis and your level, "
+                "as one JSON line.",
+                self.help_text("resolve-repo"),
+            )
         for argv in ((), ("resolve-repo",), ("ingest",)):
             with self.subTest(help=" ".join(argv) or "--help", hidden="--under-default"):
                 self.assertNotIn("--under-default", self.help_text(*argv))
@@ -285,9 +307,11 @@ class HelpTests(CliTestCase):
     def test_the_ingest_help_says_file_posts_its_list_unfiltered(self):
         """Drives `semanticly ingest --help`, whose --file arm skips the transcript filter."""
 
-        self.assertIn("A prepared wire slice as a JSON list of messages, posted as written "
-                      "and unfiltered, or with --kind document the whole document.",
-                      self.help_text("ingest"))
+        self.assertIn(
+            "A prepared wire slice as a JSON list of messages, posted as written "
+            "and unfiltered, or with --kind document the whole document.",
+            self.help_text("ingest"),
+        )
 
 
 class ExportReadsNoDefaultTests(CliTestCase):
@@ -295,15 +319,32 @@ class ExportReadsNoDefaultTests(CliTestCase):
 
     def setUp(self):
         super().setUp()
-        rows = [{"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
-                 "description": ""}]
-        self.mount = fakes.FakeMount({
-            "list_repos": fakes.repos_answer(
-                rows, {"repo": "acme/support", "repo_basis": "org_default"}),
-            "GET /v1/repos/acme%2Fsupport/facts": fakes.http_answer(
-                200, {"repo": "support", "ref": "", "branch": "main", "facts": [],
-                      "has_more": False}),
-        })
+        rows = [
+            {
+                "repo": "acme/support",
+                "org": "acme",
+                "slug": "support",
+                "level": "write",
+                "description": "",
+            }
+        ]
+        self.mount = fakes.FakeMount(
+            {
+                "list_repos": fakes.repos_answer(
+                    rows, {"repo": "acme/support", "repo_basis": "org_default"}
+                ),
+                "GET /v1/repos/acme%2Fsupport/facts": fakes.http_answer(
+                    200,
+                    {
+                        "repo": "support",
+                        "ref": "",
+                        "branch": "main",
+                        "facts": [],
+                        "has_more": False,
+                    },
+                ),
+            }
+        )
         self.addCleanup(self.mount.close)
         os.environ["SEMANTICLY_API_URL"] = self.mount.url
         os.environ["SEMANTICLY_TOKEN"] = "slt_test"
@@ -311,7 +352,8 @@ class ExportReadsNoDefaultTests(CliTestCase):
         (self.home / "config.json").write_text(json.dumps({"username": "dana"}), encoding="utf-8")
         entry = {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}
         (self.home / "announced.json").write_text(
-            json.dumps({"announced": {f"dana@{host}:acme/support": entry}}), encoding="utf-8")
+            json.dumps({"announced": {f"dana@{host}:acme/support": entry}}), encoding="utf-8"
+        )
 
     def test_export_with_no_flag_and_no_file_reads_no_default(self):
         """Drives `cmd_export` through `local_repo`, which makes no request."""
@@ -332,8 +374,11 @@ class ExportReadsNoDefaultTests(CliTestCase):
             self.assertEqual(code, 0, err)
         facts = [r for r in self.mount.requests if r["path"].endswith("/facts")]
         self.assertEqual(len(facts), 2)
-        self.assertEqual([r["path"] for r in self.mount.requests if r["path"] == "/mcp"], [],
-                         "export opened an MCP session")
+        self.assertEqual(
+            [r["path"] for r in self.mount.requests if r["path"] == "/mcp"],
+            [],
+            "export opened an MCP session",
+        )
 
 
 if __name__ == "__main__":

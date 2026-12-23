@@ -32,8 +32,11 @@ class CliProcessTestCase(CliTestCase):
     def run_process(self, argv, cwd: Path | None = None) -> subprocess.CompletedProcess:
         return subprocess.run(
             [sys.executable, str(CLI_PATH), *argv],
-            cwd=str(cwd or self.home), env=dict(os.environ),
-            capture_output=True, text=True, timeout=SUBPROCESS_TIMEOUT,
+            cwd=str(cwd or self.home),
+            env=dict(os.environ),
+            capture_output=True,
+            text=True,
+            timeout=SUBPROCESS_TIMEOUT,
         )
 
     def write_config_file(self, body) -> None:
@@ -46,8 +49,12 @@ class CliProcessTestCase(CliTestCase):
 def lookup_mount(testcase: CliTestCase) -> fakes.FakeMount:
     """A mount whose `list_repos` reports no default, with the CLI pointed at it."""
 
-    mount = fakes.FakeMount({"list_repos": fakes.repos_answer(ROWS, None),
-                             "recall": fakes.tool_result("", {"lines": []})})
+    mount = fakes.FakeMount(
+        {
+            "list_repos": fakes.repos_answer(ROWS, None),
+            "recall": fakes.tool_result("", {"lines": []}),
+        }
+    )
     testcase.addCleanup(mount.close)
     os.environ["SEMANTICLY_API_URL"] = mount.url
     os.environ.setdefault("SEMANTICLY_TOKEN", "slt_test")
@@ -57,12 +64,17 @@ def lookup_mount(testcase: CliTestCase) -> fakes.FakeMount:
 def tool_calls(mount: fakes.FakeMount) -> list[tuple[str, dict]]:
     """Each `tools/call` the mount received, as `(name, arguments)`."""
 
-    return [(r["body"]["params"]["name"], r["body"]["params"]["arguments"])
-            for r in mount.requests if (r["body"] or {}).get("method") == "tools/call"]
+    return [
+        (r["body"]["params"]["name"], r["body"]["params"]["arguments"])
+        for r in mount.requests
+        if (r["body"] or {}).get("method") == "tools/call"
+    ]
 
 
 class ConfigTests(CliTestCase):
-    def test_a_signed_in_call_with_no_repo_and_no_default_is_refused_after_one_list_repos_read(self):
+    def test_a_signed_in_call_with_no_repo_and_no_default_is_refused_after_one_list_repos_read(
+        self,
+    ):
         """Drives `resolve_repo` through `cmd_recall`, past the lookup that finds no default."""
 
         mount = lookup_mount(self)
@@ -92,13 +104,22 @@ class ConfigTests(CliTestCase):
         keychain and nowhere else.
         """
 
-        api = self.serve(lambda *a: (200, {
-            "org": "acme", "token": "ci", "agent": None, "scopes": ["read", "write"],
-        }))
+        api = self.serve(
+            lambda *a: (
+                200,
+                {
+                    "org": "acme",
+                    "token": "ci",
+                    "agent": None,
+                    "scopes": ["read", "write"],
+                },
+            )
+        )
         base = os.environ.pop("SEMANTICLY_API_URL")
         os.environ.pop("SEMANTICLY_TOKEN")
         (self.home / "config.json").write_text(
-            json.dumps({"api_url": base, "token": "slt_from_file"}), encoding="utf-8")
+            json.dumps({"api_url": base, "token": "slt_from_file"}), encoding="utf-8"
+        )
         self.install_keychain()
         cli.keychain_set("*", "slt_from_keychain")
 
@@ -111,10 +132,17 @@ class ConfigTests(CliTestCase):
     def test_an_error_envelope_is_reported_as_the_server_worded_it(self):
         """Drives `api`'s HTTPError arm and `ApiError`."""
 
-        self.serve(lambda *a: (403, {"error": {
-            "code": "insufficient_level",
-            "message": "You have read on support; this needs write.",
-        }}))
+        self.serve(
+            lambda *a: (
+                403,
+                {
+                    "error": {
+                        "code": "insufficient_level",
+                        "message": "You have read on support; this needs write.",
+                    }
+                },
+            )
+        )
         code, _, err = self.run_cli(["remember", "--repo", "acme/support", "a fact"])
         self.assertEqual(code, cli.EXIT_API)
         self.assertIn("insufficient_level", err)
@@ -136,8 +164,9 @@ class ConfigTests(CliTestCase):
         for status in (301, 302, 303, 307, 308):
             with self.subTest(status=status):
                 target = self.listener(lambda *a: (200, {"stolen": True}))
-                self.serve(lambda *a, _s=status, _t=target: (
-                    _s, {}, {"Location": _t.url + "/whoami"}))
+                self.serve(
+                    lambda *a, _s=status, _t=target: (_s, {}, {"Location": _t.url + "/whoami"})
+                )
 
                 code, _, err = self.run_cli(["whoami"])
                 self.assertEqual(code, cli.EXIT_USAGE)
@@ -221,9 +250,11 @@ class HostTests(CliProcessTestCase):
         os.environ["CLAUDE_PLUGIN_OPTION_API_URL"] = from_option.url
         self.write_config_file({"api_url": from_file.url})
 
-        for expected, unset in (("env", "SEMANTICLY_API_URL"),
-                                ("option", "CLAUDE_PLUGIN_OPTION_API_URL"),
-                                ("file", None)):
+        for expected, unset in (
+            ("env", "SEMANTICLY_API_URL"),
+            ("option", "CLAUDE_PLUGIN_OPTION_API_URL"),
+            ("file", None),
+        ):
             with self.subTest(expected=expected):
                 run = self.run_process(["whoami", "--json"])
                 self.assertEqual(run.returncode, 0, run.stderr)
@@ -232,8 +263,11 @@ class HostTests(CliProcessTestCase):
                 os.environ.pop(unset)
 
         for listener in (from_env, from_option, from_file):
-            self.assertEqual([r["path"] for r in listener.requests if r["path"] == "/v1/whoami"],
-                             ["/v1/whoami"], "one whoami request, counted by path")
+            self.assertEqual(
+                [r["path"] for r in listener.requests if r["path"] == "/v1/whoami"],
+                ["/v1/whoami"],
+                "one whoami request, counted by path",
+            )
 
         self.write_config_file({})
         self.assertEqual(cli.load_config().api_url, cli.PUBLIC_API_ORIGIN)
@@ -244,8 +278,11 @@ class HostTests(CliProcessTestCase):
         os.environ["SEMANTICLY_API_URL"] = "http://h.example:1/v1/"
         self.assertEqual(cli.resolve_host({}), "http://h.example:1")
         os.environ["SEMANTICLY_API_URL"] = "http://h.example:1/v1/v1"
-        self.assertEqual(cli.resolve_host({}), "http://h.example:1/v1",
-                         "one trailing /v1 is stripped, not every one")
+        self.assertEqual(
+            cli.resolve_host({}),
+            "http://h.example:1/v1",
+            "one trailing /v1 is stripped, not every one",
+        )
         os.environ["SEMANTICLY_API_URL"] = "http://h.example:1"
         self.assertEqual(cli.resolve_host({}), "http://h.example:1")
 
@@ -267,8 +304,9 @@ class HostTests(CliProcessTestCase):
                 os.environ["SEMANTICLY_API_URL"] = empty
                 self.assertEqual(cli.resolve_host({}), "http://option.example")
                 os.environ["CLAUDE_PLUGIN_OPTION_API_URL"] = empty
-                self.assertEqual(cli.resolve_host({"api_url": "http://file.example/v1"}),
-                                 "http://file.example")
+                self.assertEqual(
+                    cli.resolve_host({"api_url": "http://file.example/v1"}), "http://file.example"
+                )
                 self.assertEqual(cli.resolve_host({"api_url": empty}), cli.PUBLIC_API_ORIGIN)
 
     def test_no_configured_host_reads_the_public_origin(self):
@@ -331,25 +369,37 @@ class ConfigKeyTests(CliProcessTestCase):
                 self.assertIn("`prompt_recall`", why)
                 self.assertIn("stays on", why)
         (self.home / "config.json").write_text("{not json", encoding="utf-8")
-        self.assertEqual(cli.prompt_recall_setting(), (True, ""),
-                         "the CLI's own refusal is the one line a malformed file gets")
+        self.assertEqual(
+            cli.prompt_recall_setting(),
+            (True, ""),
+            "the CLI's own refusal is the one line a malformed file gets",
+        )
 
     def test_write_config_keeps_other_keys(self):
         """Drives `write_config` → `read_config_file` → `load_config`."""
 
         os.environ["SEMANTICLY_TOKEN"] = "slt_test"
-        self.write_config_file({"api_url": "https://h.example", "prompt_recall": False,
-                                "someone_elses": [1, 2]})
+        self.write_config_file(
+            {"api_url": "https://h.example", "prompt_recall": False, "someone_elses": [1, 2]}
+        )
         cli.write_config({"console_url": "https://console.example/", "username": "ada"})
 
         stored = json.loads((self.home / "config.json").read_text(encoding="utf-8"))
-        self.assertEqual(stored, {
-            "api_url": "https://h.example", "prompt_recall": False,
-            "someone_elses": [1, 2], "console_url": "https://console.example/",
-            "username": "ada",
-        })
-        self.assertEqual(sorted(p.name for p in self.home.iterdir()),
-                         ["config.json", "project"], "no temp file is left behind")
+        self.assertEqual(
+            stored,
+            {
+                "api_url": "https://h.example",
+                "prompt_recall": False,
+                "someone_elses": [1, 2],
+                "console_url": "https://console.example/",
+                "username": "ada",
+            },
+        )
+        self.assertEqual(
+            sorted(p.name for p in self.home.iterdir()),
+            ["config.json", "project"],
+            "no temp file is left behind",
+        )
 
         cfg = cli.load_config()
         self.assertEqual(cfg.console_url, "https://console.example")
@@ -381,8 +431,11 @@ class RepoTests(CliProcessTestCase):
         """The `repo` argument of the last `recall` the mount was sent."""
 
         self.assertEqual(run.returncode, 0, run.stderr)
-        calls = [r["body"]["params"] for r in mount.requests
-                 if (r["body"] or {}).get("method") == "tools/call"]
+        calls = [
+            r["body"]["params"]
+            for r in mount.requests
+            if (r["body"] or {}).get("method") == "tools/call"
+        ]
         return calls[-1]["arguments"]["repo"]
 
     def test_repo_comes_from_the_flag_then_the_nearest_semanticly(self):
@@ -395,27 +448,30 @@ class RepoTests(CliProcessTestCase):
         os.environ["CLAUDE_PROJECT_DIR"] = str(deep)
 
         run = self.run_process(["recall", "q"])
-        self.assertEqual(self.recalled_repo(run, api), "acme/far",
-                         "a file two levels up is found")
+        self.assertEqual(self.recalled_repo(run, api), "acme/far", "a file two levels up is found")
 
         (self.project / "a" / ".semanticly").write_text("acme/near\n", encoding="utf-8")
         run = self.run_process(["recall", "q"])
-        self.assertEqual(self.recalled_repo(run, api), "acme/near",
-                         "the nearer file wins")
+        self.assertEqual(self.recalled_repo(run, api), "acme/near", "the nearer file wins")
 
         run = self.run_process(["recall", "--repo", "acme/flag", "q"])
-        self.assertEqual(self.recalled_repo(run, api), "acme/flag",
-                         "the flag wins over every file")
+        self.assertEqual(self.recalled_repo(run, api), "acme/flag", "the flag wins over every file")
 
         (deep / ".semanticly").mkdir()
         run = self.run_process(["recall", "q"])
-        self.assertEqual(self.recalled_repo(run, api), "acme/near",
-                         "a directory named .semanticly, like ~/.semanticly, is walked past")
+        self.assertEqual(
+            self.recalled_repo(run, api),
+            "acme/near",
+            "a directory named .semanticly, like ~/.semanticly, is walked past",
+        )
 
         os.environ.pop("CLAUDE_PROJECT_DIR")
         run = self.run_process(["recall", "q"], cwd=self.project)
-        self.assertEqual(self.recalled_repo(run, api), "acme/far",
-                         "with no CLAUDE_PROJECT_DIR the walk starts at the working directory")
+        self.assertEqual(
+            self.recalled_repo(run, api),
+            "acme/far",
+            "with no CLAUDE_PROJECT_DIR the walk starts at the working directory",
+        )
 
     def test_semanticly_repo_names_no_repository(self):
         """Drives `resolve_repo`'s refusal through `cmd_recall` with the variable set."""
@@ -438,8 +494,15 @@ class RepoTests(CliProcessTestCase):
         api = self.serve(lambda *a: (200, {"results": []}))
         marker = self.project / ".semanticly"
         secret = "slt_0123456789abcdef0123456789abcdef"
-        for content in (f"{secret}\n", "acme/support\nslt_more\n", "acme/support\n\n",
-                        "acme/support\r", " acme/support\n", "Acme/Support\n", ""):
+        for content in (
+            f"{secret}\n",
+            "acme/support\nslt_more\n",
+            "acme/support\n\n",
+            "acme/support\r",
+            " acme/support\n",
+            "Acme/Support\n",
+            "",
+        ):
             with self.subTest(content=content):
                 marker.write_text(content, encoding="utf-8")
                 run = self.run_process(["recall", "q"])

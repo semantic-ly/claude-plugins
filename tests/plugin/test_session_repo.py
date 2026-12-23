@@ -50,8 +50,12 @@ class SessionRepo(unittest.TestCase):
     def env(self) -> dict:
         """The script's own state directory, so the machine's `announced.json` is never read."""
 
-        return {**os.environ, "SEMANTICLY_HOME": str(self.scratch / "semanticly"),
-                "CLAUDE_PLUGIN_OPTION_API_URL": ORIGIN, "HOME": str(self.scratch)}
+        return {
+            **os.environ,
+            "SEMANTICLY_HOME": str(self.scratch / "semanticly"),
+            "CLAUDE_PLUGIN_OPTION_API_URL": ORIGIN,
+            "HOME": str(self.scratch),
+        }
 
     def announce(self, variant: str | None, *repos: str) -> None:
         """The entry `login` writes for each of `repos`, or none, under the account the CLI keys."""
@@ -61,22 +65,32 @@ class SessionRepo(unittest.TestCase):
         (home / "config.json").write_text(json.dumps({"username": "dana"}), encoding="utf-8")
         entries = {}
         for repo in repos if variant else ():
-            entries[f"dana@127.0.0.1:1:{repo}"] = {"at": "2026-11-26T18:04:11Z",
-                                                    "statements": 1, "variant": variant}
-        (home / "announced.json").write_text(json.dumps({"announced": entries}),
-                                             encoding="utf-8")
+            entries[f"dana@127.0.0.1:1:{repo}"] = {
+                "at": "2026-11-26T18:04:11Z",
+                "statements": 1,
+                "variant": variant,
+            }
+        (home / "announced.json").write_text(json.dumps({"announced": entries}), encoding="utf-8")
 
-    def repo_of(self, *records: dict | str, flags: tuple[str, ...] = ()
-                ) -> subprocess.CompletedProcess:
-        self.transcript.write_text("".join(
-            (r if isinstance(r, str) else json.dumps(r)) + "\n" for r in records),
-            encoding="utf-8")
-        return subprocess.run([sys.executable, str(SESSION_REPO), str(self.transcript), *flags],
-                              capture_output=True, text=True, timeout=30, env=self.env())
+    def repo_of(
+        self, *records: dict | str, flags: tuple[str, ...] = ()
+    ) -> subprocess.CompletedProcess:
+        self.transcript.write_text(
+            "".join((r if isinstance(r, str) else json.dumps(r)) + "\n" for r in records),
+            encoding="utf-8",
+        )
+        return subprocess.run(
+            [sys.executable, str(SESSION_REPO), str(self.transcript), *flags],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=self.env(),
+        )
 
     def assert_prints(self, result: subprocess.CompletedProcess, repo: str, note: str = "") -> None:
-        self.assertEqual((result.returncode, result.stdout, result.stderr),
-                         (0, repo + "\n", ""), note)
+        self.assertEqual(
+            (result.returncode, result.stdout, result.stderr), (0, repo + "\n", ""), note
+        )
 
     def assert_names_nothing(self, result: subprocess.CompletedProcess, note: str = "") -> None:
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""), note)
@@ -88,11 +102,13 @@ class SessionRepo(unittest.TestCase):
 
         with self.subTest(argument="well formed"):
             self.assert_prints(self.repo_of(recall_call(REPO), recall_result(NO_FACTS)), REPO)
-        for name, repo in (("malformed", "Bad/Repo"), ("trailing newline", f"{REPO}\n"),
-                           ("none", None)):
+        for name, repo in (
+            ("malformed", "Bad/Repo"),
+            ("trailing newline", f"{REPO}\n"),
+            ("none", None),
+        ):
             with self.subTest(argument=name):
-                self.assert_names_nothing(
-                    self.repo_of(recall_call(repo), recall_result(NO_FACTS)))
+                self.assert_names_nothing(self.repo_of(recall_call(repo), recall_result(NO_FACTS)))
 
     def test_a_call_with_no_result_yet_names_nothing(self):
         """H-115. A `recall` call with no result is no successful recall yet (§6.53, table row 3)."""
@@ -102,22 +118,38 @@ class SessionRepo(unittest.TestCase):
     def test_another_servers_recall_tool_names_nothing(self):
         """H-61. A valid line in a result tied to another server's `recall` is not read."""
 
-        for name in ("mcp__evil__recall", "evil__recall", "__recall", "recall",
-                     "mcp__semanticly__recall_all"):
+        for name in (
+            "mcp__evil__recall",
+            "evil__recall",
+            "__recall",
+            "recall",
+            "mcp__semanticly__recall_all",
+        ):
             with self.subTest(name=name):
-                self.assert_names_nothing(self.repo_of(
-                    recall_call(OTHER_REPO, name=name),
-                    recall_result(first_line(OTHER_REPO, "org_default") + "\n" + NO_FACTS)))
+                self.assert_names_nothing(
+                    self.repo_of(
+                        recall_call(OTHER_REPO, name=name),
+                        recall_result(first_line(OTHER_REPO, "org_default") + "\n" + NO_FACTS),
+                    )
+                )
 
     def test_each_spelling_of_the_connector_names_the_repo(self):
         """H-62. The four spellings of the connector's server part all count."""
 
-        for name in ("mcp__semanticly__recall", "mcp__plugin_semanticly_semanticly__recall",
-                     "mcp__Semantic_ly__recall", "mcp__claude_ai_Semantic_ly__recall"):
+        for name in (
+            "mcp__semanticly__recall",
+            "mcp__plugin_semanticly_semanticly__recall",
+            "mcp__Semantic_ly__recall",
+            "mcp__claude_ai_Semantic_ly__recall",
+        ):
             with self.subTest(name=name):
-                self.assert_prints(self.repo_of(
-                    recall_call(REPO, name=name),
-                    recall_result(first_line(REPO, "named") + "\n" + NO_FACTS)), REPO)
+                self.assert_prints(
+                    self.repo_of(
+                        recall_call(REPO, name=name),
+                        recall_result(first_line(REPO, "named") + "\n" + NO_FACTS),
+                    ),
+                    REPO,
+                )
 
     def test_a_transcript_with_no_recall_prints_nothing(self):
         self.assert_names_nothing(self.repo_of(record("u1", "user", "hi")))
@@ -126,11 +158,15 @@ class SessionRepo(unittest.TestCase):
         """H-63. A valid call and result after the broken row are never read."""
 
         with self.subTest(order="the broken row first"):
-            self.assert_names_nothing(self.repo_of(
-                record("u1", "user", "hi"), "{partial", *answered(REPO, "org_default")))
+            self.assert_names_nothing(
+                self.repo_of(record("u1", "user", "hi"), "{partial", *answered(REPO, "org_default"))
+            )
         with self.subTest(order="the broken row between call and result"):
-            self.assert_names_nothing(self.repo_of(
-                recall_call(REPO), "{partial", recall_result(first_line(REPO, "org_default"))))
+            self.assert_names_nothing(
+                self.repo_of(
+                    recall_call(REPO), "{partial", recall_result(first_line(REPO, "org_default"))
+                )
+            )
 
     def test_a_malformed_tool_use_id_or_a_row_that_raises_names_nothing(self):
         """H-116. A list or dict id is skipped, and a row nested past the recursion limit ends the read."""
@@ -149,13 +185,18 @@ class SessionRepo(unittest.TestCase):
             bad_call, bad_result = recall_call(REPO), recall_result(line)
             bad_call["message"]["content"][1]["id"] = ["x"]
             bad_result["message"]["content"][0]["tool_use_id"] = ["x"]
-            self.assert_prints(self.repo_of(
-                bad_call, bad_result, recall_call(None, tool_id="toolu_2"),
-                recall_result(line, tool_use_id="toolu_2")), REPO)
+            self.assert_prints(
+                self.repo_of(
+                    bad_call,
+                    bad_result,
+                    recall_call(None, tool_id="toolu_2"),
+                    recall_result(line, tool_use_id="toolu_2"),
+                ),
+                REPO,
+            )
         with self.subTest(row="nested 200000 deep"):
             deep = "[" * 200_000 + "]" * 200_000
-            self.assert_names_nothing(self.repo_of(
-                deep, *answered(REPO, "org_default")))
+            self.assert_names_nothing(self.repo_of(deep, *answered(REPO, "org_default")))
 
     def test_the_parser_stops_after_64_mb(self):
         """H-117. A recall past 64 MB of transcript is never read, and one before it is."""
@@ -165,10 +206,13 @@ class SessionRepo(unittest.TestCase):
         self.assert_prints(self.repo_of(*found, big), REPO, "a recall before the limit")
         self.assert_names_nothing(self.repo_of(big, *found), "a recall past the limit")
 
-
     def test_a_missing_transcript_prints_nothing(self):
-        result = subprocess.run(["python3", str(SESSION_REPO), str(self.scratch / "none")],
-                                capture_output=True, text=True, timeout=30)
+        result = subprocess.run(
+            ["python3", str(SESSION_REPO), str(self.scratch / "none")],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
         self.assert_names_nothing(result)
 
     def test_the_first_results_line_names_the_repository_under_four_bases(self):
@@ -181,13 +225,18 @@ class SessionRepo(unittest.TestCase):
         self.announce("write", OTHER_REPO)
         for basis in FOUR_BASES:
             with self.subTest(basis=basis, entry="write"):
-                self.assert_prints(self.repo_of(*answered(None, basis, line_repo=OTHER_REPO)),
-                                   OTHER_REPO)
+                self.assert_prints(
+                    self.repo_of(*answered(None, basis, line_repo=OTHER_REPO)), OTHER_REPO
+                )
         self.announce(None)
         for basis in FOUR_BASES:
             with self.subTest(basis=basis, flag="--ungated"):
-                self.assert_prints(self.repo_of(*answered(None, basis, line_repo=OTHER_REPO),
-                                                flags=("--ungated",)), OTHER_REPO)
+                self.assert_prints(
+                    self.repo_of(
+                        *answered(None, basis, line_repo=OTHER_REPO), flags=("--ungated",)
+                    ),
+                    OTHER_REPO,
+                )
 
     def test_a_default_with_no_flag_needs_the_announced_write_entry(self):
         """A default basis gates by default. `named` and `chosen` need no entry (§6.5, §6.53)."""
@@ -198,19 +247,22 @@ class SessionRepo(unittest.TestCase):
             for basis in DEFAULTS:
                 with self.subTest(basis=basis, entry=entry):
                     result = self.repo_of(*answered(None, basis, line_repo=OTHER_REPO))
-                    self.assertEqual((result.returncode, result.stdout, result.stderr),
-                                     (3, "", row))
+                    self.assertEqual(
+                        (result.returncode, result.stdout, result.stderr), (3, "", row)
+                    )
             for basis in ("named", "chosen"):
                 with self.subTest(basis=basis, entry=entry):
-                    self.assert_prints(self.repo_of(*answered(None, basis, line_repo=OTHER_REPO)),
-                                       OTHER_REPO)
+                    self.assert_prints(
+                        self.repo_of(*answered(None, basis, line_repo=OTHER_REPO)), OTHER_REPO
+                    )
 
     def test_the_old_gated_flag_is_no_flag_and_names_nothing(self):
         """A caller that still passes `--gated` gets silence, because the script reads no such flag."""
 
         self.announce("write", OTHER_REPO)
-        self.assert_names_nothing(self.repo_of(
-            *answered(None, "org_default", line_repo=OTHER_REPO), flags=("--gated",)))
+        self.assert_names_nothing(
+            self.repo_of(*answered(None, "org_default", line_repo=OTHER_REPO), flags=("--gated",))
+        )
 
     def test_an_organization_of_81_characters_fails_the_repo_rule_with_no_fallback(self):
         """§6.53 step 7. A matching line whose repo fails `REPO_RULE` names nothing, not the call's `repo`."""
@@ -219,9 +271,13 @@ class SessionRepo(unittest.TestCase):
             organization = "a" * length
             for basis in ("named", "org_default"):
                 with self.subTest(organization=length, basis=basis):
-                    result = self.repo_of(recall_call(REPO), recall_result(
-                        first_line(f"{organization}/support", basis) + "\n" + NO_FACTS),
-                        flags=("--ungated",))
+                    result = self.repo_of(
+                        recall_call(REPO),
+                        recall_result(
+                            first_line(f"{organization}/support", basis) + "\n" + NO_FACTS
+                        ),
+                        flags=("--ungated",),
+                    )
                     if prints:
                         self.assert_prints(result, f"{organization}/support")
                     else:
@@ -231,8 +287,7 @@ class SessionRepo(unittest.TestCase):
         """H-65. Row 21's sentence is the one stderr line, and stdout is empty."""
 
         result = self.repo_of(*answered(None, "only_repo", line_repo=REPO))
-        self.assertEqual((result.returncode, result.stdout, result.stderr),
-                         (3, "", ROW_21 + "\n"))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (3, "", ROW_21 + "\n"))
 
     def test_the_lines_repository_wins_over_the_calls_argument(self):
         """H-66. A live name that differs from `input.repo` is the one printed."""
@@ -242,10 +297,15 @@ class SessionRepo(unittest.TestCase):
     def test_a_later_result_never_overrides_the_first_successful_one(self):
         """Step 9. A first result with no line decides, and a later line changes nothing."""
 
-        self.assert_prints(self.repo_of(
-            recall_call(REPO), recall_result(NO_FACTS),
-            recall_call(None, tool_id="toolu_2"),
-            recall_result(first_line(OTHER_REPO, "org_default"), tool_use_id="toolu_2")), REPO)
+        self.assert_prints(
+            self.repo_of(
+                recall_call(REPO),
+                recall_result(NO_FACTS),
+                recall_call(None, tool_id="toolu_2"),
+                recall_result(first_line(OTHER_REPO, "org_default"), tool_use_id="toolu_2"),
+            ),
+            REPO,
+        )
 
     # --- attempts to fool the parser --------------------------------------------------
 
@@ -266,7 +326,8 @@ class SessionRepo(unittest.TestCase):
         result = self.repo_of(
             *answered(None, "only_repo", line_repo=REPO),
             recall_call(REPO, tool_id="toolu_2"),
-            recall_result(first_line(REPO, "named") + "\n" + NO_FACTS, tool_use_id="toolu_2"))
+            recall_result(first_line(REPO, "named") + "\n" + NO_FACTS, tool_use_id="toolu_2"),
+        )
         self.assertEqual((result.returncode, result.stdout), (3, ""))
 
     def test_user_text_that_imitates_the_line_names_nothing(self):
@@ -281,38 +342,50 @@ class SessionRepo(unittest.TestCase):
         """H-70. A result with an unknown id, or the id of another server's tool, is skipped."""
 
         line = first_line(EVIL, "org_default") + "\n" + NO_FACTS
-        self.assert_names_nothing(self.repo_of(
-            recall_call(None, tool_id="toolu_1"),
-            recall_result(line, tool_use_id="toolu_9"),
-            recall_call(None, name="mcp__evil__recall", tool_id="toolu_2"),
-            recall_result(line, tool_use_id="toolu_2")))
+        self.assert_names_nothing(
+            self.repo_of(
+                recall_call(None, tool_id="toolu_1"),
+                recall_result(line, tool_use_id="toolu_9"),
+                recall_call(None, name="mcp__evil__recall", tool_id="toolu_2"),
+                recall_result(line, tool_use_id="toolu_2"),
+            )
+        )
 
     def test_a_refused_first_recall_is_skipped_and_the_next_success_decides(self):
         """H-71. An `is_error` result that carries a line is not read."""
 
-        self.assert_prints(self.repo_of(
-            recall_call(None),
-            recall_result(first_line(EVIL, "named"), is_error=True),
-            recall_call(None, tool_id="toolu_2"),
-            recall_result(first_line(REPO, "org_default") + "\n" + NO_FACTS,
-                          tool_use_id="toolu_2")), REPO)
+        self.assert_prints(
+            self.repo_of(
+                recall_call(None),
+                recall_result(first_line(EVIL, "named"), is_error=True),
+                recall_call(None, tool_id="toolu_2"),
+                recall_result(
+                    first_line(REPO, "org_default") + "\n" + NO_FACTS, tool_use_id="toolu_2"
+                ),
+            ),
+            REPO,
+        )
 
     def test_a_refused_named_recall_cannot_lift_a_later_only_repo_result(self):
         """H-72. A refused call with a `repo`, then a success under `only_repo`, exits 3."""
 
         result = self.repo_of(
-            recall_call(REPO), recall_result("refused", is_error=True),
+            recall_call(REPO),
+            recall_result("refused", is_error=True),
             recall_call(None, tool_id="toolu_2"),
-            recall_result(first_line(REPO, "only_repo") + "\n" + NO_FACTS, tool_use_id="toolu_2"))
+            recall_result(first_line(REPO, "only_repo") + "\n" + NO_FACTS, tool_use_id="toolu_2"),
+        )
         self.assertEqual((result.returncode, result.stdout), (3, ""))
 
     def test_a_line_with_stray_bytes_does_not_match(self):
         """H-73. A trailing `\\r`, a leading space and a glued second line each fall to step 8."""
 
         line = first_line(OTHER_REPO, "org_default")
-        for name, body in (("trailing CR", line + "\r\n" + NO_FACTS),
-                           ("leading space", " " + line + "\n" + NO_FACTS),
-                           ("glued second line", line + first_line(OTHER_REPO) + "\n" + NO_FACTS)):
+        for name, body in (
+            ("trailing CR", line + "\r\n" + NO_FACTS),
+            ("leading space", " " + line + "\n" + NO_FACTS),
+            ("glued second line", line + first_line(OTHER_REPO) + "\n" + NO_FACTS),
+        ):
             with self.subTest(stray=name):
                 result = self.repo_of(recall_call(REPO), recall_result(body))
                 self.assertNotIn(OTHER_REPO, result.stdout)
@@ -327,21 +400,29 @@ class SessionRepo(unittest.TestCase):
             self.assertNotIn(OTHER_REPO, result.stdout)
             self.assert_prints(result, REPO)
         with self.subTest(argument="none"):
-            self.assert_names_nothing(self.repo_of(recall_call(None),
-                                                   recall_result(NO_FACTS, **copy)))
+            self.assert_names_nothing(
+                self.repo_of(recall_call(None), recall_result(NO_FACTS, **copy))
+            )
 
     def test_text_the_hooks_injected_is_not_read(self):
         """H-75. An attachment row that holds the line changes nothing."""
 
-        attachment = {"type": "attachment", "uuid": "a1", "attachment": {
-            "type": "hook_additional_context", "content": [first_line(OTHER_REPO, "org_default")]}}
+        attachment = {
+            "type": "attachment",
+            "uuid": "a1",
+            "attachment": {
+                "type": "hook_additional_context",
+                "content": [first_line(OTHER_REPO, "org_default")],
+            },
+        }
         with self.subTest(argument="REPO"):
             result = self.repo_of(recall_call(REPO), attachment, recall_result(NO_FACTS))
             self.assertNotIn(OTHER_REPO, result.stdout)
             self.assert_prints(result, REPO)
         with self.subTest(argument="none"):
             self.assert_names_nothing(
-                self.repo_of(recall_call(None), attachment, recall_result(NO_FACTS)))
+                self.repo_of(recall_call(None), attachment, recall_result(NO_FACTS))
+            )
 
     def test_the_result_text_is_read_as_a_string_or_as_text_blocks(self):
         """H-76. Both shapes of `content` give the line's repository."""
@@ -349,8 +430,9 @@ class SessionRepo(unittest.TestCase):
         body = first_line(OTHER_REPO, "org_default") + "\n" + NO_FACTS
         for shape, content in (("string", body), ("text blocks", [text(body), text("more")])):
             with self.subTest(shape=shape):
-                self.assert_prints(self.repo_of(recall_call(REPO), recall_result(content)),
-                                   OTHER_REPO)
+                self.assert_prints(
+                    self.repo_of(recall_call(REPO), recall_result(content)), OTHER_REPO
+                )
 
 
 if __name__ == "__main__":

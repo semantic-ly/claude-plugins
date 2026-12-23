@@ -35,8 +35,7 @@ PHRASES = {
     "member_default": ("set by an organization admin as this person's default",),
     "org_default": ("set by an organization admin as the organization's default",),
     "only_repo": (
-        "the only repository the person holds through an organization or a grant; "
-        "nobody set it",
+        "the only repository the person holds through an organization or a grant; nobody set it",
     ),
 }
 
@@ -187,8 +186,8 @@ RESENDABLE = (
 STATEMENTS_WRITE = (
     "Signed in as {username}.",
     "Semantic.ly will use {org}/{slug}, {basis phrase}, on this machine.",
-    '- Every prompt in every project on this machine is sent as a search query to '
-    '{org}/{slug}, including projects that have nothing to do with {org}. Set '
+    "- Every prompt in every project on this machine is sent as a search query to "
+    "{org}/{slug}, including projects that have nothing to do with {org}. Set "
     '"prompt_recall": false in ~/.semanticly/config.json to turn this off.',
     "- Every session in every project is uploaded to {org}/{slug} for extraction. The first "
     "session in a project uploads that project's earlier transcripts, including ones from "
@@ -322,9 +321,7 @@ MINT_LOCK_HELD = (
 # string, and `main` adds `semanticly: `. `{tool}` is `security` or
 # `secret-tool`.
 KEYCHAIN_NOT_READ = "The OS keychain (`{tool}`) did not read the token for `{repo}`."
-CREDENTIAL_MANAGER_NOT_READ = (
-    "The Windows Credential Manager did not read the token for `{repo}`."
-)
+CREDENTIAL_MANAGER_NOT_READ = "The Windows Credential Manager did not read the token for `{repo}`."
 
 # --- the token changes, plan §7.1 rows E8 to E11 and E13 ------------------------
 
@@ -398,12 +395,33 @@ PROVISION_PENDING_BODY_STATUS = "pending"
 
 CONTEXT_PATH = "/v1/repos/{org}/{repo}/context"
 CONTEXT_REQUEST_KEYS = (
-    "query", "ref", "asker", "session_ref", "source_surface", "branch",
-    "token_budget", "exclude_facts", "standing", "preview", "capture_since",
+    "query",
+    "ref",
+    "asker",
+    "session_ref",
+    "source_surface",
+    "branch",
+    "token_budget",
+    "exclude_facts",
+    "standing",
+    "preview",
+    "capture_since",
 )
 CONTEXT_ANSWER_KEYS = (
-    "lines", "text", "budget", "floor", "best_score", "recall", "closure", "level",
-    "overflow", "term_overflow", "pull_id", "recent_writes", "connection", "capture",
+    "lines",
+    "text",
+    "budget",
+    "floor",
+    "best_score",
+    "recall",
+    "closure",
+    "level",
+    "overflow",
+    "term_overflow",
+    "pull_id",
+    "recent_writes",
+    "connection",
+    "capture",
 )
 
 # The route carries none of these. The MCP layer adds them.
@@ -435,7 +453,7 @@ CLIENT_BINDING_ALREADY_BOUND_KEY = "branch"
 # The message of server plan Task 1.4. `{branch}` is the current branch.
 CLIENT_BINDING_ALREADY_BOUND_TEXT = (
     "This connection already writes on {branch} in {org}/{repo}, so nothing changed. "
-    "Send `\"replace\": true` to move it."
+    'Send `"replace": true` to move it.'
 )
 
 # --- the MCP cover for a pinned token, plan §7.1 row E38 ------------------------
@@ -456,9 +474,9 @@ CAPTURE_SOURCES = {
     "REARMING_REASONS": "capture contract §1 `branch.reason`, §2 the re-arm, §6 step 3, plan §7.1 row E24",
     "CAPTURE_KEYS": "capture contract §4, plan §7.1 row E17",
     "CAPTURE_FAILED_KEYS": "capture contract §4 `failed` rows",
-    "CAPTURE_FAILED_LIMIT": "capture contract §4, \"at most 5\"",
+    "CAPTURE_FAILED_LIMIT": 'capture contract §4, "at most 5"',
     "CAPTURE_SINCE_KEY": "capture contract §4, §10 request table. The REST route only",
-    "BAD_CAPTURE_SINCE": "capture contract §4, \"A malformed `capture_since` answers `422 bad_capture_since`\"",
+    "BAD_CAPTURE_SINCE": 'capture contract §4, "A malformed `capture_since` answers `422 bad_capture_since`"',
     "BAD_CAPTURE_SINCE_STATUS": "capture contract §4",
     "PROVISION_PENDING_KEYS": "capture contract §2 the `202` example. `notice` only when the request made the row, plan §7.1 row E15",
     "PROVISION_PENDING_STATUS": "capture contract §2",
@@ -466,14 +484,14 @@ CAPTURE_SOURCES = {
     "CONTEXT_PATH": "capture contract §10, plan §7.1 row E31",
     "CONTEXT_REQUEST_KEYS": "capture contract §10 request table, plan §7.1 row E31",
     "CONTEXT_ANSWER_KEYS": "capture contract §10 answer example. `connection` and `capture` arrive with this round",
-    "CONTEXT_NOT_ANSWERED": "capture contract §10, \"The structured fields `repo` and `repo_basis` are MCP only\"",
+    "CONTEXT_NOT_ANSWERED": 'capture contract §10, "The structured fields `repo` and `repo_basis` are MCP only"',
     "SOURCE_SURFACE_PATTERN": "capture contract §10, `agentapi/internal/api/ingest.go:38`, plan §7.1 row E36",
-    "SURFACE_CLAUDE_CODE": "capture contract §10, \"Send `claude-code` from Claude Code\"",
-    "SURFACE_COWORK": "capture contract §10, \"`cowork` is accepted\", handoff answer to S25",
+    "SURFACE_CLAUDE_CODE": 'capture contract §10, "Send `claude-code` from Claude Code"',
+    "SURFACE_COWORK": 'capture contract §10, "`cowork` is accepted", handoff answer to S25',
     "BAD_SURFACE": "capture contract §10 refusals table, `context.go:284`",
     "BAD_SURFACE_STATUS": "capture contract §10 refusals table",
     "NO_BRANCH": "capture contract §1 and §6 step 1, `binding.go` `unboundRefusal`, plan §7.1 row E23",
-    "NO_BRANCH_STATUS": "capture contract §1, §6 step 1. The message is `REFUSALS[\"no_branch\"]`",
+    "NO_BRANCH_STATUS": 'capture contract §1, §6 step 1. The message is `REFUSALS["no_branch"]`',
     "CLIENT_BINDING_PATH": "capture contract §2, and contract §8 for the full path, plan §7.1 row E25",
     "CLIENT_BINDING_REPLACE_KEY": "capture contract §2, plan §7.1 rows E25 and E34. Ruling 24",
     "CLIENT_BINDING_BAD_JSON": "capture contract §2, `client_bind.go:54`, plan §7.1 row E34. Until the server's Task 1.4 deploys",
@@ -481,8 +499,8 @@ CAPTURE_SOURCES = {
     "CLIENT_BINDING_ALREADY_BOUND": "capture contract §2, plan §7.1 row E34",
     "CLIENT_BINDING_ALREADY_BOUND_STATUS": "capture contract §2, `409 already_bound`",
     "CLIENT_BINDING_ALREADY_BOUND_TEXT": "server plan Task 1.4, the handler's sentence",
-    "CLIENT_BINDING_ALREADY_BOUND_KEY": "capture contract §2, \"naming the current branch in `branch`\". Server plan Task 1.4, top level beside `error`",
+    "CLIENT_BINDING_ALREADY_BOUND_KEY": 'capture contract §2, "naming the current branch in `branch`". Server plan Task 1.4, top level beside `error`',
     "WRONG_REPO": "capture contract §7, the `wrong_repo` row, plan §7.1 row E28",
-    "WRONG_REPO_STATUS": "plan §5.15 and §7.1 row E38, \"Only REST answers `403 wrong_repo`\"",
+    "WRONG_REPO_STATUS": 'plan §5.15 and §7.1 row E38, "Only REST answers `403 wrong_repo`"',
     "MCP_PINNED_ELSEWHERE_CODE": "plan §7.1 row E38, the coordinator's reading of `auth_bridge.go:458-461`. No contract states it",
 }

@@ -49,8 +49,10 @@ from test_session_start import COWORK_PROJECT_DIR, REPO, cli, context
 
 OTHER = "acme/other"
 GATE_WAIT = "waits for the prompt and capture readers (Task 8)"
-PENDING_REFUSAL = ("This connection's branch in `acme/support` is still being created, so "
-                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+PENDING_REFUSAL = (
+    "This connection's branch in `acme/support` is still being created, so "
+    "nothing was written. Send the same call again after `retry_after_seconds`."
+)
 
 
 def rows_at(level: str) -> list[dict]:
@@ -63,7 +65,8 @@ class RecordHooks(ProofTestCase):
     def serve(self, resolved=ORG_DEFAULT, rows=None) -> None:
         super().serve(resolved, rows)
         self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
-            200, {"repo": REPO, "branch": "agents/dana"})
+            200, {"repo": REPO, "branch": "agents/dana"}
+        )
 
     def ready(self, *, level: str = "write", announced: bool = True, **record) -> None:
         self.sign_in(repo_token=True)
@@ -78,8 +81,10 @@ class RecordHooks(ProofTestCase):
 
         path = self.record_path("injected.json")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"repo": repo, "level": level, "standing": [],
-                                    "fact_ids": []}), encoding="utf-8")
+        path.write_text(
+            json.dumps({"repo": repo, "level": level, "standing": [], "fact_ids": []}),
+            encoding="utf-8",
+        )
 
     def nothing_sent(self, message: str = "") -> None:
         self.assertEqual(self.mount.requests, [], message)
@@ -95,8 +100,11 @@ class RecordHooks(ProofTestCase):
         self.assertEqual(result.stderr, line or "", f"{hook}: {GATE_WAIT}")
 
     def posts(self) -> list[dict]:
-        return [c["arguments"] for c in self.tool_calls()
-                if c["name"] == "ingest" and "slice" in c["arguments"]]
+        return [
+            c["arguments"]
+            for c in self.tool_calls()
+            if c["name"] == "ingest" and "slice" in c["arguments"]
+        ]
 
 
 class ExpiredDefaultTests(RecordHooks):
@@ -121,9 +129,16 @@ class ExpiredDefaultTests(RecordHooks):
                     entries["announced"][newer] = {**entry, "at": "2026-12-01T10:00:00Z"}
                     (self.sem / "announced.json").write_text(json.dumps(entries), encoding="utf-8")
                 if form == "repo":
-                    (self.sem / "mint-times.json").write_text(json.dumps({"minted": {
-                        cli.keychain_account(REPO, self.origin): time.time() - 7200}}),
-                        encoding="utf-8")
+                    (self.sem / "mint-times.json").write_text(
+                        json.dumps(
+                            {
+                                "minted": {
+                                    cli.keychain_account(REPO, self.origin): time.time() - 7200
+                                }
+                            }
+                        ),
+                        encoding="utf-8",
+                    )
                 seen = []
 
                 def refused(arguments):
@@ -131,8 +146,10 @@ class ExpiredDefaultTests(RecordHooks):
                         return {}
                     seen.append(True)
                     self.record_path().unlink(missing_ok=True)
-                    return fakes.http_answer(401, {"error": {
-                        "code": "token_expired", "message": "The token has expired."}})
+                    return fakes.http_answer(
+                        401,
+                        {"error": {"code": "token_expired", "message": "The token has expired."}},
+                    )
 
                 self.mount.script["initialize"] = refused
                 result = self.fire(hook, **fire)
@@ -159,10 +176,17 @@ class TokenHeldTests(RecordHooks):
 
     # The sweep comes first, because it only acts on a record written just before it starts.
 
-    CAPTURE = (("sweep", "SessionStart"), ("ingest", "PreCompact"), ("ingest", "SessionEnd"),
-               ("memory", "PreCompact"), ("memory", "SessionEnd"))
+    CAPTURE = (
+        ("sweep", "SessionStart"),
+        ("ingest", "PreCompact"),
+        ("ingest", "SessionEnd"),
+        ("memory", "PreCompact"),
+        ("memory", "SessionEnd"),
+    )
 
-    def test_a_record_whose_start_held_no_usable_token_ends_every_capture_path_with_the_d155_row(self):
+    def test_a_record_whose_start_held_no_usable_token_ends_every_capture_path_with_the_d155_row(
+        self,
+    ):
         """Drives the capture hooks, the memory hook and the sweep with `token_held` false.
 
         Each exits 0 with the row in its after-bytes as its one stderr line,
@@ -195,8 +219,12 @@ class TokenHeldTests(RecordHooks):
     def test_the_prompt_hook_recalls_whatever_the_record_says_of_the_token(self):
         """Drives `prompt-recall.sh` over `false`, `true`, `null` and a record with no key."""
 
-        cases = {"false": {"token_held": False}, "true": {"token_held": True},
-                 "null": {"token_held": None}, "absent": {}}
+        cases = {
+            "false": {"token_held": False},
+            "true": {"token_held": True},
+            "null": {"token_held": None},
+            "absent": {},
+        }
         for name, fields in cases.items():
             with self.subTest(token_held=name):
                 self.reset()
@@ -208,8 +236,11 @@ class TokenHeldTests(RecordHooks):
         """Drives the three hooks at `read`. The row for the key is checked after `read`."""
 
         self.ready(level="read", token_held=False)
-        for hook, event in (("ingest", "SessionEnd"), ("memory", "SessionEnd"),
-                            ("sweep", "SessionStart")):
+        for hook, event in (
+            ("ingest", "SessionEnd"),
+            ("memory", "SessionEnd"),
+            ("sweep", "SessionStart"),
+        ):
             with self.subTest(hook=hook):
                 result = self.fire(hook, event=event)
                 self.assertEqual(result.stderr, logged(ROW_18, hook))
@@ -231,8 +262,11 @@ class PromptTests(RecordHooks):
 
         self.ready()
         self.fire("prompt")
-        self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
-                                          "tools/call", "DELETE"], GATE_WAIT)
+        self.assertEqual(
+            self.methods(),
+            ["initialize", "notifications/initialized", "tools/call", "DELETE"],
+            GATE_WAIT,
+        )
         self.assertEqual(self.tool_names(), ["recall"])
         self.assertEqual(self.tool_calls()[0]["arguments"]["repo"], REPO)
 
@@ -255,13 +289,19 @@ class PromptTests(RecordHooks):
                 self.sign_in(repo_token=True)
                 self.serve(ORG_DEFAULT)
                 if case != "no record":
-                    self.plant_record(basis="file", level=None, provision=None,
-                                      repo="acme/checkout", origin="acme/checkout")
+                    self.plant_record(
+                        basis="file",
+                        level=None,
+                        provision=None,
+                        repo="acme/checkout",
+                        origin="acme/checkout",
+                    )
                 before = len(self.keychain.calls())
                 result = self.fire("prompt")
                 self.assertEqual((result.stdout, result.stderr), ("", ""))
-                self.assertEqual(self.keychain.calls()[before:], [],
-                                 "the prompt hook asked the keychain (K1)")
+                self.assertEqual(
+                    self.keychain.calls()[before:], [], "the prompt hook asked the keychain (K1)"
+                )
                 self.nothing_sent()
 
     def test_a_none_record_from_a_lookup_that_did_not_answer_logs_row_16(self):
@@ -274,7 +314,9 @@ class PromptTests(RecordHooks):
                 self.ready()
                 self.plant_record(reason=reason, **none)
                 result = self.fire("prompt")
-                head = "semanticly[prompt-recall]: the organization default could not be looked up ("
+                head = (
+                    "semanticly[prompt-recall]: the organization default could not be looked up ("
+                )
                 self.assertTrue(result.stderr.startswith(head), result.stderr)
                 self.assertTrue(result.stderr.endswith("); nothing recalled\n"), result.stderr)
                 self.nothing_sent()
@@ -289,8 +331,9 @@ class PromptTests(RecordHooks):
         """A `.semanticly` that appears sends the next prompt to its repository."""
 
         self.ready()
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin),
-                          "slt_checkout")
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin), "slt_checkout"
+        )
         self.bind("acme/checkout")
         self.fire("prompt")
         recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
@@ -309,13 +352,16 @@ class PromptTests(RecordHooks):
                 self.fire("prompt")
                 self.nothing_sent("the prompt before the file sent something")
 
-                self.keychain.put(cli.KEYCHAIN_SERVICE,
-                                  cli.keychain_account("acme/checkout", self.origin),
-                                  "slt_checkout")
+                self.keychain.put(
+                    cli.KEYCHAIN_SERVICE,
+                    cli.keychain_account("acme/checkout", self.origin),
+                    "slt_checkout",
+                )
                 self.bind("acme/checkout")
                 self.fire("prompt")
-                recalls = [c["arguments"]["repo"] for c in self.tool_calls()
-                           if c["name"] == "recall"]
+                recalls = [
+                    c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"
+                ]
                 self.assertEqual(recalls, ["acme/checkout"])
                 self.assertNotIn("list_repos", self.tool_names())
 
@@ -324,7 +370,8 @@ class PromptTests(RecordHooks):
 
         self.ready()
         (self.sem / "config.json").write_text(
-            json.dumps({"username": "dana", "prompt_recall": False}), encoding="utf-8")
+            json.dumps({"username": "dana", "prompt_recall": False}), encoding="utf-8"
+        )
         before = {p: t for p, t in self.files_under_sem().items()}
         result = self.fire("prompt")
         self.assertEqual((result.stdout, result.stderr), ("", ""))
@@ -350,15 +397,19 @@ class PromptTests(RecordHooks):
             self.assert_sends_nothing("prompt", logged(ROW_24, "prompt"))
             self.nothing_sent("the prompt before the file sent something")
 
-            self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(OTHER, self.origin),
-                              "slt_other")
+            self.keychain.put(
+                cli.KEYCHAIN_SERVICE, cli.keychain_account(OTHER, self.origin), "slt_other"
+            )
             self.bind(OTHER)
             self.fire("prompt")
             recalls = [c["arguments"]["repo"] for c in self.tool_calls() if c["name"] == "recall"]
             self.assertEqual(recalls, [OTHER])
             self.assertNotIn("list_repos", self.tool_names())
-            self.assertEqual([r["path"] for r in self.mount.requests if REPO in r["path"]], [],
-                             "a request went to the repository with the failed branch")
+            self.assertEqual(
+                [r["path"] for r in self.mount.requests if REPO in r["path"]],
+                [],
+                "a request went to the repository with the failed branch",
+            )
 
         with self.subTest(file="the repository whose branch failed"):
             self.reset()
@@ -477,11 +528,13 @@ class CaptureTests(RecordHooks):
         """A `none` record from a lookup that did not answer, then a `.semanticly` for `acme/checkout`."""
 
         self.ready()
-        self.plant_record(reason="unavailable", basis="none", level=None, provision=None,
-                          repo=None, origin=None)
+        self.plant_record(
+            reason="unavailable", basis="none", level=None, provision=None, repo=None, origin=None
+        )
         self.record_path("injected.json").unlink()
-        self.keychain.put(cli.KEYCHAIN_SERVICE,
-                          cli.keychain_account("acme/checkout", self.origin), "slt_checkout")
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin), "slt_checkout"
+        )
         self.bind("acme/checkout")
 
     def bind_after_a_failed_branch(self) -> None:
@@ -535,12 +588,15 @@ class CaptureTests(RecordHooks):
 
         self.bind_after_a_failed_lookup()
         (self.sem / "config.json").write_text(
-            json.dumps({"username": "dana", "prompt_recall": False}), encoding="utf-8")
+            json.dumps({"username": "dana", "prompt_recall": False}), encoding="utf-8"
+        )
         self.fire("prompt")
         self.nothing_sent("the prompt sent something with prompt_recall false")
         held = "this session has no recorded level on `acme/checkout`, so "
-        lines = {"ingest": f"semanticly[ingest]: {held}its transcript is not captured.\n",
-                 "memory": f"semanticly[memory]: {held}the project's memory is not captured.\n"}
+        lines = {
+            "ingest": f"semanticly[ingest]: {held}its transcript is not captured.\n",
+            "memory": f"semanticly[memory]: {held}the project's memory is not captured.\n",
+        }
         for event in ("PreCompact", "SessionEnd"):
             for hook in ("ingest", "memory"):
                 with self.subTest(event=event, hook=hook):
@@ -557,7 +613,8 @@ class CaptureTests(RecordHooks):
                 self.announce()
                 self.serve(ORG_DEFAULT)
                 (self.sem / "config.json").write_text(
-                    json.dumps({"username": "dana", "capture": False}), encoding="utf-8")
+                    json.dumps({"username": "dana", "capture": False}), encoding="utf-8"
+                )
                 env = {}
                 if source == "a file":
                     self.bind()
@@ -577,7 +634,8 @@ class CaptureTests(RecordHooks):
             self.announce()
             self.serve(ORG_DEFAULT)
             (self.sem / "config.json").write_text(
-                json.dumps({"username": "dana", "capture": False}), encoding="utf-8")
+                json.dumps({"username": "dana", "capture": False}), encoding="utf-8"
+            )
             result = self.fire("session-start")
             lines = json.loads(result.stdout or "{}").get("systemMessage", "").split("\n")
             self.assertEqual(lines[:2], [fill(VARIANT_2, REPO), CAPTURE_OFF])
@@ -622,7 +680,8 @@ class GuardTests(RecordHooks):
         self.plant_record(account=f"@{self.host()}")
         entry = {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}
         (self.sem / "announced.json").write_text(
-            json.dumps({"announced": {f"@{self.host()}:{REPO}": entry}}), encoding="utf-8")
+            json.dumps({"announced": {f"@{self.host()}:{REPO}": entry}}), encoding="utf-8"
+        )
         self.fire("prompt")
         self.assertIn("recall", self.tool_names(), GATE_WAIT)
 
@@ -651,8 +710,9 @@ class FileRemovedTests(RecordHooks):
         """A `file` record answers no hook. A `compact` start moves prompts to the default alone."""
 
         self.sign_in(repo_token=True)
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin),
-                          "slt_checkout")
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account("acme/checkout", self.origin), "slt_checkout"
+        )
         self.announce()
         self.serve(ORG_DEFAULT)
         self.bind("acme/checkout")
@@ -672,8 +732,11 @@ class FileRemovedTests(RecordHooks):
         self.assertIn("recall", [c["name"] for c in self.tool_calls()][calls:], GATE_WAIT)
         self.fire("ingest")
         self.fire("memory")
-        self.assertEqual([c for c in self.posts() if c["repo"] == REPO], [],
-                         "a foreign session posted to the default")
+        self.assertEqual(
+            [c for c in self.posts() if c["repo"] == REPO],
+            [],
+            "a foreign session posted to the default",
+        )
 
 
 if __name__ == "__main__":

@@ -103,8 +103,9 @@ class Proof1Tests(ProofTestCase):
             elif kind == "not json-rpc":
                 self.mount.script["initialize"] = not_json_rpc()
             else:
-                self.mount.script["initialize"] = fakes.http_answer(int(kind), {
-                    "error": {"code": "refused", "message": "No."}})
+                self.mount.script["initialize"] = fakes.http_answer(
+                    int(kind), {"error": {"code": "refused", "message": "No."}}
+                )
         elif name == "unreachable":
             self.serve(ORG_DEFAULT)
             self.mount.reset_first = 2
@@ -130,11 +131,27 @@ class Proof1Tests(ProofTestCase):
             raise AssertionError(name)
         return start, expect, env
 
-    CASES = ("signed out", "old server", "no default", "only_repo", "chosen", "named",
-             "unknown basis", "malformed answer", "no row", "refused isError",
-             "refused 401", "refused 429", "refused 500", "refused not json-rpc",
-             "unreachable", "no session start", "never announced", "failed branch",
-             "older record, failed start")
+    CASES = (
+        "signed out",
+        "old server",
+        "no default",
+        "only_repo",
+        "chosen",
+        "named",
+        "unknown basis",
+        "malformed answer",
+        "no row",
+        "refused isError",
+        "refused 401",
+        "refused 429",
+        "refused 500",
+        "refused not json-rpc",
+        "unreachable",
+        "no session start",
+        "never announced",
+        "failed branch",
+        "older record, failed start",
+    )
 
     def prove(self, hooks: tuple[str, ...]) -> None:
         for name in self.CASES:
@@ -148,14 +165,17 @@ class Proof1Tests(ProofTestCase):
                         outputs.append(started.stdout)
                         if expect == "reset":
                             self.assertGreaterEqual(
-                                self.connections(), 1,
-                                f"session start made no lookup: {LOOKUP_WAIT}")
+                                self.connections(),
+                                1,
+                                f"session start made no lookup: {LOOKUP_WAIT}",
+                            )
                             self.mount.reset_first = 0
                         elif expect == "one":
                             self.assert_one_mcp_session()
                         elif expect == "attempt":
-                            self.assertTrue(self.mount.requests,
-                                            f"session start made no lookup: {LOOKUP_WAIT}")
+                            self.assertTrue(
+                                self.mount.requests, f"session start made no lookup: {LOOKUP_WAIT}"
+                            )
                         else:
                             self.assertEqual(self.connections(), 0, "signed out or closed")
                     before = self.connections()
@@ -163,8 +183,9 @@ class Proof1Tests(ProofTestCase):
                         result = self.fire(hook, **env)
                         outputs.append(result.stdout)
                         self.assertEqual(result.stdout, "", f"{hook} printed")
-                    self.assertEqual(self.connections(), before,
-                                     f"{hook} opened a connection of its own")
+                    self.assertEqual(
+                        self.connections(), before, f"{hook} opened a connection of its own"
+                    )
                     self.assert_absent(*CONTENT_MARKS, outputs=outputs)
                     self.assert_lookup_only()
 
@@ -186,17 +207,25 @@ class Proof1Tests(ProofTestCase):
         self.serve(ORG_DEFAULT)
         self.fire("session-start")
         self.fire("prompt")
-        carrying = [(i, r) for i, r in enumerate(self.mount.requests)
-                    if PROMPT_MARK.encode() in r["raw"] + r["target"].encode()]
+        carrying = [
+            (i, r)
+            for i, r in enumerate(self.mount.requests)
+            if PROMPT_MARK.encode() in r["raw"] + r["target"].encode()
+        ]
         self.assertEqual(len(carrying), 1, f"the prompt reached no request: {LOCATE_WAIT}")
         position, request = carrying[0]
         params = request["body"]["params"]
         self.assertEqual(params["name"], "recall")
         self.assertIn(PROMPT_MARK, params["arguments"]["query"])
-        lookups = [i for i, call in enumerate(self.mount.requests)
-                   if (call["body"] or {}).get("params", {}).get("name") == "list_repos"]
-        self.assertTrue(lookups and lookups[0] < position,
-                        f"`list_repos` is recorded before the first `recall`: {LOOKUP_WAIT}")
+        lookups = [
+            i
+            for i, call in enumerate(self.mount.requests)
+            if (call["body"] or {}).get("params", {}).get("name") == "list_repos"
+        ]
+        self.assertTrue(
+            lookups and lookups[0] < position,
+            f"`list_repos` is recorded before the first `recall`: {LOOKUP_WAIT}",
+        )
 
     def test_a_record_that_names_another_basis_sends_nothing(self):
         """Drives `locate` over a tampered record, and over a good one as the control."""
@@ -207,8 +236,9 @@ class Proof1Tests(ProofTestCase):
                 self.sign_in(repo_token=True)
                 self.announce()
                 self.serve(ORG_DEFAULT)
-                self.plant_record(basis=basis, provision=None,
-                                  level=None if basis == "file" else "write")
+                self.plant_record(
+                    basis=basis, provision=None, level=None if basis == "file" else "write"
+                )
                 for hook in ("prompt", "ingest", "memory", "sweep"):
                     self.fire(hook)
                 self.assertEqual(self.connections(), 0)
@@ -219,8 +249,11 @@ class Proof1Tests(ProofTestCase):
             self.serve(ORG_DEFAULT)
             self.plant_record()
             self.fire("prompt")
-            self.assertIn("recall", self.tool_names(),
-                          f"a good default record sends the prompt: {LOCATE_WAIT}")
+            self.assertIn(
+                "recall",
+                self.tool_names(),
+                f"a good default record sends the prompt: {LOCATE_WAIT}",
+            )
 
 
 class LookupChildTests(ProofTestCase):
@@ -248,8 +281,9 @@ class LookupChildTests(ProofTestCase):
                 self.run_all()
                 found = self.entries(log)
                 children = [e for e in found if e["argv"][:1] == ["resolve-repo"]]
-                self.assertEqual(children, [wanted],
-                                 f"session start's one lookup child: {LOOKUP_WAIT}")
+                self.assertEqual(
+                    children, [wanted], f"session start's one lookup child: {LOOKUP_WAIT}"
+                )
                 for entry in found:
                     argv = entry["argv"]
                     if argv[:1] == ["recall"] and "--" in argv:
@@ -259,16 +293,19 @@ class LookupChildTests(ProofTestCase):
                         self.assertNotIn(mark, text)
                 if not announced:
                     self.assertEqual(
-                        [e for e in found if e["argv"][:1] in (["recall"], ["ingest"])], [],
-                        "an unannounced default recalls and captures nothing")
+                        [e for e in found if e["argv"][:1] in (["recall"], ["ingest"])],
+                        [],
+                        "an unannounced default recalls and captures nothing",
+                    )
         with self.subTest(source="a .semanticly file"):
             self.reset()
             log, _ = self.argv_recorder()
             self.sign_in(repo_token=True)
             self.bind()
             self.run_all()
-            self.assertEqual([e for e in self.entries(log)
-                              if e["argv"][:1] == ["resolve-repo"]], [])
+            self.assertEqual(
+                [e for e in self.entries(log) if e["argv"][:1] == ["resolve-repo"]], []
+            )
 
 
 class SlowLookupTests(ProofTestCase):
@@ -296,19 +333,25 @@ class SlowLookupTests(ProofTestCase):
                 self.announce()
                 self.serve(ORG_DEFAULT)
                 self.mount.script["list_repos"] = fakes.stalled(
-                    fakes.repos_answer(ROWS, ORG_DEFAULT))
+                    fakes.repos_answer(ROWS, ORG_DEFAULT)
+                )
                 self.plant_record()
                 result = self.fire("session-start", source=source, SEMANTICLY_START_CAP="3")
                 self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
                 shown = json.loads(result.stdout or "{}")
-                self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"),
-                                 ROW_12C, MESSAGE_WAIT)
+                self.assertEqual(
+                    shown.get("hookSpecificOutput", {}).get("additionalContext"),
+                    ROW_12C,
+                    MESSAGE_WAIT,
+                )
                 self.assertEqual(shown.get("systemMessage"), LOOKUP_SENTENCE, MESSAGE_WAIT)
-                self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
-                                                  "tools/call"])
+                self.assertEqual(
+                    self.methods(), ["initialize", "notifications/initialized", "tools/call"]
+                )
                 record = json.loads(self.record_path().read_text(encoding="utf-8"))
-                self.assertEqual((record["basis"], record["reason"]), ("none", "unavailable"),
-                                 LOOKUP_WAIT)
+                self.assertEqual(
+                    (record["basis"], record["reason"]), ("none", "unavailable"), LOOKUP_WAIT
+                )
                 self.later_hooks_are_silent()
 
             with self.subTest(case="a start run killed at its cap", source=source):
@@ -318,14 +361,19 @@ class SlowLookupTests(ProofTestCase):
                 self.announce()
                 self.serve(ORG_DEFAULT)
                 self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
-                    200, {"repo": REPO, "branch": "agents/dana"})
+                    200, {"repo": REPO, "branch": "agents/dana"}
+                )
                 result = self.fire("session-start", source=source, SEMANTICLY_START_CAP="3")
                 shown = json.loads(result.stdout or "{}")
-                self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"),
-                                 ROW_12C, MESSAGE_WAIT)
+                self.assertEqual(
+                    shown.get("hookSpecificOutput", {}).get("additionalContext"),
+                    ROW_12C,
+                    MESSAGE_WAIT,
+                )
                 self.assertEqual(shown.get("systemMessage"), LOOKUP_SENTENCE, MESSAGE_WAIT)
-                self.assertFalse(self.record_path().exists(),
-                                 f"a killed run leaves no record: {LOOKUP_WAIT}")
+                self.assertFalse(
+                    self.record_path().exists(), f"a killed run leaves no record: {LOOKUP_WAIT}"
+                )
                 self.later_hooks_are_silent()
 
     def test_a_failed_session_start_lookup_is_not_overturned_by_an_older_record(self):
@@ -370,8 +418,11 @@ class NeitherSourceTests(ProofTestCase):
                 self.assertEqual(self.stores(), [], "the keychain holds reads and no store")
                 shown = json.loads(runs["session-start"][0][0])
                 self.assertEqual(shown["systemMessage"], UNBOUND)
-                self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"),
-                                 ROW_12C, MESSAGE_WAIT)
+                self.assertEqual(
+                    shown.get("hookSpecificOutput", {}).get("additionalContext"),
+                    ROW_12C,
+                    MESSAGE_WAIT,
+                )
                 self.check_quiet_hooks(runs)
                 files = self.files_under_sem()
                 self.assertNotIn("announced.json", [Path(p).name for p in files])
@@ -383,17 +434,26 @@ class NeitherSourceTests(ProofTestCase):
         self.sign_in()
         self.serve(resolved)
         runs = self.session()
-        self.assertEqual([r["body"]["method"] if r["body"] else r["method"]
-                          for r in self.mount.requests],
-                         ["initialize", "notifications/initialized", "tools/call", "DELETE"],
-                         f"the whole record is one MCP session: {LOOKUP_WAIT}")
+        self.assertEqual(
+            [r["body"]["method"] if r["body"] else r["method"] for r in self.mount.requests],
+            ["initialize", "notifications/initialized", "tools/call", "DELETE"],
+            f"the whole record is one MCP session: {LOOKUP_WAIT}",
+        )
         self.assertEqual(self.connections(), 4)
         first, _, call, _ = self.mount.requests
-        self.assertEqual(first["body"], {"jsonrpc": "2.0", "method": "initialize", "id": 1,
-                                         "params": {"protocolVersion": cli.MCP_PROTOCOL_VERSION,
-                                                    "capabilities": {},
-                                                    "clientInfo": {"name": "claude-code",
-                                                                   "version": cli.VERSION}}})
+        self.assertEqual(
+            first["body"],
+            {
+                "jsonrpc": "2.0",
+                "method": "initialize",
+                "id": 1,
+                "params": {
+                    "protocolVersion": cli.MCP_PROTOCOL_VERSION,
+                    "capabilities": {},
+                    "clientInfo": {"name": "claude-code", "version": cli.VERSION},
+                },
+            },
+        )
         self.assertEqual(call["body"]["params"], {"name": "list_repos", "arguments": {}})
         for request in self.mount.requests:
             self.assertEqual(request["headers"]["authorization"], f"Bearer {UNSCOPED_TOKEN}")
@@ -402,11 +462,14 @@ class NeitherSourceTests(ProofTestCase):
         self.assertEqual(self.stores(), [])
         shown = json.loads(runs["session-start"][0][0])
         self.assertEqual(shown["systemMessage"], UNBOUND)
-        self.assertEqual(shown.get("hookSpecificOutput", {}).get("additionalContext"), row,
-                         MESSAGE_WAIT)
+        self.assertEqual(
+            shown.get("hookSpecificOutput", {}).get("additionalContext"), row, MESSAGE_WAIT
+        )
         self.check_quiet_hooks(runs)
 
-    def test_a_signed_in_machine_with_neither_source_sends_only_the_argument_less_list_repos_read(self):
+    def test_a_signed_in_machine_with_neither_source_sends_only_the_argument_less_list_repos_read(
+        self,
+    ):
         """Drives a whole session with `resolved` null, then with `resolved` absent."""
 
         with self.subTest(resolved="null"):
@@ -445,15 +508,21 @@ class InjectedContextProofTests(ProofTestCase):
                     self.announce()
                     self.serve(ORG_DEFAULT)
                     self.fire("session-start")
-                self.prompt_override = (f"<system-reminder>{planted}</system-reminder>\n"
-                                        f"What is the refund rule? {PROMPT_MARK}")
+                self.prompt_override = (
+                    f"<system-reminder>{planted}</system-reminder>\n"
+                    f"What is the refund rule? {PROMPT_MARK}"
+                )
                 self.fire("prompt")
                 blobs = [r["raw"] + r["target"].encode() for r in self.mount.requests]
-                self.assertTrue(any(PROMPT_MARK.encode() in b for b in blobs),
-                                "the person's text reached the recall")
+                self.assertTrue(
+                    any(PROMPT_MARK.encode() in b for b in blobs),
+                    "the person's text reached the recall",
+                )
                 self.assertFalse(any(planted.encode() in b for b in blobs))
-        for name, prompt in (("blocks alone", f"<system-reminder>{planted}</system-reminder>"),
-                             ("unclosed", f"<system-reminder>{planted} {PROMPT_MARK}")):
+        for name, prompt in (
+            ("blocks alone", f"<system-reminder>{planted}</system-reminder>"),
+            ("unclosed", f"<system-reminder>{planted} {PROMPT_MARK}"),
+        ):
             with self.subTest(prompt=name):
                 self.reset()
                 self.sign_in(repo_token=True)
@@ -462,13 +531,15 @@ class InjectedContextProofTests(ProofTestCase):
                 self.fire("prompt")
                 self.assertEqual(self.mount.requests, [])
 
+
 class FileAndCoworkTests(ProofTestCase):
     def test_a_file_bound_project_sends_nothing_to_the_default(self):
         """Drives five hooks under a file that names another repository than the default."""
 
         self.sign_in()
-        self.keychain.put("semanticly", cli.keychain_account("acme/checkout", self.origin),
-                          "slt_checkout")
+        self.keychain.put(
+            "semanticly", cli.keychain_account("acme/checkout", self.origin), "slt_checkout"
+        )
         self.announce()
         self.serve(ORG_DEFAULT)
         self.bind("acme/checkout")
@@ -487,8 +558,11 @@ class FileAndCoworkTests(ProofTestCase):
         self.fire("ingest", event="SessionEnd")
         self.fire("memory", event="SessionEnd")
         self.fire("sweep")
-        to_default = [c for c in self.tool_calls()
-                      if c["name"] in ("ingest",) and c["arguments"].get("repo") == REPO]
+        to_default = [
+            c
+            for c in self.tool_calls()
+            if c["name"] in ("ingest",) and c["arguments"].get("repo") == REPO
+        ]
         self.assertEqual(to_default, [], "this session's text reached the default")
 
     def test_cowork_sends_nothing_before_a_recall(self):
@@ -539,12 +613,14 @@ class EnvironmentTests(ProofTestCase):
         "CLAUDE_CODE_SDK_HAS_HOST_AUTH_REFRESH CLAUDE_CODE_SESSION_ATTENDED "
         "CLAUDE_CODE_SESSION_ID CLAUDE_CODE_SIMPLE CLAUDE_CODE_STARTUP_FAILURE_RESULTS "
         "CLAUDE_CODE_TERMINAL_MCP_TOOLS CLAUDE_CODE_USER_EMAIL CLAUDE_ENV_FILE CLAUDE_PID "
-        "CLAUDE_PREVIEW_CLASSIFIER_FLOOR").split()
+        "CLAUDE_PREVIEW_CLASSIFIER_FLOOR"
+    ).split()
     USERINFO = "zq7userinfo_p4ss"
 
     def sentinels(self) -> dict[str, str]:
-        planted = {name: f"zq7env_{n:02d}_{secrets.token_hex(3)}"
-                   for n, name in enumerate(self.NAMES)}
+        planted = {
+            name: f"zq7env_{n:02d}_{secrets.token_hex(3)}" for n, name in enumerate(self.NAMES)
+        }
         planted[f"CLAUDE_{secrets.token_hex(4).upper()}"] = "zq7env_random_" + secrets.token_hex(3)
         return planted
 
@@ -583,7 +659,7 @@ class EnvironmentTests(ProofTestCase):
                     self.assertNotIn(value, text, f"{name} reached an output")
                 stdout = "\n".join(item[0] for outs in runs.values() for item in outs)
                 self.assertNotIn(PROJECT_MARK, stdout)
-                for blob in (self.files_under_sem().values()):
+                for blob in self.files_under_sem().values():
                     self.assertNotIn(PROJECT_MARK, blob, "the project path reached a record")
                 for sent in self.mount.wire():
                     self.assertNotIn(PROJECT_MARK.encode(), sent.blob())
@@ -592,8 +668,7 @@ class EnvironmentTests(ProofTestCase):
             log, _ = self.argv_recorder()
             self.configure("an announced default")
             host = self.origin.split("//", 1)[1]
-            runs = self.session_with({"SEMANTICLY_API_URL":
-                                      f"http://user:{self.USERINFO}@{host}"})
+            runs = self.session_with({"SEMANTICLY_API_URL": f"http://user:{self.USERINFO}@{host}"})
             self.assertNotIn(self.USERINFO, self.gather(runs, log))
 
     def session_with(self, env: dict[str, str]):
@@ -620,10 +695,13 @@ class SearchTests(ProofTestCase):
     def post(self, body: bytes) -> None:
         import urllib.error
         import urllib.request
+
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            opener.open(urllib.request.Request(self.mount.url + "/probe", data=body,
-                                               method="POST"), timeout=5).read()
+            opener.open(
+                urllib.request.Request(self.mount.url + "/probe", data=body, method="POST"),
+                timeout=5,
+            ).read()
         except urllib.error.HTTPError:
             pass
 
@@ -631,6 +709,7 @@ class SearchTests(ProofTestCase):
         """Drives `assert_absent` over a mark encoded after 0, 1 and 2 bytes of prefix."""
 
         import base64
+
         for prefix in (b"", b"x", b"xy"):
             with self.subTest(prefix=prefix):
                 self.reset()
@@ -645,6 +724,7 @@ class SearchTests(ProofTestCase):
         """Drives `assert_absent` over a hook's stdout, a record, `injected.json` and a stray file."""
 
         import base64
+
         with self.subTest(place="stdout"):
             with self.assertRaises(AssertionError):
                 self.assert_absent(TRANSCRIPT_MARK, outputs=[f"context {TRANSCRIPT_MARK}"])
@@ -653,8 +733,9 @@ class SearchTests(ProofTestCase):
                 self.reset()
                 path = self.sem / name
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(base64.b64encode(f"x{MEMORY_MARK}".encode()).decode(),
-                                encoding="utf-8")
+                path.write_text(
+                    base64.b64encode(f"x{MEMORY_MARK}".encode()).decode(), encoding="utf-8"
+                )
                 with self.assertRaises(AssertionError):
                     self.assert_absent(MEMORY_MARK)
         with self.subTest(place="a mark that is not a content mark"):
@@ -679,12 +760,17 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         # What the session-start recall leaves for the CLI's capture gate.
         path = self.record_path("injected.json")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"repo": REPO, "level": level, "standing": [],
-                                    "fact_ids": []}), encoding="utf-8")
+        path.write_text(
+            json.dumps({"repo": REPO, "level": level, "standing": [], "fact_ids": []}),
+            encoding="utf-8",
+        )
 
     def posts(self) -> list[dict]:
-        return [c["arguments"] for c in self.tool_calls()
-                if c["name"] == "ingest" and "slice" in c["arguments"]]
+        return [
+            c["arguments"]
+            for c in self.tool_calls()
+            if c["name"] == "ingest" and "slice" in c["arguments"]
+        ]
 
     def test_a_reader_captures_nothing_through_any_hook(self):
         """Drives `ingest.sh`, `memory.sh` and `sweep.sh` under an announced default at `read`."""
@@ -695,8 +781,9 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                 self.reset()
                 self.announced_default("write")
                 self.fire(hook, event="SessionEnd")
-                self.assertTrue(self.posts(),
-                                f"a writer's {hook} uploaded nothing: waits for {task}")
+                self.assertTrue(
+                    self.posts(), f"a writer's {hook} uploaded nothing: waits for {task}"
+                )
             with self.subTest(hook=hook, level="read"):
                 self.reset()
                 self.announced_default("read")
@@ -709,21 +796,45 @@ class CaptureThroughTheHooksTests(ProofTestCase):
 
         self.announced_default()
         rows = [
-            {"uuid": "u1", "type": "user", "sessionId": "x", "cwd": "/Users/someone",
-             "message": {"role": "user", "content": [
-                 {"type": "text", "text": f"Question {TRANSCRIPT_MARK}"},
-                 {"type": "tool_result", "tool_use_id": "t1", "content": self.TOOL_RESULT}]}},
-            {"uuid": "u2", "type": "assistant", "sessionId": "x", "cwd": "/Users/someone",
-             "message": {"role": "assistant", "content": [
-                 {"type": "text", "text": f"Answer {TRANSCRIPT_MARK}"},
-                 {"type": "tool_use", "id": "t1", "name": "Bash",
-                  "input": {"command": self.TOOL_USE}},
-                 {"type": "thinking", "thinking": self.THINKING}]}},
+            {
+                "uuid": "u1",
+                "type": "user",
+                "sessionId": "x",
+                "cwd": "/Users/someone",
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": f"Question {TRANSCRIPT_MARK}"},
+                        {"type": "tool_result", "tool_use_id": "t1", "content": self.TOOL_RESULT},
+                    ],
+                },
+            },
+            {
+                "uuid": "u2",
+                "type": "assistant",
+                "sessionId": "x",
+                "cwd": "/Users/someone",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {"type": "text", "text": f"Answer {TRANSCRIPT_MARK}"},
+                        {
+                            "type": "tool_use",
+                            "id": "t1",
+                            "name": "Bash",
+                            "input": {"command": self.TOOL_USE},
+                        },
+                        {"type": "thinking", "thinking": self.THINKING},
+                    ],
+                },
+            },
         ]
         self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         self.fire("ingest", event="SessionEnd")
         posted = self.posts()
-        self.assertTrue(posted, "the hook posted no slice: waits for the hooks' locate step (Task 8)")
+        self.assertTrue(
+            posted, "the hook posted no slice: waits for the hooks' locate step (Task 8)"
+        )
         body = json.dumps(posted)
         self.assertIn(TRANSCRIPT_MARK, body)
         for other in (self.TOOL_USE, self.TOOL_RESULT, self.THINKING):
@@ -734,30 +845,45 @@ class CaptureThroughTheHooksTests(ProofTestCase):
 
     NOT_TYPED = {
         "a compaction summary": {
-            "isCompactSummary": True, "isVisibleInTranscriptOnly": True,
-            "content": "This session is being continued. Summary: {mark}"},
+            "isCompactSummary": True,
+            "isVisibleInTranscriptOnly": True,
+            "content": "This session is being continued. Summary: {mark}",
+        },
         "an isMeta skill body": {
-            "isMeta": True, "content": "Base directory for this skill. Steps: {mark}"},
+            "isMeta": True,
+            "content": "Base directory for this skill. Steps: {mark}",
+        },
         "an isMeta text block": {
-            "isMeta": True, "content": [{"type": "text", "text": "Expanded command {mark}"}]},
+            "isMeta": True,
+            "content": [{"type": "text", "text": "Expanded command {mark}"}],
+        },
         "an isMeta system reminder": {
-            "isMeta": True, "content": "<system-reminder>Reminder {mark}</system-reminder>"},
+            "isMeta": True,
+            "content": "<system-reminder>Reminder {mark}</system-reminder>",
+        },
         "a local command caveat": {
             "isMeta": True,
-            "content": "<local-command-caveat>Caveat {mark}</local-command-caveat>"},
+            "content": "<local-command-caveat>Caveat {mark}</local-command-caveat>",
+        },
         "built-in command output": {
-            "content": "<local-command-stdout>Output {mark}</local-command-stdout>"},
+            "content": "<local-command-stdout>Output {mark}</local-command-stdout>"
+        },
         "built-in command errors": {
-            "content": "<local-command-stderr>Error {mark}</local-command-stderr>"},
+            "content": "<local-command-stderr>Error {mark}</local-command-stderr>"
+        },
         "a shell input": {"content": "<bash-input>echo {mark}</bash-input>"},
         "a shell output": {
-            "content": "<bash-stdout>{mark}</bash-stdout><bash-stderr></bash-stderr>"},
+            "content": "<bash-stdout>{mark}</bash-stdout><bash-stderr></bash-stderr>"
+        },
         "a shell error": {
-            "content": "<bash-stdout></bash-stdout><bash-stderr>{mark}</bash-stderr>"},
+            "content": "<bash-stdout></bash-stdout><bash-stderr>{mark}</bash-stderr>"
+        },
         "a task notification": {
-            "origin": {"kind": "task-notification"}, "promptSource": "system",
+            "origin": {"kind": "task-notification"},
+            "promptSource": "system",
             "content": "<task-notification>\n<task-id>b1</task-id>\n"
-                       "<result>Subagent result {mark}</result>\n</task-notification>"},
+            "<result>Subagent result {mark}</result>\n</task-notification>",
+        },
     }
 
     # The slash command the person typed. Claude Code marks the skill form
@@ -767,20 +893,21 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         "a typed skill command": {
             "origin": {"kind": "human"},
             "content": "<command-message>review is running…</command-message>\n"
-                       "<command-name>/review</command-name>\n"
-                       "<command-args>{mark}</command-args>"},
+            "<command-name>/review</command-name>\n"
+            "<command-args>{mark}</command-args>",
+        },
         "a typed built-in command": {
             "content": "<command-name>/add-dir</command-name>\n"
-                       "<command-message>add-dir</command-message>\n"
-                       "<command-args>{mark}</command-args>"},
+            "<command-message>add-dir</command-message>\n"
+            "<command-args>{mark}</command-args>"
+        },
     }
 
     # Blocks inside a person's row. Claude Code attaches the IDE blocks, which
     # carry file paths and contents; the person pasted the pasted block.
 
     ATTACHED_BLOCKS = {
-        "an IDE opened-file block":
-            "<ide_opened_file>Opened /Users/someone/{mark}.py</ide_opened_file>",
+        "an IDE opened-file block": "<ide_opened_file>Opened /Users/someone/{mark}.py</ide_opened_file>",
         "an IDE selection block": "<ide_selection>Selected lines: {mark}</ide_selection>",
     }
     PERSON_BLOCKS = {
@@ -796,39 +923,79 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         else:
             content = [{**block, "text": block["text"].format(mark=mark)} for block in content]
         flags = {k: v for k, v in shape.items() if k != "content"}
-        return {"parentUuid": None, "isSidechain": False, "userType": "external",
-                "cwd": "/Users/someone", "sessionId": "x", "version": "2.0.0",
-                "type": "user", "uuid": uuid, "timestamp": "2026-11-30T00:00:00.000Z",
-                **flags, "message": {"role": "user", "content": content}}
+        return {
+            "parentUuid": None,
+            "isSidechain": False,
+            "userType": "external",
+            "cwd": "/Users/someone",
+            "sessionId": "x",
+            "version": "2.0.0",
+            "type": "user",
+            "uuid": uuid,
+            "timestamp": "2026-11-30T00:00:00.000Z",
+            **flags,
+            "message": {"role": "user", "content": content},
+        }
 
     def test_a_slice_through_the_hook_holds_only_typed_messages_and_replies(self):
         """Drives `ingest.sh` over every `type: user` row and block the person did not type."""
 
         self.announced_default()
         typed, reply = "zq7typed_5a1c", "zq7reply_6b2d"
-        planted = {kind: f"zq7untyped_{n:02d}_{secrets.token_hex(3)}"
-                   for n, kind in enumerate(self.NOT_TYPED)}
-        commands = {kind: f"zq7command_{n:02d}_{secrets.token_hex(3)}"
-                    for n, kind in enumerate(self.TYPED_COMMANDS)}
-        rows = [self.user_row("t1", {"origin": {"kind": "human"}, "promptSource": "typed",
-                                     "content": "Question {mark}"}, typed)]
+        planted = {
+            kind: f"zq7untyped_{n:02d}_{secrets.token_hex(3)}"
+            for n, kind in enumerate(self.NOT_TYPED)
+        }
+        commands = {
+            kind: f"zq7command_{n:02d}_{secrets.token_hex(3)}"
+            for n, kind in enumerate(self.TYPED_COMMANDS)
+        }
+        rows = [
+            self.user_row(
+                "t1",
+                {
+                    "origin": {"kind": "human"},
+                    "promptSource": "typed",
+                    "content": "Question {mark}",
+                },
+                typed,
+            )
+        ]
         for n, (kind, shape) in enumerate(self.NOT_TYPED.items()):
             rows.append(self.user_row(f"n{n}", shape, planted[kind]))
         for n, (kind, shape) in enumerate(self.TYPED_COMMANDS.items()):
             rows.append(self.user_row(f"c{n}", shape, commands[kind]))
-        attached = {kind: f"zq7attached_{n:02d}_{secrets.token_hex(3)}"
-                    for n, kind in enumerate(self.ATTACHED_BLOCKS)}
-        person = {kind: f"zq7person_{n:02d}_{secrets.token_hex(3)}"
-                  for n, kind in enumerate(self.PERSON_BLOCKS)}
-        blocks = [{"type": "text", "text": text.format(mark=marks[kind])}
-                  for texts, marks in ((self.ATTACHED_BLOCKS, attached),
-                                       (self.PERSON_BLOCKS, person))
-                  for kind, text in texts.items()]
-        rows.append(self.user_row("b1", {"origin": {"kind": "human"}, "promptSource": "sdk",
-                                         "content": blocks}, ""))
-        rows.append({"parentUuid": "t1", "isSidechain": False, "type": "assistant", "uuid": "a1",
-                     "sessionId": "x", "message": {"role": "assistant", "content": [
-                         {"type": "text", "text": f"Answer {reply}"}]}})
+        attached = {
+            kind: f"zq7attached_{n:02d}_{secrets.token_hex(3)}"
+            for n, kind in enumerate(self.ATTACHED_BLOCKS)
+        }
+        person = {
+            kind: f"zq7person_{n:02d}_{secrets.token_hex(3)}"
+            for n, kind in enumerate(self.PERSON_BLOCKS)
+        }
+        blocks = [
+            {"type": "text", "text": text.format(mark=marks[kind])}
+            for texts, marks in ((self.ATTACHED_BLOCKS, attached), (self.PERSON_BLOCKS, person))
+            for kind, text in texts.items()
+        ]
+        rows.append(
+            self.user_row(
+                "b1", {"origin": {"kind": "human"}, "promptSource": "sdk", "content": blocks}, ""
+            )
+        )
+        rows.append(
+            {
+                "parentUuid": "t1",
+                "isSidechain": False,
+                "type": "assistant",
+                "uuid": "a1",
+                "sessionId": "x",
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": f"Answer {reply}"}],
+                },
+            }
+        )
         self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         self.fire("ingest", event="SessionEnd")
         posted = self.posts()
@@ -853,23 +1020,43 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         return f"zq7{kind}_{secrets.token_hex(4)}"
 
     def typed_row(self, uuid: str, mark: str, **flags) -> dict:
-        return self.user_row(uuid, {"origin": {"kind": "human"}, "promptSource": "typed",
-                                    "content": "Question {mark}", **flags}, mark)
+        return self.user_row(
+            uuid,
+            {
+                "origin": {"kind": "human"},
+                "promptSource": "typed",
+                "content": "Question {mark}",
+                **flags,
+            },
+            mark,
+        )
 
     @staticmethod
     def reply_row(uuid: str, mark: str, **message) -> dict:
-        return {"parentUuid": None, "isSidechain": False, "type": "assistant", "uuid": uuid,
-                "sessionId": "x", "message": {"role": "assistant", **message, "content": [
-                    {"type": "text", "text": f"Answer {mark}"}]}}
+        return {
+            "parentUuid": None,
+            "isSidechain": False,
+            "type": "assistant",
+            "uuid": uuid,
+            "sessionId": "x",
+            "message": {
+                "role": "assistant",
+                **message,
+                "content": [{"type": "text", "text": f"Answer {mark}"}],
+            },
+        }
 
     def slice_through(self, hook: str, rows: list[dict]) -> list[dict]:
         """The messages `hook` posted for this session, over a transcript of `rows`."""
 
         self.transcript.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
         self.fire(hook, event="SessionEnd")
-        messages = [message for posted in self.posts()
-                    if posted.get("session_ref") == SESSION_MARK
-                    for message in posted["slice"]]
+        messages = [
+            message
+            for posted in self.posts()
+            if posted.get("session_ref") == SESSION_MARK
+            for message in posted["slice"]
+        ]
         self.assertTrue(messages, f"{hook} posted no slice for this session")
         return messages
 
@@ -888,14 +1075,19 @@ class CaptureThroughTheHooksTests(ProofTestCase):
 
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
-        dropped = {f"isSidechain {flag!r}": self.planted(f"sidechain{n}")
-                   for n, flag in enumerate((True, 1, "true"))}
+        dropped = {
+            f"isSidechain {flag!r}": self.planted(f"sidechain{n}")
+            for n, flag in enumerate((True, 1, "true"))
+        }
         rows = [self.typed_row("t1", kept["a typed message"])]
-        rows += [self.typed_row(f"s{n}", dropped[f"isSidechain {flag!r}"], isSidechain=flag)
-                 for n, flag in enumerate((True, 1, "true"))]
+        rows += [
+            self.typed_row(f"s{n}", dropped[f"isSidechain {flag!r}"], isSidechain=flag)
+            for n, flag in enumerate((True, 1, "true"))
+        ]
         dropped["a sidechain assistant reply"] = self.planted("sidechainreply")
-        rows.append({**self.reply_row("s9", dropped["a sidechain assistant reply"]),
-                     "isSidechain": True})
+        rows.append(
+            {**self.reply_row("s9", dropped["a sidechain assistant reply"]), "isSidechain": True}
+        )
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -905,12 +1097,16 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
         flags = [(flag, value) for flag in ("isMeta", "isCompactSummary") for value in (1, "true")]
-        dropped = {f"{flag} {value!r}": self.planted(f"flag{n}")
-                   for n, (flag, value) in enumerate(flags)}
+        dropped = {
+            f"{flag} {value!r}": self.planted(f"flag{n}") for n, (flag, value) in enumerate(flags)
+        }
         rows = [self.typed_row("t1", kept["a typed message"])]
-        rows += [self.user_row(f"f{n}", {flag: value, "content": "Expanded {mark}"},
-                               dropped[f"{flag} {value!r}"])
-                 for n, (flag, value) in enumerate(flags)]
+        rows += [
+            self.user_row(
+                f"f{n}", {flag: value, "content": "Expanded {mark}"}, dropped[f"{flag} {value!r}"]
+            )
+            for n, (flag, value) in enumerate(flags)
+        ]
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -923,9 +1119,12 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         """
 
         self.announced_default()
-        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply"),
-                "a typed message that opens with a notice": self.planted("afternotice"),
-                "the tool-use notice padded past the span": self.planted("pastspan")}
+        kept = {
+            "a typed message": self.planted("typed"),
+            "a reply": self.planted("reply"),
+            "a typed message that opens with a notice": self.planted("afternotice"),
+            "the tool-use notice padded past the span": self.planted("pastspan"),
+        }
         shapes = {
             "the notice as a string": self.INTERRUPTS[0],
             "the tool-use notice as a string": self.INTERRUPTS[1],
@@ -935,17 +1134,33 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         dropped = {kind: self.planted(f"interrupt{n}") for n, kind in enumerate(shapes)}
         dropped["the notice beside a tool result"] = self.planted("interrupttool")
         rows = [self.typed_row("t1", kept["a typed message"])]
-        rows += [self.user_row(dropped[kind], {"content": content}, "")
-                 for kind, content in shapes.items()]
-        beside = self.user_row(dropped["the notice beside a tool result"], {"content": [
-            {"type": "text", "text": self.INTERRUPTS[1]}]}, "")
-        beside["message"]["content"].insert(0, {"type": "tool_result", "tool_use_id": "t9",
-                                                "content": "stopped"})
+        rows += [
+            self.user_row(dropped[kind], {"content": content}, "")
+            for kind, content in shapes.items()
+        ]
+        beside = self.user_row(
+            dropped["the notice beside a tool result"],
+            {"content": [{"type": "text", "text": self.INTERRUPTS[1]}]},
+            "",
+        )
+        beside["message"]["content"].insert(
+            0, {"type": "tool_result", "tool_use_id": "t9", "content": "stopped"}
+        )
         rows.append(beside)
-        rows.append(self.user_row("t2", {"content": self.INTERRUPTS[0] + " Then {mark}"},
-                                  kept["a typed message that opens with a notice"]))
-        rows.append(self.user_row(kept["the tool-use notice padded past the span"],
-                                  {"content": self.INTERRUPTS[1] + " " * 65}, ""))
+        rows.append(
+            self.user_row(
+                "t2",
+                {"content": self.INTERRUPTS[0] + " Then {mark}"},
+                kept["a typed message that opens with a notice"],
+            )
+        )
+        rows.append(
+            self.user_row(
+                kept["the tool-use notice padded past the span"],
+                {"content": self.INTERRUPTS[1] + " " * 65},
+                "",
+            )
+        )
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -953,47 +1168,76 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         """Drives `ingest.sh` over an assistant row whose `message.model` is `<synthetic>`."""
 
         self.announced_default()
-        kept = {"a typed message": self.planted("typed"),
-                "a model's reply": self.planted("reply"),
-                "a reply that names no model": self.planted("nomodel")}
+        kept = {
+            "a typed message": self.planted("typed"),
+            "a model's reply": self.planted("reply"),
+            "a reply that names no model": self.planted("nomodel"),
+        }
         dropped = {"a synthetic reply": self.planted("synthetic")}
-        rows = [self.typed_row("t1", kept["a typed message"]),
-                self.reply_row("y1", dropped["a synthetic reply"], model="<synthetic>"),
-                self.reply_row("a1", kept["a model's reply"], model="claude-opus-4-1"),
-                self.reply_row("a2", kept["a reply that names no model"])]
+        rows = [
+            self.typed_row("t1", kept["a typed message"]),
+            self.reply_row("y1", dropped["a synthetic reply"], model="<synthetic>"),
+            self.reply_row("a1", kept["a model's reply"], model="claude-opus-4-1"),
+            self.reply_row("a2", kept["a reply that names no model"]),
+        ]
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
     def test_a_user_row_from_an_origin_other_than_a_human_is_not_uploaded(self):
         """Drives `ingest.sh` over plain `type: user` rows whose `origin.kind` is not `human`."""
 
         self.announced_default()
-        kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply"),
-                "a row with no origin": self.planted("noorigin"),
-                "a typed built-in command, which has no origin": self.planted("command"),
-                "a row whose origin is a string": self.planted("stringorigin"),
-                "a row whose origin is a list": self.planted("listorigin")}
+        kept = {
+            "a typed message": self.planted("typed"),
+            "a reply": self.planted("reply"),
+            "a row with no origin": self.planted("noorigin"),
+            "a typed built-in command, which has no origin": self.planted("command"),
+            "a row whose origin is a string": self.planted("stringorigin"),
+            "a row whose origin is a list": self.planted("listorigin"),
+        }
         kinds = ("coordinator", "channel", "agent")
-        dropped = {f"origin.kind {kind}": self.planted(f"origin{n}")
-                   for n, kind in enumerate(kinds)}
+        dropped = {
+            f"origin.kind {kind}": self.planted(f"origin{n}") for n, kind in enumerate(kinds)
+        }
         dropped["an empty origin"] = self.planted("emptyorigin")
         rows = [self.typed_row("t1", kept["a typed message"])]
-        rows += [self.user_row(f"o{n}", {"origin": {"kind": kind}, "content": "Message {mark}"},
-                               dropped[f"origin.kind {kind}"])
-                 for n, kind in enumerate(kinds)]
-        rows.append(self.user_row("e1", {"origin": {}, "content": "Message {mark}"},
-                                  dropped["an empty origin"]))
+        rows += [
+            self.user_row(
+                f"o{n}",
+                {"origin": {"kind": kind}, "content": "Message {mark}"},
+                dropped[f"origin.kind {kind}"],
+            )
+            for n, kind in enumerate(kinds)
+        ]
+        rows.append(
+            self.user_row(
+                "e1", {"origin": {}, "content": "Message {mark}"}, dropped["an empty origin"]
+            )
+        )
 
         # An origin that is not an object is judged by the other rules, as no origin is.
 
-        rows.append(self.user_row("s1", {"origin": "agent", "content": "Message {mark}"},
-                                  kept["a row whose origin is a string"]))
-        rows.append(self.user_row("l1", {"origin": [{"kind": "agent"}],
-                                         "content": "Message {mark}"},
-                                  kept["a row whose origin is a list"]))
-        rows.append(self.user_row("p1", {"content": "Plain {mark}"},
-                                  kept["a row with no origin"]))
-        rows.append(self.user_row("c1", self.TYPED_COMMANDS["a typed built-in command"],
-                                  kept["a typed built-in command, which has no origin"]))
+        rows.append(
+            self.user_row(
+                "s1",
+                {"origin": "agent", "content": "Message {mark}"},
+                kept["a row whose origin is a string"],
+            )
+        )
+        rows.append(
+            self.user_row(
+                "l1",
+                {"origin": [{"kind": "agent"}], "content": "Message {mark}"},
+                kept["a row whose origin is a list"],
+            )
+        )
+        rows.append(self.user_row("p1", {"content": "Plain {mark}"}, kept["a row with no origin"]))
+        rows.append(
+            self.user_row(
+                "c1",
+                self.TYPED_COMMANDS["a typed built-in command"],
+                kept["a typed built-in command, which has no origin"],
+            )
+        )
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -1015,8 +1259,10 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         """
 
         self.announced_default()
-        rows = [json.loads(line) for line in
-                self.COMMAND_FIXTURE.read_text(encoding="utf-8").splitlines()]
+        rows = [
+            json.loads(line)
+            for line in self.COMMAND_FIXTURE.read_text(encoding="utf-8").splitlines()
+        ]
         prompt, call, result, body, reply = rows
         self.assertEqual(call["message"]["content"][0]["name"], "Skill")
         self.assertEqual(body["sourceToolUseID"], call["message"]["content"][0]["id"])
@@ -1024,19 +1270,42 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         self.assertIs(body["isMeta"], True)
 
         messages = self.slice_through("ingest", rows)
-        self.assertEqual(messages, [
-            {"uuid": prompt["uuid"], "role": "user", "content": [
-                {"type": "text", "text": f"look up what Semantic.ly knows about "
-                                         f"{self.TYPED_ARG}, using /semanticly:recall"}]},
-            {"uuid": reply["uuid"], "role": "assistant", "content": [
-                {"type": "text", "text": f"I'll run the bundled CLI's recall with "
-                                         f'"{self.CLAUDE_ARG}" as the query.'}]},
-        ])
+        self.assertEqual(
+            messages,
+            [
+                {
+                    "uuid": prompt["uuid"],
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"look up what Semantic.ly knows about "
+                            f"{self.TYPED_ARG}, using /semanticly:recall",
+                        }
+                    ],
+                },
+                {
+                    "uuid": reply["uuid"],
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": f"I'll run the bundled CLI's recall with "
+                            f'"{self.CLAUDE_ARG}" as the query.',
+                        }
+                    ],
+                },
+            ],
+        )
         for row in (call, result, body):
             with self.subTest(dropped=row["uuid"]):
                 self.assert_absent(row["uuid"])
-        for text in ("Launching skill", "Recall this from the Semantic.ly repository",
-                     '"skill"', "toolu_fixture02"):
+        for text in (
+            "Launching skill",
+            "Recall this from the Semantic.ly repository",
+            '"skill"',
+            "toolu_fixture02",
+        ):
             with self.subTest(absent=text):
                 for sent in self.mount.wire():
                     self.assertNotIn(text.encode(), sent.blob())
@@ -1050,22 +1319,62 @@ class CaptureThroughTheHooksTests(ProofTestCase):
 
         self.announced_default()
         kept = {"a typed message": self.planted("typed"), "a reply": self.planted("reply")}
-        dropped = {"the Skill call's input": self.planted("skillinput"),
-                   "the tool result": self.planted("toolresult"),
-                   "the isMeta body": self.planted("metabody")}
+        dropped = {
+            "the Skill call's input": self.planted("skillinput"),
+            "the tool result": self.planted("toolresult"),
+            "the isMeta body": self.planted("metabody"),
+        }
         rows = [
             self.typed_row("t1", kept["a typed message"]),
-            {"parentUuid": "t1", "isSidechain": False, "type": "assistant", "uuid": "k1",
-             "sessionId": "x", "message": {"role": "assistant", "content": [
-                 {"type": "tool_use", "id": "toolu_p22", "name": "Skill",
-                  "input": {"skill": "semanticly:recall",
-                            "args": dropped["the Skill call's input"]}}]}},
-            {**self.user_row("k2", {"content": ""}, ""), "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": "toolu_p22",
-                 "content": dropped["the tool result"]}]}},
-            self.user_row("k3", {"isMeta": True, "sourceToolUseID": "toolu_p22", "content": [
-                {"type": "text", "text": "<command-name>/semanticly:recall</command-name>\n"
-                                         "Recall this. {mark}"}]}, dropped["the isMeta body"]),
+            {
+                "parentUuid": "t1",
+                "isSidechain": False,
+                "type": "assistant",
+                "uuid": "k1",
+                "sessionId": "x",
+                "message": {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "tool_use",
+                            "id": "toolu_p22",
+                            "name": "Skill",
+                            "input": {
+                                "skill": "semanticly:recall",
+                                "args": dropped["the Skill call's input"],
+                            },
+                        }
+                    ],
+                },
+            },
+            {
+                **self.user_row("k2", {"content": ""}, ""),
+                "message": {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "toolu_p22",
+                            "content": dropped["the tool result"],
+                        }
+                    ],
+                },
+            },
+            self.user_row(
+                "k3",
+                {
+                    "isMeta": True,
+                    "sourceToolUseID": "toolu_p22",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "<command-name>/semanticly:recall</command-name>\n"
+                            "Recall this. {mark}",
+                        }
+                    ],
+                },
+                dropped["the isMeta body"],
+            ),
             self.reply_row("a1", kept["a reply"]),
         ]
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
@@ -1085,17 +1394,23 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                     return fakes.tool_result("cursor", {"cursor": "n1" if mine else None})
 
                 self.mount.script["ingest"] = ingest
-                marks = {name: self.planted(name)
-                         for name in ("before", "beforereply", "output", "after", "afterreply")}
-                rows = [self.typed_row("t1", marks["before"]),
-                        self.reply_row("a1", marks["beforereply"]),
-                        self.user_row("n1", self.NOT_TYPED["built-in command output"],
-                                      marks["output"]),
-                        self.typed_row("t2", marks["after"]),
-                        self.reply_row("a2", marks["afterreply"])]
+                marks = {
+                    name: self.planted(name)
+                    for name in ("before", "beforereply", "output", "after", "afterreply")
+                }
+                rows = [
+                    self.typed_row("t1", marks["before"]),
+                    self.reply_row("a1", marks["beforereply"]),
+                    self.user_row("n1", self.NOT_TYPED["built-in command output"], marks["output"]),
+                    self.typed_row("t2", marks["after"]),
+                    self.reply_row("a2", marks["afterreply"]),
+                ]
                 messages = self.slice_through(hook, rows)
-                self.assertEqual([m["uuid"] for m in messages], ["t2", "a2"],
-                                 "the slice did not start after the cursor's row")
+                self.assertEqual(
+                    [m["uuid"] for m in messages],
+                    ["t2", "a2"],
+                    "the slice did not start after the cursor's row",
+                )
                 for name in ("before", "beforereply", "output"):
                     self.assert_absent(marks[name])
 
@@ -1116,40 +1431,58 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                 return fakes.tool_result("cursor", {"cursor": "o1"})
             sizes.append(len(json.dumps(arguments["slice"]).encode("utf-8")))
             if sizes[-1] > self.SLICE_LIMIT:
-                return fakes.refusal("slice_too_large",
-                                     f"The slice is over {self.SLICE_LIMIT} bytes.")
+                return fakes.refusal(
+                    "slice_too_large", f"The slice is over {self.SLICE_LIMIT} bytes."
+                )
             return fakes.tool_result("Accepted.", ACCEPTED)
 
         self.mount.script["ingest"] = ingest
         early, later = self.planted("early"), self.planted("later")
-        rows = [self.typed_row("u1", early),
-                self.reply_row("a1", "x" * (self.SLICE_LIMIT + 1)),
-                self.user_row("c1", {"content": "<command-name>/exit</command-name>\n"
-                                                "<command-message>exit</command-message>\n"
-                                                "<command-args></command-args>"}, ""),
-                self.user_row("o1", {"content": "<local-command-stdout>Bye!"
-                                                "</local-command-stdout>"}, ""),
-                self.typed_row("u2", later),
-                self.reply_row("a2", later)]
+        rows = [
+            self.typed_row("u1", early),
+            self.reply_row("a1", "x" * (self.SLICE_LIMIT + 1)),
+            self.user_row(
+                "c1",
+                {
+                    "content": "<command-name>/exit</command-name>\n"
+                    "<command-message>exit</command-message>\n"
+                    "<command-args></command-args>"
+                },
+                "",
+            ),
+            self.user_row(
+                "o1", {"content": "<local-command-stdout>Bye!</local-command-stdout>"}, ""
+            ),
+            self.typed_row("u2", later),
+            self.reply_row("a2", later),
+        ]
         messages = self.slice_through("ingest", rows)
-        self.assertEqual([m["uuid"] for m in messages], ["u2", "a2"],
-                         "the resumed session resent rows from before its cursor")
-        self.assertTrue(all(size <= self.SLICE_LIMIT for size in sizes),
-                        "a slice over the server's limit was posted")
+        self.assertEqual(
+            [m["uuid"] for m in messages],
+            ["u2", "a2"],
+            "the resumed session resent rows from before its cursor",
+        )
+        self.assertTrue(
+            all(size <= self.SLICE_LIMIT for size in sizes),
+            "a slice over the server's limit was posted",
+        )
         self.assert_absent(early)
 
     # IDE elements an IDE row's string content opens with. `{leak}` stands in
     # for selected code that holds a literal closing tag.
 
     IDE_LEADS = {
-        "an opened-file element": ("<ide_opened_file>The user opened /Users/someone/{ide}.py"
-                                   "</ide_opened_file>",),
+        "an opened-file element": (
+            "<ide_opened_file>The user opened /Users/someone/{ide}.py</ide_opened_file>",
+        ),
         "a selection element": ("<ide_selection>Selected lines: {ide}</ide_selection>",),
         "several leading elements": (
             "<ide_opened_file>The user opened /Users/someone/{ide}.py</ide_opened_file>",
-            "\n<ide_selection>Selected lines: {ide}</ide_selection>\n"),
+            "\n<ide_selection>Selected lines: {ide}</ide_selection>\n",
+        ),
         "a selection holding a literal closing tag": (
-            "<ide_selection>Selected lines: {ide}</ide_selection>{leak}</ide_selection>",),
+            "<ide_selection>Selected lines: {ide}</ide_selection>{leak}</ide_selection>",
+        ),
     }
 
     def test_a_string_row_holding_ide_elements_is_not_uploaded_typed_text_and_all(self):
@@ -1169,16 +1502,32 @@ class CaptureThroughTheHooksTests(ProofTestCase):
                 dropped[f"the text past {kind}'s first closing tag"] = leak
             content = "".join(lead.format(ide=ide, leak=leak) for lead in leads)
             content += f"Fix this {typed}"
-            rows.append(self.user_row(f"i{n}", {"origin": {"kind": "human"},
-                                                "promptSource": "typed",
-                                                "content": content.replace("{", "{{")
-                                                                  .replace("}", "}}")}, ""))
+            rows.append(
+                self.user_row(
+                    f"i{n}",
+                    {
+                        "origin": {"kind": "human"},
+                        "promptSource": "typed",
+                        "content": content.replace("{", "{{").replace("}", "}}"),
+                    },
+                    "",
+                )
+            )
         typed, ide = self.planted("typedbefore"), self.planted("idetrailing")
         dropped["the text typed before a selection element"] = typed
         dropped["a selection element after typed text"] = ide
-        rows.append(self.user_row("j1", {"origin": {"kind": "human"}, "promptSource": "typed",
-                                         "content": f"Fix this {typed} <ide_selection>Selected "
-                                                    f"lines: {ide}</ide_selection>"}, ""))
+        rows.append(
+            self.user_row(
+                "j1",
+                {
+                    "origin": {"kind": "human"},
+                    "promptSource": "typed",
+                    "content": f"Fix this {typed} <ide_selection>Selected "
+                    f"lines: {ide}</ide_selection>",
+                },
+                "",
+            )
+        )
         rows.append(self.reply_row("a1", kept["a reply"]))
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
@@ -1190,40 +1539,61 @@ class CaptureThroughTheHooksTests(ProofTestCase):
         """
 
         self.announced_default()
-        kept = {"a reply": self.planted("reply"),
-                "the text typed after an IDE block": self.planted("typedafter"),
-                "a typed block beside one holding an IDE element": self.planted("typedbeside")}
-        dropped = {"an interrupt notice after an IDE block": self.planted("interrupt"),
-                   "the IDE block before an interrupt notice": self.planted("ideinterrupt"),
-                   "a shell output after an IDE block": self.planted("shell"),
-                   "the IDE block before a shell output": self.planted("ideshell"),
-                   "the IDE block before typed text": self.planted("idetyped"),
-                   "a shell output after a blank block": self.planted("blankshell"),
-                   "the typed text in a block holding an IDE element": self.planted("typedide"),
-                   "an IDE element after typed text in a block": self.planted("idetrailing")}
+        kept = {
+            "a reply": self.planted("reply"),
+            "the text typed after an IDE block": self.planted("typedafter"),
+            "a typed block beside one holding an IDE element": self.planted("typedbeside"),
+        }
+        dropped = {
+            "an interrupt notice after an IDE block": self.planted("interrupt"),
+            "the IDE block before an interrupt notice": self.planted("ideinterrupt"),
+            "a shell output after an IDE block": self.planted("shell"),
+            "the IDE block before a shell output": self.planted("ideshell"),
+            "the IDE block before typed text": self.planted("idetyped"),
+            "a shell output after a blank block": self.planted("blankshell"),
+            "the typed text in a block holding an IDE element": self.planted("typedide"),
+            "an IDE element after typed text in a block": self.planted("idetrailing"),
+        }
         ide = self.ATTACHED_BLOCKS["an IDE selection block"]
         opened = self.ATTACHED_BLOCKS["an IDE opened-file block"]
         shell = self.NOT_TYPED["a shell output"]["content"]
 
         def row(uuid: str, *texts: str) -> dict:
-            return {**self.user_row(uuid, {"origin": {"kind": "human"},
-                                           "promptSource": "typed", "content": ""}, ""),
-                    "message": {"role": "user", "content": [{"type": "text", "text": text}
-                                                            for text in texts]}}
+            return {
+                **self.user_row(
+                    uuid, {"origin": {"kind": "human"}, "promptSource": "typed", "content": ""}, ""
+                ),
+                "message": {
+                    "role": "user",
+                    "content": [{"type": "text", "text": text} for text in texts],
+                },
+            }
 
-        rows = [row(dropped["an interrupt notice after an IDE block"],
-                    opened.format(mark=dropped["the IDE block before an interrupt notice"]),
-                    self.INTERRUPTS[0]),
-                row("b1", ide.format(mark=dropped["the IDE block before a shell output"]),
-                    shell.format(mark=dropped["a shell output after an IDE block"])),
-                row("k1", ide.format(mark=dropped["the IDE block before typed text"]),
-                    f"Fix this {kept['the text typed after an IDE block']}"),
-                row("w1", " \n\t ",
-                    shell.format(mark=dropped["a shell output after a blank block"])),
-                row("k2", f"Fix this {dropped['the typed text in a block holding an IDE element']} "
-                    + ide.format(mark=dropped["an IDE element after typed text in a block"]),
-                    f"Also {kept['a typed block beside one holding an IDE element']}"),
-                self.reply_row("a1", kept["a reply"])]
+        rows = [
+            row(
+                dropped["an interrupt notice after an IDE block"],
+                opened.format(mark=dropped["the IDE block before an interrupt notice"]),
+                self.INTERRUPTS[0],
+            ),
+            row(
+                "b1",
+                ide.format(mark=dropped["the IDE block before a shell output"]),
+                shell.format(mark=dropped["a shell output after an IDE block"]),
+            ),
+            row(
+                "k1",
+                ide.format(mark=dropped["the IDE block before typed text"]),
+                f"Fix this {kept['the text typed after an IDE block']}",
+            ),
+            row("w1", " \n\t ", shell.format(mark=dropped["a shell output after a blank block"])),
+            row(
+                "k2",
+                f"Fix this {dropped['the typed text in a block holding an IDE element']} "
+                + ide.format(mark=dropped["an IDE element after typed text in a block"]),
+                f"Also {kept['a typed block beside one holding an IDE element']}",
+            ),
+            self.reply_row("a1", kept["a reply"]),
+        ]
         self.assert_split(self.slice_through("ingest", rows), kept, dropped)
 
     def test_the_memory_upload_is_labelled_with_a_hash(self):
@@ -1231,14 +1601,18 @@ class CaptureThroughTheHooksTests(ProofTestCase):
 
         self.announced_default()
         self.fire("memory", event="SessionEnd")
-        posted = [c["arguments"] for c in self.tool_calls()
-                  if c["name"] == "ingest" and "slice" in c["arguments"]]
-        self.assertEqual(len(posted), 1, "no memory slice: waits for the hooks' locate step (Task 8)")
+        posted = [
+            c["arguments"]
+            for c in self.tool_calls()
+            if c["name"] == "ingest" and "slice" in c["arguments"]
+        ]
+        self.assertEqual(
+            len(posted), 1, "no memory slice: waits for the hooks' locate step (Task 8)"
+        )
         self.assertRegex(posted[0]["session_ref"], r"^claude-code-memory:[0-9a-f]{32}$")
         for sent in self.mount.wire():
             for part in (PROJECT_MARK, str(self.project), str(self.store), "-Users-someone"):
                 self.assertNotIn(part.encode(), sent.blob(), f"{part} left the machine")
-
 
 
 class CaptureMintTests(ProofTestCase):
@@ -1261,13 +1635,21 @@ class CaptureMintTests(ProofTestCase):
             self.assertEqual(request["body"], {"repo": REPO})
             self.assertEqual(json.loads(request["raw"]), {"repo": REPO})
         first = self.mount.requests.index(minted[0])
-        lookups = [r for r in self.mount.requests[:first]
-                   if (r["body"] or {}).get("method") == "tools/call"
-                   and r["body"]["params"]["name"] == "list_repos"]
+        lookups = [
+            r
+            for r in self.mount.requests[:first]
+            if (r["body"] or {}).get("method") == "tools/call"
+            and r["body"]["params"]["name"] == "list_repos"
+        ]
         self.assertEqual(lookups, [], "a `list_repos` read came before the capture mint (D147)")
         for request in minted:
-            blob = b"\n".join([request["target"].encode(), *(
-                value.encode() for value in request["header_values"]), request["raw"]])
+            blob = b"\n".join(
+                [
+                    request["target"].encode(),
+                    *(value.encode() for value in request["header_values"]),
+                    request["raw"],
+                ]
+            )
             for mark in MARKS:
                 for form in self.forms(mark):
                     self.assertNotIn(form, blob, f"{mark} rode on {request['path']}")
@@ -1288,22 +1670,34 @@ class CaptureMintTests(ProofTestCase):
 
         self.file_bound()
         self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
-        self.transcript.write_text("".join(
-            json.dumps(row) + "\n" for row in answered(REPO)), encoding="utf-8")
+        self.transcript.write_text(
+            "".join(json.dumps(row) + "\n" for row in answered(REPO)), encoding="utf-8"
+        )
         injected = self.record_path("injected.json")
         injected.parent.mkdir(parents=True, exist_ok=True)
-        injected.write_text(json.dumps({"repo": REPO, "level": "write", "standing": [],
-                                        "fact_ids": []}), encoding="utf-8")
+        injected.write_text(
+            json.dumps({"repo": REPO, "level": "write", "standing": [], "fact_ids": []}),
+            encoding="utf-8",
+        )
         env = {"CLAUDE_PROJECT_DIR": COWORK_PROJECT_DIR}
         said = []
-        for hook, event in (("session-start", "SessionStart"), ("sweep", "SessionStart"),
-                            ("prompt", "UserPromptSubmit"), ("ingest", "PreCompact"),
-                            ("memory", "PreCompact"), ("ingest", "SessionEnd"),
-                            ("memory", "SessionEnd")):
+        for hook, event in (
+            ("session-start", "SessionStart"),
+            ("sweep", "SessionStart"),
+            ("prompt", "UserPromptSubmit"),
+            ("ingest", "PreCompact"),
+            ("memory", "PreCompact"),
+            ("ingest", "SessionEnd"),
+            ("memory", "SessionEnd"),
+        ):
             said.append(self.fire(hook, event=event, **env).stderr)
-        self.assertIn(f"No token for `{REPO}`", "".join(said),
-                      "the Cowork capture never reached the token step")
+        self.assertIn(
+            f"No token for `{REPO}`",
+            "".join(said),
+            "the Cowork capture never reached the token step",
+        )
         self.assertEqual(mints(self.mount), [])
+
 
 class UnansweredStartTests(ProofTestCase):
     """A session whose start left no token for its default sends no request from any capture path."""
@@ -1313,8 +1707,10 @@ class UnansweredStartTests(ProofTestCase):
 
         injected = self.record_path("injected.json")
         injected.parent.mkdir(parents=True, exist_ok=True)
-        injected.write_text(json.dumps({"repo": REPO, "level": "write", "standing": [],
-                                        "fact_ids": []}), encoding="utf-8")
+        injected.write_text(
+            json.dumps({"repo": REPO, "level": "write", "standing": [], "fact_ids": []}),
+            encoding="utf-8",
+        )
 
     def test_a_session_whose_start_was_unanswered_with_no_token_held_sends_no_request_at_all(self):
         """G-s. Drives the capture hooks and a `remember`, each with `--repo` for the default.
@@ -1329,21 +1725,42 @@ class UnansweredStartTests(ProofTestCase):
         self.plant_record(provision="unanswered")
         self.plant_level()
         before = len(self.mount.requests)
-        for name, event in (("ingest", "PreCompact"), ("ingest", "SessionEnd"),
-                            ("memory", "PreCompact"), ("memory", "SessionEnd"), ("sweep", "SessionStart")):
+        for name, event in (
+            ("ingest", "PreCompact"),
+            ("ingest", "SessionEnd"),
+            ("memory", "PreCompact"),
+            ("memory", "SessionEnd"),
+            ("sweep", "SessionStart"),
+        ):
             with self.subTest(hook=name, event=event):
                 self.fire(name, event=event)
-                self.assertEqual(len(self.mount.requests), before,
-                                 f"the {name} hook sent a request: {self.mount.requests[before:]}")
+                self.assertEqual(
+                    len(self.mount.requests),
+                    before,
+                    f"the {name} hook sent a request: {self.mount.requests[before:]}",
+                )
         with self.subTest(command="remember"):
             done = subprocess.run(
-                [sys.executable, str(self.plugin_root / "scripts" / "semanticly"), "remember",
-                 "--repo", REPO, f"A fact about {PROMPT_MARK}."],
-                env=self.hook_env(), cwd=str(self.project), capture_output=True, text=True,
-                timeout=60)
+                [
+                    sys.executable,
+                    str(self.plugin_root / "scripts" / "semanticly"),
+                    "remember",
+                    "--repo",
+                    REPO,
+                    f"A fact about {PROMPT_MARK}.",
+                ],
+                env=self.hook_env(),
+                cwd=str(self.project),
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
             self.assertNotEqual(done.returncode, 0, done.stderr)
-            self.assertEqual(len(self.mount.requests), before,
-                             f"remember sent a request: {self.mount.requests[before:]}")
+            self.assertEqual(
+                len(self.mount.requests),
+                before,
+                f"remember sent a request: {self.mount.requests[before:]}",
+            )
 
 
 class NoUsableTokenTests(ProofTestCase):
@@ -1363,13 +1780,18 @@ class NoUsableTokenTests(ProofTestCase):
         self.serve(ORG_DEFAULT)
         self.plant_record(provision="unanswered", token_held=False)
         self.plant_level()
-        for name, event in (("sweep", "SessionStart"), ("ingest", "PreCompact"),
-                            ("ingest", "SessionEnd"), ("memory", "PreCompact"),
-                            ("memory", "SessionEnd")):
+        for name, event in (
+            ("sweep", "SessionStart"),
+            ("ingest", "PreCompact"),
+            ("ingest", "SessionEnd"),
+            ("memory", "PreCompact"),
+            ("memory", "SessionEnd"),
+        ):
             with self.subTest(hook=name, event=event):
                 self.fire(name, event=event)
-                self.assertEqual(self.mount.requests, [],
-                                 f"the {name} hook sent: {self.mount.requests}")
+                self.assertEqual(
+                    self.mount.requests, [], f"the {name} hook sent: {self.mount.requests}"
+                )
 
 
 if __name__ == "__main__":

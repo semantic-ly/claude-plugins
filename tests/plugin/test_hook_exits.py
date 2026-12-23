@@ -77,9 +77,13 @@ class HookExitTests(ProofTestCase):
         self.plant_record()
         marker = self.record_path(kind="repo.block")
         marker.write_text("", encoding="utf-8")
-        for hook, event in (("prompt", "UserPromptSubmit"), ("prompt", "UserPromptSubmit"),
-                            ("ingest", "PreCompact"), ("memory", "PreCompact"),
-                            ("sweep", "SessionStart")):
+        for hook, event in (
+            ("prompt", "UserPromptSubmit"),
+            ("prompt", "UserPromptSubmit"),
+            ("ingest", "PreCompact"),
+            ("memory", "PreCompact"),
+            ("sweep", "SessionStart"),
+        ):
             self.fire(hook, event=event)
         self.assertEqual(self.mount.requests, [])
         self.assertEqual(self.connections(), 0)
@@ -98,8 +102,7 @@ class HookExitTests(ProofTestCase):
                 result = self.check("H-118", (hook,))[0]
                 self.assertEqual(result.stdout, "")
                 self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
-                self.assertIn("no runnable CLI at <plugin root>/scripts/semanticly",
-                              result.stderr)
+                self.assertIn("no runnable CLI at <plugin root>/scripts/semanticly", result.stderr)
         self.assertEqual(self.mount.requests, [])
         self.assertEqual(self.connections(), 0)
 
@@ -141,12 +144,17 @@ class HookExitTests(ProofTestCase):
 
     def row_session_repo_exits_3(self, name):
         self.default()
-        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in answered(
-            None, "only_repo", line_repo=REPO)), encoding="utf-8")
+        self.transcript.write_text(
+            "".join(json.dumps(r) + "\n" for r in answered(None, "only_repo", line_repo=REPO)),
+            encoding="utf-8",
+        )
         for hook in ("ingest", "prompt"):
             result = self.check(name, (hook,), CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)[0]
-            self.assertIn("the server's inference and nobody set it", result.stderr,
-                          f"{hook}: waits for the Cowork parser (Task 10)")
+            self.assertIn(
+                "the server's inference and nobody set it",
+                result.stderr,
+                f"{hook}: waits for the Cowork parser (Task 10)",
+            )
             self.assertEqual(result.stdout, "", hook)
         self.assertEqual(self.mount.requests, [])
 
@@ -155,9 +163,13 @@ class HookExitTests(ProofTestCase):
     def row_record_is_garbage_oversized_or_malformed(self, name):
         self.default()
         self.record_path().parent.mkdir(parents=True, exist_ok=True)
-        for text in ("{not json", json.dumps({"written_at": 1}) + BIG,
-                     json.dumps({"repo": "acme/support!", "basis": "org_default",
-                                 "written_at": time.time()})):
+        for text in (
+            "{not json",
+            json.dumps({"written_at": 1}) + BIG,
+            json.dumps(
+                {"repo": "acme/support!", "basis": "org_default", "written_at": time.time()}
+            ),
+        ):
             self.record_path().write_text(text, encoding="utf-8")
             self.check(name, ("prompt", "ingest", "memory", "sweep"))
 
@@ -196,30 +208,37 @@ class HookExitTests(ProofTestCase):
 
     def row_the_mint_is_refused(self, name):
         self.default(repo_token=False)
-        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(403, {"error": {
-            "code": "missing_scope", "message": "No."}})
+        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(
+            403, {"error": {"code": "missing_scope", "message": "No."}}
+        )
         self.check(name, ("session-start",))
 
     def row_the_provision_call_fails(self, name):
-        for answer in (fakes.http_answer(500, {"error": {"code": "internal", "message": "No."}}),
-                       fakes.http_answer(422, {"error": {"code": "no_branch", "message": "No."}}),
-                       fakes.http_answer(404, text="404 page not found")):
+        for answer in (
+            fakes.http_answer(500, {"error": {"code": "internal", "message": "No."}}),
+            fakes.http_answer(422, {"error": {"code": "no_branch", "message": "No."}}),
+            fakes.http_answer(404, text="404 page not found"),
+        ):
             self.reset()
             self.default()
             self.mount.script["POST /v1/repos/acme/support/provision"] = answer
             self.check(name, ("session-start",))
 
     def row_list_repos_fails(self, name):
-        answers = (fakes.http_answer(401, {"error": {"code": "invalid_token", "message": "No."}}),
-                   fakes.http_answer(429, {"error": {"code": "rate_limited", "message": "No."}}),
-                   fakes.http_answer(500, {"error": {"code": "internal", "message": "No."}}))
+        answers = (
+            fakes.http_answer(401, {"error": {"code": "invalid_token", "message": "No."}}),
+            fakes.http_answer(429, {"error": {"code": "rate_limited", "message": "No."}}),
+            fakes.http_answer(500, {"error": {"code": "internal", "message": "No."}}),
+        )
         for answer in answers:
             self.reset()
             self.default()
             self.mount.script["initialize"] = answer
             self.check(name, ("session-start",))
-        for script in ({"list_repos": fakes.refusal("missing_scope", "No.")},
-                       {"initialize": fakes.http_answer(200, text="not json-rpc")}):
+        for script in (
+            {"list_repos": fakes.refusal("missing_scope", "No.")},
+            {"initialize": fakes.http_answer(200, text="not json-rpc")},
+        ):
             self.reset()
             self.default()
             self.mount.script.update(script)
@@ -229,12 +248,18 @@ class HookExitTests(ProofTestCase):
         self.check(name, ("session-start",), CLAUDE_PLUGIN_OPTION_API_URL=closed_port_origin())
 
     def row_no_keychain_tool(self, name):
-        path = os.pathsep.join(p for p in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep)
-                               if p)
-        if sys.platform == "win32" or shutil.which("security", path=path) or shutil.which(
-                "secret-tool", path=path):
-            self.skipTest("this machine has a keychain tool (`security`, `secret-tool` or the "
-                          "Windows credential store), so the no-keychain row cannot run here")
+        path = os.pathsep.join(
+            p for p in os.environ.get("PATH", "/usr/bin:/bin").split(os.pathsep) if p
+        )
+        if (
+            sys.platform == "win32"
+            or shutil.which("security", path=path)
+            or shutil.which("secret-tool", path=path)
+        ):
+            self.skipTest(
+                "this machine has a keychain tool (`security`, `secret-tool` or the "
+                "Windows credential store), so the no-keychain row cannot run here"
+            )
         self.default()
         self.check(name, ALL, PATH=path)
 
@@ -258,8 +283,12 @@ class HookExitTests(ProofTestCase):
     # --- capture ------------------------------------------------------------------------
 
     def row_capture_at_read_foreign_failed_or_no_token(self, name):
-        for fields in ({"level": "read"}, {"origin": "acme/other"}, {"provision": "failed"},
-                       {"provision": "no_token"}):
+        for fields in (
+            {"level": "read"},
+            {"origin": "acme/other"},
+            {"provision": "failed"},
+            {"provision": "no_token"},
+        ):
             self.reset()
             self.default()
             self.plant_record(**fields)
@@ -271,7 +300,8 @@ class HookExitTests(ProofTestCase):
         self.plant_record()
         for value in (False, "false"):
             (self.sem / "config.json").write_text(
-                json.dumps({"username": "dana", "capture": value}), encoding="utf-8")
+                json.dumps({"username": "dana", "capture": value}), encoding="utf-8"
+            )
             self.check(name, CAPTURE)
             self.assertNotIn("ingest", self.tool_names(), repr(value))
 
@@ -289,8 +319,10 @@ class HookExitTests(ProofTestCase):
         self.default()
         self.plant_record()
         pending = fakes.refusal(
-            "branch_pending", "This connection's branch is still being created.",
-            beside={"retry_after_seconds": 5})
+            "branch_pending",
+            "This connection's branch is still being created.",
+            beside={"retry_after_seconds": 5},
+        )
         self.mount.script["ingest"] = pending
         self.check(name, CAPTURE)
 
@@ -299,12 +331,19 @@ class HookExitTests(ProofTestCase):
     def row_the_recall_passes_the_hook_deadline(self, name):
         self.sign_in(repo_token=True)
         self.bind()
-        self.mount.script["recall"] = fakes.stalled(fakes.tool_result("", {"lines": [], "text": ""}))
+        self.mount.script["recall"] = fakes.stalled(
+            fakes.tool_result("", {"lines": [], "text": ""})
+        )
         self._payload = self.payload_for("session-start")
         child = subprocess.Popen(
-            [str(HOOKS["session-start"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, cwd=str(self.home),
-            env=self.env(SEMANTICLY_HOOK_DEADLINE="3"))
+            [str(HOOKS["session-start"])],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(self.home),
+            env=self.env(SEMANTICLY_HOOK_DEADLINE="3"),
+        )
         try:
             stdout, stderr = child.communicate(self._payload, timeout=12)
         except subprocess.TimeoutExpired:
@@ -320,7 +359,8 @@ class HookExitTests(ProofTestCase):
         self.assertTrue(encoder.exists(), f"there is no message module to break: {MESSAGE_WAIT}")
         self.plugin_root = self.plugin_with({})
         (self.plugin_root / "hooks" / "session_message.py").write_text(
-            "raise SystemExit(1)\n", encoding="utf-8")
+            "raise SystemExit(1)\n", encoding="utf-8"
+        )
         self.default()
         self.check(name, ("session-start",))
 

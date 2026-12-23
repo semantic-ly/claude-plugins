@@ -22,28 +22,41 @@ from test_semanticly import cli
 WHOAMI = {"agent": None, "org": "acme", "scopes": ["read"], "token": "dana-cli"}
 BRANCHES_PATH = "/v1/repos/acme/support/branches"
 BRANCHES = [
-    {"name": "agents/team/shared", "bound_connections": 3, "last_write_at": None,
-     "bound": False},
+    {"name": "agents/team/shared", "bound_connections": 3, "last_write_at": None, "bound": False},
     {"name": "agents/dana", "bound_connections": 1, "last_write_at": None, "bound": True},
 ]
 # The plan's own line (§5.622, question D62), which `contract.py` does not hold.
-UNCONFIRMED_BASIS = ("basis  a default not yet confirmed on this machine; "
-                     "run `semanticly login` in a terminal")
-NOT_WRITER = {"error": {"code": "insufficient_level",
-                        "message": "This token's holder does not hold the level this "
-                                   "operation needs."}}
+UNCONFIRMED_BASIS = (
+    "basis  a default not yet confirmed on this machine; run `semanticly login` in a terminal"
+)
+NOT_WRITER = {
+    "error": {
+        "code": "insufficient_level",
+        "message": "This token's holder does not hold the level this operation needs.",
+    }
+}
 
 
 class WhoamiTestCase(DefaultTestCase):
-    def serve_whoami(self, *, resolved: object = ORG_DEFAULT, branches=None,
-                     repo_token: bool = True, announced: bool = True) -> fakes.FakeMount:
+    def serve_whoami(
+        self,
+        *,
+        resolved: object = ORG_DEFAULT,
+        branches=None,
+        repo_token: bool = True,
+        announced: bool = True,
+    ) -> fakes.FakeMount:
         """A mount for `whoami`, with the default announced as `login` leaves it."""
 
         answer = fakes.http_answer(200, {"branches": BRANCHES if branches is None else branches})
-        mount = self.start_mount({
-            "GET /v1/whoami": fakes.http_answer(200, WHOAMI),
-            f"GET {BRANCHES_PATH}": answer,
-        }, resolved=resolved, repo_token=repo_token)
+        mount = self.start_mount(
+            {
+                "GET /v1/whoami": fakes.http_answer(200, WHOAMI),
+                f"GET {BRANCHES_PATH}": answer,
+            },
+            resolved=resolved,
+            repo_token=repo_token,
+        )
         if announced:
             self.announce(mount)
         return mount
@@ -53,8 +66,12 @@ class WhoamiTestCase(DefaultTestCase):
         return [r for r in mount.requests if r["path"] == path]
 
     def snapshot(self) -> dict:
-        return {str(p): p.read_bytes() for root in (self.home, self.project)
-                for p in root.rglob("*") if p.is_file()}
+        return {
+            str(p): p.read_bytes()
+            for root in (self.home, self.project)
+            for p in root.rglob("*")
+            if p.is_file()
+        }
 
     def stores(self) -> int:
         """How many times the keychain stand-in was asked to store a secret."""
@@ -84,9 +101,18 @@ class WhoamiRepositoryTests(WhoamiTestCase):
                 marker.unlink(missing_ok=True)
                 if with_file:
                     marker.write_text(f"{REPO}\n", encoding="utf-8")
-                self.assertEqual(self.lines(), [
-                    "org    acme", "token  dana-cli", "agent  —", "scopes read",
-                    f"repo   {REPO}", f"basis  {phrase}", "branch agents/dana"])
+                self.assertEqual(
+                    self.lines(),
+                    [
+                        "org    acme",
+                        "token  dana-cli",
+                        "agent  —",
+                        "scopes read",
+                        f"repo   {REPO}",
+                        f"basis  {phrase}",
+                        "branch agents/dana",
+                    ],
+                )
                 (branches,) = self.requests_to(mount, BRANCHES_PATH)
                 self.assertEqual(branches["headers"]["authorization"], f"Bearer {REPO_SECRET}")
                 (who,) = self.requests_to(mount, "/v1/whoami")
@@ -95,9 +121,18 @@ class WhoamiRepositoryTests(WhoamiTestCase):
         with self.subTest(source="neither"):
             mount = self.serve_whoami(resolved=None)
             (self.project / ".semanticly").unlink(missing_ok=True)
-            self.assertEqual(self.lines(), [
-                "org    acme", "token  dana-cli", "agent  —", "scopes read",
-                "repo   —", "basis  —", "branch —"])
+            self.assertEqual(
+                self.lines(),
+                [
+                    "org    acme",
+                    "token  dana-cli",
+                    "agent  —",
+                    "scopes read",
+                    "repo   —",
+                    "basis  —",
+                    "branch —",
+                ],
+            )
             self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
 
     def test_whoami_prints_a_dash_for_a_reader_with_no_token_and_with_no_bound_row(self):
@@ -142,9 +177,10 @@ class WhoamiRepositoryTests(WhoamiTestCase):
         self.assertEqual(set(shown) - set(WHOAMI), {"resolution"})
         for key, value in WHOAMI.items():
             self.assertEqual(shown[key], value)
-        self.assertEqual(shown["resolution"], {"basis": "org_default", "branch": "agents/dana",
-                                               "level": "write", "repo": REPO})
-
+        self.assertEqual(
+            shown["resolution"],
+            {"basis": "org_default", "branch": "agents/dana", "level": "write", "repo": REPO},
+        )
 
 
 class RefusedTokenTests(WhoamiTestCase):
@@ -158,8 +194,13 @@ class RefusedTokenTests(WhoamiTestCase):
         secret = "slt_env_99887766554433221100ffeeddcc"
         for code in ("token_expired", "invalid_token"):
             with self.subTest(code=code):
-                mount = self.start_mount({"GET /v1/whoami": fakes.http_answer(401, {"error": {
-                    "code": code, "message": "The token has expired."}})})
+                mount = self.start_mount(
+                    {
+                        "GET /v1/whoami": fakes.http_answer(
+                            401, {"error": {"code": code, "message": "The token has expired."}}
+                        )
+                    }
+                )
                 os.environ["SEMANTICLY_TOKEN"] = secret
                 self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
 
@@ -167,8 +208,11 @@ class RefusedTokenTests(WhoamiTestCase):
 
                 self.assertEqual((status, out), (cli.EXIT_API, ""), err)
                 [line] = [line for line in err.splitlines() if line.startswith("semanticly")]
-                self.assertEqual(line, f"semanticly: 401 {code} \N{EM DASH} The token has "
-                                       f"expired. {ENV_TOKEN_REFUSED}")
+                self.assertEqual(
+                    line,
+                    f"semanticly: 401 {code} \N{EM DASH} The token has "
+                    f"expired. {ENV_TOKEN_REFUSED}",
+                )
                 self.assertNotIn(secret, err)
                 self.assertEqual(self.shim.deletes(), [])
                 self.assertEqual([r for r in mount.requests if r["path"] == "/mcp/cli-token"], [])
@@ -181,25 +225,42 @@ class UnannouncedDefaultTests(WhoamiTestCase):
         for basis, resolved in (("org_default", ORG_DEFAULT), ("member_default", MEMBER_DEFAULT)):
             with self.subTest(command="whoami", basis=basis):
                 mount = self.serve_whoami(resolved=resolved, announced=False)
-                self.assertEqual(self.lines(), [
-                    "org    acme", "token  dana-cli", "agent  —", "scopes read",
-                    "repo   —", UNCONFIRMED_BASIS, "branch —"])
+                self.assertEqual(
+                    self.lines(),
+                    [
+                        "org    acme",
+                        "token  dana-cli",
+                        "agent  —",
+                        "scopes read",
+                        "repo   —",
+                        UNCONFIRMED_BASIS,
+                        "branch —",
+                    ],
+                )
                 self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
-                self.assertEqual(self.tool_names(mount), ["list_repos"],
-                                 "the one request after `GET /v1/whoami` is the lookup")
-                self.assertEqual([r["path"] for r in mount.requests if r["path"] != "/mcp"],
-                                 ["/v1/whoami"])
+                self.assertEqual(
+                    self.tool_names(mount),
+                    ["list_repos"],
+                    "the one request after `GET /v1/whoami` is the lookup",
+                )
+                self.assertEqual(
+                    [r["path"] for r in mount.requests if r["path"] != "/mcp"], ["/v1/whoami"]
+                )
 
         with self.subTest(command="whoami --json"):
             self.serve_whoami(announced=False)
             code, out, err = self.run_cli(["whoami", "--json"])
             self.assertEqual(code, 0, err)
             resolution = json.loads(out)["resolution"]
-            self.assertEqual((resolution["repo"], resolution["branch"], resolution["basis"]),
-                             (None, None, "unannounced"))
+            self.assertEqual(
+                (resolution["repo"], resolution["branch"], resolution["basis"]),
+                (None, None, "unannounced"),
+            )
 
-        for name, argv in (("no --repo", ["init"]),
-                           ("--repo naming the default", ["init", "--repo", REPO])):
+        for name, argv in (
+            ("no --repo", ["init"]),
+            ("--repo naming the default", ["init", "--repo", REPO]),
+        ):
             with self.subTest(command="init", flag=name):
                 mount = self.serve_whoami(announced=False)
                 code, out, err = self.run_cli(argv)
@@ -207,24 +268,33 @@ class UnannouncedDefaultTests(WhoamiTestCase):
                 self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [])
                 self.assertIn(TERMINAL_SENTENCE, out, "the sentence stands in for the branch list")
                 self.assertNotIn(GUIDANCE, out)
-                self.assertEqual([r for r in mount.requests if r["method"] != "POST"
-                                  and r["path"] != "/mcp"], [])
+                self.assertEqual(
+                    [r for r in mount.requests if r["method"] != "POST" and r["path"] != "/mcp"], []
+                )
 
         with self.subTest(command="init", flag="a .semanticly file naming the default"):
             mount = self.serve_whoami(announced=False)
             (self.project / ".semanticly").write_text(f"{REPO}\n", encoding="utf-8")
             code, out, err = self.run_cli(["init"])
             self.assertEqual(code, 0, err)
-            self.assertEqual(len(self.requests_to(mount, BRANCHES_PATH)), 1,
-                             "a file is the person's own statement, so the rule leaves it alone")
+            self.assertEqual(
+                len(self.requests_to(mount, BRANCHES_PATH)),
+                1,
+                "a file is the person's own statement, so the rule leaves it alone",
+            )
             (self.project / ".semanticly").unlink()
 
         with self.subTest(entry="planted"):
             mount = self.serve_whoami(announced=False)
             self.announce(mount)
-            self.assertEqual(self.lines()[-3:], [
-                f"repo   {REPO}", f"basis  {contract.CLIENT_PHRASES['org_default']}",
-                "branch agents/dana"])
+            self.assertEqual(
+                self.lines()[-3:],
+                [
+                    f"repo   {REPO}",
+                    f"basis  {contract.CLIENT_PHRASES['org_default']}",
+                    "branch agents/dana",
+                ],
+            )
             self.assertEqual(len(self.requests_to(mount, BRANCHES_PATH)), 1)
             mount.requests.clear()
             code, out, err = self.run_cli(["init", "--repo", REPO])
@@ -232,15 +302,27 @@ class UnannouncedDefaultTests(WhoamiTestCase):
             [branches] = self.requests_to(mount, BRANCHES_PATH)
             self.assertEqual(branches["headers"]["authorization"], f"Bearer {REPO_SECRET}")
             lines = out.splitlines()
-            self.assertEqual(lines[lines.index(GUIDANCE) + 1], "  1. agents/team/shared",
-                             "the numbering starts at the route's first row, as C-74 reads it")
+            self.assertEqual(
+                lines[lines.index(GUIDANCE) + 1],
+                "  1. agents/team/shared",
+                "the numbering starts at the route's first row, as C-74 reads it",
+            )
             self.assertNotIn(contract.OWN_BRANCH_ROW, out)
-            self.assertEqual([r for r in mount.requests if r["method"] == "PUT"
-                              or r["path"].endswith("/provision")], [])
+            self.assertEqual(
+                [
+                    r
+                    for r in mount.requests
+                    if r["method"] == "PUT" or r["path"].endswith("/provision")
+                ],
+                [],
+            )
             mount.requests.clear()
             code, out, err = self.run_cli(["init"])
             self.assertEqual(code, 0, err)
-            self.assertEqual(self.requests_to(mount, BRANCHES_PATH), [],
-                             "no flag and no file reads no branch list, announced or not")
+            self.assertEqual(
+                self.requests_to(mount, BRANCHES_PATH),
+                [],
+                "no flag and no file reads no branch list, announced or not",
+            )
             self.assertNotIn(TERMINAL_SENTENCE, out, "the sentence is for an unannounced default")
             self.assertIn(f"  1. {REPO} · write", out)

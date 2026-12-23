@@ -39,8 +39,10 @@ OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
 # A repository token the server no longer takes, held beside a mint stop.
 STALE_SECRET = "slt_repo_stale_00112233445566778899aabbcc"
 
-GUIDANCE = ("a team of agents on one project should share one branch; give an untrusted "
-            "or external writer its own.")
+GUIDANCE = (
+    "a team of agents on one project should share one branch; give an untrusted "
+    "or external writer its own."
+)
 CLAUDE_CODE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
 TERMINAL_SENTENCE = "The branch list needs `semanticly init` or `semanticly login` in a terminal."
 CONSOLE = "http://console.test"
@@ -54,7 +56,9 @@ INIT_READER = (
 )
 INIT_UNREADABLE = "You cannot read `{repo}`, so `init` cannot bind it."
 INIT_NONE = "You can read no repository, so `init` has nothing to bind."
-BRANCH_READER = "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
+BRANCH_READER = (
+    "You read {repo} and do not write there, so you have no branch and nothing is uploaded."
+)
 # The fix round's Q3: the console line after BRANCH_READER, true for a reader. The text is the owner's.
 READER_LINK = "See your connections at {console}/settings/connections."
 
@@ -65,12 +69,19 @@ CLIENT_BINDING_PATH = "/v1/repos/acme/support/client-binding"
 # The plan writes the route as `…/provision`, beside `binding` and `client-binding`.
 PROVISION_PATH = "/v1/repos/acme/support/provision"
 
-REPOS = {"repos": [
-    {"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
-     "description": ""},
-    {"repo": "acme/docs", "org": "acme", "slug": "docs", "level": "read", "description": ""},
-    {"repo": "beta/ops", "org": "beta", "slug": "ops", "level": "admin", "description": ""},
-]}
+REPOS = {
+    "repos": [
+        {
+            "repo": "acme/support",
+            "org": "acme",
+            "slug": "support",
+            "level": "write",
+            "description": "",
+        },
+        {"repo": "acme/docs", "org": "acme", "slug": "docs", "level": "read", "description": ""},
+        {"repo": "beta/ops", "org": "beta", "slug": "ops", "level": "admin", "description": ""},
+    ]
+}
 
 
 def stamp(when: datetime) -> str:
@@ -83,14 +94,25 @@ def branch_rows(now: datetime) -> list[dict]:
     """The route's answer, in the order it sorts, never `main` or `agents/system/`."""
 
     return [
-        {"name": "agents/team/shared", "bound_connections": 3,
-         "last_write_at": stamp(now - timedelta(hours=3, minutes=1)), "bound": False},
-        {"name": "agents/tester/claude-code", "bound_connections": 1,
-         "last_write_at": stamp(now - timedelta(days=2, minutes=1)), "bound": True},
-        {"name": "agents/kim/codex", "bound_connections": 0,
-         "last_write_at": stamp(now - timedelta(minutes=5, seconds=10)), "bound": False},
-        {"name": "agents/x/idle", "bound_connections": 0, "last_write_at": None,
-         "bound": False},
+        {
+            "name": "agents/team/shared",
+            "bound_connections": 3,
+            "last_write_at": stamp(now - timedelta(hours=3, minutes=1)),
+            "bound": False,
+        },
+        {
+            "name": "agents/tester/claude-code",
+            "bound_connections": 1,
+            "last_write_at": stamp(now - timedelta(days=2, minutes=1)),
+            "bound": True,
+        },
+        {
+            "name": "agents/kim/codex",
+            "bound_connections": 0,
+            "last_write_at": stamp(now - timedelta(minutes=5, seconds=10)),
+            "bound": False,
+        },
+        {"name": "agents/x/idle", "bound_connections": 0, "last_write_at": None, "bound": False},
     ]
 
 
@@ -149,8 +171,15 @@ def provision_route(plain: list[dict], connector: list[dict] | None = None):
 
 
 def bound_answer(branch: str) -> dict:
-    return fakes.http_answer(200, {"repo": "acme/support", "branch": branch,
-                                   "bound_by": "tester", "bound_at": "2026-11-07T12:00:00Z"})
+    return fakes.http_answer(
+        200,
+        {
+            "repo": "acme/support",
+            "branch": branch,
+            "bound_by": "tester",
+            "bound_at": "2026-11-07T12:00:00Z",
+        },
+    )
 
 
 class Terminal(io.StringIO):
@@ -177,13 +206,22 @@ class InitTestCase(CliTestCase):
 
         script = {
             "list_repos": fakes.tool_result("", REPOS),
-            "POST /mcp/cli-token": fakes.http_answer(201, {
-                "token": REPO_SECRET, "token_id": "tok-1", "repo": "acme/support",
-                "scopes": ["read", "write"], "level": "write",
-                "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
-                "username": "tester"}),
+            "POST /mcp/cli-token": fakes.http_answer(
+                201,
+                {
+                    "token": REPO_SECRET,
+                    "token_id": "tok-1",
+                    "repo": "acme/support",
+                    "scopes": ["read", "write"],
+                    "level": "write",
+                    "expires_at": "2027-02-05T12:00:00Z",
+                    "console_url": CONSOLE,
+                    "username": "tester",
+                },
+            ),
             f"GET {BRANCHES_PATH}": fakes.http_answer(
-                200, {"branches": branch_rows(datetime.now(timezone.utc))}),
+                200, {"branches": branch_rows(datetime.now(timezone.utc))}
+            ),
             f"PUT {BINDING_PATH}": bound_answer("agents/tester/claude-code"),
             f"PUT {CLIENT_BINDING_PATH}": bound_answer("agents/tester/claude-code"),
             **overrides,
@@ -203,11 +241,11 @@ class InitTestCase(CliTestCase):
         cli.write_config({"console_url": CONSOLE, "username": "tester"})
 
     def keychain_writes(self) -> list[dict]:
-        return [c for c in self.shim.calls()
-                if c["argv"][:1] in (["-i"], ["store"])]
+        return [c for c in self.shim.calls() if c["argv"][:1] in (["-i"], ["store"])]
 
-    def run_tty(self, argv, typed: str = "", *, stdin: io.StringIO | None = None
-                ) -> tuple[int, str, str]:
+    def run_tty(
+        self, argv, typed: str = "", *, stdin: io.StringIO | None = None
+    ) -> tuple[int, str, str]:
         """`main` with a terminal on stdin and stdout, `typed` as the person's input."""
 
         out, err = Terminal(), io.StringIO()
@@ -225,8 +263,9 @@ class InitTestCase(CliTestCase):
         return self.project / ".semanticly"
 
     def expired_answer(self) -> dict:
-        return fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
-                                                 "message": "The token has expired."}})
+        return fakes.http_answer(
+            401, {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
+        )
 
     @staticmethod
     def said(err: str) -> list[str]:
@@ -260,11 +299,13 @@ class InitTestCase(CliTestCase):
     def new_server(self, *, provision=None, **overrides) -> fakes.FakeMount:
         """A mount whose `list_repos` carries `resolved`, as a server with this round does."""
 
-        return self.mount(**{
-            "list_repos": fakes.repos_answer(REPOS["repos"], None),
-            f"POST {PROVISION_PATH}": provision or provision_route([provision_bound()]),
-            **overrides,
-        })
+        return self.mount(
+            **{
+                "list_repos": fakes.repos_answer(REPOS["repos"], None),
+                f"POST {PROVISION_PATH}": provision or provision_route([provision_bound()]),
+                **overrides,
+            }
+        )
 
 
 # --- the branch list --------------------------------------------------
@@ -288,17 +329,26 @@ class BranchListTests(InitTestCase):
         now = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
         self.assertEqual(cli.GUIDANCE, GUIDANCE)
         self.assertEqual(self.render(branch_rows(now), now).splitlines()[0], GUIDANCE)
-        self.assertEqual(self.render([], now), GUIDANCE + "\n",
-                         "a repository with no bindable branch shows the sentence alone")
+        self.assertEqual(
+            self.render([], now),
+            GUIDANCE + "\n",
+            "a repository with no bindable branch shows the sentence alone",
+        )
 
     def test_a_non_numeric_sharing_count_prints_no_sharing_clause(self):
         """Drives `mono_line` → `sharing_phrase` over a count the route never sends."""
 
         now = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
-        rows = [{"name": "agents/x/odd", "bound_connections": "many",
-                 "last_write_at": stamp(now - timedelta(hours=3, minutes=1))}]
-        self.assertEqual(self.render(rows, now).splitlines()[1:],
-                         ["  1. agents/x/odd", "     last write 3h ago"])
+        rows = [
+            {
+                "name": "agents/x/odd",
+                "bound_connections": "many",
+                "last_write_at": stamp(now - timedelta(hours=3, minutes=1)),
+            }
+        ]
+        self.assertEqual(
+            self.render(rows, now).splitlines()[1:], ["  1. agents/x/odd", "     last write 3h ago"]
+        )
 
 
 # --- `init` with a TTY -------------------------------------------
@@ -326,15 +376,26 @@ class InteractiveInitTests(InitTestCase):
         binding = self.requests_to(mount, "PUT", BINDING_PATH)
         client = self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)
         self.assertEqual([r["body"] for r in binding], [{"branch": "agents/tester/claude-code"}])
-        self.assertEqual([r["body"] for r in client], [
-            {"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/tester/claude-code", "replace": True}])
+        self.assertEqual(
+            [r["body"] for r in client],
+            [
+                {
+                    "client_id": CLAUDE_CODE_CLIENT_ID,
+                    "branch": "agents/tester/claude-code",
+                    "replace": True,
+                }
+            ],
+        )
         self.assertEqual(cli.CLAUDE_CODE_CLIENT_ID, CLAUDE_CODE_CLIENT_ID)
         for request in [*binding, *client, *self.requests_to(mount, "GET", BRANCHES_PATH)]:
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
         listing = [r for r in mount.requests if (r["body"] or {}).get("method") == "tools/call"]
         self.assertEqual(listing[0]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
-        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [],
-                         "a held repository token is not minted again")
+        self.assertEqual(
+            self.requests_to(mount, "POST", "/mcp/cli-token"),
+            [],
+            "a held repository token is not minted again",
+        )
 
     def test_a_tty_run_mints_the_repositorys_token_when_none_is_held(self):
         """Drives `init_interactive`'s mint over `POST /mcp/cli-token` into the keychain."""
@@ -349,19 +410,22 @@ class InteractiveInitTests(InitTestCase):
         self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}])
         self.assertEqual(mints[0]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
-        self.assertEqual(self.shim.entries()[("semanticly", f"{host}:acme/support")],
-                         REPO_SECRET)
+        self.assertEqual(self.shim.entries()[("semanticly", f"{host}:acme/support")], REPO_SECRET)
         for request in self.puts(mount):
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
-        self.assertEqual([r["body"]["branch"] for r in self.puts(mount)],
-                         ["agents/team/shared", "agents/team/shared"])
+        self.assertEqual(
+            [r["body"]["branch"] for r in self.puts(mount)],
+            ["agents/team/shared", "agents/team/shared"],
+        )
 
     def test_init_in_a_terminal_clears_the_stop_a_refused_capture_mint_left(self):
         """F3. A capture mint the server refused with a 403 writes a stop, and `init` clears it."""
 
         mount = self.mount()
-        refused = fakes.http_answer(403, {"error": {"code": "insufficient_level",
-                                                    "message": "You hold read on acme/support."}})
+        refused = fakes.http_answer(
+            403,
+            {"error": {"code": "insufficient_level", "message": "You hold read on acme/support."}},
+        )
         mount.script["POST /mcp/cli-token"] = [refused, mount.script["POST /mcp/cli-token"]]
         self.sign_in(repo_token=False)
         self.marker().write_text("acme/support\n", encoding="utf-8")
@@ -370,27 +434,40 @@ class InteractiveInitTests(InitTestCase):
         stop = self.home / "mint-stop.json"
         account = f"{os.environ['SEMANTICLY_API_URL'].removeprefix('http://')}:acme/support"
 
-        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
-                                     "--file", str(document)])
+        code, _, err = self.run_cli(
+            ["ingest", "--repo", "acme/support", "--kind", "document", "--file", str(document)]
+        )
         self.assertEqual(code, cli.EXIT_API, err)
-        self.assertTrue(stop.exists() and account in stop.read_text(encoding="utf-8"),
-                        "the refused capture mint left no stop")
+        self.assertTrue(
+            stop.exists() and account in stop.read_text(encoding="utf-8"),
+            "the refused capture mint left no stop",
+        )
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
         self.assertEqual(code, 0, err)
-        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
-                        "`init` in a terminal left the stop standing")
+        self.assertTrue(
+            not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+            "`init` in a terminal left the stop standing",
+        )
 
-    def test_init_in_a_terminal_over_a_stop_beside_a_stored_token_mints_clears_the_stop_and_capture_uploads(self):
+    def test_init_in_a_terminal_over_a_stop_beside_a_stored_token_mints_clears_the_stop_and_capture_uploads(
+        self,
+    ):
         """H2. Drives `init_interactive`'s token lookup with a mint stop standing beside a held token.
 
         A `401` on session start's provision call leaves such a stop, so the
         held token is one the server no longer takes.
         """
 
-        accepted = {"id": "ib_1", "repo": "acme/support", "branch": "agents/team/shared",
-                    "accepted_through": "doc", "status": "queued", "note": "queued"}
+        accepted = {
+            "id": "ib_1",
+            "repo": "acme/support",
+            "branch": "agents/team/shared",
+            "accepted_through": "doc",
+            "status": "queued",
+            "note": "queued",
+        }
         mount = self.mount(ingest=fakes.tool_result("Accepted.", accepted))
         self.sign_in(repo_token=False)
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
@@ -403,25 +480,35 @@ class InteractiveInitTests(InitTestCase):
 
         self.assertEqual(code, 0, err)
         mints = self.requests_to(mount, "POST", "/mcp/cli-token")
-        self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}],
-                         "`init` used the token the stop stood beside")
+        self.assertEqual(
+            [r["body"] for r in mints],
+            [{"repo": "acme/support"}],
+            "`init` used the token the stop stood beside",
+        )
         self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
-        self.assertTrue(not stop.exists() or account not in stop.read_text(encoding="utf-8"),
-                        "`init` in a terminal left the stop standing")
+        self.assertTrue(
+            not stop.exists() or account not in stop.read_text(encoding="utf-8"),
+            "`init` in a terminal left the stop standing",
+        )
         for request in self.puts(mount):
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
 
         document = self.home / "runbook.md"
         document.write_text("# Runbook\n\nRefunds take 30 days.\n", encoding="utf-8")
         mount.requests.clear()
-        code, _, err = self.run_cli(["ingest", "--repo", "acme/support", "--kind", "document",
-                                     "--file", str(document)])
+        code, _, err = self.run_cli(
+            ["ingest", "--repo", "acme/support", "--kind", "document", "--file", str(document)]
+        )
         self.assertEqual(code, 0, err)
-        uploads = [r for r in mount.requests
-                   if (r["body"] or {}).get("method") == "tools/call"
-                   and r["body"]["params"]["name"] == "ingest"]
-        self.assertEqual([r["headers"]["authorization"] for r in uploads],
-                         [f"Bearer {REPO_SECRET}"])
+        uploads = [
+            r
+            for r in mount.requests
+            if (r["body"] or {}).get("method") == "tools/call"
+            and r["body"]["params"]["name"] == "ingest"
+        ]
+        self.assertEqual(
+            [r["headers"]["authorization"] for r in uploads], [f"Bearer {REPO_SECRET}"]
+        )
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
 
     def test_init_in_a_terminal_re_mints_when_the_held_token_expired(self):
@@ -432,8 +519,9 @@ class InteractiveInitTests(InitTestCase):
         branch prompt and binds under it.
         """
 
-        expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
-                                                    "message": "The token has expired."}})
+        expired = fakes.http_answer(
+            401, {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
+        )
         branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
         mount = self.mount(**{f"GET {BRANCHES_PATH}": [expired, branches]})
         self.sign_in(repo_token=False)
@@ -443,33 +531,39 @@ class InteractiveInitTests(InitTestCase):
 
         self.assertEqual(code, 0, err)
         mints = self.requests_to(mount, "POST", "/mcp/cli-token")
-        self.assertEqual([r["body"] for r in mints], [{"repo": "acme/support"}],
-                         "the expired token was not replaced by exactly one mint")
+        self.assertEqual(
+            [r["body"] for r in mints],
+            [{"repo": "acme/support"}],
+            "the expired token was not replaced by exactly one mint",
+        )
         self.assertEqual(mints[0]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}")
         listings = self.requests_to(mount, "GET", BRANCHES_PATH)
-        self.assertEqual([r["headers"]["authorization"] for r in listings],
-                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        self.assertEqual(
+            [r["headers"]["authorization"] for r in listings],
+            [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"],
+        )
         for row in EXPECTED_ROWS:
             self.assertIn(row, out)
         self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
         for request in self.puts(mount):
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
-        self.assertEqual(self.shim.entries()[("semanticly", f"{host}:acme/support")],
-                         REPO_SECRET)
+        self.assertEqual(self.shim.entries()[("semanticly", f"{host}:acme/support")], REPO_SECRET)
 
     def test_init_in_a_terminal_keeps_a_token_minted_within_the_floor_and_relays_the_expiry(self):
         """Section 5.2, the floor. Drives `list_branches` refused `token_expired` for a token recorded a minute old."""
 
-        expired = fakes.http_answer(401, {"error": {"code": contract.TOKEN_EXPIRED,
-                                                    "message": "The token has expired."}})
+        expired = fakes.http_answer(
+            401, {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
+        )
         mount = self.mount(**{f"GET {BRANCHES_PATH}": expired})
         self.sign_in(repo_token=False)
         cli.keychain_set("acme/support", OLD_SECRET)
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
         account = f"{host}:acme/support"
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8"
+        )
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
@@ -477,25 +571,33 @@ class InteractiveInitTests(InitTestCase):
         said = self.said(err)
         self.assertEqual(len(said), 2, err)
         self.assertEqual(said[0], EXPIRED_REFUSAL)
-        self.assertIn(said[1], floor_lines("acme/support", 60, 62),
-                      "the floor's line is not the last")
+        self.assertIn(
+            said[1], floor_lines("acme/support", 60, 62), "the floor's line is not the last"
+        )
         self.assertFalse((self.home / "mint-stop.json").exists(), "the floor wrote a stop")
-        self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [],
-                         "a mint was sent inside the floor")
+        self.assertEqual(
+            self.requests_to(mount, "POST", "/mcp/cli-token"),
+            [],
+            "a mint was sent inside the floor",
+        )
         self.assertEqual(self.shim.deletes(), [], "the token was deleted inside the floor")
         self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
         self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1)
         self.assertFalse(self.marker().exists())
 
-    def test_init_in_a_terminal_requests_one_new_token_for_a_listing_refused_missing_scope_inside_the_floor(self):
+    def test_init_in_a_terminal_requests_one_new_token_for_a_listing_refused_missing_scope_inside_the_floor(
+        self,
+    ):
         """A52. Drives `list_branches` refused `missing_scope` for a token recorded a minute old.
 
         The run requests one new token whatever the floor says, sends the listing again under
         it and goes on to the binding. No line of the run is `FLOOR_REFUSED_LINE`.
         """
 
-        refused = fakes.http_answer(403, {"error": {"code": "missing_scope",
-                                                     "message": "This token lacks the `write` scope."}})
+        refused = fakes.http_answer(
+            403,
+            {"error": {"code": "missing_scope", "message": "This token lacks the `write` scope."}},
+        )
         branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
         mount = self.mount(**{f"GET {BRANCHES_PATH}": [refused, branches]})
         self.sign_in(repo_token=False)
@@ -503,18 +605,23 @@ class InteractiveInitTests(InitTestCase):
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
         account = f"{host}:acme/support"
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8"
+        )
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
         self.assertEqual(code, 0, err)
         self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
-        self.assertEqual([r["headers"]["authorization"]
-                          for r in self.requests_to(mount, "GET", BRANCHES_PATH)],
-                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        self.assertEqual(
+            [r["headers"]["authorization"] for r in self.requests_to(mount, "GET", BRANCHES_PATH)],
+            [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"],
+        )
         self.assertEqual(self.shim.entries()[("semanticly", account)], REPO_SECRET)
-        self.assertEqual([line for line in self.said(err) if line in floor_refused_lines(
-            "acme/support", 0, 70)], [], err)
+        self.assertEqual(
+            [line for line in self.said(err) if line in floor_refused_lines("acme/support", 0, 70)],
+            [],
+            err,
+        )
         self.assertTrue(self.marker().exists())
 
     def test_a_listing_refused_twice_ends_on_the_floors_line_after_one_mint(self):
@@ -543,12 +650,15 @@ class InteractiveInitTests(InitTestCase):
                 self.assertEqual(said[0], EXPIRED_REFUSAL)
                 self.assertIn(said[1], floor_lines("acme/support", 0, 2))
                 self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
-                self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)),
-                                 2 if held else 1)
+                self.assertEqual(
+                    len(self.requests_to(mount, "GET", BRANCHES_PATH)), 2 if held else 1
+                )
                 self.assertFalse(self.marker().exists())
                 self.assertFalse((self.home / "mint-stop.json").exists())
 
-    def test_init_with_no_repo_flag_re_mints_an_expired_token_and_goes_on_to_the_branch_prompt(self):
+    def test_init_with_no_repo_flag_re_mints_an_expired_token_and_goes_on_to_the_branch_prompt(
+        self,
+    ):
         """G-m. Drives C-257's run with the repository picked at the prompt, and again under a file."""
 
         for name in ("the repository picked at the prompt", "a file naming the repository"):
@@ -556,7 +666,9 @@ class InteractiveInitTests(InitTestCase):
                 self.marker().unlink(missing_ok=True)
                 if name.startswith("a file"):
                     self.marker().write_text("acme/support\n", encoding="utf-8")
-                branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
+                branches = fakes.http_answer(
+                    200, {"branches": branch_rows(datetime.now(timezone.utc))}
+                )
                 mount = self.mount(**{f"GET {BRANCHES_PATH}": [self.expired_answer(), branches]})
                 self.sign_in(repo_token=False)
                 cli.keychain_set("acme/support", OLD_SECRET)
@@ -570,7 +682,9 @@ class InteractiveInitTests(InitTestCase):
                 self.assertIn("Branch", out)
                 self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
 
-    def test_a_later_call_of_init_follows_the_four_cases_for_a_token_held_before_and_none_for_a_stored_one(self):
+    def test_a_later_call_of_init_follows_the_four_cases_for_a_token_held_before_and_none_for_a_stored_one(
+        self,
+    ):
         """G-q. Drives `init_interactive`'s binding call, refused `token_expired`.
 
         A token the run stored needs no remedy. A token held before the run
@@ -607,11 +721,16 @@ class InteractiveInitTests(InitTestCase):
 
         cases = {
             "a repository absent from the list": (
-                REPOS, ["init", "--repo", "acme/hidden"],
-                INIT_UNREADABLE.format(repo="acme/hidden")),
+                REPOS,
+                ["init", "--repo", "acme/hidden"],
+                INIT_UNREADABLE.format(repo="acme/hidden"),
+            ),
             "an empty list": ({"repos": []}, ["init"], INIT_NONE),
-            "an empty list and --repo": ({"repos": []}, ["init", "--repo", "acme/hidden"],
-                                         INIT_NONE),
+            "an empty list and --repo": (
+                {"repos": []},
+                ["init", "--repo", "acme/hidden"],
+                INIT_NONE,
+            ),
         }
         for name, (listing, argv, line) in cases.items():
             with self.subTest(case=name):
@@ -623,15 +742,21 @@ class InteractiveInitTests(InitTestCase):
                 self.assertEqual(code, cli.EXIT_USAGE, err)
                 self.assertEqual(self.said(err), [f"semanticly: {line}"], err)
                 self.assertFalse(self.marker().exists())
-                self.assertEqual(self.sent(mount), ["list_repos"],
-                                 "a request other than the list went out")
+                self.assertEqual(
+                    self.sent(mount), ["list_repos"], "a request other than the list went out"
+                )
 
     def test_a_reserved_branch_relays_branch_reserved(self):
         """Drives `bind_both`'s first PUT into a refusal that stops the second."""
 
         sentence = "Branch names under `agents/system/` are reserved."
-        mount = self.mount(**{f"PUT {BINDING_PATH}": fakes.http_answer(
-            422, {"error": {"code": "branch_reserved", "message": sentence}})})
+        mount = self.mount(
+            **{
+                f"PUT {BINDING_PATH}": fakes.http_answer(
+                    422, {"error": {"code": "branch_reserved", "message": sentence}}
+                )
+            }
+        )
         self.sign_in(repo_token=True)
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
@@ -646,8 +771,13 @@ class InteractiveInitTests(InitTestCase):
         """Drives the branch list's refusal through `init_interactive`."""
 
         sentence = "This needs write on acme/support."
-        mount = self.mount(**{f"GET {BRANCHES_PATH}": fakes.http_answer(
-            403, {"error": {"code": "insufficient_level", "message": sentence}})})
+        mount = self.mount(
+            **{
+                f"GET {BRANCHES_PATH}": fakes.http_answer(
+                    403, {"error": {"code": "insufficient_level", "message": sentence}}
+                )
+            }
+        )
         self.sign_in(repo_token=True)
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
@@ -692,8 +822,11 @@ class InteractiveInitTests(InitTestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.run_tty(["init", "--repo", "acme/support"], stdin=InterruptedTerminal())
 
-        self.assertEqual(len(self.requests_to(mount, "GET", BRANCHES_PATH)), 1,
-                         "the interrupt comes at the branch prompt, after the list")
+        self.assertEqual(
+            len(self.requests_to(mount, "GET", BRANCHES_PATH)),
+            1,
+            "the interrupt comes at the branch prompt, after the list",
+        )
         self.assertEqual(self.puts(mount), [])
         self.assertFalse(self.marker().exists())
 
@@ -716,8 +849,13 @@ class InteractiveInitTests(InitTestCase):
         """Drives `mint_repo_token` into a refusal of `POST /mcp/cli-token`."""
 
         sentence = "This needs write on acme/support."
-        mount = self.mount(**{"POST /mcp/cli-token": fakes.http_answer(
-            403, {"error": {"code": "insufficient_level", "message": sentence}})})
+        mount = self.mount(
+            **{
+                "POST /mcp/cli-token": fakes.http_answer(
+                    403, {"error": {"code": "insufficient_level", "message": sentence}}
+                )
+            }
+        )
         self.sign_in(repo_token=False)
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
@@ -737,8 +875,11 @@ class InteractiveInitTests(InitTestCase):
         code, out, err = self.run_tty(["init", "--repo", "acme/support"])
 
         self.assertEqual(code, 0, err)
-        self.assertIn("No branch fits? Create `agents/tester/claude-code` at "
-                      f"{CONSOLE}/acme/support/branches, then run `semanticly init` again.", out)
+        self.assertIn(
+            "No branch fits? Create `agents/tester/claude-code` at "
+            f"{CONSOLE}/acme/support/branches, then run `semanticly init` again.",
+            out,
+        )
         self.assertNotIn("Branch [", out)
         self.assertEqual(self.puts(mount), [])
         self.assertFalse(self.marker().exists(), "nothing was bound, so no .semanticly")
@@ -752,24 +893,39 @@ class InteractiveInitTests(InitTestCase):
             def answer(body):
                 seen[key] = self.marker().exists()
                 return bound_answer(body["branch"])
+
             return answer
 
-        self.mount(**{f"PUT {BINDING_PATH}": noting("binding"),
-                      f"PUT {CLIENT_BINDING_PATH}": noting("client-binding")})
+        self.mount(
+            **{
+                f"PUT {BINDING_PATH}": noting("binding"),
+                f"PUT {CLIENT_BINDING_PATH}": noting("client-binding"),
+            }
+        )
         self.sign_in(repo_token=True)
 
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(seen, {"binding": False, "client-binding": False},
-                         "no .semanticly exists while either PUT is in flight")
+        self.assertEqual(
+            seen,
+            {"binding": False, "client-binding": False},
+            "no .semanticly exists while either PUT is in flight",
+        )
         self.assertEqual(self.marker().read_bytes(), b"acme/support\n")
 
     def test_a_repository_name_outside_the_file_rule_is_refused_before_any_mint(self):
         """Drives `init_interactive`'s name check ahead of `POST /mcp/cli-token`."""
 
-        rows = [{"repo": "Acme/Support", "org": "Acme", "slug": "Support", "level": "write",
-                 "description": ""}]
+        rows = [
+            {
+                "repo": "Acme/Support",
+                "org": "Acme",
+                "slug": "Support",
+                "level": "write",
+                "description": "",
+            }
+        ]
         mount = self.mount(list_repos=fakes.tool_result("", {"repos": rows}))
         self.sign_in(repo_token=False)
 
@@ -790,8 +946,11 @@ class InteractiveInitTests(InitTestCase):
         code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="5\n")
 
         self.assertEqual(code, cli.EXIT_USAGE, "a number past the route's rows is refused")
-        numbered = [line.split(". ", 1)[1] for line in out.splitlines()
-                    if line.startswith("  ") and line.strip()[:1].isdigit()]
+        numbered = [
+            line.split(". ", 1)[1]
+            for line in out.splitlines()
+            if line.startswith("  ") and line.strip()[:1].isdigit()
+        ]
         self.assertEqual(numbered, [row["name"] for row in branch_rows(datetime.now(timezone.utc))])
         self.assertNotIn("main", numbered)
         self.assertNotIn("agents/system/", out)
@@ -842,7 +1001,9 @@ class ReadOnlyInitTests(InitTestCase):
         self.assertEqual(self.requests_to(mount, "GET", BRANCHES_PATH), [])
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
 
-    def test_a_listing_refused_with_no_terminal_keeps_the_remedy_on_no_road_and_drops_it_under_a_file(self):
+    def test_a_listing_refused_with_no_terminal_keeps_the_remedy_on_no_road_and_drops_it_under_a_file(
+        self,
+    ):
         """G-u. Drives `init_read_only`'s listing, refused `token_expired`, with and without a file.
 
         With `--repo` for a repository on no road no run replaces the token,
@@ -850,8 +1011,10 @@ class ReadOnlyInitTests(InitTestCase):
         next hook run does, so it holds none.
         """
 
-        cases = {"no road": (False, f"{EXPIRED_REFUSAL} {LOGIN_REMEDY}"),
-                 "a file names the repository": (True, EXPIRED_REFUSAL)}
+        cases = {
+            "no road": (False, f"{EXPIRED_REFUSAL} {LOGIN_REMEDY}"),
+            "a file names the repository": (True, EXPIRED_REFUSAL),
+        }
         for name, (filed, expected) in cases.items():
             with self.subTest(case=name):
                 self.marker().unlink(missing_ok=True)
@@ -894,14 +1057,28 @@ class ReaderInitTests(InitTestCase):
     def reader_mount(self, **overrides) -> fakes.FakeMount:
         """A mount whose mint answers a `read` token for `acme/docs`."""
 
-        mint = fakes.http_answer(201, {
-            "token": REPO_SECRET, "token_id": "tok-2", "repo": self.DOCS, "scopes": ["read"],
-            "level": "read", "expires_at": "2027-02-05T12:00:00Z", "console_url": CONSOLE,
-            "username": "tester"})
+        mint = fakes.http_answer(
+            201,
+            {
+                "token": REPO_SECRET,
+                "token_id": "tok-2",
+                "repo": self.DOCS,
+                "scopes": ["read"],
+                "level": "read",
+                "expires_at": "2027-02-05T12:00:00Z",
+                "console_url": CONSOLE,
+                "username": "tester",
+            },
+        )
         # The route is served so that a branch request shows in `sent`, not as a missing route.
         branches = fakes.http_answer(200, {"branches": branch_rows(datetime.now(timezone.utc))})
-        return self.mount(**{"POST /mcp/cli-token": mint,
-                             "GET /v1/repos/acme/docs/branches": branches, **overrides})
+        return self.mount(
+            **{
+                "POST /mcp/cli-token": mint,
+                "GET /v1/repos/acme/docs/branches": branches,
+                **overrides,
+            }
+        )
 
     def account(self) -> tuple[str, str]:
         host = os.environ["SEMANTICLY_API_URL"].removeprefix("http://")
@@ -937,8 +1114,10 @@ class ReaderInitTests(InitTestCase):
         mint alone, so no branch list, provision or binding request is sent.
         """
 
-        for name, argv, typed in (("picked", ["init"], "2\n"),
-                                  ("named", ["init", "--repo", self.DOCS], "")):
+        for name, argv, typed in (
+            ("picked", ["init"], "2\n"),
+            ("named", ["init", "--repo", self.DOCS], ""),
+        ):
             with self.subTest(how=name):
                 mount = self.reader_mount()
                 self.sign_in(repo_token=False)
@@ -949,8 +1128,10 @@ class ReaderInitTests(InitTestCase):
 
                 self.assertEqual(code, 0, err)
                 # The terminal echoes no Enter, so the line follows the prompt on its own line.
-                self.assertEqual(out.splitlines()[-1].split("Repository [1-3]: ")[-1],
-                                 INIT_READER.format(repo=self.DOCS))
+                self.assertEqual(
+                    out.splitlines()[-1].split("Repository [1-3]: ")[-1],
+                    INIT_READER.format(repo=self.DOCS),
+                )
                 self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{self.DOCS}\n")
                 self.assertEqual(self.sent(mount), ["list_repos", "POST /mcp/cli-token"])
                 [mint] = self.requests_to(mount, "POST", "/mcp/cli-token")
@@ -978,8 +1159,10 @@ class ReaderInitTests(InitTestCase):
         code, out, err = self.run_cli(["remember", "A fact."])
 
         self.assertEqual((code, out), (cli.EXIT_USAGE, ""), err)
-        self.assertEqual(err, f"semanticly: You read `{self.DOCS}` and do not write there, "
-                              "so nothing was sent.\n")
+        self.assertEqual(
+            err,
+            f"semanticly: You read `{self.DOCS}` and do not write there, so nothing was sent.\n",
+        )
         self.assertEqual(mount.requests[before:], [])
 
     def test_a_reader_whose_mint_is_refused_gets_no_file_and_no_reader_line(self):
@@ -988,15 +1171,23 @@ class ReaderInitTests(InitTestCase):
         `.semanticly` is written only after the mint is stored.
         """
 
-        mount = self.reader_mount(**{"POST /mcp/cli-token": fakes.http_answer(
-            503, {"error": {"code": "unavailable", "message": "Try again."}})})
+        mount = self.reader_mount(
+            **{
+                "POST /mcp/cli-token": fakes.http_answer(
+                    503, {"error": {"code": "unavailable", "message": "Try again."}}
+                )
+            }
+        )
         self.sign_in(repo_token=False)
 
         code, out, err = self.run_tty(["init", "--repo", self.DOCS])
 
         self.assertNotEqual(code, 0)
-        self.assertEqual([r["body"] for r in self.requests_to(mount, "POST", "/mcp/cli-token")],
-                         [{"repo": self.DOCS}], "no mint was sent for the row")
+        self.assertEqual(
+            [r["body"] for r in self.requests_to(mount, "POST", "/mcp/cli-token")],
+            [{"repo": self.DOCS}],
+            "no mint was sent for the row",
+        )
         self.assertFalse(self.marker().exists())
         self.assertNotIn("recalls from it", out)
         self.assertEqual(self.sent(mount), ["list_repos", "POST /mcp/cli-token"])
@@ -1030,8 +1221,11 @@ class ReaderInitTests(InitTestCase):
                 if name == "the store works":
                     self.assertEqual(code, 0, err)
                     self.assertEqual(len(reached), 1, "the file was not written, or twice")
-                    self.assertEqual(reached[0].get(self.account()), REPO_SECRET,
-                                     "the file was written before the token was stored")
+                    self.assertEqual(
+                        reached[0].get(self.account()),
+                        REPO_SECRET,
+                        "the file was written before the token was stored",
+                    )
                     self.assertTrue(self.marker().exists())
                 else:
                     self.assertNotEqual(code, 0)
@@ -1047,13 +1241,23 @@ class ReaderInitTests(InitTestCase):
         account = f"{host}:{self.DOCS}"
         minted = time.time() - age
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {account: minted}}), encoding="utf-8")
+            json.dumps({"minted": {account: minted}}), encoding="utf-8"
+        )
         name = hashlib.sha256(account.encode()).hexdigest()[:32]
         (self.home / "refused").mkdir(exist_ok=True)
         self.refusal_file = self.home / "refused" / f"{name}.json"
-        self.refusal_file.write_text(json.dumps({
-            "account": account, "minted": minted, "code": "missing_scope", "carried": True,
-            "at": time.time()}), encoding="utf-8")
+        self.refusal_file.write_text(
+            json.dumps(
+                {
+                    "account": account,
+                    "minted": minted,
+                    "code": "missing_scope",
+                    "carried": True,
+                    "at": time.time(),
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def test_a_reader_whose_token_is_held_sends_the_list_alone_and_binds(self):
         """Task 7's done-check, a reader with the token already held.
@@ -1071,14 +1275,17 @@ class ReaderInitTests(InitTestCase):
 
         self.assertEqual(code, 0, err)
         self.assertEqual(self.sent(mount), ["list_repos"])
-        self.assertEqual(out.splitlines()[-1].split("Repository [1-3]: ")[-1],
-                         INIT_READER.format(repo=self.DOCS))
+        self.assertEqual(
+            out.splitlines()[-1].split("Repository [1-3]: ")[-1], INIT_READER.format(repo=self.DOCS)
+        )
         self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{self.DOCS}\n")
         self.assertEqual(self.said(err), [])
         for request in mount.requests:
             self.assertNotEqual(request["headers"].get("authorization"), f"Bearer {REPO_SECRET}")
 
-    def test_a_reader_whose_held_token_has_a_standing_refusal_record_gets_one_new_token_and_binds(self):
+    def test_a_reader_whose_held_token_has_a_standing_refusal_record_gets_one_new_token_and_binds(
+        self,
+    ):
         """Task 7's done-check, a reader whose held token a record names, minted over an hour ago.
 
         The token counts as not held, so the run sends `list_repos` and one mint and nothing
@@ -1096,15 +1303,18 @@ class ReaderInitTests(InitTestCase):
         self.assertEqual(self.sent(mount), ["list_repos", "POST /mcp/cli-token"])
         [mint] = self.requests_to(mount, "POST", "/mcp/cli-token")
         self.assertEqual(mint["body"], {"repo": self.DOCS})
-        self.assertEqual(out.splitlines()[-1].split("Repository [1-3]: ")[-1],
-                         INIT_READER.format(repo=self.DOCS))
+        self.assertEqual(
+            out.splitlines()[-1].split("Repository [1-3]: ")[-1], INIT_READER.format(repo=self.DOCS)
+        )
         self.assertEqual(self.marker().read_text(encoding="utf-8"), f"{self.DOCS}\n")
         self.assertEqual(self.shim.entries()[self.account()], REPO_SECRET)
         self.assertFalse(self.refusal_file.exists(), "the store left the record")
         for request in mount.requests:
             self.assertNotEqual(request["headers"].get("authorization"), f"Bearer {OLD_SECRET}")
 
-    def test_a_reader_whose_held_token_is_refused_inside_the_floor_gets_the_held_line_and_no_file(self):
+    def test_a_reader_whose_held_token_is_refused_inside_the_floor_gets_the_held_line_and_no_file(
+        self,
+    ):
         """Task 7's done-check, a reader whose record names a token minted a minute ago.
 
         The run sends `list_repos` alone, prints `ac-cli-refused-held`, writes no
@@ -1119,8 +1329,11 @@ class ReaderInitTests(InitTestCase):
 
         self.assertEqual(code, 1, err)
         self.assertEqual(self.sent(mount), ["list_repos"])
-        self.assertIn("semanticly: Semantic.ly refused the token this computer holds for "
-                      f"`{self.DOCS}`, so nothing was sent.", err)
+        self.assertIn(
+            "semanticly: Semantic.ly refused the token this computer holds for "
+            f"`{self.DOCS}`, so nothing was sent.",
+            err,
+        )
         self.assertFalse(self.marker().exists())
         self.assertNotIn("recalls from it", out)
 
@@ -1148,12 +1361,16 @@ class ReaderInitTests(InitTestCase):
                 lines = out.splitlines()
                 self.assertIn(BRANCH_READER.format(repo=self.DOCS), lines)
                 at = lines.index(BRANCH_READER.format(repo=self.DOCS))
-                self.assertEqual(lines[at + 1:], [READER_LINK.format(console=CONSOLE)],
-                                 "the reader's console line does not follow BRANCH_READER")
+                self.assertEqual(
+                    lines[at + 1 :],
+                    [READER_LINK.format(console=CONSOLE)],
+                    "the reader's console line does not follow BRANCH_READER",
+                )
                 self.assertNotIn("Bind a connection", out)
                 self.assertNotIn(TERMINAL_SENTENCE, out)
-                self.assertEqual(self.sent(mount), ["list_repos"],
-                                 "a branch or mint request went out")
+                self.assertEqual(
+                    self.sent(mount), ["list_repos"], "a branch or mint request went out"
+                )
 
 
 class InitMintWaitAndSignedOutTests(InitTestCase):
@@ -1164,9 +1381,18 @@ class InitMintWaitAndSignedOutTests(InitTestCase):
 
     def plant_open(self) -> None:
         now = time.time()
-        (self.home / "conditions.json").write_text(json.dumps({"open": {self.host(): {
-            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
-            encoding="utf-8")
+        (self.home / "conditions.json").write_text(
+            json.dumps(
+                {
+                    "open": {
+                        self.host(): {
+                            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def entry_stands(self) -> bool:
         try:
@@ -1227,8 +1453,11 @@ class InitMintWaitAndSignedOutTests(InitTestCase):
         refused `401` opens the entry.
         """
 
-        mount = self.mount(initialize=fakes.http_answer(401, {"error": {
-            "code": "invalid_token", "message": "The sign-in is refused."}}))
+        mount = self.mount(
+            initialize=fakes.http_answer(
+                401, {"error": {"code": "invalid_token", "message": "The sign-in is refused."}}
+            )
+        )
         self.sign_in(repo_token=False)
         code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
         self.assertNotEqual(code, 0, err)
@@ -1242,8 +1471,9 @@ class InitMintWaitAndSignedOutTests(InitTestCase):
         with self.subTest(case="a wait stands"):
             mount = self.mount()
             self.sign_in(repo_token=False)
-            (self.home / "mint-times.json").write_text(json.dumps({
-                "wait": {f"{self.host()}:*": time.time() + 600}}), encoding="utf-8")
+            (self.home / "mint-times.json").write_text(
+                json.dumps({"wait": {f"{self.host()}:*": time.time() + 600}}), encoding="utf-8"
+            )
             code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
             self.assertEqual(code, 0, err)
             self.assertEqual(len(self.requests_to(mount, "POST", "/mcp/cli-token")), 1)
@@ -1251,9 +1481,14 @@ class InitMintWaitAndSignedOutTests(InitTestCase):
             self.assertEqual(left.get("wait", {}), {}, "the wait stands after a success")
         with self.subTest(case="a 429"):
             self.marker().unlink(missing_ok=True)
-            limited = fakes.http_answer(429, {"error": {"code": "rate_limited",
-                                                        "message": "Too many tokens."},
-                                              "retry_after_seconds": 120}, {"Retry-After": "120"})
+            limited = fakes.http_answer(
+                429,
+                {
+                    "error": {"code": "rate_limited", "message": "Too many tokens."},
+                    "retry_after_seconds": 120,
+                },
+                {"Retry-After": "120"},
+            )
             self.mount(**{"POST /mcp/cli-token": limited})
             self.sign_in(repo_token=False)
             code, _, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
@@ -1277,16 +1512,19 @@ class NewServerInitTests(InitTestCase):
         self.assertEqual(code, 0, err)
         lines = out.splitlines()
         start = lines.index(GUIDANCE)
-        self.assertEqual(lines[start + 1:start + 10], [
-            f"  1. {contract.OWN_BRANCH_ROW}", *EXPECTED_ROWS_AFTER_FIRST],
-            "the first row has no mono line, and the route's rows follow it")
+        self.assertEqual(
+            lines[start + 1 : start + 10],
+            [f"  1. {contract.OWN_BRANCH_ROW}", *EXPECTED_ROWS_AFTER_FIRST],
+            "the first row has no mono line, and the route's rows follow it",
+        )
         self.assertIn("Branch [1-5]: ", out, "the prompt counts the first row")
 
     def test_picking_the_first_row_provisions_both_connections_and_prints_the_branch_line(self):
         """Drives `init_interactive` → `provision_both` over both calls and one `202`."""
 
-        mount = self.new_server(provision=provision_route(
-            [provision_pending(), provision_bound("agents/tester")]))
+        mount = self.new_server(
+            provision=provision_route([provision_pending(), provision_bound("agents/tester")])
+        )
         self.sign_in(repo_token=True)
 
         code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
@@ -1300,8 +1538,10 @@ class NewServerInitTests(InitTestCase):
         self.assertEqual({r["body"]["client_id"] for r in connector}, {CLAUDE_CODE_CLIENT_ID})
         for request in calls:
             self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
-        self.assertTrue(out.splitlines()[-1].endswith("Your branch on acme/support is agents/tester."),
-                        out.splitlines()[-1])
+        self.assertTrue(
+            out.splitlines()[-1].endswith("Your branch on acme/support is agents/tester."),
+            out.splitlines()[-1],
+        )
         self.assertEqual(self.puts(mount), [], "no binding call goes with row 1")
 
     def test_the_prompt_shows_when_the_repository_has_no_branch(self):
@@ -1325,13 +1565,19 @@ class NewServerInitTests(InitTestCase):
         code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="2\n")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
-                         [{"branch": "agents/team/shared"}])
-        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
-                         [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared", "replace": True}])
+        self.assertEqual(
+            [r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+            [{"branch": "agents/team/shared"}],
+        )
+        self.assertEqual(
+            [r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
+            [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared", "replace": True}],
+        )
         self.assertEqual(self.provisions(mount), [])
-        self.assertEqual(out.splitlines()[-1].split("Branch [1-5]: ")[-1],
-                         "Bound the CLI and Claude Code to agents/team/shared on acme/support.")
+        self.assertEqual(
+            out.splitlines()[-1].split("Branch [1-5]: ")[-1],
+            "Bound the CLI and Claude Code to agents/team/shared on acme/support.",
+        )
 
     def test_a_connector_bound_to_another_branch_is_moved_by_replace(self):
         """Drives `bind_connector` over a `409 already_bound` server, as at the pin.
@@ -1353,9 +1599,10 @@ class NewServerInitTests(InitTestCase):
 
         self.assertEqual(code, 0, err)
         self.assertNotIn("already_bound", out + err)
-        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
-                         [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared",
-                           "replace": True}])
+        self.assertEqual(
+            [r["body"] for r in self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)],
+            [{"client_id": CLAUDE_CODE_CLIENT_ID, "branch": "agents/team/shared", "replace": True}],
+        )
         self.assertEqual(self.marker().read_text(encoding="utf-8"), "acme/support\n")
 
     def test_a_read_only_run_prints_no_first_row_and_provisions_nothing(self):
@@ -1370,8 +1617,11 @@ class NewServerInitTests(InitTestCase):
         self.assertNotIn(contract.OWN_BRANCH_ROW, out)
         lines = out.splitlines()
         start = lines.index(GUIDANCE)
-        self.assertEqual(lines[start + 1:start + 9], EXPECTED_ROWS,
-                         "the numbering starts at the route's first row")
+        self.assertEqual(
+            lines[start + 1 : start + 9],
+            EXPECTED_ROWS,
+            "the numbering starts at the route's first row",
+        )
         self.assertEqual(self.provisions(mount), [])
         self.assertEqual(self.puts(mount), [])
         self.assertEqual(self.requests_to(mount, "POST", "/mcp/cli-token"), [])
@@ -1379,23 +1629,32 @@ class NewServerInitTests(InitTestCase):
     def test_provisioning_unavailable_prompts_again_over_the_existing_branches(self):
         """Drives `init_interactive`'s fallback on a `404` with no envelope for row 1."""
 
-        mount = self.new_server(provision=provision_route(
-            [fakes.http_answer(404, text="404 page not found")]))
+        mount = self.new_server(
+            provision=provision_route([fakes.http_answer(404, text="404 page not found")])
+        )
         self.sign_in(repo_token=True)
 
         code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n1\n")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual([l for l in err.splitlines() if l.startswith("semanticly")], [],
-                         "the fallback adds no string")
+        self.assertEqual(
+            [l for l in err.splitlines() if l.startswith("semanticly")],
+            [],
+            "the fallback adds no string",
+        )
         self.assertIn("Branch [1-5]: ", out, "the first prompt counts row 1")
         after_first_prompt = out.split("Branch [1-5]: ", 1)[1]
-        self.assertIn("Branch [1-4]: ", after_first_prompt,
-                      "the prompt comes again over the existing branches alone")
+        self.assertIn(
+            "Branch [1-4]: ",
+            after_first_prompt,
+            "the prompt comes again over the existing branches alone",
+        )
         self.assertNotIn(contract.OWN_BRANCH_ROW, after_first_prompt)
         self.assertNotIn("Your branch on", out)
-        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
-                         [{"branch": "agents/team/shared"}])
+        self.assertEqual(
+            [r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+            [{"branch": "agents/team/shared"}],
+        )
         self.assertEqual(len(self.requests_to(mount, "PUT", CLIENT_BINDING_PATH)), 1)
 
     def test_provisioning_unavailable_with_no_branches_binds_nothing_and_writes_no_semanticly(self):
@@ -1403,15 +1662,17 @@ class NewServerInitTests(InitTestCase):
 
         mount = self.new_server(
             provision=provision_route([fakes.http_answer(404, text="404 page not found")]),
-            **{f"GET {BRANCHES_PATH}": fakes.http_answer(200, {"branches": []})})
+            **{f"GET {BRANCHES_PATH}": fakes.http_answer(200, {"branches": []})},
+        )
         self.sign_in(repo_token=True)
 
         code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
         self.assertEqual(code, 0, err)
-        self.assertEqual(out.splitlines()[-1].split("Branch [1-1]: ")[-1],
-                         f"Nothing was bound. Create or choose a branch at "
-                         f"{CONSOLE}/acme/support/branches.")
+        self.assertEqual(
+            out.splitlines()[-1].split("Branch [1-1]: ")[-1],
+            f"Nothing was bound. Create or choose a branch at {CONSOLE}/acme/support/branches.",
+        )
         self.assertEqual(self.puts(mount), [])
         self.assertFalse(self.marker().exists())
 
@@ -1420,15 +1681,25 @@ class NewServerInitTests(InitTestCase):
 
         url = "https://app.semantic.ly/acme/support/connections"
         sentence = contract.REFUSALS["no_branch"]["texts"]["cli"].format(
-            org="acme", slug="support", url=url)
+            org="acme", slug="support", url=url
+        )
         cases = (
-            ("bound", [provision_bound("agents/tester")],
-             cli.BRANCH_BOUND.format(repo="acme/support", branch="agents/tester")),
-            ("pending", [provision_pending(0.05)],
-             cli.BRANCH_PENDING.format(repo="acme/support")),
-            ("failed", [fakes.http_answer(422, {"error": {
-                "code": "no_branch", "message": sentence, "console_url": url}})],
-             cli.BRANCH_FAILED.format(repo="acme/support", url=url)),
+            (
+                "bound",
+                [provision_bound("agents/tester")],
+                cli.BRANCH_BOUND.format(repo="acme/support", branch="agents/tester"),
+            ),
+            ("pending", [provision_pending(0.05)], cli.BRANCH_PENDING.format(repo="acme/support")),
+            (
+                "failed",
+                [
+                    fakes.http_answer(
+                        422,
+                        {"error": {"code": "no_branch", "message": sentence, "console_url": url}},
+                    )
+                ],
+                cli.BRANCH_FAILED.format(repo="acme/support", url=url),
+            ),
         )
         for name, plain, line in cases:
             with self.subTest(outcome=name):
@@ -1443,8 +1714,7 @@ class NewServerInitTests(InitTestCase):
                 self.sign_in(repo_token=True)
 
                 with mock.patch.object(cli, "PROVISION_WAIT", 0.3):
-                    code, out, err = self.run_tty(["init", "--repo", "acme/support"],
-                                                  typed="1\n")
+                    code, out, err = self.run_tty(["init", "--repo", "acme/support"], typed="1\n")
 
                 self.assertEqual(code, 0, err)
                 self.assertTrue(out.splitlines()[-1].endswith(line), out.splitlines()[-1])
@@ -1466,8 +1736,10 @@ class NewServerInitTests(InitTestCase):
         for row in EXPECTED_ROWS:
             self.assertIn(row, out)
         self.assertEqual(self.provisions(mount), [])
-        self.assertEqual([r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
-                         [{"branch": "agents/tester/claude-code"}])
+        self.assertEqual(
+            [r["body"] for r in self.requests_to(mount, "PUT", BINDING_PATH)],
+            [{"branch": "agents/tester/claude-code"}],
+        )
 
 
 # --- the connections link with no named repository -------------------------
@@ -1479,9 +1751,11 @@ class ConnectionsLinkTests(DefaultTestCase):
 
         console = "https://app.example"
         link = f"Bind a connection to a branch at {console}/settings/connections."
-        cases = (("neither", None, False, [link]),
-                 ("an announced default", ORG_DEFAULT, True, [link]),
-                 ("an unannounced default", ORG_DEFAULT, False, [TERMINAL_SENTENCE, link]))
+        cases = (
+            ("neither", None, False, [link]),
+            ("an announced default", ORG_DEFAULT, True, [link]),
+            ("an unannounced default", ORG_DEFAULT, False, [TERMINAL_SENTENCE, link]),
+        )
         for name, resolved, announced, tail in cases:
             with self.subTest(case=name):
                 mount = self.start_mount(resolved=resolved)
@@ -1493,20 +1767,27 @@ class ConnectionsLinkTests(DefaultTestCase):
 
                 self.assertEqual(code, 0, err)
                 lines = out.splitlines()
-                self.assertEqual(lines[-len(tail):], tail)
-                self.assertLess(lines.index("  1. acme/support · write"), lines.index(link),
-                                "the link follows the writable repositories")
+                self.assertEqual(lines[-len(tail) :], tail)
+                self.assertLess(
+                    lines.index("  1. acme/support · write"),
+                    lines.index(link),
+                    "the link follows the writable repositories",
+                )
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
-                self.assertEqual([r for r in mount.requests if r["path"] != "/mcp"], [],
-                                 "the link adds no request")
+                self.assertEqual(
+                    [r for r in mount.requests if r["path"] != "/mcp"],
+                    [],
+                    "the link adds no request",
+                )
 
         with self.subTest(case="no console_url"):
             self.start_mount(resolved=None)
             self.write_console("")
             code, out, err = self.run_cli(["init"])
             self.assertEqual(code, 0, err)
-            self.assertEqual(out.splitlines()[-1],
-                             "Bind a connection to a branch at /settings/connections.")
+            self.assertEqual(
+                out.splitlines()[-1], "Bind a connection to a branch at /settings/connections."
+            )
 
         with self.subTest(case="a .semanticly file"):
             self.start_mount(resolved=None, repo_token=False)
@@ -1516,12 +1797,15 @@ class ConnectionsLinkTests(DefaultTestCase):
             self.addCleanup(marker.unlink, missing_ok=True)
             code, out, err = self.run_cli(["init"])
             self.assertEqual(code, 0, err)
-            self.assertEqual(out.splitlines()[-1],
-                             f"Bind a connection to a branch at {console}/acme/support/connections.")
+            self.assertEqual(
+                out.splitlines()[-1],
+                f"Bind a connection to a branch at {console}/acme/support/connections.",
+            )
             self.assertNotIn("/settings/connections", out)
 
     def write_console(self, console: str) -> None:
         """The `config.json` `login` leaves, with `console` as its `console_url`."""
 
         (self.home / "config.json").write_text(
-            json.dumps({"username": USERNAME, "console_url": console}), encoding="utf-8")
+            json.dumps({"username": USERNAME, "console_url": console}), encoding="utf-8"
+        )
