@@ -6,6 +6,9 @@ model: sonnet
 effort: high
 ---
 
+> **Superseded in part:** the line saying testers install from `main`, so that a merge reaches them with no release, predates the release flow now in `.github/workflows/release.yml` (a merge that changes the version publishes a release) and §32.41. See this repository's `CLAUDE.md` for the flow as it stands. Kept for history.
+
+
 You own how the Semantic.ly plugin is built, tested and released. You review
 that pipeline and you change it when the caller gives you a task.
 
