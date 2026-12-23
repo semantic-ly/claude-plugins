@@ -55,17 +55,32 @@ REPO = "acme/support"
 def line(sha: str, layer: str = "semantic", label: str | None = None) -> dict:
     """One `/context` line as the server prints it."""
 
-    return {"n": 1, "layer": layer, "label": label or layer, "display_id": "F-1",
-            "sha": sha, "body": f"fact {sha}", "repo": REPO}
+    return {
+        "n": 1,
+        "layer": layer,
+        "label": label or layer,
+        "display_id": "F-1",
+        "sha": sha,
+        "body": f"fact {sha}",
+        "repo": REPO,
+    }
 
 
 def context(lines: list[dict], level: str = "write") -> dict:
     """A `/context` body, the structured content `recall` relays verbatim."""
 
     text = "\n".join(row["body"] for row in lines)
-    return {"lines": lines, "text": text, "level": level,
-            "recent_writes": {"awaiting_review": 0, "waiting_on_quota": 0,
-                              "open_proposals": 0, "url": ""}}
+    return {
+        "lines": lines,
+        "text": text,
+        "level": level,
+        "recent_writes": {
+            "awaiting_review": 0,
+            "waiting_on_quota": 0,
+            "open_proposals": 0,
+            "url": "",
+        },
+    }
 
 
 def standing(*shas: str) -> list[dict]:
@@ -96,8 +111,11 @@ class RecallTestCase(McpTestCase):
     def sent(self, index: int = -1) -> dict:
         """The arguments of one recorded `tools/call`."""
 
-        calls = [r["body"]["params"] for r in self.fake.requests
-                 if r["method"] == "POST" and r["body"].get("method") == "tools/call"]
+        calls = [
+            r["body"]["params"]
+            for r in self.fake.requests
+            if r["method"] == "POST" and r["body"].get("method") == "tools/call"
+        ]
         self.assertEqual(calls[index]["name"], "recall")
         return calls[index]["arguments"]
 
@@ -121,12 +139,14 @@ class RecallArgumentTests(RecallTestCase):
     def test_recall_sends_no_withdrawn_argument(self):
         """Drives `recall_arguments` with every flag, and `build_parser`'s refusals."""
 
-        code, _, err = self.recall("--ref", "v1.4", "--token-budget", "600",
-                                   "--session", "s1", "refunds")
+        code, _, err = self.recall(
+            "--ref", "v1.4", "--token-budget", "600", "--session", "s1", "refunds"
+        )
         self.assertEqual(code, 0, err)
         arguments = self.sent()
-        self.assertEqual(set(arguments),
-                         {"repo", "query", "standing", "ref", "token_budget", "session_ref"})
+        self.assertEqual(
+            set(arguments), {"repo", "query", "standing", "ref", "token_budget", "session_ref"}
+        )
         self.assertEqual(arguments["ref"], "v1.4")
         self.assertEqual(arguments["token_budget"], 600)
         self.assertEqual(arguments["session_ref"], "s1")
@@ -147,19 +167,22 @@ class SessionFileTests(RecallTestCase):
         self.recall("--session", "s1", "q", body=context(semantic("a1", "b2")))
         self.assertEqual(self.session_file()["fact_ids"], ["a1", "b2"])
 
-        code, _, err = self.recall("--session", "s1", "--standing",
-                                   body=context(standing("s1") + semantic("c3")))
+        code, _, err = self.recall(
+            "--session", "s1", "--standing", body=context(standing("s1") + semantic("c3"))
+        )
         self.assertEqual(code, 0, err)
         self.assertNotIn("exclude_facts", self.sent())
-        self.assertEqual(self.session_file(),
-                         {"repo": REPO, "level": "write", "standing": ["s1"],
-                          "fact_ids": ["c3"]})
+        self.assertEqual(
+            self.session_file(),
+            {"repo": REPO, "level": "write", "standing": ["s1"], "fact_ids": ["c3"]},
+        )
 
     def test_a_later_recall_excludes_standing_then_tail(self):
         """Drives `session_exclusions`' order and `record_recall`'s append."""
 
-        self.recall("--session", "s1", "--standing",
-                    body=context(standing("s1", "s2") + semantic("t1")))
+        self.recall(
+            "--session", "s1", "--standing", body=context(standing("s1", "s2") + semantic("t1"))
+        )
         self.recall("--session", "s1", "q", body=context(semantic("t2")))
         self.assertEqual(self.sent()["exclude_facts"], ["s1", "s2", "t1"])
 
@@ -170,15 +193,16 @@ class SessionFileTests(RecallTestCase):
     def test_ids_from_another_repo_are_dropped(self):
         """Drives `session_exclusions`' repo match and `record_recall`'s restart."""
 
-        self.recall("--session", "s1", "--standing",
-                    body=context(standing("s1") + semantic("t1")))
-        code, _, err = self.recall("--session", "s1", "q", repo="acme/other",
-                                   body=context(semantic("o1")))
+        self.recall("--session", "s1", "--standing", body=context(standing("s1") + semantic("t1")))
+        code, _, err = self.recall(
+            "--session", "s1", "q", repo="acme/other", body=context(semantic("o1"))
+        )
         self.assertEqual(code, 0, err)
         self.assertNotIn("exclude_facts", self.sent())
-        self.assertEqual(self.session_file(),
-                         {"repo": "acme/other", "level": "write", "standing": [],
-                          "fact_ids": ["o1"]})
+        self.assertEqual(
+            self.session_file(),
+            {"repo": "acme/other", "level": "write", "standing": [], "fact_ids": ["o1"]},
+        )
 
     def test_the_tail_drops_oldest_and_standing_never_drops(self):
         """Drives `record_recall`'s tail bound and its one stderr line."""
@@ -202,15 +226,16 @@ class SessionFileTests(RecallTestCase):
         """Drives `session_exclusions`' server cut (Review Focus 5)."""
 
         ids = [f"s{i}" for i in range(cli.SERVER_MAX_EXCLUSIONS + 100)]
-        _, _, err = self.recall("--session", "s1", "--standing",
-                                body=context(standing(*ids) + semantic("t1")))
+        _, _, err = self.recall(
+            "--session", "s1", "--standing", body=context(standing(*ids) + semantic("t1"))
+        )
         self.assertEqual(self.session_file()["fact_ids"], [], "the tail empties first")
         self.assertEqual(err.count("semanticly:"), 1, err)
         self.assertEqual(len(self.session_file()["standing"]), len(ids))
 
         code, _, err = self.recall("--session", "s1", "q", body=context([]))
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.sent()["exclude_facts"], ids[-cli.SERVER_MAX_EXCLUSIONS:])
+        self.assertEqual(self.sent()["exclude_facts"], ids[-cli.SERVER_MAX_EXCLUSIONS :])
         self.assertEqual(err.count("semanticly:"), 1, err)
         self.assertIn(f"newest {cli.SERVER_MAX_EXCLUSIONS}", err)
 
@@ -230,8 +255,7 @@ class SessionFileTests(RecallTestCase):
 
         path = cli.injected_path("s1")
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps({"repo": REPO, "fact_ids": ["F-1", "F-2"]}),
-                        encoding="utf-8")
+        path.write_text(json.dumps({"repo": REPO, "fact_ids": ["F-1", "F-2"]}), encoding="utf-8")
         code, _, err = self.recall("--session", "s1", "q")
         self.assertEqual(code, 0, err)
         self.assertNotIn("exclude_facts", self.sent())
@@ -241,9 +265,17 @@ class SessionFileTests(RecallTestCase):
 
         path = cli.injected_path("s1")
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps({"repo": REPO, "level": "write",
-                                    "standing": ["x" * cli.STATE_FILE_MAX_BYTES],
-                                    "fact_ids": []}), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "repo": REPO,
+                    "level": "write",
+                    "standing": ["x" * cli.STATE_FILE_MAX_BYTES],
+                    "fact_ids": [],
+                }
+            ),
+            encoding="utf-8",
+        )
         code, _, err = self.recall("--session", "s1", "q")
         self.assertEqual(code, 0, err)
         self.assertNotIn("exclude_facts", self.sent())
@@ -278,8 +310,7 @@ class RecallOutputTests(RecallTestCase):
 
         for layer in ("term", "semantic"):
             with self.subTest(layer=layer):
-                _, out, _ = self.recall("--session", "s1", "q",
-                                        body=context([line("x1", layer)]))
+                _, out, _ = self.recall("--session", "s1", "q", body=context([line("x1", layer)]))
                 self.assertEqual(out, "fact x1\n")
 
         _, out, _ = self.recall("--session", "s1", "--standing", body=context(standing("s1")))
@@ -288,13 +319,13 @@ class RecallOutputTests(RecallTestCase):
         _, out, _ = self.recall("q", body=quiet)
         self.assertEqual(out, "fact e1\n", "outside a session the text always prints")
 
-
     def test_a_refusal_under_json_prints_its_envelope_and_exits_1(self):
         """Drives `cmd_recall`'s refusal arm, which a hook reads instead of stderr."""
 
         envelope = {"error": {"code": "no_branch", "message": "This connection has no branch."}}
         self.fake.script["recall"] = fakes.tool_result(
-            "no_branch: This connection has no branch.", envelope, is_error=True)
+            "no_branch: This connection has no branch.", envelope, is_error=True
+        )
         code, out, err = self.recall("--session", "s1", "--standing", "--json")
         self.assertEqual(code, 1)
         self.assertEqual(json.loads(out), envelope)
@@ -324,12 +355,26 @@ class SourceTests(RecallTestCase):
 class OldServerOutputTests(RecallTestCase):
     """A server without the resolution round sends no first-call line and no new keys."""
 
-    TEXT = ("Context from acme/support@main · 1 line · 12 of 800 tokens · 1 standing\n"
-            "[standing] f-101 · Always answer in English. · acme/support\n"
-            "closure: complete")
-    BODY = {"lines": [{"n": 1, "layer": "standing", "label": "standing", "display_id": "f-101",
-                       "sha": "a1", "body": "Always answer in English.", "repo": REPO}],
-            "text": TEXT, "level": "write"}
+    TEXT = (
+        "Context from acme/support@main · 1 line · 12 of 800 tokens · 1 standing\n"
+        "[standing] f-101 · Always answer in English. · acme/support\n"
+        "closure: complete"
+    )
+    BODY = {
+        "lines": [
+            {
+                "n": 1,
+                "layer": "standing",
+                "label": "standing",
+                "display_id": "f-101",
+                "sha": "a1",
+                "body": "Always answer in English.",
+                "repo": REPO,
+            }
+        ],
+        "text": TEXT,
+        "level": "write",
+    }
     JSON_BYTES = """{
   "level": "write",
   "lines": [
@@ -365,18 +410,36 @@ class TermAnchorOutputTests(RecallTestCase):
     `label` holds the id with no brackets, and `anchor` holds the id alone.
     """
 
-    TEXT = ("Context from acme/support@main · 2 lines · 30 of 800 tokens · 0 standing\n"
-            "[term:superseded_by f-12] f-40 · Letters of credit now follow the UCP 600 rules. · "
-            "acme/support\n"
-            "[term:use_instead f-40] f-41 · UCP 600 names the documents a bank checks. · "
-            "acme/support\n"
-            "closure: complete")
-    LINES = [{"n": 1, "layer": "term", "label": "term:superseded_by f-12", "anchor": "f-12",
-              "display_id": "f-40", "sha": "s40",
-              "body": "Letters of credit now follow the UCP 600 rules.", "repo": REPO},
-             {"n": 2, "layer": "term", "label": "term:use_instead f-40", "anchor": "f-40",
-              "display_id": "f-41", "sha": "s41",
-              "body": "UCP 600 names the documents a bank checks.", "repo": REPO}]
+    TEXT = (
+        "Context from acme/support@main · 2 lines · 30 of 800 tokens · 0 standing\n"
+        "[term:superseded_by f-12] f-40 · Letters of credit now follow the UCP 600 rules. · "
+        "acme/support\n"
+        "[term:use_instead f-40] f-41 · UCP 600 names the documents a bank checks. · "
+        "acme/support\n"
+        "closure: complete"
+    )
+    LINES = [
+        {
+            "n": 1,
+            "layer": "term",
+            "label": "term:superseded_by f-12",
+            "anchor": "f-12",
+            "display_id": "f-40",
+            "sha": "s40",
+            "body": "Letters of credit now follow the UCP 600 rules.",
+            "repo": REPO,
+        },
+        {
+            "n": 2,
+            "layer": "term",
+            "label": "term:use_instead f-40",
+            "anchor": "f-40",
+            "display_id": "f-41",
+            "sha": "s41",
+            "body": "UCP 600 names the documents a bank checks.",
+            "repo": REPO,
+        },
+    ]
 
     def test_recall_prints_a_term_label_with_an_anchor_unchanged(self):
         """C-162. Drives `print_recall` and `record_recall` over both label forms."""
@@ -394,8 +457,9 @@ class TermAnchorOutputTests(RecallTestCase):
         self.assertEqual([row["anchor"] for row in json.loads(out)["lines"]], ["f-12", "f-40"])
 
         bare_text = self.TEXT.replace(" f-12]", "]").replace(" f-40]", "]")
-        bare_lines = [{key: value for key, value in row.items() if key != "anchor"}
-                      for row in self.LINES]
+        bare_lines = [
+            {key: value for key, value in row.items() if key != "anchor"} for row in self.LINES
+        ]
         for row in bare_lines:
             row["label"] = row["label"].split(" ")[0]
         bare = {"lines": bare_lines, "text": bare_text, "level": "write"}
@@ -407,7 +471,8 @@ def first_call_line(basis: str = "named", phrase: str | None = None) -> str:
     """The server's first-call line, built from contract §3 and §5.1."""
 
     return contract.FIRST_CALL_SHAPE.format(
-        org="acme", slug="support", basis=basis, phrase=phrase or contract.PHRASES[basis][0])
+        org="acme", slug="support", basis=basis, phrase=phrase or contract.PHRASES[basis][0]
+    )
 
 
 class FirstCallLineTests(RecallTestCase):
@@ -427,7 +492,8 @@ class FirstCallLineTests(RecallTestCase):
             for phrase in phrases:
                 with self.subTest(basis=basis, phrase=phrase):
                     code, out, err = self.recall_text(
-                        first_call_line(basis, phrase) + "\n" + self.TEXT)
+                        first_call_line(basis, phrase) + "\n" + self.TEXT
+                    )
                     self.assertEqual((code, err), (0, ""))
                     self.assertEqual(out, self.TEXT + "\n")
 
@@ -451,8 +517,7 @@ class FirstCallLineTests(RecallTestCase):
         """Drives `print_recall`'s `--json` arm over a body that carries both new keys."""
 
         body = {**self.BODY, "repo": REPO, "repo_basis": "named"}
-        code, out, err = self.recall_text(first_call_line() + "\n" + self.TEXT, "--json",
-                                          body=body)
+        code, out, err = self.recall_text(first_call_line() + "\n" + self.TEXT, "--json", body=body)
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(json.loads(out), body)
         self.assertEqual(out, json.dumps(body, indent=2, sort_keys=True) + "\n")
@@ -478,8 +543,7 @@ class FirstCallLineTests(RecallTestCase):
             code, out, err = self.recall_text(line, body=context([]))
             self.assertEqual((code, out, err), (0, "", ""))
         with self.subTest(run="in a session"):
-            code, out, err = self.recall_text(line, "--session", "s1",
-                                              body=context(semantic("a1")))
+            code, out, err = self.recall_text(line, "--session", "s1", body=context(semantic("a1")))
             self.assertEqual((code, out, err), (0, "", ""))
 
 
@@ -487,8 +551,7 @@ class RecallDefaultTests(DefaultTestCase):
     def test_a_recall_under_a_default_with_no_repository_token_uses_the_unscoped_token(self):
         """Drives `token_for` for a read under a default, with no token stored for the repository."""
 
-        mount = self.start_mount({"recall": fakes.tool_result("", context([]))},
-                                 repo_token=False)
+        mount = self.start_mount({"recall": fakes.tool_result("", context([]))}, repo_token=False)
         self.announce(mount)
         code, _, err = self.run_cli(["recall", "refunds"])
         self.assertEqual(code, 0, err)
@@ -502,8 +565,10 @@ class WriteInjectedTests(RecallTestCase):
         """Drives `write_injected` from two threads held between writing and renaming."""
 
         path = cli.injected_path("s1")
-        records = [{"repo": "acme/a", "level": "write", "standing": [], "fact_ids": ["a"]},
-                   {"repo": "acme/b", "level": "write", "standing": [], "fact_ids": ["b"]}]
+        records = [
+            {"repo": "acme/a", "level": "write", "standing": [], "fact_ids": ["a"]},
+            {"repo": "acme/b", "level": "write", "standing": [], "fact_ids": ["b"]},
+        ]
         together = threading.Barrier(2, timeout=10)
         real_replace = os.replace
 
@@ -512,8 +577,9 @@ class WriteInjectedTests(RecallTestCase):
             return real_replace(source, target, *args, **kwargs)
 
         said = io.StringIO()
-        writers = [threading.Thread(target=cli.write_injected, args=(path, record))
-                   for record in records]
+        writers = [
+            threading.Thread(target=cli.write_injected, args=(path, record)) for record in records
+        ]
         with unittest.mock.patch.object(os, "replace", held), contextlib.redirect_stderr(said):
             for writer in writers:
                 writer.start()
@@ -521,8 +587,9 @@ class WriteInjectedTests(RecallTestCase):
                 writer.join(timeout=20)
         self.assertEqual(said.getvalue(), "")
         self.assertIn(json.loads(path.read_text(encoding="utf-8")), records)
-        self.assertEqual([p.name for p in path.parent.iterdir()], [path.name],
-                         "a temp file stayed behind")
+        self.assertEqual(
+            [p.name for p in path.parent.iterdir()], [path.name], "a temp file stayed behind"
+        )
 
 
 class RecallExpiryTestCase(CaptureMintTestCase):
@@ -535,13 +602,18 @@ class RecallExpiryTestCase(CaptureMintTestCase):
 
     @staticmethod
     def expiries(*refused: bool) -> list[dict]:
-        return [fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED) if expired else {}
-                for expired in refused]
+        return [
+            fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED) if expired else {}
+            for expired in refused
+        ]
 
     @staticmethod
     def initialize_bearers(mount: fakes.FakeMount) -> list[str]:
-        return [r["headers"]["authorization"] for r in mount.requests
-                if (r["body"] or {}).get("method") == "initialize"]
+        return [
+            r["headers"]["authorization"]
+            for r in mount.requests
+            if (r["body"] or {}).get("method") == "initialize"
+        ]
 
     def recalls(self, mount: fakes.FakeMount) -> list[dict]:
         return [call for call in self.tool_calls(mount) if call["name"] == "recall"]
@@ -563,8 +635,9 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.assertEqual(self.said(err), [TOKEN_REPLACED_LINE.format(repo=REPO)])
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
         self.assertEqual(len(self.mints(mount)), 1)
-        self.assertEqual(self.initialize_bearers(mount),
-                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+        self.assertEqual(
+            self.initialize_bearers(mount), [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"]
+        )
         self.assertEqual(self.sequence(mount), ["mint", "recall"])
         [recall] = self.recalls(mount)
         self.assertEqual(recall["bearer"], f"Bearer {REPO_SECRET}")
@@ -572,15 +645,21 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.assertEqual(recall["arguments"]["repo"], REPO, "the resend names another repository")
         self.assertEqual(self.held(mount), REPO_SECRET)
 
-    def test_an_expired_recall_under_a_default_deletes_the_token_and_recalls_under_the_sign_in(self):
+    def test_an_expired_recall_under_a_default_deletes_the_token_and_recalls_under_the_sign_in(
+        self,
+    ):
         """C-254. Drives the expiry arm where `capture_token` could not mint, for `recall`.
 
         The lookup opens the first session, the repository's token is refused
         on the second, and the recall goes once more under the sign-in token.
         """
 
-        mount = self.start({"initialize": self.expiries(False, True, False)},
-                           resolved=ORG_DEFAULT, repo_token=True, bind=None)
+        mount = self.start(
+            {"initialize": self.expiries(False, True, False)},
+            resolved=ORG_DEFAULT,
+            repo_token=True,
+            bind=None,
+        )
         self.announce(mount)
         code, _, err = self.run_cli(["recall", "refunds"])
         self.assertEqual(code, 0, err)
@@ -588,9 +667,10 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.assertEqual(self.mints(mount), [], "a default's token was minted outside a start")
         self.assertEqual(len(self.shim.deletes()), 1, "the expired token was not deleted")
         self.assertIsNone(self.held(mount), "the expired token is still held")
-        self.assertEqual(self.initialize_bearers(mount),
-                         [f"Bearer {UNSCOPED_SECRET}", f"Bearer {REPO_SECRET}",
-                          f"Bearer {UNSCOPED_SECRET}"])
+        self.assertEqual(
+            self.initialize_bearers(mount),
+            [f"Bearer {UNSCOPED_SECRET}", f"Bearer {REPO_SECRET}", f"Bearer {UNSCOPED_SECRET}"],
+        )
         [recall] = self.recalls(mount)
         self.assertEqual(recall["bearer"], f"Bearer {UNSCOPED_SECRET}")
         self.assertEqual(recall["arguments"]["query"], "refunds")
@@ -605,7 +685,9 @@ class RecallExpiryTests(RecallExpiryTestCase):
         self.assertEqual((code, out), (cli.EXIT_API, ""), err)
         said = self.said(err)
         self.assertEqual(len(said), 3, err)
-        self.assertEqual(said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired.")
+        self.assertEqual(
+            said[0], "semanticly: 401 token_expired \N{EM DASH} The token has expired."
+        )
         self.assertEqual(said[1], TOKEN_REPLACED_LINE.format(repo=REPO))
         self.assertIn(said[2], floor_lines(REPO, 0, 2), "the floor's line is not the last")
         self.assertEqual(len(self.shim.deletes()), 1, "a second token was deleted")
@@ -624,13 +706,15 @@ class RecallExpiryTests(RecallExpiryTestCase):
         roads = {
             "SEMANTICLY_TOKEN": {"env": "slt_env_00112233445566778899aabbccddeeff", "flags": []},
             "an unrecorded Cowork repository": {"env": None, "flags": ["--surface", "cowork"]},
-            "Cowork with no .semanticly": {"env": None, "flags": ["--surface", "cowork"],
-                                           "bind": None},
+            "Cowork with no .semanticly": {
+                "env": None,
+                "flags": ["--surface", "cowork"],
+                "bind": None,
+            },
         }
         for road, case in roads.items():
             with self.subTest(road=road):
-                mount = self.start({"initialize": self.expiries(True)},
-                                   bind=case.get("bind", REPO))
+                mount = self.start({"initialize": self.expiries(True)}, bind=case.get("bind", REPO))
                 if "bind" in case:
                     (self.project / ".semanticly").unlink(missing_ok=True)
                 self.hold(mount, OLD_SECRET)
@@ -638,8 +722,7 @@ class RecallExpiryTests(RecallExpiryTestCase):
                     os.environ["SEMANTICLY_TOKEN"] = case["env"]
                     self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
                 self.assertFalse((self.home / "mint-times.json").exists())
-                code, out, err = self.run_cli(["recall", "--repo", REPO, *case["flags"],
-                                               "refunds"])
+                code, out, err = self.run_cli(["recall", "--repo", REPO, *case["flags"], "refunds"])
                 self.assertEqual((code, out), (cli.EXIT_API, ""), err)
                 self.assertIn(contract.TOKEN_EXPIRED, err)
                 if road == "SEMANTICLY_TOKEN":
@@ -701,8 +784,9 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
                     self.hold(mount, OLD_SECRET)
                     argv = ["recall", "--repo", REPO, "refunds"]
                 else:
-                    mount = self.start({"recall": refused}, resolved=ORG_DEFAULT,
-                                       repo_token=True, bind=None)
+                    mount = self.start(
+                        {"recall": refused}, resolved=ORG_DEFAULT, repo_token=True, bind=None
+                    )
                     self.announce(mount)
                     argv = ["recall", "refunds"]
                 code, out, err = self.run_cli(argv)
@@ -721,8 +805,10 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
 
         stalls = {
             "the mint": ({MINT: fakes.stalled(mint_answer())}, self.expiries(True, False)),
-            "the resend": ({"recall": fakes.stalled(fakes.tool_result("", RECALLED))},
-                           self.expiries(True, False, False)),
+            "the resend": (
+                {"recall": fakes.stalled(fakes.tool_result("", RECALLED))},
+                self.expiries(True, False, False),
+            ),
         }
         for name, (script, initialize) in stalls.items():
             with self.subTest(stall=name):
@@ -748,7 +834,8 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
             mount = self.start({"initialize": self.expiries(True)})
             self.hold(mount, OLD_SECRET)
             (self.home / "mint-times.json").write_text(
-                json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8")
+                json.dumps({"minted": {self.account(mount): time.time() - 60}}), encoding="utf-8"
+            )
             code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
             self.assertEqual(code, cli.EXIT_API, err)
             self.assertIn(contract.TOKEN_EXPIRED, err)
@@ -756,8 +843,12 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
             self.assertIn(self.last_line(err), floor_lines(REPO, 60, 62))
         with self.subTest(road="the default road"):
             (self.project / ".semanticly").unlink(missing_ok=True)
-            mount = self.start({"initialize": self.expiries(False, True, True)},
-                               resolved=ORG_DEFAULT, repo_token=True, bind=None)
+            mount = self.start(
+                {"initialize": self.expiries(False, True, True)},
+                resolved=ORG_DEFAULT,
+                repo_token=True,
+                bind=None,
+            )
             self.announce(mount)
             code, _, err = self.run_cli(["recall", "refunds"])
             self.assertEqual(code, cli.EXIT_API, err)
@@ -782,8 +873,12 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
         expired = {"error": {"code": contract.TOKEN_EXPIRED, "message": message}}
         refused = [fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, expired)]
         roads = {
-            "a tool error": {"recall": [fakes.refusal(contract.TOKEN_EXPIRED, message),
-                                        fakes.tool_result("", RECALLED)]},
+            "a tool error": {
+                "recall": [
+                    fakes.refusal(contract.TOKEN_EXPIRED, message),
+                    fakes.tool_result("", RECALLED),
+                ]
+            },
             "a refused resend": {"initialize": [{}, *refused, *refused]},
         }
         for road, script in roads.items():
@@ -811,8 +906,10 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
         line is the refusal the person's recall met.
         """
 
-        cases = {"a refused store": (None, contextlib.nullcontext()),
-                 "a late mint": ({MINT: fakes.stalled(mint_answer())}, mint_deadline(2.0))}
+        cases = {
+            "a refused store": (None, contextlib.nullcontext()),
+            "a late mint": ({MINT: fakes.stalled(mint_answer())}, mint_deadline(2.0)),
+        }
         for name, (script, bound) in cases.items():
             with self.subTest(failure=name), bound:
                 self.shim.refuse_store(False)
@@ -830,7 +927,9 @@ class RecallExpiryFixTests(RecallExpiryTestCase):
 class RecallRefusalRoadTests(ExpiryRoadTestCase):
     """`recall` against a mount that refuses its token, on the roads of §5.2's table of places."""
 
-    def test_inside_the_floor_a_recall_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(self):
+    def test_inside_the_floor_a_recall_deletes_nothing_mints_nothing_and_ends_on_the_floors_line(
+        self,
+    ):
         """G-b. Drives the arm's floor check under a file and under an announced default."""
 
         self.check_floor("recall")
@@ -856,28 +955,35 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
         self.check_no_road_remedy(
             "recall",
             ("a Cowork run", "a hand-run --repo", "a file naming another repository"),
-            tuple(self.RECORDS))
+            tuple(self.RECORDS),
+        )
 
     def test_a_recall_refused_under_a_held_token_deletes_nothing_while_signed_out_is_open(self):
         """C-342 and C-354. Drives a file-road `recall` under an open entry, which sends no mint and no second call."""
 
         self.check_signed_out_arm("recall")
 
-    def test_a_recall_with_no_repository_token_goes_under_the_sign_in_and_ends_with_the_remedy(self):
+    def test_a_recall_with_no_repository_token_goes_under_the_sign_in_and_ends_with_the_remedy(
+        self,
+    ):
         """G-o. Drives a hand-run `--repo` where the keychain holds the sign-in token alone."""
 
-        mount = self.start({"initialize": refused_with(EXPIRED_CODE)},
-                           resolved=self.OTHER_DEFAULT, bind=None)
+        mount = self.start(
+            {"initialize": refused_with(EXPIRED_CODE)}, resolved=self.OTHER_DEFAULT, bind=None
+        )
         self.announce(mount, repo="acme/docs")
         self.mint_times(mount, time.time() - 7200)
         code, out, err = self.run_cli(self.commands(REPO)["recall"])
         self.assertEqual((code, out), (cli.EXIT_API, ""), err)
-        self.assertEqual(self.refused_by_code(err, EXPIRED_CODE),
-                         f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}")
+        self.assertEqual(
+            self.refused_by_code(err, EXPIRED_CODE), f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}"
+        )
         self.assertEqual(self.shim.deletes(), [])
         self.assertEqual(self.mints(mount), [])
 
-    def test_a_recall_keeps_the_remedy_under_a_stop_and_drops_it_while_another_run_holds_the_lock(self):
+    def test_a_recall_keeps_the_remedy_under_a_stop_and_drops_it_while_another_run_holds_the_lock(
+        self,
+    ):
         """G-u. Drives the two causes of row 6 that differ, a stop that stands and a lock not had."""
 
         self.check_stop_and_lock("recall")
@@ -887,7 +993,9 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
 
         self.check_hand_run("recall")
 
-    def test_a_recall_prints_the_whole_line_where_the_cli_can_see_the_default_and_the_short_one_where_it_cannot(self):
+    def test_a_recall_prints_the_whole_line_where_the_cli_can_see_the_default_and_the_short_one_where_it_cannot(
+        self,
+    ):
         """C-356. Drives `recall --repo --session` over each state of the session's record."""
 
         self.check_session_record("recall")
@@ -898,10 +1006,17 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
         """A hand-run `recall --repo` whose `announced.json` holds `keys`, which the run reads."""
 
         mount = self.default_mount([refused_with(EXPIRED_CODE), {}])
-        self.announce_keys(mount, {key.format(own=self.account_key(mount),
-                                              host=urllib.parse.urlsplit(mount.url).netloc,
-                                              name=USERNAME): at
-                                   for key, at in keys.items()})
+        self.announce_keys(
+            mount,
+            {
+                key.format(
+                    own=self.account_key(mount),
+                    host=urllib.parse.urlsplit(mount.url).netloc,
+                    name=USERNAME,
+                ): at
+                for key, at in keys.items()
+            },
+        )
         before = len(self.shim.deletes())
         self.run_cli(self.commands(REPO)["recall"])
         self.arm = (mount, before)
@@ -937,15 +1052,15 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
         """
 
         os.environ["SEMANTICLY_API_URL"] = "http://api.example"
-        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}),
-                                               encoding="utf-8")
+        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}), encoding="utf-8")
         cfg = cli.Config("http://api.example")
 
         def announced(**newer: str) -> None:
             entries = {f"{USERNAME}@api.example:{REPO}": {"at": self.OWN}}
             entries.update({key: {"at": self.NEWER_AT} for key in newer.values()})
-            (self.home / "announced.json").write_text(json.dumps({"announced": entries}),
-                                                      encoding="utf-8")
+            (self.home / "announced.json").write_text(
+                json.dumps({"announced": entries}), encoding="utf-8"
+            )
 
         announced(port=f"{USERNAME}@api.example:8443:acme/docs")
         self.assertFalse(cli.newer_default_announced(cfg, REPO))
@@ -971,7 +1086,9 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
                 mount, before = self.arm
                 self.assert_arm_line(self.last_err, expected, mount, before)
 
-    def test_a_recall_whose_resend_is_refused_too_prints_the_short_line_ahead_of_it_with_no_remedy(self):
+    def test_a_recall_whose_resend_is_refused_too_prints_the_short_line_ahead_of_it_with_no_remedy(
+        self,
+    ):
         """C-356. Drives a hand-run `recall` whose resend under the sign-in token is refused.
 
         The sign-in's refusal carries the remedy, so the short line holds none
@@ -983,8 +1100,11 @@ class RecallRefusalRoadTests(ExpiryRoadTestCase):
                 self.default_mount(refused_with(EXPIRED_CODE), form)
                 code, out, err = self.run_cli(self.commands(REPO)["recall"])
                 self.assertEqual((code, out), (cli.EXIT_API, ""), err)
-                self.assertEqual(self.said(err), [
-                    HAND_ALONE, f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}"], err)
+                self.assertEqual(
+                    self.said(err),
+                    [HAND_ALONE, f"{refusal_text(EXPIRED_CODE)} {LOGIN_REMEDY}"],
+                    err,
+                )
                 self.assertEqual(err.count("semanticly login"), 1, err)
 
     def test_a_recall_refused_expired_under_a_file_that_names_the_default_replaces_its_token(self):
@@ -1050,7 +1170,8 @@ class RecallExpiryLockTests(ConcurrentRunsTestCase, RecallExpiryTestCase):
 
         self.hold(mount, REPO_SECRET)
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {self.account(mount): time.time()}}), encoding="utf-8")
+            json.dumps({"minted": {self.account(mount): time.time()}}), encoding="utf-8"
+        )
         path.unlink()
         code, _, err = self.finish(run)
         self.assertEqual(self.shim.deletes(), [], "run B deleted run A's token")

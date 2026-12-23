@@ -78,9 +78,11 @@ from test_session_start import (
 MEMBER_DEFAULT = {"repo": REPO, "repo_basis": "member_default"}
 PROVISION = "POST /v1/repos/acme/support/provision"
 MINT = "POST /mcp/cli-token"
-NO_BRANCH_MESSAGE = ("This connection has no branch for `acme/support`. Choose one at "
-                     "https://console.example/acme/support/connections, or run `semanticly init` "
-                     "in a terminal.")
+NO_BRANCH_MESSAGE = (
+    "This connection has no branch for `acme/support`. Choose one at "
+    "https://console.example/acme/support/connections, or run `semanticly init` "
+    "in a terminal."
+)
 WAIT = "waits for session start's lookup and message module (Task 7)"
 NONE_WAIT = "waits for session start's lookup (Task 7)"
 
@@ -98,10 +100,19 @@ def failed() -> dict:
 
 
 def minted() -> dict:
-    return fakes.http_answer(201, {
-        "token": "slt_repo_minted_0123", "token_id": "t1", "repo": REPO,
-        "scopes": ["read", "write"], "level": "write", "expires_at": "2027-02-05T12:00:00Z",
-        "console_url": "http://console.test", "username": "dana"})
+    return fakes.http_answer(
+        201,
+        {
+            "token": "slt_repo_minted_0123",
+            "token_id": "t1",
+            "repo": REPO,
+            "scopes": ["read", "write"],
+            "level": "write",
+            "expires_at": "2027-02-05T12:00:00Z",
+            "console_url": "http://console.test",
+            "username": "dana",
+        },
+    )
 
 
 def rows_at(level: str) -> list[dict]:
@@ -111,9 +122,16 @@ def rows_at(level: str) -> list[dict]:
 class DefaultTestCase(ProofTestCase):
     """A machine under a default, with every call the start run can make answered."""
 
-    def default(self, *, level: str = "write", resolved: object = ORG_DEFAULT,
-                announced: bool = True, repo_token: bool = True, status: dict | None = None,
-                config: dict | None = None) -> None:
+    def default(
+        self,
+        *,
+        level: str = "write",
+        resolved: object = ORG_DEFAULT,
+        announced: bool = True,
+        repo_token: bool = True,
+        status: dict | None = None,
+        config: dict | None = None,
+    ) -> None:
         self.sign_in(repo_token=repo_token)
         if announced:
             self.announce(variant="read" if level == "read" else "write")
@@ -122,7 +140,8 @@ class DefaultTestCase(ProofTestCase):
         self.mount.script[MINT] = minted()
         if config is not None:
             (self.sem / "config.json").write_text(
-                json.dumps({"username": "dana", **config}), encoding="utf-8")
+                json.dumps({"username": "dana", **config}), encoding="utf-8"
+            )
 
     def start(self, source: str = "startup", **env) -> tuple[subprocess.CompletedProcess, dict]:
         result = self.fire("session-start", source=source, **env)
@@ -146,9 +165,17 @@ class DefaultTestCase(ProofTestCase):
     def other_record(self, stem: str, **fields) -> None:
         """A record for another session of this project."""
 
-        record = {"account": f"dana@{self.host()}", "basis": "org_default", "level": "write",
-                  "origin": REPO, "provision": "bound", "reason": None, "repo": REPO,
-                  "written_at": time.time(), **fields}
+        record = {
+            "account": f"dana@{self.host()}",
+            "basis": "org_default",
+            "level": "write",
+            "origin": REPO,
+            "provision": "bound",
+            "reason": None,
+            "repo": REPO,
+            "written_at": time.time(),
+            **fields,
+        }
         path = self.sem / "checkpoints" / f"{stem}.repo.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record), encoding="utf-8")
@@ -171,8 +198,11 @@ class DefaultSentenceTests(DefaultTestCase):
         self.default()
         self.start()
         recalls = [c for c in self.tool_calls() if c["name"] == "recall"]
-        self.assertEqual([c["arguments"] for c in recalls], [
-            {"repo": REPO, "standing": True, "session_ref": SESSION_MARK}], WAIT)
+        self.assertEqual(
+            [c["arguments"] for c in recalls],
+            [{"repo": REPO, "standing": True, "session_ref": SESSION_MARK}],
+            WAIT,
+        )
 
     def test_the_message_names_the_repository_and_says_it_is_the_organizations_default(self):
         """The first line of the `systemMessage` is contract §11.4's sentence, byte for byte."""
@@ -203,8 +233,11 @@ class DefaultSentenceTests(DefaultTestCase):
                 self.default(level=level, config={"prompt_recall": False})
                 _, out = self.start()
                 self.assertEqual(self.lines(out)[0], fill(template, REPO, "org_default"), WAIT)
-                self.assertIn("Claude can still search Semantic.ly itself through the connector "
-                              "or `/semanticly:recall`.", self.lines(out)[0])
+                self.assertIn(
+                    "Claude can still search Semantic.ly itself through the connector "
+                    "or `/semanticly:recall`.",
+                    self.lines(out)[0],
+                )
 
     def test_the_context_opens_with_the_context_sentence_under_a_default(self):
         """The header starts `Semantic.ly memory from acme/support, your organization's default.`"""
@@ -212,25 +245,30 @@ class DefaultSentenceTests(DefaultTestCase):
         self.default()
         self.answer(context([line("a1", "Refunds run 30 days.")]))
         _, out = self.start()
-        header, block = (self.additional(out) or "").split("\n\n", 1) if self.additional(out) \
-            else ("", "")
+        header, block = (
+            (self.additional(out) or "").split("\n\n", 1) if self.additional(out) else ("", "")
+        )
         self.assertEqual(header, default_header(REPO, "org_default"), WAIT)
         self.assertEqual(block, "[standing] Refunds run 30 days.")
 
     def test_the_context_sentence_is_emitted_alone_when_no_line_came_back(self):
         """An empty standing layer or a refused recall leaves the sentence alone."""
 
-        for name, answer in (("an empty standing layer", None),
-                             ("a refused recall", fakes.refusal("insufficient_level", "No."))):
+        for name, answer in (
+            ("an empty standing layer", None),
+            ("a refused recall", fakes.refusal("insufficient_level", "No.")),
+        ):
             with self.subTest(recall=name):
                 self.reset()
                 self.default()
                 if answer is not None:
                     self.mount.script["recall"] = answer
                 _, out = self.start()
-                self.assertEqual(self.additional(out),
-                                 fill("Semantic.ly memory from {org}/{slug}, {phrase}.", REPO),
-                                 WAIT)
+                self.assertEqual(
+                    self.additional(out),
+                    fill("Semantic.ly memory from {org}/{slug}, {phrase}.", REPO),
+                    WAIT,
+                )
 
     def test_a_refused_recall_still_states_the_default(self):
         """Parts 2 to 4 print when the recall is refused."""
@@ -246,9 +284,12 @@ class DefaultSentenceTests(DefaultTestCase):
         """A recall body that is no JSON, and a `401`, each leave parts 2 to 4 in the message."""
 
         for name, answer in (
-                ("no JSON", fakes.http_answer(200, text="this is not json-rpc")),
-                ("a 401", fakes.http_answer(401, {"error": {"code": "invalid_token",
-                                                            "message": "No."}}))):
+            ("no JSON", fakes.http_answer(200, text="this is not json-rpc")),
+            (
+                "a 401",
+                fakes.http_answer(401, {"error": {"code": "invalid_token", "message": "No."}}),
+            ),
+        ):
             with self.subTest(recall=name):
                 self.reset()
                 self.default()
@@ -268,9 +309,14 @@ class DeadlineTests(DefaultTestCase):
         self._payload = self.payload_for("session-start")
         started = time.monotonic()
         child = subprocess.Popen(
-            [str(HOOKS["session-start"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, cwd=str(self.home),
-            env=self.hook_env(SEMANTICLY_HOOK_DEADLINE="2"))
+            [str(HOOKS["session-start"])],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(self.home),
+            env=self.hook_env(SEMANTICLY_HOOK_DEADLINE="2"),
+        )
         try:
             stdout, stderr = child.communicate(self._payload, timeout=12)
         except subprocess.TimeoutExpired:
@@ -280,8 +326,9 @@ class DeadlineTests(DefaultTestCase):
         self.assertEqual(child.returncode, 0, stderr)
         self.assertLess(time.monotonic() - started, 4.0, "the hook ran past its deadline")
         out = json.loads(stdout or "{}")
-        self.assertEqual(self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)],
-                         WAIT)
+        self.assertEqual(
+            self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT
+        )
 
 
 class FileFailureTests(DefaultTestCase):
@@ -296,9 +343,12 @@ class FileFailureTests(DefaultTestCase):
         self.bind()
         message = "The token was revoked."
         self.mount.script["initialize"] = fakes.http_answer(
-            401, {"error": {"code": "invalid_token", "message": message}})
+            401, {"error": {"code": "invalid_token", "message": message}}
+        )
         result, out = self.start()
-        self.assertEqual(self.additional(out), fill(SENTENCE_12A, REPO), "waits for the file path's 401 rule")
+        self.assertEqual(
+            self.additional(out), fill(SENTENCE_12A, REPO), "waits for the file path's 401 rule"
+        )
         shown = self.system(out)
         self.assertTrue(shown is None or message in shown, shown)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
@@ -313,9 +363,14 @@ class FileFailureTests(DefaultTestCase):
         self.mount.script["recall"] = fakes.stalled(fakes.tool_result("", context([])))
         self._payload = self.payload_for("session-start")
         child = subprocess.Popen(
-            [str(HOOKS["session-start"])], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, text=True, cwd=str(self.home),
-            env=self.hook_env(SEMANTICLY_HOOK_DEADLINE="2"))
+            [str(HOOKS["session-start"])],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            cwd=str(self.home),
+            env=self.hook_env(SEMANTICLY_HOOK_DEADLINE="2"),
+        )
         try:
             stdout, stderr = child.communicate(self._payload, timeout=12)
         except subprocess.TimeoutExpired:
@@ -324,9 +379,16 @@ class FileFailureTests(DefaultTestCase):
             self.fail("the hook outlived its deadline")
         self.assertEqual(child.returncode, 0, stderr)
         out = json.loads(stdout or "{}")
-        self.assertEqual(out, {"hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": fill(SENTENCE_12A, REPO)}},
-            "waits for an empty recall answer to count as no standing line")
+        self.assertEqual(
+            out,
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": fill(SENTENCE_12A, REPO),
+                }
+            },
+            "waits for an empty recall answer to count as no standing line",
+        )
         self.assertEqual(len(stderr.splitlines()), 1, stderr)
         self.assertIn(self.ROW_28, stderr)
 
@@ -356,10 +418,13 @@ class FileFailureTests(DefaultTestCase):
             self.child_plugin("exit2")
             self.default()
             self.start()
-            self.assertTrue((self.home / "wrapper.log").exists(),
-                            "the start run was never started (Task 7)")
-            self.assertFalse(self.record_path().exists(),
-                             "the helper left the record the run wrote before exit 2")
+            self.assertTrue(
+                (self.home / "wrapper.log").exists(), "the start run was never started (Task 7)"
+            )
+            self.assertFalse(
+                self.record_path().exists(),
+                "the helper left the record the run wrote before exit 2",
+            )
             self.later_hooks_send_nothing()
 
     def test_the_helper_names_its_own_failure_in_one_log_line(self):
@@ -371,12 +436,16 @@ class FileFailureTests(DefaultTestCase):
         text = helper.read_text(encoding="utf-8")
         marker = '    """The one JSON line `session_message.py` reads, with the fields of §6.13 and no other."""\n'
         self.assertIn(marker, text)
-        helper.write_text(text.replace(marker, marker + '    raise RuntimeError("secret detail")\n', 1),
-                          encoding="utf-8")
+        helper.write_text(
+            text.replace(marker, marker + '    raise RuntimeError("secret detail")\n', 1),
+            encoding="utf-8",
+        )
         result, _ = self.start()
-        self.assertEqual(result.stderr,
-                         "semanticly[session-start]: the hook's helper failed (RuntimeError); "
-                         "nothing recalled\n")
+        self.assertEqual(
+            result.stderr,
+            "semanticly[session-start]: the hook's helper failed (RuntimeError); "
+            "nothing recalled\n",
+        )
         self.assertNotIn("secret detail", result.stderr)
 
     def test_a_helper_that_fails_after_the_start_run_clears_the_record(self):
@@ -386,12 +455,13 @@ class FileFailureTests(DefaultTestCase):
         self.plugin_root = self.plugin_with({})
         helper = self.plugin_root / "hooks" / "hook_inputs.py"
         text = helper.read_text(encoding="utf-8")
-        probe = "def context_line(cli, answer: dict, transcript: str, until: float = float(\"inf\")) -> str:\n"
+        probe = 'def context_line(cli, answer: dict, transcript: str, until: float = float("inf")) -> str:\n'
         self.assertIn(probe, text)
         marker = '    """The one JSON line `session_message.py` reads, with the fields of §6.13 and no other."""\n'
         self.assertIn(marker, text)
-        helper.write_text(text.replace(marker, marker + '    raise RuntimeError("boom")\n', 1),
-                          encoding="utf-8")
+        helper.write_text(
+            text.replace(marker, marker + '    raise RuntimeError("boom")\n', 1), encoding="utf-8"
+        )
         self.start()
         self.assertTrue(self.tool_names(), "the start run never ran")
         self.assertFalse(self.record_path().exists(), "a record stands after the helper failed")
@@ -417,7 +487,9 @@ class ExpiryStartTests(DefaultTestCase):
 
         return line.removeprefix("semanticly: ")
 
-    def test_after_a_re_mint_that_is_stored_the_log_holds_the_arms_line_and_the_message_does_not(self):
+    def test_after_a_re_mint_that_is_stored_the_log_holds_the_arms_line_and_the_message_does_not(
+        self,
+    ):
         """Item 6, row 35. Drives a re-mint that the keychain stores.
 
         The hook's one log line carries `TOKEN_EXPIRED_LINE`. Neither
@@ -439,10 +511,12 @@ class ExpiryStartTests(DefaultTestCase):
         self.expired_first()
         account = cli.keychain_account(REPO, self.origin)
         (self.sem / "mint-times.json").write_text(
-            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8"
+        )
         result, out = self.start()
-        lines = {self.logged(EXPIRY_FLOOR_AFTER.format(repo=REPO, age=age))
-                 for age in range(60, 63)}
+        lines = {
+            self.logged(EXPIRY_FLOOR_AFTER.format(repo=REPO, age=age)) for age in range(60, 63)
+        }
         self.assertTrue(any(line in result.stderr for line in lines), result.stderr)
         self.assertNotIn("abnormal", json.dumps(out))
         self.assertNotIn("semanticly login", json.dumps(out))
@@ -454,16 +528,26 @@ class ExpiryStartTests(DefaultTestCase):
         step.
         """
 
-        self.expired_first(fakes.http_answer(503, {"error": {"code": "internal",
-                                                              "message": "Oops."}}))
+        self.expired_first(
+            fakes.http_answer(503, {"error": {"code": "internal", "message": "Oops."}})
+        )
         _, out = self.start()
         self.assertNotIn("Run `semanticly login` in a terminal.", self.system(out) or "")
 
     def test_after_a_re_mint_refused_401_the_message_holds_the_no_token_sentence(self):
         """Item 3's exception, row 14. Drives a re-mint under a sign-in the server refuses."""
 
-        self.expired_first(fakes.http_answer(401, {"error": {
-            "code": "invalid_token", "message": "That token is unknown, expired, or revoked."}}))
+        self.expired_first(
+            fakes.http_answer(
+                401,
+                {
+                    "error": {
+                        "code": "invalid_token",
+                        "message": "That token is unknown, expired, or revoked.",
+                    }
+                },
+            )
+        )
         _, out = self.start()
         self.assertIn(fill(NO_TOKEN, REPO), self.system(out) or "")
 
@@ -472,22 +556,36 @@ class UnannouncedTests(DefaultTestCase):
     def test_an_unannounced_default_sends_the_lookup_alone_and_tells_the_model(self):
         """Drives all four bases and levels with no `announced.json` entry."""
 
-        cases = (("org_default", ORG_DEFAULT, "write"), ("org_default", ORG_DEFAULT, "read"),
-                 ("member_default", MEMBER_DEFAULT, "write"),
-                 ("member_default", MEMBER_DEFAULT, "read"))
+        cases = (
+            ("org_default", ORG_DEFAULT, "write"),
+            ("org_default", ORG_DEFAULT, "read"),
+            ("member_default", MEMBER_DEFAULT, "write"),
+            ("member_default", MEMBER_DEFAULT, "read"),
+        )
         for basis, resolved, level in cases:
             with self.subTest(basis=basis, level=level):
                 self.reset()
                 self.default(level=level, resolved=resolved, announced=False)
                 result, out = self.start()
-                self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
-                                                  "tools/call", "DELETE"], NONE_WAIT)
-                self.assertEqual([(c["name"], c["arguments"]) for c in self.tool_calls()],
-                                 [("list_repos", {})])
-                self.assertEqual(out, {
-                    "systemMessage": fill(UNANNOUNCED_LINE, REPO, basis),
-                    "hookSpecificOutput": {"hookEventName": "SessionStart",
-                                           "additionalContext": SENTENCE_12D}}, WAIT)
+                self.assertEqual(
+                    self.methods(),
+                    ["initialize", "notifications/initialized", "tools/call", "DELETE"],
+                    NONE_WAIT,
+                )
+                self.assertEqual(
+                    [(c["name"], c["arguments"]) for c in self.tool_calls()], [("list_repos", {})]
+                )
+                self.assertEqual(
+                    out,
+                    {
+                        "systemMessage": fill(UNANNOUNCED_LINE, REPO, basis),
+                        "hookSpecificOutput": {
+                            "hookEventName": "SessionStart",
+                            "additionalContext": SENTENCE_12D,
+                        },
+                    },
+                    WAIT,
+                )
                 self.assertNotIn("acme/support", SENTENCE_12D)
                 self.assertFalse((self.sem / "announced.json").exists())
                 record = json.loads(self.record_path().read_text(encoding="utf-8"))
@@ -500,20 +598,25 @@ class UnannouncedTests(DefaultTestCase):
         self.default(announced=False)
         self.start()
         self.assertTrue(self.record_path().exists(), f"no record: {NONE_WAIT}")
-        self.assertEqual(json.loads(self.record_path().read_text(encoding="utf-8"))
-                         ["provision"], "unannounced", NONE_WAIT)
+        self.assertEqual(
+            json.loads(self.record_path().read_text(encoding="utf-8"))["provision"],
+            "unannounced",
+            NONE_WAIT,
+        )
         self.announce()
         self.mount.requests.clear()
         before = self.connections()
         self.fire("prompt")
         self.assertEqual(self.connections(), before, "a prompt left under an unannounced record")
         self.start(source="compact")
-        self.assertEqual(json.loads(self.record_path().read_text(encoding="utf-8"))
-                         ["provision"], "bound")
+        self.assertEqual(
+            json.loads(self.record_path().read_text(encoding="utf-8"))["provision"], "bound"
+        )
         names = [c["name"] for c in self.tool_calls()]
         self.assertEqual(names, ["list_repos", "recall"])
-        self.assertEqual([r["body"] for r in self.mount.requests if r["path"].endswith("/provision")],
-                         [{}])
+        self.assertEqual(
+            [r["body"] for r in self.mount.requests if r["path"].endswith("/provision")], [{}]
+        )
         self.assertEqual([r for r in self.mount.requests if r["path"] == "/mcp/cli-token"], [])
         self.fire("prompt")
         self.assertIn("recall", [c["name"] for c in self.tool_calls()][2:])
@@ -546,8 +649,9 @@ class BranchTests(DefaultTestCase):
         result, out = self.start()
         self.assertEqual(self.lines(out)[:2], [fill(VARIANT_5, REPO), NO_BRANCH_MESSAGE], WAIT)
         self.assertNotIn("recall", self.tool_names())
-        self.assertEqual(self.additional(out),
-                         fill("Semantic.ly memory from {org}/{slug}, {phrase}.", REPO))
+        self.assertEqual(
+            self.additional(out), fill("Semantic.ly memory from {org}/{slug}, {phrase}.", REPO)
+        )
         self.assertEqual(len(result.stderr.splitlines()), 1)
         self.assertIn(ROW_24.format(repo=REPO), result.stderr)
         self.assertNotIn(ROW_14, result.stderr)
@@ -585,8 +689,11 @@ class EarlierSessionsTests(DefaultTestCase):
         result, out = self.start(SEMANTICLY_HOOK_DEADLINE="0.2")
         self.assertNotIn(fill(SENTENCE_A, REPO, n=3), self.lines(out))
         self.assertEqual(self.lines(out)[0], fill(VARIANT_1, REPO))
-        self.assertEqual(result.stderr, "semanticly[session-start]: the scan of earlier sessions "
-                         "ran past the hook's deadline; their sentence is left out\n")
+        self.assertEqual(
+            result.stderr,
+            "semanticly[session-start]: the scan of earlier sessions "
+            "ran past the hook's deadline; their sentence is left out\n",
+        )
 
     def test_no_earlier_sessions_sentence_unless_the_session_uploads(self):
         """Absent for a reader, an empty directory, a later session, a failed branch and more."""
@@ -609,11 +716,19 @@ class EarlierSessionsTests(DefaultTestCase):
                 self.plant_record(origin="acme/other")
             elif name == "a no_token record":
                 self.default(repo_token=False)
-                self.mount.script[MINT] = fakes.http_answer(401, {"error": {
-                    "code": "invalid_token", "message": "No."}})
+                self.mount.script[MINT] = fakes.http_answer(
+                    401, {"error": {"code": "invalid_token", "message": "No."}}
+                )
 
-        for name in ("a reader", "an empty directory", "a later session", "a failed branch",
-                     "capture off", "a foreign session", "a no_token record"):
+        for name in (
+            "a reader",
+            "an empty directory",
+            "a later session",
+            "a failed branch",
+            "capture off",
+            "a foreign session",
+            "a no_token record",
+        ):
             with self.subTest(case=name):
                 self.reset()
                 setup(name)
@@ -631,10 +746,16 @@ class CauseTests(DefaultTestCase):
                 self.reset()
                 self.default(config={"prompt_recall": False} if template is VARIANT_3 else None)
                 _, out = self.start()
-                self.assertEqual(self.lines(out)[:2],
-                                 [fill(template, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT)
-        for name in ("a reader", "a foreign session", "a failed branch", "capture off",
-                     "an unannounced default"):
+                self.assertEqual(
+                    self.lines(out)[:2], [fill(template, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT
+                )
+        for name in (
+            "a reader",
+            "a foreign session",
+            "a failed branch",
+            "capture off",
+            "an unannounced default",
+        ):
             with self.subTest(case=name):
                 self.reset()
                 if name == "a reader":
@@ -658,15 +779,24 @@ class CauseTests(DefaultTestCase):
         def injected():
             path = self.record_path("injected.json")
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps({"repo": "acme/other", "level": "write", "standing": [],
-                                        "fact_ids": []}), encoding="utf-8")
+            path.write_text(
+                json.dumps(
+                    {"repo": "acme/other", "level": "write", "standing": [], "fact_ids": []}
+                ),
+                encoding="utf-8",
+            )
 
         planted = {
             "a file record for another repository": lambda: self.plant_record(
-                basis="file", level=None, provision=None, repo="acme/checkout",
-                origin="acme/checkout"),
+                basis="file",
+                level=None,
+                provision=None,
+                repo="acme/checkout",
+                origin="acme/checkout",
+            ),
             "a record under another default": lambda: self.plant_record(
-                repo="acme/other", origin="acme/other"),
+                repo="acme/other", origin="acme/other"
+            ),
             "an injected file and no record": injected,
         }
         for name, plant in planted.items():
@@ -675,8 +805,9 @@ class CauseTests(DefaultTestCase):
                 self.default()
                 plant()
                 _, out = self.start(source="compact")
-                self.assertEqual(self.lines(out)[:2],
-                                 [fill(VARIANT_2, REPO), fill(FOREIGN, REPO)], WAIT)
+                self.assertEqual(
+                    self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(FOREIGN, REPO)], WAIT
+                )
                 self.assertIn("recall", self.tool_names())
                 record = json.loads(self.record_path().read_text(encoding="utf-8"))
                 self.assertEqual(record["repo"], REPO)
@@ -691,14 +822,21 @@ class CauseTests(DefaultTestCase):
 
         def no_token():
             self.default(repo_token=False)
-            self.mount.script[MINT] = fakes.http_answer(401, {"error": {
-                "code": "invalid_token", "message": "No."}})
+            self.mount.script[MINT] = fakes.http_answer(
+                401, {"error": {"code": "invalid_token", "message": "No."}}
+            )
 
         rows = (
-            ("row 3a, unannounced", lambda: self.default(announced=False),
-             [fill(UNANNOUNCED_LINE, REPO)]),
-            ("capture off", lambda: self.default(config={"capture": False}),
-             [fill(VARIANT_2, REPO), CAPTURE_OFF]),
+            (
+                "row 3a, unannounced",
+                lambda: self.default(announced=False),
+                [fill(UNANNOUNCED_LINE, REPO)],
+            ),
+            (
+                "capture off",
+                lambda: self.default(config={"capture": False}),
+                [fill(VARIANT_2, REPO), CAPTURE_OFF],
+            ),
             ("a foreign session", foreign, [fill(VARIANT_2, REPO), fill(FOREIGN, REPO)]),
             ("a no_token record", no_token, [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)]),
         )
@@ -707,29 +845,40 @@ class CauseTests(DefaultTestCase):
                 self.reset()
                 setup()
                 _, out = self.start()
-                self.assertEqual(self.lines(out)[:len(expected)], expected, WAIT)
+                self.assertEqual(self.lines(out)[: len(expected)], expected, WAIT)
                 self.assertNotIn("uploaded for extraction", self.system(out))
-        for name, answer in (("unanswered", fakes.http_answer(500, {"error": {
-                "code": "internal", "message": "No."}})),
-                             ("unsupported", fakes.http_answer(404, text="404 page not found"))):
+        for name, answer in (
+            (
+                "unanswered",
+                fakes.http_answer(500, {"error": {"code": "internal", "message": "No."}}),
+            ),
+            ("unsupported", fakes.http_answer(404, text="404 page not found")),
+        ):
             with self.subTest(row=name):
                 self.reset()
                 self.default(status=answer)
                 _, out = self.start()
-                self.assertEqual(self.lines(out)[:2],
-                                 [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT)
+                self.assertEqual(
+                    self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)], WAIT
+                )
                 self.assertNotIn("Your branch on", self.system(out))
 
     def test_the_message_under_a_default_stays_under_2500_characters(self):
         """The longest message holds variant 1, the memory sentence, the Pending line, B and a receipt."""
 
         self.default(status=pending())
-        self.answer(context([line("a1", "One.")],
-                            recent_writes=writes(awaiting=3, quota=2, proposals=1)))
+        self.answer(
+            context([line("a1", "One.")], recent_writes=writes(awaiting=3, quota=2, proposals=1))
+        )
         _, out = self.start()
         message = self.system(out) or ""
-        for part in (fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO), fill(PENDING_LINE),
-                     fill(SENTENCE_B, REPO, n=1), "await review"):
+        for part in (
+            fill(VARIANT_1, REPO),
+            fill(MEMORY_SENTENCE, REPO),
+            fill(PENDING_LINE),
+            fill(SENTENCE_B, REPO, n=1),
+            "await review",
+        ):
             self.assertIn(part, message, WAIT)
         self.assertLess(len(message), 2500)
 
@@ -743,15 +892,36 @@ class NoneAnswerTests(DefaultTestCase):
         cases = (
             ("an old server", lambda: self.default(resolved=fakes.ABSENT), "reminder", ROW_14),
             ("null", lambda: self.default(resolved=None), "reminder", ROW_14),
-            ("only_repo", lambda: self.default(resolved={"repo": REPO, "repo_basis": "only_repo"}),
-             "reminder", ROW_14),
-            ("an unknown basis", lambda: (self.default(), self.mount.script.update(
-                list_repos=fakes.tool_result(text, unknown))), "reminder", ROW_14),
-            ("a refused lookup", lambda: (self.default(), self.mount.script.update(
-                list_repos=fakes.refusal("missing_scope", "No."))), "lookup", ROW_16[:34]),
-            ("an unusable default", lambda: self.default(
-                resolved={"repo": "acme/ghost", "repo_basis": "org_default"}), "lookup",
-             ROW_16[:34]),
+            (
+                "only_repo",
+                lambda: self.default(resolved={"repo": REPO, "repo_basis": "only_repo"}),
+                "reminder",
+                ROW_14,
+            ),
+            (
+                "an unknown basis",
+                lambda: (
+                    self.default(),
+                    self.mount.script.update(list_repos=fakes.tool_result(text, unknown)),
+                ),
+                "reminder",
+                ROW_14,
+            ),
+            (
+                "a refused lookup",
+                lambda: (
+                    self.default(),
+                    self.mount.script.update(list_repos=fakes.refusal("missing_scope", "No.")),
+                ),
+                "lookup",
+                ROW_16[:34],
+            ),
+            (
+                "an unusable default",
+                lambda: self.default(resolved={"repo": "acme/ghost", "repo_basis": "org_default"}),
+                "lookup",
+                ROW_16[:34],
+            ),
         )
         for name, setup, kind, row in cases:
             with self.subTest(answer=name):
@@ -786,14 +956,26 @@ class NoneAnswerTests(DefaultTestCase):
 
         cases = (
             ("no_default", lambda: self.default(resolved=None), SENTENCE_12B),
-            ("basis_not_default", lambda: self.default(
-                resolved={"repo": REPO, "repo_basis": "only_repo"}), SENTENCE_12B),
+            (
+                "basis_not_default",
+                lambda: self.default(resolved={"repo": REPO, "repo_basis": "only_repo"}),
+                SENTENCE_12B,
+            ),
             ("signed out", lambda: self.serve(None), SENTENCE_12C),
             ("an old server", lambda: self.default(resolved=fakes.ABSENT), SENTENCE_12C),
-            ("a failed lookup", lambda: (self.default(), self.mount.script.update(
-                list_repos=fakes.refusal("missing_scope", "No."))), SENTENCE_12C),
-            ("an unusable default", lambda: self.default(
-                resolved={"repo": "acme/ghost", "repo_basis": "org_default"}), SENTENCE_12C),
+            (
+                "a failed lookup",
+                lambda: (
+                    self.default(),
+                    self.mount.script.update(list_repos=fakes.refusal("missing_scope", "No.")),
+                ),
+                SENTENCE_12C,
+            ),
+            (
+                "an unusable default",
+                lambda: self.default(resolved={"repo": "acme/ghost", "repo_basis": "org_default"}),
+                SENTENCE_12C,
+            ),
         )
         for name, setup, sentence in cases:
             with self.subTest(answer=name):
@@ -826,10 +1008,12 @@ class NoneAnswerTests(DefaultTestCase):
             self.default()
             self.child_plugin("killed")
 
-        for name, setup, env in (("a refused lookup", refused, {}),
-                                 ("a reset connection", reset, {}),
-                                 ("a stalled lookup", stalled, {"SEMANTICLY_START_CAP": "3"}),
-                                 ("a killed start run", killed, {"SEMANTICLY_START_CAP": "3"})):
+        for name, setup, env in (
+            ("a refused lookup", refused, {}),
+            ("a reset connection", reset, {}),
+            ("a stalled lookup", stalled, {"SEMANTICLY_START_CAP": "3"}),
+            ("a killed start run", killed, {"SEMANTICLY_START_CAP": "3"}),
+        ):
             with self.subTest(answer=name):
                 self.reset()
                 setup()
@@ -849,28 +1033,39 @@ class NoneAnswerTests(DefaultTestCase):
         self.assertNotIn("list_repos", self.tool_names())
         recalls = [c for c in self.tool_calls() if c["name"] == "recall"]
         self.assertEqual([c["arguments"]["repo"] for c in recalls], ["acme/checkout"])
-        record = json.loads(self.record_path().read_text(encoding="utf-8")) \
-            if self.record_path().exists() else {}
-        self.assertEqual((record.get("basis"), record.get("origin")),
-                         ("file", "acme/checkout"), "the helper writes the file record (Task 7)")
+        record = (
+            json.loads(self.record_path().read_text(encoding="utf-8"))
+            if self.record_path().exists()
+            else {}
+        )
+        self.assertEqual(
+            (record.get("basis"), record.get("origin")),
+            ("file", "acme/checkout"),
+            "the helper writes the file record (Task 7)",
+        )
         self.assertEqual([e for e in self.logged(log) if e["argv"][:1] == ["resolve-repo"]], [])
 
     def sign_in_file_repo(self, repo: str) -> None:
         from test_session_start import cli
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(repo, self.origin),
-                          "slt_file_repo")
+
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account(repo, self.origin), "slt_file_repo"
+        )
 
     def test_a_default_name_opening_with_a_dash_arrives_whole(self):
         """A default named `-acme/support` reaches `recall` as `repo`."""
 
         from test_session_start import cli
+
         dash = "-acme/support"
         self.sign_in()
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(dash, self.origin),
-                          "slt_dash_repo")
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account(dash, self.origin), "slt_dash_repo"
+        )
         self.announce(dash)
-        rows = [{"repo": dash, "org": "-acme", "slug": "support", "level": "write",
-                 "description": ""}]
+        rows = [
+            {"repo": dash, "org": "-acme", "slug": "support", "level": "write", "description": ""}
+        ]
         self.serve({"repo": dash, "repo_basis": "org_default"}, rows)
         self.mount.script[f"POST /v1/repos/{'-acme'}/support/provision"] = bound()
         self.start()
@@ -880,13 +1075,18 @@ class NoneAnswerTests(DefaultTestCase):
         for hook in ("prompt", "ingest", "memory"):
             with self.subTest(hook=hook):
                 path = self.record_path("injected.json")
-                path.write_text(json.dumps({"repo": dash, "level": "write", "standing": [],
-                                            "fact_ids": []}), encoding="utf-8")
+                path.write_text(
+                    json.dumps({"repo": dash, "level": "write", "standing": [], "fact_ids": []}),
+                    encoding="utf-8",
+                )
                 before = len(self.tool_calls())
                 self.fire(hook)
                 names = {"prompt": "recall", "ingest": "ingest", "memory": "ingest"}
-                named = [c["arguments"].get("repo") for c in self.tool_calls()[before:]
-                         if c["name"] == names[hook]]
+                named = [
+                    c["arguments"].get("repo")
+                    for c in self.tool_calls()[before:]
+                    if c["name"] == names[hook]
+                ]
                 self.assertIn(dash, named, f"{hook} did not name the default whole (K3)")
 
     def test_cowork_makes_no_lookup(self):
@@ -921,6 +1121,7 @@ class NoneAnswerTests(DefaultTestCase):
         """An old oversized record, which the start run's cleanup reads and says so."""
 
         from test_session_start import cli
+
         directory = self.sem / "checkpoints"
         directory.mkdir(parents=True, exist_ok=True)
         junk = directory / "junk.repo.json"
@@ -937,8 +1138,9 @@ class RecordTests(DefaultTestCase):
             with self.subTest(source=source, case="a changed default"):
                 self.reset()
                 self.default()
-                planted = self.plant_record(repo="acme/docs", origin="acme/old",
-                                            written_at=time.time() - 100)
+                planted = self.plant_record(
+                    repo="acme/docs", origin="acme/old", written_at=time.time() - 100
+                )
                 self.start(source=source)
                 self.assertTrue(self.record_path().exists())
                 record = json.loads(self.record_path().read_text(encoding="utf-8"))
@@ -955,9 +1157,15 @@ class RecordTests(DefaultTestCase):
             self.reset()
             self.default()
             self.plant_record()
-            self._payload = json.dumps({
-                "session_id": "another-id", "transcript_path": str(self.transcript),
-                "cwd": str(self.project), "hook_event_name": "SessionStart", "source": "startup"})
+            self._payload = json.dumps(
+                {
+                    "session_id": "another-id",
+                    "transcript_path": str(self.transcript),
+                    "cwd": str(self.project),
+                    "hook_event_name": "SessionStart",
+                    "source": "startup",
+                }
+            )
             self.run_hook(HOOKS["session-start"], SEMANTICLY_SWEEP_WAIT="2")
             self.assertTrue(self.record_path().exists(), "the other id's record stays")
             other = self.sem / "checkpoints" / "another-id.repo.json"
@@ -973,14 +1181,18 @@ class RecordTests(DefaultTestCase):
                 self.default(level=level, announced=False)
                 before = {p: t for p, t in self.files_under_sem().items()}
                 self.run_together("session-start", "sweep")
-                for hook, event in (("prompt", "UserPromptSubmit"), ("ingest", "PreCompact"),
-                                    ("memory", "PreCompact")):
+                for hook, event in (
+                    ("prompt", "UserPromptSubmit"),
+                    ("ingest", "PreCompact"),
+                    ("memory", "PreCompact"),
+                ):
                     self.fire(hook, event=event)
                 self.assertFalse((self.sem / "announced.json").exists())
                 after = self.files_under_sem()
                 changed = {p for p in after if before.get(p) != after[p]}
-                self.assertEqual({Path(p).name for p in changed}, {f"{SESSION_MARK}.repo.json"},
-                                 NONE_WAIT)
+                self.assertEqual(
+                    {Path(p).name for p in changed}, {f"{SESSION_MARK}.repo.json"}, NONE_WAIT
+                )
                 argv = [e["argv"] for e in self.logged(log)]
                 self.assertEqual(argv, [["resolve-repo", f"--session={SESSION_MARK}"]])
 
@@ -990,15 +1202,30 @@ class EncoderTests(DefaultTestCase):
 
     def run_encoder(self, stdin: str) -> subprocess.CompletedProcess:
         self.assertTrue(self.ENCODER.exists(), "there is no encoder yet (Task 7)")
-        return subprocess.run(["python3", str(self.ENCODER)], input=stdin, text=True,
-                              capture_output=True, timeout=30, env=self.env())
+        return subprocess.run(
+            ["python3", str(self.ENCODER)],
+            input=stdin,
+            text=True,
+            capture_output=True,
+            timeout=30,
+            env=self.env(),
+        )
 
     def context_line(self, **fields) -> str:
-        base = {"repo": REPO, "basis": "org_default", "phrase": fill("{phrase}", REPO),
-                "level": "write", "why": "", "provision": {"status": "bound", "branch": None,
-                                                           "message": None},
-                "foreign": False, "prompt_recall": True, "capture": True, "earlier": 0,
-                "first_session": False, "token_held": True}
+        base = {
+            "repo": REPO,
+            "basis": "org_default",
+            "phrase": fill("{phrase}", REPO),
+            "level": "write",
+            "why": "",
+            "provision": {"status": "bound", "branch": None, "message": None},
+            "foreign": False,
+            "prompt_recall": True,
+            "capture": True,
+            "earlier": 0,
+            "first_session": False,
+            "token_held": True,
+        }
         return json.dumps({**base, **fields})
 
     def test_the_encoder_reads_the_context_and_the_recall_from_stdin(self):
@@ -1010,8 +1237,10 @@ class EncoderTests(DefaultTestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         out = json.loads(done.stdout)
         self.assertEqual(out["systemMessage"].split("\n")[0], fill(VARIANT_1, REPO))
-        self.assertEqual(out["hookSpecificOutput"]["additionalContext"],
-                         default_header(REPO) + "\n\n[standing] " + hostile)
+        self.assertEqual(
+            out["hookSpecificOutput"]["additionalContext"],
+            default_header(REPO) + "\n\n[standing] " + hostile,
+        )
 
         bad = self.run_encoder("this is not a context line\n" + recall)
         self.assertEqual((bad.returncode, bad.stdout), (1, ""))
@@ -1036,8 +1265,10 @@ class TokenHeldEncoderTests(DefaultTestCase):
             self.assertEqual(json.loads(done.stdout)["systemMessage"], fill(VARIANT_2, REPO))
         with self.subTest(key="true"):
             done = self.run_encoder(self.context_line() + "\n" + recall)
-            self.assertEqual(json.loads(done.stdout)["systemMessage"].split("\n")[:2],
-                             [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)])
+            self.assertEqual(
+                json.loads(done.stdout)["systemMessage"].split("\n")[:2],
+                [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)],
+            )
 
 
 class TokenHeldMessageTests(DefaultTestCase):
@@ -1046,12 +1277,14 @@ class TokenHeldMessageTests(DefaultTestCase):
     def refused_mint(self, code: int = 503) -> dict:
         return fakes.http_answer(code, {"error": {"code": "internal", "message": "Oops."}})
 
-    def no_token_held(self, case: str, config: dict | None = None,
-                      **env) -> tuple[subprocess.CompletedProcess, dict]:
+    def no_token_held(
+        self, case: str, config: dict | None = None, **env
+    ) -> tuple[subprocess.CompletedProcess, dict]:
         """A start run that ends `unanswered` with no token held, for `case`."""
 
-        expired = fakes.http_answer(401, {"error": {"code": "token_expired",
-                                                    "message": "The token has expired."}})
+        expired = fakes.http_answer(
+            401, {"error": {"code": "token_expired", "message": "The token has expired."}}
+        )
         if case == "a first mint answered 503":
             self.default(repo_token=False, config=config)
             self.mount.script[MINT] = self.refused_mint()
@@ -1082,9 +1315,11 @@ class TokenHeldMessageTests(DefaultTestCase):
                     self.reset()
                     self.add_transcripts(2)
                     _, out = self.no_token_held(
-                        case, None if recall_on else {"prompt_recall": False})
-                    self.assertEqual(self.system(out),
-                                     fill(VARIANT_2 if recall_on else VARIANT_4, REPO))
+                        case, None if recall_on else {"prompt_recall": False}
+                    )
+                    self.assertEqual(
+                        self.system(out), fill(VARIANT_2 if recall_on else VARIANT_4, REPO)
+                    )
                     self.assertNotIn("uploaded", self.system(out))
                     self.assertNotIn("semanticly login", self.system(out))
 
@@ -1093,8 +1328,9 @@ class TokenHeldMessageTests(DefaultTestCase):
 
         self.default()
         self.add_transcripts(2)
-        self.mount.script[PROVISION] = fakes.http_answer(503, {"error": {
-            "code": "internal", "message": "Oops."}})
+        self.mount.script[PROVISION] = fakes.http_answer(
+            503, {"error": {"code": "internal", "message": "Oops."}}
+        )
         _, out = self.start()
         self.assertEqual(self.lines(out)[:2], [fill(VARIANT_1, REPO), fill(MEMORY_SENTENCE, REPO)])
 
@@ -1102,8 +1338,9 @@ class TokenHeldMessageTests(DefaultTestCase):
         """Drives a first mint refused `401`, which `login` repairs."""
 
         self.default(repo_token=False)
-        self.mount.script[MINT] = fakes.http_answer(401, {"error": {
-            "code": "invalid_token", "message": "No."}})
+        self.mount.script[MINT] = fakes.http_answer(
+            401, {"error": {"code": "invalid_token", "message": "No."}}
+        )
         _, out = self.start()
         self.assertEqual(self.lines(out)[:2], [fill(VARIANT_2, REPO), fill(NO_TOKEN, REPO)])
 
@@ -1114,9 +1351,16 @@ class SignedOutMessageTests(DefaultTestCase):
     def open_entry(self) -> None:
         host = urllib.parse.urlsplit(self.origin).netloc
         now = time.time()
-        (self.sem / "conditions.json").write_text(json.dumps({"open": {host: {
-            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
-            encoding="utf-8")
+        (self.sem / "conditions.json").write_text(
+            json.dumps(
+                {
+                    "open": {
+                        host: {"signed_out": {"opened_at": now, "told_at": None, "read_at": now}}
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def test_a_token_kept_under_an_open_signed_out_gets_the_contracts_sentence(self):
         """Drives a start run whose `{}` call is refused under a held token, with `signed_out` open.
@@ -1130,8 +1374,9 @@ class SignedOutMessageTests(DefaultTestCase):
             with self.subTest(recall=recall_on):
                 self.reset()
                 self.default(config=None if recall_on else {"prompt_recall": False})
-                self.mount.script[PROVISION] = fakes.http_answer(401, {"error": {
-                    "code": "token_expired", "message": "The token has expired."}})
+                self.mount.script[PROVISION] = fakes.http_answer(
+                    401, {"error": {"code": "token_expired", "message": "The token has expired."}}
+                )
                 self.open_entry()
                 _, out = self.start()
                 variant = VARIANT_2 if recall_on else VARIANT_4
@@ -1143,7 +1388,9 @@ class SignedOutMessageTests(DefaultTestCase):
             self.assertEqual(result.stderr, logged(ROW_NO_TOKEN_HELD, "ingest"))
             self.assertEqual(len(self.mount.requests), before)
 
-    def test_a_token_deleted_because_its_refusal_could_not_be_recorded_still_gets_the_contracts_sentence(self):
+    def test_a_token_deleted_because_its_refusal_could_not_be_recorded_still_gets_the_contracts_sentence(
+        self,
+    ):
         """Drives the A42 fail-closed delete in the start run, with `signed_out` open and `refused` unwritable.
 
         The start run's status is `signed_out`, so the message is variant 2
@@ -1151,8 +1398,9 @@ class SignedOutMessageTests(DefaultTestCase):
         """
 
         self.default()
-        self.mount.script[PROVISION] = fakes.http_answer(401, {"error": {
-            "code": "token_expired", "message": "The token has expired."}})
+        self.mount.script[PROVISION] = fakes.http_answer(
+            401, {"error": {"code": "token_expired", "message": "The token has expired."}}
+        )
         self.open_entry()
         (self.sem / "refused").write_text("", encoding="utf-8")
         _, out = self.start()
@@ -1172,6 +1420,7 @@ class SignedOutMessageTests(DefaultTestCase):
 class CapTests(DefaultTestCase):
     def cli_module(self):
         from test_session_start import cli
+
         return cli
 
     def test_a_cap_variable_that_is_not_finite_is_ignored(self):
@@ -1206,8 +1455,10 @@ class CapTests(DefaultTestCase):
         self.answer(context([line("a1", "One.")]))
         _, out = self.start(SEMANTICLY_HOOK_DEADLINE=value)
         header = (self.additional(out) or "").split("\n\n")[0]
-        self.assertTrue(header.startswith(fill("This project's .semanticly file names `{repo}`", REPO)),
-                        "the file sentence leads the context (Task 7)")
+        self.assertTrue(
+            header.startswith(fill("This project's .semanticly file names `{repo}`", REPO)),
+            "the file sentence leads the context (Task 7)",
+        )
 
 
 if __name__ == "__main__":

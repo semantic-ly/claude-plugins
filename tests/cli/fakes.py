@@ -260,8 +260,7 @@ class KeychainShim:
     def entries(self) -> dict[tuple[str, str], str]:
         """Stored secrets keyed by `(service, account)`."""
 
-        return {tuple(key.split("\n", 1)): value
-                for key, value in self._state()["entries"].items()}
+        return {tuple(key.split("\n", 1)): value for key, value in self._state()["entries"].items()}
 
     def put(self, service: str, account: str, secret: str) -> None:
         """Add one secret and keep every entry and call already recorded."""
@@ -297,8 +296,9 @@ class KeychainShim:
         elif account is None:
             self.slowness.write_text(str(seconds), encoding="utf-8")
         else:
-            self.slowness.write_text(json.dumps({"account": account, "seconds": seconds}),
-                                     encoding="utf-8")
+            self.slowness.write_text(
+                json.dumps({"account": account, "seconds": seconds}), encoding="utf-8"
+            )
 
     def slow_read(self, account: str | None, seconds: float = 0) -> None:
         """Make every read of `account` sleep `seconds` before it answers, or stop with None.
@@ -310,11 +310,13 @@ class KeychainShim:
         if account is None:
             self.read_slowness.unlink(missing_ok=True)
         else:
-            self.read_slowness.write_text(json.dumps({"account": account, "seconds": seconds}),
-                                          encoding="utf-8")
+            self.read_slowness.write_text(
+                json.dumps({"account": account, "seconds": seconds}), encoding="utf-8"
+            )
 
-    def answer_read(self, account: str | None, code: int = 0, stderr: str = "", *,
-                    after: int = 0) -> None:
+    def answer_read(
+        self, account: str | None, code: int = 0, stderr: str = "", *, after: int = 0
+    ) -> None:
         """Make every read of `account` exit `code` with `stderr` and print nothing, or stop with None.
 
         A locked or denied keychain answers this way while the entry stays.
@@ -325,9 +327,9 @@ class KeychainShim:
             self.read_script.unlink(missing_ok=True)
         else:
             self.read_script.write_text(
-                json.dumps({"account": account, "code": code, "stderr": stderr,
-                            "after": after}),
-                encoding="utf-8")
+                json.dumps({"account": account, "code": code, "stderr": stderr, "after": after}),
+                encoding="utf-8",
+            )
 
     def answer_delete(self, code: int | None, *, keep: bool = True) -> None:
         """Make every delete exit `code`, keeping the entry when `keep`, or answer as the tool does.
@@ -341,18 +343,21 @@ class KeychainShim:
         if code is None:
             self.delete_script.unlink(missing_ok=True)
         else:
-            self.delete_script.write_text(json.dumps({"code": code, "keep": keep}),
-                                          encoding="utf-8")
+            self.delete_script.write_text(
+                json.dumps({"code": code, "keep": keep}), encoding="utf-8"
+            )
 
     def deletes(self) -> list[dict]:
         """Every delete run, `security delete-generic-password` or `secret-tool clear`."""
 
-        return [c for c in self.calls()
-                if c["argv"][:1] in (["delete-generic-password"], ["clear"])]
+        return [
+            c for c in self.calls() if c["argv"][:1] in (["delete-generic-password"], ["clear"])
+        ]
 
 
-def keychain_shim(directory: Path, tools: tuple[str, ...] = KEYCHAIN_TOOLS,
-                  refuse_store: bool = False) -> KeychainShim:
+def keychain_shim(
+    directory: Path, tools: tuple[str, ...] = KEYCHAIN_TOOLS, refuse_store: bool = False
+) -> KeychainShim:
     """Write fake `security` and `secret-tool` into `directory`.
 
     With `refuse_store`, every store exits non-zero and keeps nothing. A
@@ -381,8 +386,14 @@ SESSION_ID = "fake-session-1"
 PROTOCOL_VERSION = "2025-06-18"
 
 
-def tool_result(text: str, structured: dict | None = None, *, is_error: bool = False,
-                sse: bool = False, before: list | None = None) -> dict:
+def tool_result(
+    text: str,
+    structured: dict | None = None,
+    *,
+    is_error: bool = False,
+    sse: bool = False,
+    before: list | None = None,
+) -> dict:
     """A script entry answering one `tools/call` with a `CallToolResult`.
 
     With `sse`, the answer is a `text/event-stream`, and each message in
@@ -395,8 +406,14 @@ def tool_result(text: str, structured: dict | None = None, *, is_error: bool = F
     return {"result": result, "sse": sse, "before": before or []}
 
 
-def http_answer(status: int, body: object = None, headers: dict | None = None, *,
-                text: str | None = None, content_type: str | None = None) -> dict:
+def http_answer(
+    status: int,
+    body: object = None,
+    headers: dict | None = None,
+    *,
+    text: str | None = None,
+    content_type: str | None = None,
+) -> dict:
     """A script entry answering at the HTTP level, ahead of any JSON-RPC.
 
     `body` goes out as JSON. `text` goes out as it is, as `text/plain` unless
@@ -414,8 +431,13 @@ def http_answer(status: int, body: object = None, headers: dict | None = None, *
     return entry
 
 
-def mint_rate_limited(seconds: int, message: str = "Too many tokens were requested.", *,
-                      header: bool = True, body: bool = True) -> dict:
+def mint_rate_limited(
+    seconds: int,
+    message: str = "Too many tokens were requested.",
+    *,
+    header: bool = True,
+    body: bool = True,
+) -> dict:
     """A script entry answering `POST /mcp/cli-token` with the mint cap's `429`.
 
     The wait goes out as the `Retry-After` header, in whole seconds, and as
@@ -427,8 +449,11 @@ def mint_rate_limited(seconds: int, message: str = "Too many tokens were request
     payload: dict = {"error": {"code": contract.RATE_LIMITED, "message": message}}
     if body:
         payload[contract.RETRY_AFTER_KEY] = seconds
-    return http_answer(contract.RATE_LIMITED_STATUS, payload,
-                       {contract.RETRY_AFTER_HEADER: str(seconds)} if header else None)
+    return http_answer(
+        contract.RATE_LIMITED_STATUS,
+        payload,
+        {contract.RETRY_AFTER_HEADER: str(seconds)} if header else None,
+    )
 
 
 def stalled(entry: dict) -> dict:
@@ -480,9 +505,14 @@ def repos_content(rows: list[dict], resolved: object = None) -> tuple[str, dict]
     if isinstance(resolved, dict):
         basis = resolved["repo_basis"]
         phrase = contract.PHRASES[basis][-1 if basis == "named" else 0]
-        lines.append(contract.FIRST_CALL_SHAPE.format(
-            org=resolved["repo"].split("/")[0], slug=resolved["repo"].split("/")[1],
-            basis=basis, phrase=phrase))
+        lines.append(
+            contract.FIRST_CALL_SHAPE.format(
+                org=resolved["repo"].split("/")[0],
+                slug=resolved["repo"].split("/")[1],
+                basis=basis,
+                phrase=phrase,
+            )
+        )
     return "\n".join(lines), structured
 
 
@@ -493,8 +523,14 @@ def repos_answer(rows: list[dict], resolved: object = None) -> dict:
     return tool_result(text, structured)
 
 
-def refusal(code: str, message: str, inside: dict | None = None,
-            beside: dict | None = None, *, fenced: str | None = None) -> dict:
+def refusal(
+    code: str,
+    message: str,
+    inside: dict | None = None,
+    beside: dict | None = None,
+    *,
+    fenced: str | None = None,
+) -> dict:
     """A script entry answering a tool call with a refusal, as contract §7.1 gives it.
 
     The structured content is `{"error": {"code", "message", **inside}, **beside}`.
@@ -511,15 +547,23 @@ def refusal(code: str, message: str, inside: dict | None = None,
 # --- script entries for the capture round, capture contract §1, §2, §4 and §10 ---
 
 
-def connection_object(scopes: tuple[str, ...] = ("read", "write"), state: str = "bound",
-                      name: str | None = "agents/tester", reason: str | None = None) -> dict:
+def connection_object(
+    scopes: tuple[str, ...] = ("read", "write"),
+    state: str = "bound",
+    name: str | None = "agents/tester",
+    reason: str | None = None,
+) -> dict:
     """The `connection` object of a `/context` answer, as capture contract §1 gives it."""
 
     return {"scopes": list(scopes), "branch": {"state": state, "name": name, "reason": reason}}
 
 
-def capture_object(as_of: str = "2026-12-10T14:00:00Z", failed: list[dict] | None = None,
-                   more: int = 0, last_done_at: str | None = None) -> dict:
+def capture_object(
+    as_of: str = "2026-12-10T14:00:00Z",
+    failed: list[dict] | None = None,
+    more: int = 0,
+    last_done_at: str | None = None,
+) -> dict:
     """The `capture` object of a `/context` answer, as capture contract §4 gives it.
 
     A `failed` row is `{"id", "session_ref", "reason", "decided_at"}`.
@@ -528,9 +572,14 @@ def capture_object(as_of: str = "2026-12-10T14:00:00Z", failed: list[dict] | Non
     return {"as_of": as_of, "failed": failed or [], "more": more, "last_done_at": last_done_at}
 
 
-def context_answer(level: str = "write", *, connection: object = ABSENT,
-                   capture: object = ABSENT, text: str = "", lines: list[dict] | None = None,
-                   ) -> dict:
+def context_answer(
+    level: str = "write",
+    *,
+    connection: object = ABSENT,
+    capture: object = ABSENT,
+    text: str = "",
+    lines: list[dict] | None = None,
+) -> dict:
     """A script entry answering `POST /v1/repos/{org}/{repo}/context` with a `200`.
 
     The body holds the route's keys of capture contract §10 and none of the
@@ -539,11 +588,14 @@ def context_answer(level: str = "write", *, connection: object = ABSENT,
     """
 
     body: dict = {
-        "lines": lines or [], "text": text,
+        "lines": lines or [],
+        "text": text,
         "budget": {"limit": 800, "used": 0, "term_limit": 200},
         "recall": {"complete": True, "in_scope": 0, "reached": 0},
         "closure": {"scope_repos": 1, "closure_incomplete": False, "closure_omitted": 0},
-        "level": level, "overflow": 0, "term_overflow": 0,
+        "level": level,
+        "overflow": 0,
+        "term_overflow": 0,
     }
     if connection is not ABSENT:
         body["connection"] = connection
@@ -552,19 +604,22 @@ def context_answer(level: str = "write", *, connection: object = ABSENT,
     return http_answer(200, body)
 
 
-def rest_refusal(status: int, code: str, message: str, inside: dict | None = None,
-                 beside: dict | None = None) -> dict:
+def rest_refusal(
+    status: int, code: str, message: str, inside: dict | None = None, beside: dict | None = None
+) -> dict:
     """A script entry answering a REST route with `{"error": {"code", "message"}}`.
 
     `inside` adds fields within `error`, and `beside` adds them at the top level.
     """
 
-    return http_answer(status, {"error": {"code": code, "message": message, **(inside or {})},
-                                **(beside or {})})
+    return http_answer(
+        status, {"error": {"code": code, "message": message, **(inside or {})}, **(beside or {})}
+    )
 
 
-def context_no_branch(org: str = "acme", slug: str = "support", url: str = "https://console.test",
-                      *, cli: bool = True) -> dict:
+def context_no_branch(
+    org: str = "acme", slug: str = "support", url: str = "https://console.test", *, cli: bool = True
+) -> dict:
     """The `422 no_branch` the REST `/context` route answers before the read.
 
     The body carries no `connection` and no `capture` (capture contract §1).
@@ -572,8 +627,9 @@ def context_no_branch(org: str = "acme", slug: str = "support", url: str = "http
     """
 
     text = contract.REFUSALS["no_branch"]["texts"]["cli" if cli else "plain"]
-    return rest_refusal(contract.NO_BRANCH_STATUS, contract.NO_BRANCH,
-                        text.format(org=org, slug=slug, url=url))
+    return rest_refusal(
+        contract.NO_BRANCH_STATUS, contract.NO_BRANCH, text.format(org=org, slug=slug, url=url)
+    )
 
 
 def context_bad_surface() -> dict:
@@ -582,8 +638,11 @@ def context_bad_surface() -> dict:
     The message is a stand-in, not the server's bytes, so no test pins it.
     """
 
-    return rest_refusal(contract.BAD_SURFACE_STATUS, contract.BAD_SURFACE,
-                        "source_surface must be 1 to 32 lowercase letters, digits or hyphens.")
+    return rest_refusal(
+        contract.BAD_SURFACE_STATUS,
+        contract.BAD_SURFACE,
+        "source_surface must be 1 to 32 lowercase letters, digits or hyphens.",
+    )
 
 
 def context_bad_capture_since() -> dict:
@@ -592,8 +651,11 @@ def context_bad_capture_since() -> dict:
     The message is a stand-in, not the server's bytes, so no test pins it.
     """
 
-    return rest_refusal(contract.BAD_CAPTURE_SINCE_STATUS, contract.BAD_CAPTURE_SINCE,
-                        "capture_since must be an RFC 3339 time.")
+    return rest_refusal(
+        contract.BAD_CAPTURE_SINCE_STATUS,
+        contract.BAD_CAPTURE_SINCE,
+        "capture_since must be an RFC 3339 time.",
+    )
 
 
 def mcp_no_such_repo(ref: str = "acme/support") -> dict:
@@ -606,27 +668,36 @@ def mcp_no_such_repo(ref: str = "acme/support") -> dict:
     return refusal("no_such_repo", message)
 
 
-def provision_accepted(seconds: int = 2, repo: str = "acme/support", notice: str | None = None,
-                       ) -> dict:
+def provision_accepted(
+    seconds: int = 2,
+    repo: str = "acme/support",
+    notice: str | None = None,
+) -> dict:
     """The `202` of `POST …/provision`, as capture contract §2 gives it.
 
     `notice` goes in only when given, as the server sends it only to the
     request that made the provisioning row.
     """
 
-    body: dict = {"status": contract.PROVISION_PENDING_BODY_STATUS, "repo": repo,
-                  contract.RETRY_AFTER_KEY: seconds}
+    body: dict = {
+        "status": contract.PROVISION_PENDING_BODY_STATUS,
+        "repo": repo,
+        contract.RETRY_AFTER_KEY: seconds,
+    }
     if notice is not None:
         body["notice"] = notice
     return http_answer(contract.PROVISION_PENDING_STATUS, body)
 
 
-def client_binding_bound(branch: str = "agents/tester/claude-code",
-                         repo: str = "acme/support") -> dict:
+def client_binding_bound(
+    branch: str = "agents/tester/claude-code", repo: str = "acme/support"
+) -> dict:
     """The `200` of `PUT …/client-binding`, the body `init`'s tests already serve."""
 
-    return http_answer(200, {"repo": repo, "branch": branch, "bound_by": "tester",
-                             "bound_at": "2026-11-07T12:00:00Z"})
+    return http_answer(
+        200,
+        {"repo": repo, "branch": branch, "bound_by": "tester", "bound_at": "2026-11-07T12:00:00Z"},
+    )
 
 
 def client_binding_bad_json() -> dict:
@@ -635,23 +706,28 @@ def client_binding_bad_json() -> dict:
     The message is a stand-in, not the server's bytes, so no test pins it.
     """
 
-    return rest_refusal(contract.CLIENT_BINDING_BAD_JSON_STATUS, contract.CLIENT_BINDING_BAD_JSON,
-                        "The request body is not the JSON this route reads.")
+    return rest_refusal(
+        contract.CLIENT_BINDING_BAD_JSON_STATUS,
+        contract.CLIENT_BINDING_BAD_JSON,
+        "The request body is not the JSON this route reads.",
+    )
 
 
-def client_binding_already_bound(current: str = "agents/tester/other", org: str = "acme",
-                                 repo: str = "support") -> dict:
+def client_binding_already_bound(
+    current: str = "agents/tester/other", org: str = "acme", repo: str = "support"
+) -> dict:
     """The `409 already_bound` of `PUT …/client-binding` over another binding, with no `replace`.
 
     The current branch goes in `branch`, beside `error`. The message is the
     sentence of server plan Task 1.4.
     """
 
-    return rest_refusal(contract.CLIENT_BINDING_ALREADY_BOUND_STATUS,
-                        contract.CLIENT_BINDING_ALREADY_BOUND,
-                        contract.CLIENT_BINDING_ALREADY_BOUND_TEXT.format(
-                            branch=current, org=org, repo=repo),
-                        beside={contract.CLIENT_BINDING_ALREADY_BOUND_KEY: current})
+    return rest_refusal(
+        contract.CLIENT_BINDING_ALREADY_BOUND_STATUS,
+        contract.CLIENT_BINDING_ALREADY_BOUND,
+        contract.CLIENT_BINDING_ALREADY_BOUND_TEXT.format(branch=current, org=org, repo=repo),
+        beside={contract.CLIENT_BINDING_ALREADY_BOUND_KEY: current},
+    )
 
 
 class Wire(NamedTuple):
@@ -664,8 +740,13 @@ class Wire(NamedTuple):
     def blob(self) -> bytes:
         """The target, every header value and the raw body, as one byte string."""
 
-        return b"\n".join([self.target.encode("utf-8"),
-                           *(value.encode("utf-8") for value in self.headers), self.raw])
+        return b"\n".join(
+            [
+                self.target.encode("utf-8"),
+                *(value.encode("utf-8") for value in self.headers),
+                self.raw,
+            ]
+        )
 
 
 class FakeMount:
@@ -692,8 +773,9 @@ class FakeMount:
     before reading a request, so only a lookup's first tries fail on its own host.
     """
 
-    def __init__(self, script: dict | None = None,
-                 protocol_version: str = PROTOCOL_VERSION) -> None:
+    def __init__(
+        self, script: dict | None = None, protocol_version: str = PROTOCOL_VERSION
+    ) -> None:
         self.script = dict(script or {})
         self.protocol_version = protocol_version
         self.requests: list[dict] = []
@@ -744,8 +826,7 @@ class FakeMount:
                 """Reset the first `reset_first` connections before any request is read."""
 
                 if outer._nth.pop(client_address, 0) <= outer.reset_first:
-                    request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
-                                       struct.pack("ii", 1, 0))
+                    request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
                     return False
                 return True
 
@@ -783,8 +864,10 @@ class FakeMount:
     def rpc_methods(self) -> list[str]:
         """Each recorded request as its JSON-RPC method, or `DELETE` for the close."""
 
-        return [r["method"] if r["method"] != "POST" else (r["body"] or {}).get("method", "")
-                for r in self.requests]
+        return [
+            r["method"] if r["method"] != "POST" else (r["body"] or {}).get("method", "")
+            for r in self.requests
+        ]
 
     def _serve(self, handler: BaseHTTPRequestHandler, method: str) -> None:
         path = urllib.parse.urlsplit(handler.path).path
@@ -793,23 +876,26 @@ class FakeMount:
             body = json.loads(raw.decode("utf-8")) if raw else None
         except ValueError:
             body = None
-        self.requests.append({
-            "method": method,
-            "target": handler.path,
-            "path": path,
-            "query": dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(handler.path).query)),
-            "headers": {k.lower(): v for k, v in handler.headers.items()},
-            "header_values": [v for _, v in handler.headers.items()],
-            "raw": raw,
-            "body": body,
-        })
+        self.requests.append(
+            {
+                "method": method,
+                "target": handler.path,
+                "path": path,
+                "query": dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(handler.path).query)),
+                "headers": {k.lower(): v for k, v in handler.headers.items()},
+                "header_values": [v for _, v in handler.headers.items()],
+                "raw": raw,
+                "body": body,
+            }
+        )
         if path == "/mcp" and method == "POST":
             self._answer_rpc(handler, body if isinstance(body, dict) else {})
         elif path == "/mcp" and method == "DELETE":
             self._send_entry(handler, self.script.get("DELETE /mcp", http_answer(204)))
         else:
             entry = self._next_entry(f"{method} {path}", body) or http_answer(
-                404, {"error": {"code": "not_found", "message": "No such route."}})
+                404, {"error": {"code": "not_found", "message": "No such route."}}
+            )
             self._send_entry(handler, entry)
 
     @staticmethod
@@ -840,17 +926,28 @@ class FakeMount:
         if entry is not None and "status" in entry:
             self._send_entry(handler, entry)
         elif rpc == "initialize":
-            result = {"protocolVersion": self.protocol_version, "capabilities": {"tools": {}},
-                      "serverInfo": {"name": "fake-mount", "version": "0"}}
-            self._send(handler, 200, "application/json",
-                       json.dumps({"jsonrpc": "2.0", "id": body.get("id"), "result": result}),
-                       {"Mcp-Session-Id": SESSION_ID})
+            result = {
+                "protocolVersion": self.protocol_version,
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "fake-mount", "version": "0"},
+            }
+            self._send(
+                handler,
+                200,
+                "application/json",
+                json.dumps({"jsonrpc": "2.0", "id": body.get("id"), "result": result}),
+                {"Mcp-Session-Id": SESSION_ID},
+            )
         elif "id" not in body:
             self._send(handler, 202, "application/json", "")
         elif entry is None:
             error = {"code": -32601, "message": f"No script entry for {key!r}."}
-            self._send(handler, 200, "application/json",
-                       json.dumps({"jsonrpc": "2.0", "id": body["id"], "error": error}))
+            self._send(
+                handler,
+                200,
+                "application/json",
+                json.dumps({"jsonrpc": "2.0", "id": body["id"], "error": error}),
+            )
         else:
             reply = {"jsonrpc": "2.0", "id": body["id"], "result": entry["result"]}
             if entry.get("sse"):
@@ -878,8 +975,9 @@ class FakeMount:
         """Wait out a stalled entry, or reset for `reset()`. True means nothing is sent."""
 
         if entry.get("reset"):
-            handler.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
-                                          struct.pack("ii", 1, 0))
+            handler.connection.setsockopt(
+                socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
+            )
             self._resets.add(handler.connection.fileno())
             handler.close_connection = True
             return True
@@ -897,12 +995,24 @@ class FakeMount:
             text, default_type = entry["text"], "text/plain; charset=utf-8"
         else:
             text, default_type = ("" if body is None else json.dumps(body)), "application/json"
-        self._send(handler, entry["status"], entry.get("content_type") or default_type, text,
-                   entry.get("headers"))
+        self._send(
+            handler,
+            entry["status"],
+            entry.get("content_type") or default_type,
+            text,
+            entry.get("headers"),
+        )
 
     @staticmethod
-    def _send(handler: BaseHTTPRequestHandler, status: int, content_type: str, text: str,
-              headers: dict | None = None, *, close: bool = False) -> None:
+    def _send(
+        handler: BaseHTTPRequestHandler,
+        status: int,
+        content_type: str,
+        text: str,
+        headers: dict | None = None,
+        *,
+        close: bool = False,
+    ) -> None:
         """One answer. `close` ends the body at the connection's close, as a stream does."""
 
         encoded = text.encode("utf-8")
@@ -926,7 +1036,7 @@ class FakeMount:
 # caller returns at once, as a real browser does, and the child follows the
 # authorize redirect to the loopback. The parent always exits 0, so
 # `webbrowser` never falls through to a real browser.
-_BROWSER_SCRIPT = r'''
+_BROWSER_SCRIPT = r"""
 import json
 import os
 import sys
@@ -945,7 +1055,7 @@ try:
 except Exception:
     pass
 os._exit(0)
-'''
+"""
 
 
 def browser_script(directory: Path) -> Path:
@@ -1037,8 +1147,7 @@ class FakeAuthKit:
         if route == "GET /.well-known/oauth-authorization-server":
             self._send(handler, 200, self.metadata())
         elif route == "POST /oauth2/register":
-            self._send(handler, 201, {"client_id": FAKE_CLIENT_ID,
-                                      **(record["json"] or {})})
+            self._send(handler, 201, {"client_id": FAKE_CLIENT_ID, **(record["json"] or {})})
         elif route == "GET /oauth2/authorize":
             self._authorize(handler, record["query"])
         elif route == "POST /oauth2/token":
@@ -1049,8 +1158,11 @@ class FakeAuthKit:
     def _authorize(self, handler: BaseHTTPRequestHandler, query: dict) -> None:
         self.challenge = query.get("code_challenge", "")
         state = self.state_override if self.state_override is not None else query.get("state", "")
-        target = query.get("redirect_uri", "") + "?" + urllib.parse.urlencode(
-            {"code": FAKE_CODE, "state": state})
+        target = (
+            query.get("redirect_uri", "")
+            + "?"
+            + urllib.parse.urlencode({"code": FAKE_CODE, "state": state})
+        )
         self._send(handler, 302, None, {"Location": target})
 
     def _token(self, handler: BaseHTTPRequestHandler, form: dict) -> None:
@@ -1059,12 +1171,16 @@ class FakeAuthKit:
         if form.get("code") != FAKE_CODE or not self.challenge or expected != self.challenge:
             self._send(handler, 400, {"error": "invalid_grant"})
             return
-        self._send(handler, 200, {"access_token": self.access_token, "token_type": "Bearer",
-                                  "expires_in": 300})
+        self._send(
+            handler,
+            200,
+            {"access_token": self.access_token, "token_type": "Bearer", "expires_in": 300},
+        )
 
     @staticmethod
-    def _send(handler: BaseHTTPRequestHandler, status: int, body: object,
-              headers: dict | None = None) -> None:
+    def _send(
+        handler: BaseHTTPRequestHandler, status: int, body: object, headers: dict | None = None
+    ) -> None:
         encoded = b"" if body is None else json.dumps(body).encode("utf-8")
         handler.send_response(status)
         handler.send_header("Content-Type", "application/json")

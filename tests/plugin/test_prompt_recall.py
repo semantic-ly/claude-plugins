@@ -16,7 +16,14 @@ import subprocess
 import sys
 import unittest
 
-from test_ingest_hook import OTHER_REPO, announce_under, answered, recall_call, recall_result, record
+from test_ingest_hook import (
+    OTHER_REPO,
+    announce_under,
+    answered,
+    recall_call,
+    recall_result,
+    record,
+)
 from test_session_start import (
     SESSION_START,
     COWORK_PROJECT_DIR,
@@ -42,15 +49,25 @@ MAX_QUERY_CHARS = 2000
 def turn_line(sha: str, body: str, layer: str = "semantic") -> dict:
     """One `/context` line from a per-turn layer."""
 
-    return {"n": 1, "layer": layer, "label": layer, "display_id": "F-1",
-            "sha": sha, "body": body, "repo": REPO}
+    return {
+        "n": 1,
+        "layer": layer,
+        "label": layer,
+        "display_id": "F-1",
+        "sha": sha,
+        "body": body,
+        "repo": REPO,
+    }
 
 
 def turn(lines: list[dict]) -> dict:
     """A per-turn `/context` body, which `recall` relays as its structured content."""
 
-    return {"lines": lines, "level": "write",
-            "text": "\n".join(f"[{row['label']}] {row['body']}" for row in lines)}
+    return {
+        "lines": lines,
+        "level": "write",
+        "text": "\n".join(f"[{row['label']}] {row['body']}" for row in lines),
+    }
 
 
 def refusal(code: str) -> dict:
@@ -77,11 +94,15 @@ class PromptRecallTestCase(SessionStartTestCase):
         self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
 
     def payload(self) -> str:
-        return json.dumps({
-            "session_id": SESSION, "transcript_path": str(self.transcript),
-            "cwd": str(self.project), "hook_event_name": "UserPromptSubmit",
-            "prompt": self.prompt,
-        })
+        return json.dumps(
+            {
+                "session_id": SESSION,
+                "transcript_path": str(self.transcript),
+                "cwd": str(self.project),
+                "hook_event_name": "UserPromptSubmit",
+                "prompt": self.prompt,
+            }
+        )
 
     def write_config(self, body: object) -> None:
         home = self.home / "semanticly"
@@ -132,7 +153,6 @@ class OnByDefault(PromptRecallTestCase):
         self.assertIn("semanticly[prompt-recall]: `prompt_recall`", result.stderr)
         self.assertIn("stays on", result.stderr)
 
-
     def test_a_malformed_config_file_writes_one_line_and_injects_nothing(self):
         """The CLI's refusal of the file is the one line, and the hook adds none."""
 
@@ -144,8 +164,9 @@ class OnByDefault(PromptRecallTestCase):
         self.assertEqual(result.stdout, "")
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("is not valid JSON", result.stderr)
-        self.assertNotIn("stays on", result.stderr,
-                         "the CLI refuses the file, so recall does not stay on")
+        self.assertNotIn(
+            "stays on", result.stderr, "the CLI refuses the file, so recall does not stay on"
+        )
 
 
 class Request(PromptRecallTestCase):
@@ -154,15 +175,24 @@ class Request(PromptRecallTestCase):
     def test_the_request_sends_standing_false_and_budget_600(self):
         self.ready()
         self.recall()
-        self.assertEqual(self.recall_arguments(), [{
-            "repo": REPO, "standing": False, "query": PROMPT, "token_budget": 600,
-            "session_ref": SESSION}])
+        self.assertEqual(
+            self.recall_arguments(),
+            [
+                {
+                    "repo": REPO,
+                    "standing": False,
+                    "query": PROMPT,
+                    "token_budget": 600,
+                    "session_ref": SESSION,
+                }
+            ],
+        )
 
     def test_the_query_is_cut_at_2000_code_points(self):
         """Review Focus 4. The 2000th code point is astral, and it arrives whole."""
 
         self.ready()
-        head = "a" * (MAX_QUERY_CHARS - 1) + "\U0001F600"
+        head = "a" * (MAX_QUERY_CHARS - 1) + "\U0001f600"
         self.prompt = head + "b" * 50
         result = self.recall()
         self.assertEqual(self.recall_arguments()[0]["query"], head)
@@ -175,8 +205,10 @@ class Request(PromptRecallTestCase):
         self.prompt = "--standing --repo acme/other what changed?"
         self.recall()
         arguments = self.recall_arguments()[0]
-        self.assertEqual((arguments["query"], arguments["repo"], arguments["standing"]),
-                         (self.prompt, REPO, False))
+        self.assertEqual(
+            (arguments["query"], arguments["repo"], arguments["standing"]),
+            (self.prompt, REPO, False),
+        )
 
     def test_a_second_turn_excludes_what_the_first_turn_injected(self):
         """Drives `recall --session`'s record and read through two hook runs."""
@@ -220,16 +252,24 @@ class InjectedContext(PromptRecallTestCase):
 
         cases = {
             "four reminders and an open file": (
-                "\n".join([block("system-reminder", "one"), "",
-                            block("system-reminder", "two"),
-                            block("system-reminder", "three"), "\n",
-                            block("system-reminder", "four"),
-                            block("ide_opened_file", "The user opened app.py")])
+                "\n".join(
+                    [
+                        block("system-reminder", "one"),
+                        "",
+                        block("system-reminder", "two"),
+                        block("system-reminder", "three"),
+                        "\n",
+                        block("system-reminder", "four"),
+                        block("ide_opened_file", "The user opened app.py"),
+                    ]
+                )
                 + "\n\n  How do  refunds\n\twork?",
-                "How do  refunds\n\twork?"),
+                "How do  refunds\n\twork?",
+            ),
             "a nested block of one name": (
                 block("x", "a " + block("x", "b") + " c") + " the person's text",
-                "the person's text"),
+                "the person's text",
+            ),
             "no leading block": (PROMPT, PROMPT),
         }
         for name, (prompt, expected) in cases.items():
@@ -251,12 +291,17 @@ class InjectedContext(PromptRecallTestCase):
     def test_a_tag_the_person_quotes_is_never_removed(self):
         """H-164."""
 
-        quoted = ('Why does "<system-reminder>" show up? Here is one: '
-                  + block("system-reminder", "x") + " end.")
+        quoted = (
+            'Why does "<system-reminder>" show up? Here is one: '
+            + block("system-reminder", "x")
+            + " end."
+        )
         cases = {
             "the measured case": (measured_block() + "\n" + quoted, quoted),
-            "a block after the first word": ("fix " + block("system-reminder", "x") + " this",
-                                             "fix " + block("system-reminder", "x") + " this"),
+            "a block after the first word": (
+                "fix " + block("system-reminder", "x") + " this",
+                "fix " + block("system-reminder", "x") + " this",
+            ),
             "a capital tag": ("<Button>Save</Button> is broken", "<Button>Save</Button> is broken"),
             "a tag with an attribute": ('<div class="x">a</div> why', '<div class="x">a</div> why'),
         }
@@ -272,13 +317,18 @@ class InjectedContext(PromptRecallTestCase):
         """H-165."""
 
         cases = {
-            "blocks alone": (block("system-reminder", "a") + "\n\n" + block("ide_selection", "b"),
-                             INJECTED_ONLY),
-            "an unclosed first block": ("<system-reminder>secret words never closed and a question?",
-                                        INJECTED_UNCLOSED),
-            "an unclosed second block": (block("system-reminder", "a")
-                                         + "<ide_selection>secret words and a question?",
-                                         INJECTED_UNCLOSED),
+            "blocks alone": (
+                block("system-reminder", "a") + "\n\n" + block("ide_selection", "b"),
+                INJECTED_ONLY,
+            ),
+            "an unclosed first block": (
+                "<system-reminder>secret words never closed and a question?",
+                INJECTED_UNCLOSED,
+            ),
+            "an unclosed second block": (
+                block("system-reminder", "a") + "<ide_selection>secret words and a question?",
+                INJECTED_UNCLOSED,
+            ),
         }
         for name, (prompt, line) in cases.items():
             with self.subTest(case=name):
@@ -306,12 +356,12 @@ class Cowork(PromptRecallTestCase):
         self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
 
     def recall_cowork(self) -> subprocess.CompletedProcess:
-        return self.recall(self.plugin_root / "hooks" / "prompt-recall.sh",
-                           CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
+        return self.recall(
+            self.plugin_root / "hooks" / "prompt-recall.sh", CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR
+        )
 
     def write_transcript(self, *records: dict) -> None:
-        self.transcript.write_text(
-            "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        self.transcript.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
 
     def test_cowork_recalls_nothing_before_a_successful_recall(self):
         """H-31. A call with no result yet names nothing, and the log line is row 20."""
@@ -330,14 +380,18 @@ class Cowork(PromptRecallTestCase):
         self.store_token(REPO)
         announce_under(self, "write")
         self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
-        self.write_transcript(record("c1", "user", "refunds?"),
-                              *answered(None, "org_default", line_repo=REPO))
+        self.write_transcript(
+            record("c1", "user", "refunds?"), *answered(None, "org_default", line_repo=REPO)
+        )
         result = self.recall_cowork()
         self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
         self.assertIn("Refunds run 30 days.", self.context_text(result))
         self.assertEqual([a["repo"] for a in self.recall_arguments()], [REPO])
-        names = {r["body"]["params"]["clientInfo"]["name"] for r in self.mount.requests
-                 if r["method"] == "POST" and r["body"].get("method") == "initialize"}
+        names = {
+            r["body"]["params"]["clientInfo"]["name"]
+            for r in self.mount.requests
+            if r["method"] == "POST" and r["body"].get("method") == "initialize"
+        }
         self.assertEqual(names, {"cowork"})
 
     def test_cowork_sends_the_prompt_under_the_four_bases_and_never_under_only_repo(self):
@@ -350,24 +404,25 @@ class Cowork(PromptRecallTestCase):
             with self.subTest(basis=basis):
                 self.mount.requests.clear()
                 self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
-                self.write_transcript(record("c1", "user", "refunds?"),
-                                      *answered(None, basis, line_repo=REPO))
+                self.write_transcript(
+                    record("c1", "user", "refunds?"), *answered(None, basis, line_repo=REPO)
+                )
                 result = self.recall_cowork()
                 self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
                 self.assertIn("Refunds run 30 days.", self.context_text(result))
                 self.assertEqual([a["repo"] for a in self.recall_arguments()], [REPO])
         with self.subTest(basis="named, by the call's argument on a server with no line"):
             self.mount.requests.clear()
-            self.write_transcript(record("c1", "user", "refunds?"), recall_call(REPO),
-                                  recall_result("No facts yet."))
+            self.write_transcript(
+                record("c1", "user", "refunds?"), recall_call(REPO), recall_result("No facts yet.")
+            )
             result = self.recall_cowork()
             self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
             self.assertIn("Refunds run 30 days.", self.context_text(result))
             self.assertEqual([a["repo"] for a in self.recall_arguments()], [REPO])
         with self.subTest(basis="only_repo"):
             self.mount.requests.clear()
-            self.write_transcript(record("c1", "user", "refunds?"),
-                                  *answered(REPO, "only_repo"))
+            self.write_transcript(record("c1", "user", "refunds?"), *answered(REPO, "only_repo"))
             result = self.recall_cowork()
             self.assertEqual(result.stdout, "")
             self.assertEqual(self.mount.requests, [])
@@ -385,11 +440,14 @@ class Cowork(PromptRecallTestCase):
                     self.mount.requests.clear()
                     self.answer(turn([turn_line("a1", "Refunds run 30 days.")]))
                     announce_under(self, entry)
-                    self.write_transcript(record("c1", "user", "refunds?"),
-                                          *answered(None, basis, line_repo=REPO))
+                    self.write_transcript(
+                        record("c1", "user", "refunds?"), *answered(None, basis, line_repo=REPO)
+                    )
                     result = self.recall_cowork()
                     if sends:
-                        self.assertNotEqual(result.stdout, "", f"nothing was recalled: {result.stderr!r}")
+                        self.assertNotEqual(
+                            result.stdout, "", f"nothing was recalled: {result.stderr!r}"
+                        )
                         self.assertIn("Refunds run 30 days.", self.context_text(result))
                     else:
                         self.assertEqual(result.stdout, "")
@@ -413,10 +471,16 @@ class Failures(PromptRecallTestCase):
         self.bind()
         self.store_token()
         answers = {
-            "invalid_token": {"initialize": fakes.http_answer(401, {"error": {
-                "code": "invalid_token", "message": "The token was revoked."}})},
-            "rate_limited": {"initialize": fakes.http_answer(429, {"error": {
-                "code": "rate_limited", "message": "Slow down."}})},
+            "invalid_token": {
+                "initialize": fakes.http_answer(
+                    401, {"error": {"code": "invalid_token", "message": "The token was revoked."}}
+                )
+            },
+            "rate_limited": {
+                "initialize": fakes.http_answer(
+                    429, {"error": {"code": "rate_limited", "message": "Slow down."}}
+                )
+            },
             "no_branch": {"recall": refusal("no_branch")},
             "utterance_too_long": {"recall": refusal("utterance_too_long")},
             "embedding_failed": {"recall": refusal("embedding_failed")},
@@ -444,17 +508,31 @@ class Failures(PromptRecallTestCase):
         self.bind()
         self.store_token()
         self.sign_in()
-        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(201, {
-            "token": "slt_repo_minted_0123", "token_id": "t1", "repo": REPO,
-            "scopes": ["read", "write"], "level": "write",
-            "expires_at": "2027-02-05T12:00:00Z", "console_url": "http://console.test",
-            "username": "dana"})
-        self.mount.script["recall"] = [refusal("missing_scope"),
-                                       fakes.tool_result("", turn([turn_line("a1", "Refunds run 30 days.")]))]
+        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(
+            201,
+            {
+                "token": "slt_repo_minted_0123",
+                "token_id": "t1",
+                "repo": REPO,
+                "scopes": ["read", "write"],
+                "level": "write",
+                "expires_at": "2027-02-05T12:00:00Z",
+                "console_url": "http://console.test",
+                "username": "dana",
+            },
+        )
+        self.mount.script["recall"] = [
+            refusal("missing_scope"),
+            fakes.tool_result("", turn([turn_line("a1", "Refunds run 30 days.")])),
+        ]
         result = self.recall()
-        self.assertEqual(result.stderr.splitlines(), [
-            "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
-            "so one new token was requested and stored in its place."])
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                "semanticly[prompt-recall]: Semantic.ly refused the token for `acme/support`, "
+                "so one new token was requested and stored in its place."
+            ],
+        )
 
     def test_a_recall_refused_missing_scope_injects_nothing_and_sends_the_query_once(self):
         """The new token is for the next prompt. This prompt's recall is not resent."""
@@ -462,13 +540,23 @@ class Failures(PromptRecallTestCase):
         self.bind()
         self.store_token()
         self.sign_in()
-        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(201, {
-            "token": "slt_repo_minted_0123", "token_id": "t1", "repo": REPO,
-            "scopes": ["read", "write"], "level": "write",
-            "expires_at": "2027-02-05T12:00:00Z", "console_url": "http://console.test",
-            "username": "dana"})
-        self.mount.script["recall"] = [refusal("missing_scope"),
-                                       fakes.tool_result("", turn([turn_line("a1", "Refunds run 30 days.")]))]
+        self.mount.script["POST /mcp/cli-token"] = fakes.http_answer(
+            201,
+            {
+                "token": "slt_repo_minted_0123",
+                "token_id": "t1",
+                "repo": REPO,
+                "scopes": ["read", "write"],
+                "level": "write",
+                "expires_at": "2027-02-05T12:00:00Z",
+                "console_url": "http://console.test",
+                "username": "dana",
+            },
+        )
+        self.mount.script["recall"] = [
+            refusal("missing_scope"),
+            fakes.tool_result("", turn([turn_line("a1", "Refunds run 30 days.")])),
+        ]
         result = self.recall()
         self.assertEqual(result.stdout, "")
         self.assertEqual(len(self.recall_arguments()), 1)
@@ -479,7 +567,8 @@ class Failures(PromptRecallTestCase):
         self.bind()
         self.store_token()
         self.mount.script["initialize"] = fakes.http_answer(
-            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}})
+            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}}
+        )
         self.assert_one_line(self.recall(), "semanticly login")
 
     def test_an_unreachable_api_injects_nothing_and_says_so(self):
@@ -496,12 +585,17 @@ class Failures(PromptRecallTestCase):
 
     def test_a_block_with_no_term_or_semantic_line_injects_nothing(self):
         self.ready()
-        self.answer(turn([turn_line("e1", "An expansion.", layer="expansion"),
-                          turn_line("c1", "A contradiction.", layer="contradiction")]))
+        self.answer(
+            turn(
+                [
+                    turn_line("e1", "An expansion.", layer="expansion"),
+                    turn_line("c1", "A contradiction.", layer="contradiction"),
+                ]
+            )
+        )
         result = self.recall()
         self.assertEqual((result.stdout, result.stderr), ("", ""))
         self.assertEqual(len(self.recall_arguments()), 1)
-
 
     def test_a_cut_prompt_whose_recall_fails_writes_one_line(self):
         """The cut note waits for the outcome and shares its line."""
@@ -509,7 +603,8 @@ class Failures(PromptRecallTestCase):
         self.bind()
         self.store_token()
         self.mount.script["initialize"] = fakes.http_answer(
-            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}})
+            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}}
+        )
         self.prompt = "a" * (MAX_QUERY_CHARS + 10)
         result = self.recall()
         self.assert_one_line(result, f"first {MAX_QUERY_CHARS}")
@@ -521,7 +616,8 @@ class Failures(PromptRecallTestCase):
         copied = self.home / "plugin"
         shutil.copytree(PLUGIN, copied, ignore=shutil.ignore_patterns("__pycache__"))
         (copied / "hooks" / "session_repo.py").write_text(
-            'raise RuntimeError("broken reader")\n', encoding="utf-8")
+            'raise RuntimeError("broken reader")\n', encoding="utf-8"
+        )
         self.plugin_root = copied
         self.ready()
         result = self.recall(copied / "hooks" / "prompt-recall.sh")
@@ -536,9 +632,12 @@ class PromptInputs(unittest.TestCase):
         """§6.9's checklist: a long prompt with many `<` does not slow the scan."""
 
         import time
+
         nested = 100_000
-        cases = {"many open brackets": ("<a>" + "<" * 200_000 + "</a> text", "text"),
-                 "deep nesting of one name": ("<x>" * nested + "</x>" * nested + " text", "text")}
+        cases = {
+            "many open brackets": ("<a>" + "<" * 200_000 + "</a> text", "text"),
+            "deep nesting of one name": ("<x>" * nested + "</x>" * nested + " text", "text"),
+        }
         start = time.monotonic()
         for name, (prompt, expected) in cases.items():
             with self.subTest(case=name):
@@ -546,7 +645,7 @@ class PromptInputs(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 1.0)
 
     def test_the_cut_keeps_an_astral_code_point_at_index_1999_whole(self):
-        head = "a" * (MAX_QUERY_CHARS - 1) + "\U0001F600"
+        head = "a" * (MAX_QUERY_CHARS - 1) + "\U0001f600"
         query, note = prompt_inputs.cut_query(head + "b")
         self.assertEqual(query, head)
         self.assertIn(f"first {MAX_QUERY_CHARS}", note)
@@ -556,21 +655,29 @@ class PromptInputs(unittest.TestCase):
         self.assertEqual(prompt_inputs.cut_query(prompt), (prompt, ""))
 
     def test_a_payload_with_no_session_or_prompt_stops(self):
-        for raw in ("not json", "[]", json.dumps({"session_id": "s", "prompt": "  "}),
-                    json.dumps({"prompt": "p"})):
+        for raw in (
+            "not json",
+            "[]",
+            json.dumps({"session_id": "s", "prompt": "  "}),
+            json.dumps({"prompt": "p"}),
+        ):
             with self.subTest(raw=raw), self.assertRaises(prompt_inputs.Stop):
                 prompt_inputs.read_prompt(raw)
         self.assertEqual(
-            prompt_inputs.read_prompt(json.dumps(
-                {"session_id": " s ", "prompt": " p ", "transcript_path": "/t"})),
-            ("s", "p", "/t"))
+            prompt_inputs.read_prompt(
+                json.dumps({"session_id": " s ", "prompt": " p ", "transcript_path": "/t"})
+            ),
+            ("s", "p", "/t"),
+        )
 
     def test_the_shell_exit_codes_match_the_input_readers(self):
         """The hook's two numbers are copies of `prompt_inputs`' constants."""
 
         script = PROMPT_RECALL.read_text(encoding="utf-8")
-        for name, value in (("INPUTS_STOP", prompt_inputs.EXIT_STOP),
-                            ("INPUTS_OFF", prompt_inputs.EXIT_OFF)):
+        for name, value in (
+            ("INPUTS_STOP", prompt_inputs.EXIT_STOP),
+            ("INPUTS_OFF", prompt_inputs.EXIT_OFF),
+        ):
             self.assertRegex(script, rf"(?m)^{name}={value}$")
 
 

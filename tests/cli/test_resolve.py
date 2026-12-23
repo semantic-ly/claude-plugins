@@ -36,31 +36,42 @@ from test_semanticly import CLI_PATH, cli
 REPO = "acme/support"
 USERNAME = "dana"
 ROWS = [
-    {"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
-     "description": ""},
+    {"repo": "acme/support", "org": "acme", "slug": "support", "level": "write", "description": ""},
     {"repo": "acme/docs", "org": "acme", "slug": "docs", "level": "read", "description": ""},
 ]
 ORG_DEFAULT = {"repo": REPO, "repo_basis": "org_default"}
 MEMBER_DEFAULT = {"repo": REPO, "repo_basis": "member_default"}
-ACCEPTED = {"id": "ib_1", "repo": REPO, "branch": "agents/dana", "accepted_through": "u1",
-            "status": "queued", "note": "queued"}
+ACCEPTED = {
+    "id": "ib_1",
+    "repo": REPO,
+    "branch": "agents/dana",
+    "accepted_through": "u1",
+    "status": "queued",
+    "note": "queued",
+}
 RECALLED = {"lines": [], "text": "", "level": "write"}
 
 # The strings below are the plan's §5.91 rows, which the client contract does
 # not pin, so `contract.py` does not hold them.
 NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
-NO_REPO = ("No repo. Neither --repo nor a .semanticly file names one, and no organization "
-           "default applies. A repository chosen in Cowork or on Claude.ai does not apply to "
-           "this CLI, which the plugin's hooks and commands run in Claude Code. Run `semanticly "
-           "init` in a terminal to write a .semanticly file at the project root.")
-NO_REPO_EXPORT = ("No repo. Neither --repo nor a .semanticly file names one, and `export` "
-                  "does not read an organization default. A repository chosen in Cowork or on "
-                  "Claude.ai does not apply to this CLI, which the plugin's hooks and commands "
-                  "run in Claude Code. Run `semanticly init` in a terminal to write a "
-                  ".semanticly file at the project root.")
-NOT_ANNOUNCED = ("An organization default applies to you, and you have not yet been shown what "
-                 "the plugin sends under it, so this call was not made. Run `semanticly login` "
-                 "in a terminal.")
+NO_REPO = (
+    "No repo. Neither --repo nor a .semanticly file names one, and no organization "
+    "default applies. A repository chosen in Cowork or on Claude.ai does not apply to "
+    "this CLI, which the plugin's hooks and commands run in Claude Code. Run `semanticly "
+    "init` in a terminal to write a .semanticly file at the project root."
+)
+NO_REPO_EXPORT = (
+    "No repo. Neither --repo nor a .semanticly file names one, and `export` "
+    "does not read an organization default. A repository chosen in Cowork or on "
+    "Claude.ai does not apply to this CLI, which the plugin's hooks and commands "
+    "run in Claude Code. Run `semanticly init` in a terminal to write a "
+    ".semanticly file at the project root."
+)
+NOT_ANNOUNCED = (
+    "An organization default applies to you, and you have not yet been shown what "
+    "the plugin sends under it, so this call was not made. Run `semanticly login` "
+    "in a terminal."
+)
 READ_ONLY = "You read `acme/docs` and do not write there, so nothing was sent."
 NO_TOKEN_RUN_LOGIN = "No token for `acme/support`. Run `semanticly login` in a terminal."
 
@@ -79,8 +90,14 @@ class DefaultTestCase(McpTestCase):
         super().setUp()
         self.shim = self.install_keychain()
 
-    def start_mount(self, script: dict | None = None, *, resolved: object = ORG_DEFAULT,
-                    signed_in: bool = True, repo_token: bool = True) -> fakes.FakeMount:
+    def start_mount(
+        self,
+        script: dict | None = None,
+        *,
+        resolved: object = ORG_DEFAULT,
+        signed_in: bool = True,
+        repo_token: bool = True,
+    ) -> fakes.FakeMount:
         """A mount the CLI is pointed at, with its tokens in the keychain stand-in.
 
         `resolved` is what `list_repos` reports. `repo_token` stores the
@@ -91,8 +108,7 @@ class DefaultTestCase(McpTestCase):
         mount = self.mount({"list_repos": fakes.repos_answer(ROWS, resolved), **(script or {})})
         os.environ["SEMANTICLY_API_URL"] = mount.url
         os.environ.pop("SEMANTICLY_TOKEN", None)
-        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}),
-                                               encoding="utf-8")
+        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}), encoding="utf-8")
         if signed_in:
             cli.keychain_set(cli.UNSCOPED, UNSCOPED_SECRET, origin=mount.url)
             if repo_token:
@@ -104,15 +120,19 @@ class DefaultTestCase(McpTestCase):
 
         key = f"{USERNAME}@{urllib.parse.urlsplit(mount.url).netloc}:{repo}"
         entry = {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": variant}
-        (self.home / "announced.json").write_text(json.dumps({"announced": {key: entry}}),
-                                                  encoding="utf-8")
+        (self.home / "announced.json").write_text(
+            json.dumps({"announced": {key: entry}}), encoding="utf-8"
+        )
 
     @staticmethod
     def tool_calls(mount: fakes.FakeMount) -> list[dict]:
         """Each `tools/call` the mount received, as `{name, arguments, bearer}`."""
 
-        return [{**r["body"]["params"], "bearer": r["headers"]["authorization"]}
-                for r in mount.requests if (r["body"] or {}).get("method") == "tools/call"]
+        return [
+            {**r["body"]["params"], "bearer": r["headers"]["authorization"]}
+            for r in mount.requests
+            if (r["body"] or {}).get("method") == "tools/call"
+        ]
 
     def tool_names(self, mount: fakes.FakeMount) -> list[str]:
         return [call["name"] for call in self.tool_calls(mount)]
@@ -128,32 +148,54 @@ POSIX_STAND_INS = "the keychain stand-ins are POSIX scripts that Windows cannot 
 PROVISION_PATH = "/v1/repos/acme/support/provision"
 KEYS = ["announced", "basis", "level", "origin", "provision", "reason", "repo", "token_held"]
 ROW_23 = "Semantic.ly could not replace this session's record on this machine."
-KEYCHAIN_REFUSED = ("semanticly: the keychain did not store the token for `acme/support`, so no "
-                    "new one is minted at session start until `semanticly login` stores one.\n")
-NO_BRANCH = {"error": {"code": "no_branch", "message": "This connection has no branch for "
-                       "`acme/support`. Choose one at https://app.semantic.ly/acme/support/"
-                       "connections, or run `semanticly init` in a terminal."}}
-MISSING_SCOPE = {"error": {"code": "missing_scope", "message": "This token lacks the `write` "
-                           "scope."}}
+KEYCHAIN_REFUSED = (
+    "semanticly: the keychain did not store the token for `acme/support`, so no "
+    "new one is minted at session start until `semanticly login` stores one.\n"
+)
+NO_BRANCH = {
+    "error": {
+        "code": "no_branch",
+        "message": "This connection has no branch for "
+        "`acme/support`. Choose one at https://app.semantic.ly/acme/support/"
+        "connections, or run `semanticly init` in a terminal.",
+    }
+}
+MISSING_SCOPE = {
+    "error": {"code": "missing_scope", "message": "This token lacks the `write` scope."}
+}
 EXPIRED = {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
 # Task 7.1 Part 2, B83. The server's sentence with the tokens page it names, and the two lines of
 # the plan's `ac-cli-scope-refused` block, byte for byte, with `{repo}` for the repository.
-SCOPE_SENTENCE = ("This token lacks the `write` scope. A token's owner sets its scopes in the "
-                  "console: https://app.semantic.ly/acme/-/tokens.")
+SCOPE_SENTENCE = (
+    "This token lacks the `write` scope. A token's owner sets its scopes in the "
+    "console: https://app.semantic.ly/acme/-/tokens."
+)
 SCOPE_LINKED = {"error": {"code": "missing_scope", "message": SCOPE_SENTENCE}}
 SCOPE_REFUSED = "semanticly: Semantic.ly refused the token for `{repo}` for a missing scope."
-SCOPE_REFUSED_REMEMBER = ("semanticly: Semantic.ly refused the token for `{repo}` for a missing "
-                          "scope, so nothing was saved.")
+SCOPE_REFUSED_REMEMBER = (
+    "semanticly: Semantic.ly refused the token for `{repo}` for a missing "
+    "scope, so nothing was saved."
+)
 OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
-UNAUTHORIZED = {"error": {"code": "invalid_token", "message": "That token is unknown, expired, "
-                          "or revoked."}}
+UNAUTHORIZED = {
+    "error": {"code": "invalid_token", "message": "That token is unknown, expired, or revoked."}
+}
 
 
 def mint_answer() -> dict:
-    return fakes.http_answer(201, {
-        "token": REPO_SECRET, "token_id": "tok-1", "repo": REPO, "scopes": ["read", "write"],
-        "level": "write", "expires_at": "2027-02-05T12:00:00Z",
-        "console_url": "http://console.test", "username": USERNAME})
+    return fakes.http_answer(
+        201,
+        {
+            "token": REPO_SECRET,
+            "token_id": "tok-1",
+            "repo": REPO,
+            "scopes": ["read", "write"],
+            "level": "write",
+            "expires_at": "2027-02-05T12:00:00Z",
+            "console_url": "http://console.test",
+            "username": USERNAME,
+        },
+    )
 
 
 def bound_answer() -> dict:
@@ -170,11 +212,14 @@ class ResolveRepoTestCase(DefaultTestCase):
     SESSION = "sess-1"
 
     def start_mount(self, script: dict | None = None, **kwargs) -> fakes.FakeMount:
-        return super().start_mount({
-            "POST /mcp/cli-token": mint_answer(),
-            f"POST {PROVISION_PATH}": bound_answer(),
-            **(script or {}),
-        }, **kwargs)
+        return super().start_mount(
+            {
+                "POST /mcp/cli-token": mint_answer(),
+                f"POST {PROVISION_PATH}": bound_answer(),
+                **(script or {}),
+            },
+            **kwargs,
+        )
 
     def run_resolve(self, *argv: str) -> tuple[object, str, str]:
         """`resolve-repo`, with a usage error read as its exit code and not raised."""
@@ -209,13 +254,22 @@ class ResolveRepoTestCase(DefaultTestCase):
     def account(self) -> str:
         return f"{USERNAME}@{urllib.parse.urlsplit(os.environ['SEMANTICLY_API_URL']).netloc}"
 
-    def plant(self, session: str | None = None, *, age: float = 0, kind: str = "repo.json",
-              **fields) -> dict:
+    def plant(
+        self, session: str | None = None, *, age: float = 0, kind: str = "repo.json", **fields
+    ) -> dict:
         """A default record for `session`, written `age` seconds ago, as a start run leaves it."""
 
-        record = {"account": self.account(), "basis": "org_default", "level": "write",
-                  "origin": REPO, "provision": "bound", "reason": None, "repo": REPO,
-                  "written_at": time.time() - age, **fields}
+        record = {
+            "account": self.account(),
+            "basis": "org_default",
+            "level": "write",
+            "origin": REPO,
+            "provision": "bound",
+            "reason": None,
+            "repo": REPO,
+            "written_at": time.time() - age,
+            **fields,
+        }
         path = self.record_path(session, kind)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record), encoding="utf-8")
@@ -253,8 +307,9 @@ class ResolveOrderTests(ResolveRepoTestCase):
 
         for resolved, basis in ((ORG_DEFAULT, "org_default"), (MEMBER_DEFAULT, "member_default")):
             with self.subTest(basis=basis):
-                mount = self.start_mount({"recall": fakes.tool_result("", RECALLED)},
-                                         resolved=resolved)
+                mount = self.start_mount(
+                    {"recall": fakes.tool_result("", RECALLED)}, resolved=resolved
+                )
                 self.announce(mount)
                 code, _, err = self.run_cli(["recall", "refunds"])
                 self.assertEqual(err, using_note(basis))
@@ -270,8 +325,10 @@ class ResolveOrderTests(ResolveRepoTestCase):
     def test_the_flag_and_the_file_each_win_over_a_default_and_make_no_lookup(self):
         """Drives `resolve`'s first two steps, which make no request of their own."""
 
-        mount = self.start_mount({"recall": fakes.tool_result("", RECALLED)},
-                                 resolved={"repo": "acme/docs", "repo_basis": "org_default"})
+        mount = self.start_mount(
+            {"recall": fakes.tool_result("", RECALLED)},
+            resolved={"repo": "acme/docs", "repo_basis": "org_default"},
+        )
         self.announce(mount, "acme/docs")
         code, _, err = self.run_cli(["recall", "--repo", REPO, "refunds"])
         self.assertEqual((code, err), (0, ""))
@@ -297,8 +354,16 @@ class ResolveOrderTests(ResolveRepoTestCase):
         text, structured = fakes.repos_content(ROWS, ORG_DEFAULT)
         structured["resolved"] = {"repo": REPO, "repo_basis": "some_new_basis"}
         malformed = "acme/support!"
-        malformed_rows = [*ROWS, {"repo": malformed, "org": "acme", "slug": "support!",
-                                  "level": "write", "description": ""}]
+        malformed_rows = [
+            *ROWS,
+            {
+                "repo": malformed,
+                "org": "acme",
+                "slug": "support!",
+                "level": "write",
+                "description": "",
+            },
+        ]
         ghost = "acme/ghost"
         unknown_level = [{**ROWS[0], "level": "owner"}, ROWS[1]]
         answers = {
@@ -309,9 +374,11 @@ class ResolveOrderTests(ResolveRepoTestCase):
             "only_repo": fakes.repos_answer(ROWS, {"repo": REPO, "repo_basis": "only_repo"}),
             "an unknown basis": fakes.tool_result(text, structured),
             "a malformed default name": fakes.repos_answer(
-                malformed_rows, {"repo": malformed, "repo_basis": "org_default"}),
+                malformed_rows, {"repo": malformed, "repo_basis": "org_default"}
+            ),
             "a default with no row": fakes.repos_answer(
-                ROWS, {"repo": ghost, "repo_basis": "org_default"}),
+                ROWS, {"repo": ghost, "repo_basis": "org_default"}
+            ),
             "a row with an unknown level": fakes.repos_answer(unknown_level, ORG_DEFAULT),
             "resolved a string": fakes.repos_answer(ROWS, REPO),
             "resolved a list": fakes.repos_answer(ROWS, [REPO]),
@@ -319,8 +386,9 @@ class ResolveOrderTests(ResolveRepoTestCase):
         announced = {"a malformed default name": malformed, "a default with no row": ghost}
         for name, answer in answers.items():
             with self.subTest(answer=name):
-                mount = self.start_mount({"list_repos": answer,
-                                          "recall": fakes.tool_result("", RECALLED)})
+                mount = self.start_mount(
+                    {"list_repos": answer, "recall": fakes.tool_result("", RECALLED)}
+                )
                 # A name the answer made up is announced too, so only the rule stands in the way.
                 self.announce(mount, announced.get(name, REPO))
                 code, out, err = self.run_cli(["recall", "zq7query_c12"])
@@ -328,16 +396,21 @@ class ResolveOrderTests(ResolveRepoTestCase):
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
                 self.assert_never_sent(mount, "zq7query_c12")
 
-        for name in ("a malformed default name", "a default with no row",
-                     "a row with an unknown level"):
+        for name in (
+            "a malformed default name",
+            "a default with no row",
+            "a row with an unknown level",
+        ):
             with self.subTest(through="resolve-repo", answer=name):
                 mount = self.start_mount({"list_repos": answers[name]})
                 self.announce(mount, announced.get(name, REPO))
                 code, out, err = self.run_resolve()
                 self.assertEqual((code, self.said(err)), (0, []))
                 line = json.loads(out)
-                self.assertEqual((line["basis"], line["reason"], line["repo"]),
-                                 ("none", "default_unusable", None))
+                self.assertEqual(
+                    (line["basis"], line["reason"], line["repo"]),
+                    ("none", "default_unusable", None),
+                )
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
 
     def test_a_signed_out_call_with_no_repo_says_run_login_and_makes_no_request(self):
@@ -345,8 +418,7 @@ class ResolveOrderTests(ResolveRepoTestCase):
 
         mount = self.start_mount(signed_in=False)
         code, out, err = self.run_cli(["recall", "refunds"])
-        self.assertEqual((code, out, err),
-                         (cli.EXIT_USAGE, "", f"semanticly: {NOT_SIGNED_IN}\n"))
+        self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_SIGNED_IN}\n"))
         self.assertEqual(mount.connections, 0)
 
     def test_a_failed_lookup_relays_the_servers_words_and_sends_no_query(self):
@@ -354,12 +426,19 @@ class ResolveOrderTests(ResolveRepoTestCase):
 
         sentence = "This token lacks the `write` scope."
         refused = {"list_repos": fakes.refusal("missing_scope", sentence)}
-        unavailable = {"initialize": fakes.http_answer(
-            503, {"error": {"code": "queue_unavailable", "message": "Try again later."}})}
+        unavailable = {
+            "initialize": fakes.http_answer(
+                503, {"error": {"code": "queue_unavailable", "message": "Try again later."}}
+            )
+        }
         for name, script, expected in (
-                ("a refusal", refused, f"semanticly: missing_scope — {sentence}\n"),
-                ("an HTTP error", unavailable,
-                 "semanticly: 503 queue_unavailable — Try again later.\n")):
+            ("a refusal", refused, f"semanticly: missing_scope — {sentence}\n"),
+            (
+                "an HTTP error",
+                unavailable,
+                "semanticly: 503 queue_unavailable — Try again later.\n",
+            ),
+        ):
             with self.subTest(failure=name):
                 mount = self.start_mount({"recall": fakes.tool_result("", RECALLED), **script})
                 self.announce(mount)
@@ -387,20 +466,18 @@ class AnnouncedTests(DefaultTestCase):
         mount = self.start_mount()
         self.announce(mount)
         entry = cli.announced_entry(REPO, "write")
-        self.assertEqual(entry, {"at": "2026-11-26T18:04:11Z", "statements": 1,
-                                 "variant": "write"})
+        self.assertEqual(entry, {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"})
 
-        (self.home / "config.json").write_text(json.dumps({"username": "kim"}),
-                                               encoding="utf-8")
+        (self.home / "config.json").write_text(json.dumps({"username": "kim"}), encoding="utf-8")
         self.assertIsNone(cli.announced_entry(REPO, "write"), "a second user on this host")
 
-        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}),
-                                               encoding="utf-8")
+        (self.home / "config.json").write_text(json.dumps({"username": USERNAME}), encoding="utf-8")
         self.assertIsNotNone(cli.announced_entry(REPO, "write"))
         key = f"{USERNAME}@{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
         stale = {"at": "2026-11-26T18:04:11Z", "statements": 0, "variant": "write"}
-        (self.home / "announced.json").write_text(json.dumps({"announced": {key: stale}}),
-                                                  encoding="utf-8")
+        (self.home / "announced.json").write_text(
+            json.dumps({"announced": {key: stale}}), encoding="utf-8"
+        )
         self.assertIsNone(cli.announced_entry(REPO, "write"), "statements below the version")
 
     def test_the_variant_and_the_level_decide_whether_an_entry_counts(self):
@@ -412,11 +489,18 @@ class AnnouncedTests(DefaultTestCase):
         def entry_for(variant: object, level: str | None, statements: object = 1):
             entry = {"at": "2026-11-26T18:04:11Z", "statements": statements, "variant": variant}
             (self.home / "announced.json").write_text(
-                json.dumps({"announced": {key: entry}}), encoding="utf-8")
+                json.dumps({"announced": {key: entry}}), encoding="utf-8"
+            )
             return cli.announced_entry(REPO, level)
 
-        counts = {("write", "read"): True, ("write", "write"): True, ("write", "admin"): True,
-                  ("read", "read"): True, ("read", "write"): False, ("read", "admin"): False}
+        counts = {
+            ("write", "read"): True,
+            ("write", "write"): True,
+            ("write", "admin"): True,
+            ("read", "read"): True,
+            ("read", "write"): False,
+            ("read", "admin"): False,
+        }
         for (variant, level), expected in counts.items():
             with self.subTest(variant=variant, level=level):
                 self.assertEqual(entry_for(variant, level) is not None, expected)
@@ -439,8 +523,9 @@ class AnnouncedTests(DefaultTestCase):
         mount = self.start_mount({"ingest": fakes.tool_result("Accepted.", ACCEPTED)})
         with self.subTest(announced=False):
             code, out, err = self.run_cli(["ingest", "--sweep", str(sweep)])
-            self.assertEqual((code, out, err),
-                             (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
+            self.assertEqual(
+                (code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n")
+            )
             self.assertEqual(self.tool_names(mount), ["list_repos"])
 
         with self.subTest(announced=True):
@@ -448,8 +533,11 @@ class AnnouncedTests(DefaultTestCase):
             self.announce(mount)
             code, _, err = self.run_cli(["ingest", "--sweep", str(sweep)])
             self.assertEqual(code, 0, err)
-            self.assertIn("ingest", self.tool_names(mount),
-                          "a transcript with no trace and nothing foreign beside it uploads")
+            self.assertIn(
+                "ingest",
+                self.tool_names(mount),
+                "a transcript with no trace and nothing foreign beside it uploads",
+            )
 
         with self.subTest(source="the flag"):
             mount.requests.clear()
@@ -470,32 +558,41 @@ class AnnouncedTests(DefaultTestCase):
         memory = self.home / "projects" / "-Users-someone-app" / "memory"
         memory.mkdir(parents=True, exist_ok=True)
         (memory / "release.md").write_text(
-            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n",
-            encoding="utf-8")
+            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n", encoding="utf-8"
+        )
         return {
             "remember": ["remember", "a fact"],
             "ingest --file": ["ingest", "--session-id", "s1", "--file", str(prepared)],
             "ingest --kind document": ["ingest", "--kind", "document", "--file", str(document)],
-            "ingest --transcript": ["ingest", "--session-id", "s1", "--transcript",
-                                    str(transcript)],
+            "ingest --transcript": [
+                "ingest",
+                "--session-id",
+                "s1",
+                "--transcript",
+                str(transcript),
+            ],
             "ingest --memory-dir": ["ingest", "--session-id", "s1", "--memory-dir", str(memory)],
         }
 
     def test_a_write_needs_the_write_statements_and_a_read_entry_does_not_count(self):
         """Drives `cmd_remember` and `cmd_ingest` where the level is `write` and the entry is `read`."""
 
-        mount = self.start_mount({
-            "remember": fakes.tool_result("Recorded 1 fact on agents/dana in acme/support.",
-                                          {"written": []}),
-            "ingest": fakes.tool_result("Accepted.", ACCEPTED),
-        })
+        mount = self.start_mount(
+            {
+                "remember": fakes.tool_result(
+                    "Recorded 1 fact on agents/dana in acme/support.", {"written": []}
+                ),
+                "ingest": fakes.tool_result("Accepted.", ACCEPTED),
+            }
+        )
         self.announce(mount, REPO, "read")
         for name, argv in self.write_calls().items():
             with self.subTest(call=name):
                 mount.requests.clear()
                 code, out, err = self.run_cli(argv)
-                self.assertEqual((code, out, err),
-                                 (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
+                self.assertEqual(
+                    (code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n")
+                )
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
 
     def test_a_reader_is_told_they_do_not_write_there_and_is_sent_to_no_login(self):
@@ -506,11 +603,14 @@ class AnnouncedTests(DefaultTestCase):
         """
 
         docs = "acme/docs"
-        mount = self.start_mount({
-            "recall": fakes.tool_result("", RECALLED),
-            "remember": fakes.tool_result("Recorded.", {"written": []}),
-            "ingest": fakes.tool_result("Accepted.", ACCEPTED),
-        }, resolved={"repo": docs, "repo_basis": "org_default"})
+        mount = self.start_mount(
+            {
+                "recall": fakes.tool_result("", RECALLED),
+                "remember": fakes.tool_result("Recorded.", {"written": []}),
+                "ingest": fakes.tool_result("Accepted.", ACCEPTED),
+            },
+            resolved={"repo": docs, "repo_basis": "org_default"},
+        )
         cli.keychain_set(docs, REPO_SECRET, origin=mount.url)
         for variant in ("read", None):
             (self.home / "announced.json").unlink(missing_ok=True)
@@ -520,8 +620,9 @@ class AnnouncedTests(DefaultTestCase):
                 with self.subTest(call=name, entry=variant):
                     mount.requests.clear()
                     code, out, err = self.run_cli(argv)
-                    self.assertEqual((code, out, err),
-                                     (cli.EXIT_USAGE, "", f"semanticly: {READ_ONLY}\n"))
+                    self.assertEqual(
+                        (code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {READ_ONLY}\n")
+                    )
                     self.assertNotIn("login", err)
                     self.assertEqual(self.tool_names(mount), ["list_repos"])
 
@@ -536,23 +637,29 @@ class AnnouncedTests(DefaultTestCase):
         """Drives `cmd_ingest`'s `--transcript` and `--memory-dir` arms with a level on record."""
 
         mount = self.start_mount({"ingest": fakes.tool_result("Accepted.", ACCEPTED)})
-        cli.write_injected(cli.injected_path("s1"), {"repo": REPO, "level": "write",
-                                                     "standing": [], "fact_ids": []})
+        cli.write_injected(
+            cli.injected_path("s1"),
+            {"repo": REPO, "level": "write", "standing": [], "fact_ids": []},
+        )
         transcript = self.home / "s1.jsonl"
         record = {"type": "user", "uuid": "u1", "message": {"role": "user", "content": "one"}}
         transcript.write_text(json.dumps(record) + "\n", encoding="utf-8")
         memory = self.home / "projects" / "-Users-someone-app" / "memory"
         memory.mkdir(parents=True)
         (memory / "release.md").write_text(
-            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n",
-            encoding="utf-8")
-        arms = {"--transcript": ["--transcript", str(transcript)],
-                "--memory-dir": ["--memory-dir", str(memory)]}
+            "---\nname: release\ntype: project\n---\n\nThe release is Friday.\n", encoding="utf-8"
+        )
+        arms = {
+            "--transcript": ["--transcript", str(transcript)],
+            "--memory-dir": ["--memory-dir", str(memory)],
+        }
         for name, flags in arms.items():
             with self.subTest(arm=name):
                 mount.requests.clear()
                 code, out, err = self.run_cli(["ingest", "--session-id", "s1", *flags])
-                self.assertEqual((code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
+                self.assertEqual(
+                    (code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n")
+                )
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
 
         self.announce(mount)
@@ -571,21 +678,28 @@ class AnnouncedTests(DefaultTestCase):
 
         prepared = self.home / "slice.json"
         prepared.write_text('[{"uuid": "u1", "role": "user", "content": []}]', encoding="utf-8")
-        mount = self.start_mount({
-            "recall": fakes.tool_result("", RECALLED),
-            "remember": fakes.tool_result("Recorded 1 fact on agents/dana in acme/support.",
-                                          {"written": []}),
-            "ingest": fakes.tool_result("Accepted.", ACCEPTED),
-        })
-        calls = {"recall": ["recall", "refunds"], "remember": ["remember", "a fact"],
-                 "ingest": ["ingest", "--session-id", "s1", "--file", str(prepared)]}
+        mount = self.start_mount(
+            {
+                "recall": fakes.tool_result("", RECALLED),
+                "remember": fakes.tool_result(
+                    "Recorded 1 fact on agents/dana in acme/support.", {"written": []}
+                ),
+                "ingest": fakes.tool_result("Accepted.", ACCEPTED),
+            }
+        )
+        calls = {
+            "recall": ["recall", "refunds"],
+            "remember": ["remember", "a fact"],
+            "ingest": ["ingest", "--session-id", "s1", "--file", str(prepared)],
+        }
 
         for tool, argv in calls.items():
             with self.subTest(tool=tool, announced=False):
                 mount.requests.clear()
                 code, out, err = self.run_cli(argv)
-                self.assertEqual((code, out, err),
-                                 (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n"))
+                self.assertEqual(
+                    (code, out, err), (cli.EXIT_USAGE, "", f"semanticly: {NOT_ANNOUNCED}\n")
+                )
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
 
         with self.subTest(source="the flag"):
@@ -624,13 +738,15 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
             with self.subTest(run=name):
                 code, out, err = self.run_resolve(*argv)
                 self.assertEqual(code, 0, err)
-                self.assertEqual((out.count("\n"), out.endswith("\n"), "\r" in out),
-                                 (1, True, False))
+                self.assertEqual(
+                    (out.count("\n"), out.endswith("\n"), "\r" in out), (1, True, False)
+                )
                 line = json.loads(out)
                 self.assertEqual(list(line), KEYS, "eight keys, sorted")
                 self.assertNotIn("announce", line)
-                self.assertEqual((line["basis"], line["repo"], line["level"]),
-                                 ("org_default", REPO, "write"))
+                self.assertEqual(
+                    (line["basis"], line["repo"], line["level"]), ("org_default", REPO, "write")
+                )
                 self.assertIs(line["announced"], True)
                 if name == "read-only":
                     self.assertIsNone(line["provision"])
@@ -647,8 +763,10 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
         code, out, err = self.run_resolve("--repo", "acme/x")
         self.assertEqual((code, self.said(err)), (0, []))
         line = json.loads(out)
-        self.assertEqual((line["basis"], line["repo"], line["level"], line["announced"],
-                          line["provision"]), ("flag", "acme/x", None, None, None))
+        self.assertEqual(
+            (line["basis"], line["repo"], line["level"], line["announced"], line["provision"]),
+            ("flag", "acme/x", None, None, None),
+        )
         self.assertFalse(self.checkpoints().exists(), "the read-only run writes no record")
 
         (self.project / ".semanticly").write_text("acme/checkout\n", encoding="utf-8")
@@ -657,12 +775,22 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
         self.assertFalse(self.checkpoints().exists())
 
         line, err = self.start("c16")
-        self.assertEqual((line["basis"], line["repo"], line["origin"]),
-                         ("file", "acme/checkout", "acme/checkout"))
+        self.assertEqual(
+            (line["basis"], line["repo"], line["origin"]),
+            ("file", "acme/checkout", "acme/checkout"),
+        )
         record = self.record("c16")
-        self.assertEqual((record["basis"], record["repo"], record["origin"], record["level"],
-                          record["provision"], record["reason"]),
-                         ("file", "acme/checkout", "acme/checkout", None, None, None))
+        self.assertEqual(
+            (
+                record["basis"],
+                record["repo"],
+                record["origin"],
+                record["level"],
+                record["provision"],
+                record["reason"],
+            ),
+            ("file", "acme/checkout", "acme/checkout", None, None, None),
+        )
         self.assertEqual(record["account"], self.account())
         self.assertIsInstance(record["written_at"], float)
         self.assertEqual(mount.requests, [], "no run under a flag or a file sent a request")
@@ -673,9 +801,15 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
         sentence = "This token lacks the `write` scope."
         cases = (
             ("a refusal", {"list_repos": fakes.refusal("missing_scope", sentence)}, sentence),
-            ("an HTTP error", {"initialize": fakes.http_answer(
-                503, {"error": {"code": "queue_unavailable", "message": "Try again."}})},
-             "queue_unavailable"),
+            (
+                "an HTTP error",
+                {
+                    "initialize": fakes.http_answer(
+                        503, {"error": {"code": "queue_unavailable", "message": "Try again."}}
+                    )
+                },
+                "queue_unavailable",
+            ),
         )
         for name, script, expected in cases:
             with self.subTest(failure=name):
@@ -750,8 +884,10 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
             "not_signed_in": ({}, {"signed_in": False}),
             "old_server": ({"list_repos": fakes.repos_answer(ROWS, fakes.ABSENT)}, {}),
             "no_default": ({"list_repos": fakes.repos_answer(ROWS, None)}, {}),
-            "basis_not_default": ({"list_repos": fakes.repos_answer(
-                ROWS, {"repo": REPO, "repo_basis": "only_repo"})}, {}),
+            "basis_not_default": (
+                {"list_repos": fakes.repos_answer(ROWS, {"repo": REPO, "repo_basis": "only_repo"})},
+                {},
+            ),
             "default_unusable": ({"list_repos": fakes.repos_answer(ROWS, ghost)}, {}),
             "unavailable": ({"list_repos": fakes.refusal("missing_scope", "No.")}, {}),
         }
@@ -759,16 +895,25 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
             with self.subTest(reason=reason):
                 mount = self.start_mount(script, **kwargs)
                 line, err = self.start(f"c22-{reason}")
-                self.assertEqual((line["basis"], line["reason"], line["repo"]),
-                                 ("none", reason, None))
+                self.assertEqual(
+                    (line["basis"], line["reason"], line["repo"]), ("none", reason, None)
+                )
                 if reason == "unavailable":
                     self.assertEqual(len(self.said(err)), 1, err)
                 else:
                     self.assertEqual(self.said(err), [])
                 record = self.record(f"c22-{reason}")
-                self.assertEqual((record["basis"], record["reason"], record["repo"],
-                                  record["origin"], record["provision"], record["level"]),
-                                 ("none", reason, None, None, None, None))
+                self.assertEqual(
+                    (
+                        record["basis"],
+                        record["reason"],
+                        record["repo"],
+                        record["origin"],
+                        record["provision"],
+                        record["level"],
+                    ),
+                    ("none", reason, None, None, None, None),
+                )
                 self.assertEqual(record["account"], self.account())
                 if reason == "not_signed_in":
                     self.assertEqual(mount.connections, 0)
@@ -792,8 +937,10 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
         everything = "\n".join(output)
         for secret in (UNSCOPED_SECRET, REPO_SECRET):
             self.assertNotIn(secret, everything)
-        self.assertTrue(any("mint-stop" in path for path in self.files_under_home()),
-                        "the refused store left a mint stop to read")
+        self.assertTrue(
+            any("mint-stop" in path for path in self.files_under_home()),
+            "the refused store left a mint stop to read",
+        )
 
         with self.subTest(token="SEMANTICLY_TOKEN"):
             sentinel = "slt_sentinel_c24_0123456789abcdef"
@@ -802,8 +949,10 @@ class ResolveRepoOutputTests(ResolveRepoTestCase):
             os.environ["SEMANTICLY_TOKEN"] = sentinel
             self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
             seen = []
-            for session, script in (("c24-ok", None),
-                                    ("c24-refused", fakes.refusal("missing_scope", "No."))):
+            for session, script in (
+                ("c24-ok", None),
+                ("c24-refused", fakes.refusal("missing_scope", "No.")),
+            ):
                 if script:
                     mount.script["list_repos"] = script
                 code, out, err = self.run_resolve(f"--session={session}")
@@ -819,22 +968,23 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
     def test_the_start_run_mints_once_and_provisions_both_connections_without_polling(self):
         """Drives the start run under an announced default with no repository token."""
 
-        for name, answer, status in (("200", bound_answer(), "bound"),
-                                     ("202", fakes.http_answer(202, {"retry_after_seconds": 0.05}),
-                                      "pending")):
+        for name, answer, status in (
+            ("200", bound_answer(), "bound"),
+            ("202", fakes.http_answer(202, {"retry_after_seconds": 0.05}), "pending"),
+        ):
             with self.subTest(answer=name):
                 mount = self.start_mount({f"POST {PROVISION_PATH}": answer}, repo_token=False)
                 self.announce(mount)
                 line, _ = self.start(f"c25-{name}")
                 self.assertEqual(line["provision"]["status"], status)
                 self.assertEqual([r["body"] for r in self.mints(mount)], [{"repo": REPO}])
-                self.assertEqual(self.mints(mount)[0]["headers"]["authorization"],
-                                 f"Bearer {UNSCOPED_SECRET}")
+                self.assertEqual(
+                    self.mints(mount)[0]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}"
+                )
                 bodies = [r["body"] for r in self.provisions(mount)]
                 self.assertEqual(bodies, [{}, {"client_id": cli.CLAUDE_CODE_CLIENT_ID}])
                 for request in self.provisions(mount):
-                    self.assertEqual(request["headers"]["authorization"],
-                                     f"Bearer {REPO_SECRET}")
+                    self.assertEqual(request["headers"]["authorization"], f"Bearer {REPO_SECRET}")
                 self.assertEqual(self.tool_names(mount), ["list_repos"])
 
     def test_a_later_session_sends_one_empty_provision_call_and_no_mint(self):
@@ -843,12 +993,14 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         mount = self.start_mount()
         self.announce(mount)
         line, _ = self.start()
-        self.assertEqual(line["provision"], {"branch": "agents/dana", "message": None,
-                                             "status": "bound"})
+        self.assertEqual(
+            line["provision"], {"branch": "agents/dana", "message": None, "status": "bound"}
+        )
         self.assertEqual(self.mints(mount), [])
         self.assertEqual([r["body"] for r in self.provisions(mount)], [{}])
-        self.assertEqual(self.provisions(mount)[0]["headers"]["authorization"],
-                         f"Bearer {REPO_SECRET}")
+        self.assertEqual(
+            self.provisions(mount)[0]["headers"]["authorization"], f"Bearer {REPO_SECRET}"
+        )
 
     def test_provision_reports_each_of_its_seven_statuses(self):
         """Drives the start run over each answer of the `{}` call and each way it is not made."""
@@ -856,31 +1008,72 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         refused_mint = fakes.http_answer(401, UNAUTHORIZED)
         cases = (
             ("bound", {}, {}, "bound", "agents/dana", None),
-            ("pending", {f"POST {PROVISION_PATH}": fakes.http_answer(
-                202, {"retry_after_seconds": 5})}, {}, "pending", None, None),
-            ("no_branch", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {},
-             "failed", None, NO_BRANCH["error"]["message"]),
+            (
+                "pending",
+                {f"POST {PROVISION_PATH}": fakes.http_answer(202, {"retry_after_seconds": 5})},
+                {},
+                "pending",
+                None,
+                None,
+            ),
+            (
+                "no_branch",
+                {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)},
+                {},
+                "failed",
+                None,
+                NO_BRANCH["error"]["message"],
+            ),
             # `missing_scope` is in EXPIRED_TOKEN_CODES (Task 7), so the arm takes the first
             # refusal, re-mints and sends `{}` again. The mount refuses that one too, which
             # is failure points row g and §5.2 row 13. The lookup said `write`, so the
             # second refusal is abnormal and the run reports `failed` (the owner's ruling,
             # the fix round's Q1).
-            ("403", {f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)}, {},
-             "failed", None, None),
-            ("500", {f"POST {PROVISION_PATH}": fakes.http_answer(500, {"error": {
-                "code": "internal", "message": "Oops."}})}, {}, "unanswered", None, None),
-            ("a refused mint", {"POST /mcp/cli-token": refused_mint}, {"repo_token": False},
-             "no_token", None, None),
-            ("a reader", {"list_repos": fakes.repos_answer(rows_at("read"), ORG_DEFAULT)}, {},
-             "reader", None, None),
+            (
+                "403",
+                {f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE)},
+                {},
+                "failed",
+                None,
+                None,
+            ),
+            (
+                "500",
+                {
+                    f"POST {PROVISION_PATH}": fakes.http_answer(
+                        500, {"error": {"code": "internal", "message": "Oops."}}
+                    )
+                },
+                {},
+                "unanswered",
+                None,
+                None,
+            ),
+            (
+                "a refused mint",
+                {"POST /mcp/cli-token": refused_mint},
+                {"repo_token": False},
+                "no_token",
+                None,
+                None,
+            ),
+            (
+                "a reader",
+                {"list_repos": fakes.repos_answer(rows_at("read"), ORG_DEFAULT)},
+                {},
+                "reader",
+                None,
+                None,
+            ),
         )
         for name, script, kwargs, status, branch, message in cases:
             with self.subTest(case=name):
                 mount = self.start_mount(script, **kwargs)
                 self.announce(mount, variant="read" if name == "a reader" else "write")
                 line, _ = self.start(f"c27-{name}")
-                self.assertEqual(line["provision"],
-                                 {"branch": branch, "message": message, "status": status})
+                self.assertEqual(
+                    line["provision"], {"branch": branch, "message": message, "status": status}
+                )
                 self.assertEqual(self.record(f"c27-{name}")["provision"], status)
                 if name in ("a refused mint", "a reader"):
                     self.assertEqual(self.provisions(mount), [])
@@ -902,15 +1095,18 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
                 with self.subTest(level=level, token_set=token_set):
                     mount = self.start_mount(
                         {"list_repos": fakes.repos_answer(rows_at(level), ORG_DEFAULT)},
-                        repo_token=False)
+                        repo_token=False,
+                    )
                     if token_set:
                         os.environ["SEMANTICLY_TOKEN"] = "slt_ci_0123456789"
                         self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
                     session = f"c28-{level}-{token_set}"
                     line, _ = self.start(session)
                     self.assertIs(line["announced"], False)
-                    self.assertEqual(line["provision"], {"branch": None, "message": None,
-                                                         "status": "unannounced"})
+                    self.assertEqual(
+                        line["provision"],
+                        {"branch": None, "message": None, "status": "unannounced"},
+                    )
                     self.assertEqual(self.record(session)["provision"], "unannounced")
                     self.assertEqual(self.tool_names(mount), ["list_repos"])
                     self.assertEqual(self.other_requests(mount), [])
@@ -931,8 +1127,7 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         mount = self.start_mount(repo_token=False)
         self.announce(mount, variant="read")
         line, _ = self.start()
-        self.assertEqual((line["announced"], line["provision"]["status"]),
-                         (False, "unannounced"))
+        self.assertEqual((line["announced"], line["provision"]["status"]), (False, "unannounced"))
         self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []))
 
     def test_a_changed_basis_on_the_same_repository_stays_announced(self):
@@ -947,12 +1142,23 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         """Drives the start run into a refused mint, a `422` and a `500`."""
 
         cases = (
-            ("a refused mint", {"POST /mcp/cli-token": fakes.http_answer(401, UNAUTHORIZED)},
-             {"repo_token": False}, "no_token"),
-            ("a 422", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {},
-             "failed"),
-            ("a 500", {f"POST {PROVISION_PATH}": fakes.http_answer(500, {"error": {
-                "code": "internal", "message": "Oops."}})}, {}, "unanswered"),
+            (
+                "a refused mint",
+                {"POST /mcp/cli-token": fakes.http_answer(401, UNAUTHORIZED)},
+                {"repo_token": False},
+                "no_token",
+            ),
+            ("a 422", {f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)}, {}, "failed"),
+            (
+                "a 500",
+                {
+                    f"POST {PROVISION_PATH}": fakes.http_answer(
+                        500, {"error": {"code": "internal", "message": "Oops."}}
+                    )
+                },
+                {},
+                "unanswered",
+            ),
         )
         for name, script, kwargs, status in cases:
             with self.subTest(case=name):
@@ -1021,8 +1227,11 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         written = [(s, t) for s, t in calls if t.endswith("c35.repo.json")]
         self.assertEqual(len(written), 1)
         self.assertEqual(os.path.dirname(written[0][0]), os.path.dirname(written[0][1]))
-        self.assertEqual([p.name for p in self.checkpoints().glob("*c35.repo.json*")],
-                         ["c35.repo.json"], "no temp file is left")
+        self.assertEqual(
+            [p.name for p in self.checkpoints().glob("*c35.repo.json*")],
+            ["c35.repo.json"],
+            "no temp file is left",
+        )
 
     def test_no_resolve_repo_run_writes_announced_json(self):
         """Drives both runs, both levels and both states, then every flag the parser lacks."""
@@ -1031,7 +1240,8 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
             for level in ("read", "write"):
                 with self.subTest(announced=announced, level=level):
                     mount = self.start_mount(
-                        {"list_repos": fakes.repos_answer(rows_at(level), ORG_DEFAULT)})
+                        {"list_repos": fakes.repos_answer(rows_at(level), ORG_DEFAULT)}
+                    )
                     (self.home / "announced.json").unlink(missing_ok=True)
                     if announced:
                         self.announce(mount, variant=level)
@@ -1056,12 +1266,16 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         entries = json.loads(path.read_text(encoding="utf-8"))
         host = urllib.parse.urlsplit(mount.url).netloc
         entries["announced"][f"{USERNAME}@{host}:acme/old"] = {
-            "at": "2026-11-20T10:00:00Z", "statements": 1, "variant": "write"}
+            "at": "2026-11-20T10:00:00Z",
+            "statements": 1,
+            "variant": "write",
+        }
         path.write_text(json.dumps(entries), encoding="utf-8")
         before = path.read_bytes()
         docs_rows = [ROWS[0], {**ROWS[1], "level": "write"}]
         mount.script["list_repos"] = fakes.repos_answer(
-            docs_rows, {"repo": "acme/docs", "repo_basis": "org_default"})
+            docs_rows, {"repo": "acme/docs", "repo_basis": "org_default"}
+        )
         line, _ = self.start("c38-a")
         self.assertEqual((line["repo"], line["announced"]), ("acme/docs", False))
         mount.script["list_repos"] = fakes.repos_answer(ROWS, None)
@@ -1077,8 +1291,13 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         cases = (
             ("a bare 404", fakes.http_answer(404, text="404 page not found"), "unsupported"),
             ("an empty 405", fakes.http_answer(405), "unsupported"),
-            ("an enveloped 404", fakes.http_answer(404, {"error": {
-                "code": "no_such_repo", "message": "No repository."}}), "failed"),
+            (
+                "an enveloped 404",
+                fakes.http_answer(
+                    404, {"error": {"code": "no_such_repo", "message": "No repository."}}
+                ),
+                "failed",
+            ),
         )
         for name, answer, status in cases:
             with self.subTest(answer=name):
@@ -1087,24 +1306,30 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
                 line, err = self.start(f"c63-{name}")
                 self.assertEqual(line["provision"]["status"], status)
                 if status == "unsupported":
-                    self.assertEqual((self.said(err), line["provision"]["message"],
-                                      line["provision"]["branch"]), ([], None, None))
+                    self.assertEqual(
+                        (self.said(err), line["provision"]["message"], line["provision"]["branch"]),
+                        ([], None, None),
+                    )
 
     def test_a_401_on_the_repository_token_gets_no_new_mint(self):
         """Drives the start run over a `401` on the `{}` call, then the stop it leaves."""
 
-        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(401, UNAUTHORIZED),
-                                  "recall": fakes.tool_result("", RECALLED)})
+        mount = self.start_mount(
+            {
+                f"POST {PROVISION_PATH}": fakes.http_answer(401, UNAUTHORIZED),
+                "recall": fakes.tool_result("", RECALLED),
+            }
+        )
         self.announce(mount)
         line, _ = self.start("c65")
-        self.assertEqual(line["provision"], {"branch": None, "message": None,
-                                             "status": "no_token"})
+        self.assertEqual(line["provision"], {"branch": None, "message": None, "status": "no_token"})
         self.assertEqual(self.mints(mount), [])
         self.assertEqual(len(self.provisions(mount)), 1)
         stop = self.home / "mint-stop.json"
         self.assertTrue(stop.exists())
-        self.assertIn(f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}",
-                      stop.read_text(encoding="utf-8"))
+        self.assertIn(
+            f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}", stop.read_text(encoding="utf-8")
+        )
 
         mount.requests.clear()
         self.start("c65-again")
@@ -1128,25 +1353,39 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         `{"client_id"}` call follows the re-mint.
         """
 
-        mount = self.start_mount({
-            f"POST {PROVISION_PATH}": [fakes.http_answer(401, EXPIRED), bound_answer()]})
+        mount = self.start_mount(
+            {f"POST {PROVISION_PATH}": [fakes.http_answer(401, EXPIRED), bound_answer()]}
+        )
         self.announce(mount)
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         line, err = self.start("c255")
-        self.assertEqual(line["provision"], {"branch": "agents/dana", "message": None,
-                                             "status": "bound"})
+        self.assertEqual(
+            line["provision"], {"branch": "agents/dana", "message": None, "status": "bound"}
+        )
         self.assertEqual(self.said(err), [contract.TOKEN_EXPIRED_LINE.format(repo=REPO)], err)
-        self.assertEqual([r["body"] for r in self.provisions(mount)], [{}, {}],
-                         "a call other than the two `{}` calls followed the re-mint")
-        self.assertEqual([r["body"] for r in self.mints(mount)], [{"repo": REPO}],
-                         "the expired token was not replaced by exactly one mint")
-        self.assertEqual(self.mints(mount)[0]["headers"]["authorization"],
-                         f"Bearer {UNSCOPED_SECRET}")
+        self.assertEqual(
+            [r["body"] for r in self.provisions(mount)],
+            [{}, {}],
+            "a call other than the two `{}` calls followed the re-mint",
+        )
+        self.assertEqual(
+            [r["body"] for r in self.mints(mount)],
+            [{"repo": REPO}],
+            "the expired token was not replaced by exactly one mint",
+        )
+        self.assertEqual(
+            self.mints(mount)[0]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}"
+        )
         empty = [r for r in self.provisions(mount) if r["body"] == {}]
-        self.assertEqual([r["headers"]["authorization"] for r in empty],
-                         [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
-        order = [r["path"] for r in mount.requests if r["path"] != "/mcp"
-                 and (r["path"] == "/mcp/cli-token" or r["body"] == {})]
+        self.assertEqual(
+            [r["headers"]["authorization"] for r in empty],
+            [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"],
+        )
+        order = [
+            r["path"]
+            for r in mount.requests
+            if r["path"] != "/mcp" and (r["path"] == "/mcp/cli-token" or r["body"] == {})
+        ]
         self.assertEqual(order, [PROVISION_PATH, "/mcp/cli-token", PROVISION_PATH])
         self.assertFalse((self.home / "mint-stop.json").exists(), "the expiry wrote a stop")
         account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
@@ -1161,8 +1400,14 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         """
 
         self.cap("6.0")
-        mount = self.start_mount({f"POST {PROVISION_PATH}": [
-            fakes.http_answer(401, EXPIRED), fakes.stalled(bound_answer())]})
+        mount = self.start_mount(
+            {
+                f"POST {PROVISION_PATH}": [
+                    fakes.http_answer(401, EXPIRED),
+                    fakes.stalled(bound_answer()),
+                ]
+            }
+        )
         self.announce(mount)
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         started = time.monotonic()
@@ -1170,8 +1415,11 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         self.assertLess(time.monotonic() - started, 5.9)
         self.assertEqual(line["provision"]["status"], "unanswered")
         self.assertEqual(len(self.mints(mount)), 1)
-        self.assertEqual([r["body"] for r in self.provisions(mount)], [{}, {}],
-                         "no request starts after the deadline")
+        self.assertEqual(
+            [r["body"] for r in self.provisions(mount)],
+            [{}, {}],
+            "no request starts after the deadline",
+        )
 
     def test_a_second_expiry_in_the_start_run_reports_unanswered_and_mints_no_more(self):
         """Section 5.2, the start run's row. Drives two `401 token_expired` answers to the `{}` call.
@@ -1190,16 +1438,20 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         self.assertNotIn("semanticly login", err)
         self.assertNotIn(contract.TOKEN_EXPIRED, err, "the refusal reached stderr")
         self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
-        self.assertEqual([r["body"] for r in self.provisions(mount) if r["body"] == {}],
-                         [{}, {}])
+        self.assertEqual([r["body"] for r in self.provisions(mount) if r["body"] == {}], [{}, {}])
         self.assertFalse((self.home / "mint-stop.json").exists(), "the expiry wrote a stop")
 
         # The change reaches the arm's line alone. A lookup that fails and a record
         # that cannot be replaced still print what they printed.
 
         with self.subTest(case="a lookup that fails"):
-            mount = self.start_mount({"initialize": fakes.http_answer(503, {"error": {
-                "code": "internal", "message": "Oops."}})})
+            mount = self.start_mount(
+                {
+                    "initialize": fakes.http_answer(
+                        503, {"error": {"code": "internal", "message": "Oops."}}
+                    )
+                }
+            )
             self.announce(mount)
             line, err = self.start("t3-lookup")
             self.assertEqual(self.said(err), ["semanticly: 503 internal \N{EM DASH} Oops."])
@@ -1216,9 +1468,13 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
 
             with mock.patch.object(os, "unlink", refuse), mock.patch.object(os, "remove", refuse):
                 line, err = self.start("t3-record")
-            self.assertEqual(self.said(err), [
-                "semanticly: could not delete this session's earlier record (in use), so the "
-                "session sends nothing until its next session start."])
+            self.assertEqual(
+                self.said(err),
+                [
+                    "semanticly: could not delete this session's earlier record (in use), so the "
+                    "session sends nothing until its next session start."
+                ],
+            )
 
     def test_the_start_run_keeps_a_token_minted_within_the_floor_and_mints_nothing(self):
         """Section 5.2, the floor. Drives an expiry for a token `mint-times.json` records as a minute old."""
@@ -1228,7 +1484,8 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8"
+        )
         line, err = self.start("t3-floor")
         self.assertEqual(line["provision"]["status"], "unanswered")
         [said] = self.said(err)
@@ -1237,8 +1494,10 @@ class ResolveRepoProvisionTests(ResolveRepoTestCase):
         self.assertEqual(self.mints(mount), [], "a mint was sent inside the floor")
         self.assertEqual(self.shim.deletes(), [], "the token was deleted inside the floor")
         self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
-        self.assertEqual([r["headers"]["authorization"] for r in self.provisions(mount)],
-                         [f"Bearer {OLD_SECRET}"])
+        self.assertEqual(
+            [r["headers"]["authorization"] for r in self.provisions(mount)],
+            [f"Bearer {OLD_SECRET}"],
+        )
 
     def test_a_mint_the_keychain_refuses_is_not_repeated_at_the_next_start(self):
         """Drives the start run with a keychain stand-in that refuses every store."""
@@ -1273,8 +1532,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         `first` replaces that refusal, and `mint` replaces the mint's answer.
         """
 
-        script = {f"POST {PROVISION_PATH}": [first or fakes.http_answer(401, EXPIRED),
-                                             bound_answer()]}
+        script = {
+            f"POST {PROVISION_PATH}": [first or fakes.http_answer(401, EXPIRED), bound_answer()]
+        }
         if mint is not None:
             script["POST /mcp/cli-token"] = mint
         mount = self.start_mount(script)
@@ -1289,8 +1549,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         """A mint stop for the repository's account, as another run leaves one."""
 
         account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
-        self.stop_path().write_text(json.dumps({"stops": {account: {"written_at": time.time()}}}),
-                                    encoding="utf-8")
+        self.stop_path().write_text(
+            json.dumps({"stops": {account: {"written_at": time.time()}}}), encoding="utf-8"
+        )
 
     def empty_calls(self, mount: fakes.FakeMount) -> list[dict]:
         return [r for r in self.provisions(mount) if r["body"] == {}]
@@ -1308,7 +1569,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertEqual(len(self.mints(mount)), 1)
         self.assertEqual(self.said(err), [plan().TOKEN_REPLACED_LINE.format(repo=REPO)], err)
 
-    def test_a_second_missing_scope_after_a_new_token_fails_with_one_abnormal_line_and_the_record(self):
+    def test_a_second_missing_scope_after_a_new_token_fails_with_one_abnormal_line_and_the_record(
+        self,
+    ):
         """Q1. The lookup said `write`, the arm minted a new token, and `{}` is refused `missing_scope` again.
 
         The status is `failed` with no message. The run's one stderr line is
@@ -1322,8 +1585,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         line, err = self.start("q1")
         self.assertEqual(line["provision"], {"branch": None, "message": None, "status": "failed"})
         self.assertEqual(len(self.mints(mount)), 1, "a second token was requested")
-        name = hashlib.sha256(f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}".encode()
-                              ).hexdigest()[:32]
+        name = hashlib.sha256(
+            f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}".encode()
+        ).hexdigest()[:32]
         record = json.loads((self.home / "refused" / f"{name}.json").read_text(encoding="utf-8"))
         self.assertEqual((record["code"], record["carried"]), ("missing_scope", True))
         for age in range(0, 3):
@@ -1350,11 +1614,14 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         return mount
 
     def refusal_file(self, mount: fakes.FakeMount) -> "Path":
-        name = hashlib.sha256(f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}".encode()
-                              ).hexdigest()[:32]
+        name = hashlib.sha256(
+            f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}".encode()
+        ).hexdigest()[:32]
         return self.home / "refused" / f"{name}.json"
 
-    def test_a_connector_call_refused_missing_scope_in_the_start_run_writes_the_record_and_prints_one_line(self):
+    def test_a_connector_call_refused_missing_scope_in_the_start_run_writes_the_record_and_prints_one_line(
+        self,
+    ):
         """A51. The record is written with `carried` true and the run still prints exactly one stderr line."""
 
         mount = self.connector_refused_start()
@@ -1367,7 +1634,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertEqual((record["code"], record["carried"]), ("missing_scope", True))
         self.assertEqual(len(self.said(err)), 1, err)
 
-    def test_a_connector_call_refused_in_the_start_run_with_no_record_written_deletes_the_token_and_prints_the_unrecorded_line_alone(self):
+    def test_a_connector_call_refused_in_the_start_run_with_no_record_written_deletes_the_token_and_prints_the_unrecorded_line_alone(
+        self,
+    ):
         """A51. The write fails: the token is deleted, and the run's one stderr line is `ac-cli-refused-unrecorded`."""
 
         mount = self.connector_refused_start()
@@ -1376,7 +1645,8 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertIs(line["token_held"], False, line)
         unrecorded = (
             f"semanticly: Semantic.ly refused the token for `{REPO}`, and the plugin could not "
-            "record that, so it was deleted from the keychain.")
+            "record that, so it was deleted from the keychain."
+        )
         self.assertEqual(self.said(err), [unrecorded], err)
         self.assertIsNone(cli.keychain_get(REPO, origin=mount.url), "the refused token was kept")
 
@@ -1394,9 +1664,13 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         _, err = self.start("cli-81")
         self.assertEqual(self.said(err), [OWNERS_LINE.format(repo=REPO)])
-        self.assertTrue(OWNERS_LINE.endswith("The hooks send nothing until the next session start."))
+        self.assertTrue(
+            OWNERS_LINE.endswith("The hooks send nothing until the next session start.")
+        )
 
-    def test_a_second_start_in_the_same_session_after_the_abnormal_refusal_sends_nothing_under_the_refused_token(self):
+    def test_a_second_start_in_the_same_session_after_the_abnormal_refusal_sends_nothing_under_the_refused_token(
+        self,
+    ):
         """cli-81. A compaction or a resume runs the start again with the record standing.
 
         The first start ends `failed` with the abnormal line. The second sends no `{}` call and
@@ -1406,8 +1680,12 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
         from test_ingest import MISSING_SCOPE_FRESH_LINE as OWNERS_LINE
 
-        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE),
-                                  "recall": fakes.tool_result("", RECALLED)})
+        mount = self.start_mount(
+            {
+                f"POST {PROVISION_PATH}": fakes.http_answer(403, MISSING_SCOPE),
+                "recall": fakes.tool_result("", RECALLED),
+            }
+        )
         self.announce(mount)
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         first, err = self.start("cli-81-twice")
@@ -1419,10 +1697,16 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         second, err = self.start("cli-81-twice")
         self.assertEqual(second["provision"]["status"], "unanswered")
         self.assertIs(second["token_held"], False)
-        self.assertEqual((self.mints(mount), self.provisions(mount)), ([], []),
-                         "the second start sent a mint or a provision call")
-        refused = [r for r in mount.requests
-                   if r["headers"].get("authorization") == f"Bearer {REPO_SECRET}"]
+        self.assertEqual(
+            (self.mints(mount), self.provisions(mount)),
+            ([], []),
+            "the second start sent a mint or a provision call",
+        )
+        refused = [
+            r
+            for r in mount.requests
+            if r["headers"].get("authorization") == f"Bearer {REPO_SECRET}"
+        ]
         self.assertEqual(refused, [], "a request went under the refused token")
 
         mount.requests.clear()
@@ -1432,7 +1716,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertNotIn(f"Bearer {REPO_SECRET}", bearers)
         self.assertEqual(bearers, {f"Bearer {UNSCOPED_SECRET}"})
 
-    def test_the_start_run_keeps_a_token_refused_missing_scope_inside_the_floor_and_says_it_was_refused(self):
+    def test_the_start_run_keeps_a_token_refused_missing_scope_inside_the_floor_and_says_it_was_refused(
+        self,
+    ):
         """Q2. A floor that keeps a token for a code other than `token_expired` says the server refused it.
 
         The line is `FLOOR_REFUSED_LINE`, which holds no word of an expiry. The token is kept and
@@ -1444,16 +1730,22 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         account = f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
         (self.home / "mint-times.json").write_text(
-            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8")
+            json.dumps({"minted": {account: time.time() - 60}}), encoding="utf-8"
+        )
         line, err = self.start("q2")
         self.assertEqual(line["provision"]["status"], "unanswered")
         [said] = self.said(err)
-        self.assertIn(said, {plan().FLOOR_REFUSED_LINE.format(repo=REPO, age=age)
-                             for age in range(60, 63)}, err)
+        self.assertIn(
+            said,
+            {plan().FLOOR_REFUSED_LINE.format(repo=REPO, age=age) for age in range(60, 63)},
+            err,
+        )
         self.assertEqual(self.mints(mount), [], "a mint was sent inside the floor")
         self.assertEqual(self.shim.entries()[("semanticly", account)], OLD_SECRET)
 
-    def test_a_mint_refused_inside_the_arm_ends_on_its_refusal_with_the_remedy_and_writes_no_stop(self):
+    def test_a_mint_refused_inside_the_arm_ends_on_its_refusal_with_the_remedy_and_writes_no_stop(
+        self,
+    ):
         """G-e. Drives a re-mint refused `401`, with each code, under the sign-in token.
 
         The sign-in token was refused, so `login` is the repair. The status is
@@ -1463,16 +1755,21 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         for code in ("token_expired", "invalid_token"):
             with self.subTest(code=code):
                 message = "The sign-in is no longer good."
-                mount = self.expired_start(mint=fakes.http_answer(401, {"error": {
-                    "code": code, "message": message}}))
+                mount = self.expired_start(
+                    mint=fakes.http_answer(401, {"error": {"code": code, "message": message}})
+                )
                 line, err = self.start(f"g-e-{code}")
                 self.assertEqual(line["provision"]["status"], "no_token")
-                self.assertEqual(self.said(err), [
-                    f"semanticly: 401 {code} \N{EM DASH} {message} {plan().LOGIN_REMEDY}"])
+                self.assertEqual(
+                    self.said(err),
+                    [f"semanticly: 401 {code} \N{EM DASH} {message} {plan().LOGIN_REMEDY}"],
+                )
                 self.assertFalse(self.stop_path().exists(), "the refused mint wrote a stop")
                 self.assertEqual(len(self.empty_calls(mount)), 1, "a second `{}` call went")
 
-    def test_a_token_the_keychain_will_not_store_writes_the_stop_and_one_that_is_late_does_not(self):
+    def test_a_token_the_keychain_will_not_store_writes_the_stop_and_one_that_is_late_does_not(
+        self,
+    ):
         """G-h. Drives the arm's store into a refusal and into the run's deadline.
 
         A refused store is `no_token` with a stop, because `login` lifts it. A
@@ -1504,7 +1801,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             self.assertFalse(self.stop_path().exists(), "a store that ran late wrote a stop")
             self.assertEqual(len(self.empty_calls(mount)), 1, "a second `{}` call went")
 
-    def test_a_mint_that_fails_for_anything_but_a_401_leaves_the_session_unanswered_and_names_no_login(self):
+    def test_a_mint_that_fails_for_anything_but_a_401_leaves_the_session_unanswered_and_names_no_login(
+        self,
+    ):
         """G-i. Drives a re-mint, and a first mint with no token held, over each failure but `401`.
 
         No stop is written, because the next session start requests a token
@@ -1518,12 +1817,11 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             "a dropped connection": fakes.reset(),
             "an answer with no token": fakes.http_answer(201, {"repo": REPO}),
             "a redirect": fakes.http_answer(302, None, {"Location": "http://elsewhere.test/mint"}),
-
             # A chunked answer whose body is no chunk stream raises an `HTTPException`,
             # which the CLI words as an unusable API URL.
-
-            "an unusable answer": fakes.http_answer(201, {"repo": REPO},
-                                                    {"Transfer-Encoding": "chunked"}),
+            "an unusable answer": fakes.http_answer(
+                201, {"repo": REPO}, {"Transfer-Encoding": "chunked"}
+            ),
         }
         for group in ("a re-mint", "a first mint"):
             for name, answer in failures.items():
@@ -1531,15 +1829,17 @@ class StartRunExpiryTests(ResolveRepoTestCase):
                     if group == "a re-mint":
                         mount = self.expired_start(mint=answer)
                     else:
-                        mount = self.start_mount({"POST /mcp/cli-token": answer},
-                                                 repo_token=False)
+                        mount = self.start_mount({"POST /mcp/cli-token": answer}, repo_token=False)
                         self.announce(mount)
                     line, err = self.start(f"g-i-{group}-{name}".replace(" ", "-"))
                     self.assertEqual(line["provision"]["status"], "unanswered")
                     self.assertFalse(self.stop_path().exists(), "the failed mint wrote a stop")
                     self.assertNotIn("semanticly login", err)
-                    self.assertEqual(len(self.empty_calls(mount)), 0 if group == "a first mint"
-                                     else 1, "a `{}` call followed the failed mint")
+                    self.assertEqual(
+                        len(self.empty_calls(mount)),
+                        0 if group == "a first mint" else 1,
+                        "a `{}` call followed the failed mint",
+                    )
 
     def refused_while_another_run_stores(self, holder: dict):
         """A first `{}` answer `token_expired`, beside another run that stores a token a second later.
@@ -1550,8 +1850,10 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         not stand for that token (statement 155).
         """
 
-        (self.home / "mint.lock").write_text(json.dumps({
-            "pid": os.getpid(), "taken_at": time.time(), "nonce": "planted"}), encoding="utf-8")
+        (self.home / "mint.lock").write_text(
+            json.dumps({"pid": os.getpid(), "taken_at": time.time(), "nonce": "planted"}),
+            encoding="utf-8",
+        )
 
         def store() -> None:
             account = f"{holder['mount'].url.removeprefix('http://')}:{REPO}"
@@ -1574,7 +1876,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
         return refused
 
-    def test_a_token_another_run_stored_is_used_and_a_delete_that_does_not_take_relays_no_remedy(self):
+    def test_a_token_another_run_stored_is_used_and_a_delete_that_does_not_take_relays_no_remedy(
+        self,
+    ):
         """G-j. Drives the arm's read of the keychain after a refused `{}` call.
 
         A token another run stored with no mint time is one the first refusal's
@@ -1589,8 +1893,11 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             holder = {}
 
             def refused(body):
-                self.shim.put("semanticly", f"{holder['mount'].url.removeprefix('http://')}:{REPO}",
-                              OTHER_RUN_SECRET)
+                self.shim.put(
+                    "semanticly",
+                    f"{holder['mount'].url.removeprefix('http://')}:{REPO}",
+                    OTHER_RUN_SECRET,
+                )
                 return fakes.http_answer(401, EXPIRED)
 
             holder["mount"] = mount = self.expired_start(first=refused)
@@ -1606,8 +1913,10 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             account = f"{mount.url.removeprefix('http://')}:{REPO}"
             self.assertIn(account, deleted["argv"], "the delete named another account")
             self.assertEqual(len(self.mints(mount)), 1)
-            self.assertEqual([r["headers"]["authorization"] for r in self.empty_calls(mount)],
-                             [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"])
+            self.assertEqual(
+                [r["headers"]["authorization"] for r in self.empty_calls(mount)],
+                [f"Bearer {OLD_SECRET}", f"Bearer {REPO_SECRET}"],
+            )
         with self.subTest(case="a delete that does not take"):
             mount = self.expired_start()
             self.shim.answer_delete(51, keep=True)
@@ -1625,7 +1934,8 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             # `at`, so the record does not stand and the arm uses the token silently.
 
             holder["mount"] = mount = self.expired_start(
-                first=self.refused_while_another_run_stores(holder))
+                first=self.refused_while_another_run_stores(holder)
+            )
             self.stop_path().write_text(" " * (cli.STATE_FILE_MAX_BYTES + 10), encoding="utf-8")
             line, err = self.start("g-j-note")
             self.assertEqual(line["provision"]["status"], "bound")
@@ -1642,14 +1952,17 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
         holder: dict = {}
         holder["mount"] = mount = self.expired_start(
-            first=self.refused_while_another_run_stores(holder))
+            first=self.refused_while_another_run_stores(holder)
+        )
         line, err = self.start("g-j-stored-late")
         self.assertEqual(line["provision"]["status"], "bound")
         self.assertEqual(self.said(err), [], err)
         self.assertEqual(self.shim.deletes(), [], "the other run's token was deleted")
         self.assertEqual(self.mints(mount), [], "a mint was sent")
-        self.assertEqual([r["headers"]["authorization"] for r in self.empty_calls(mount)],
-                         [f"Bearer {OLD_SECRET}", f"Bearer {OTHER_RUN_SECRET}"])
+        self.assertEqual(
+            [r["headers"]["authorization"] for r in self.empty_calls(mount)],
+            [f"Bearer {OLD_SECRET}", f"Bearer {OTHER_RUN_SECRET}"],
+        )
 
     def test_a_lookup_refused_under_semanticly_token_ends_on_its_sentence_for_both_codes(self):
         """G-n. Drives the start run's lookup under the variable's token.
@@ -1660,16 +1973,25 @@ class StartRunExpiryTests(ResolveRepoTestCase):
 
         for code in ("token_expired", "invalid_token"):
             with self.subTest(code=code):
-                mount = self.start_mount({"initialize": fakes.http_answer(401, {"error": {
-                    "code": code, "message": "The token has expired."}})})
+                mount = self.start_mount(
+                    {
+                        "initialize": fakes.http_answer(
+                            401, {"error": {"code": code, "message": "The token has expired."}}
+                        )
+                    }
+                )
                 self.announce(mount)
                 os.environ["SEMANTICLY_TOKEN"] = OLD_SECRET
                 self.addCleanup(os.environ.pop, "SEMANTICLY_TOKEN", None)
                 line, err = self.start(f"g-n-{code}")
                 self.assertEqual(line["reason"], "unavailable")
-                self.assertEqual(self.said(err), [
-                    f"semanticly: 401 {code} \N{EM DASH} The token has expired. "
-                    f"{plan().ENV_TOKEN_REFUSED}"])
+                self.assertEqual(
+                    self.said(err),
+                    [
+                        f"semanticly: 401 {code} \N{EM DASH} The token has expired. "
+                        f"{plan().ENV_TOKEN_REFUSED}"
+                    ],
+                )
                 self.assertNotIn(OLD_SECRET, err)
                 self.assertEqual(self.shim.deletes(), [])
                 self.assertEqual(self.mints(mount), [])
@@ -1694,7 +2016,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
         self.assertEqual(self.mints(mount), [])
         self.assertEqual(self.shim.deletes(), [])
         with self.subTest(code="missing_scope", part="Task 7.1, parts 1 and 2, row 5d"):
-            self.shim.forget("semanticly", f"{urllib.parse.urlsplit(holder['mount'].url).netloc}:{REPO}")
+            self.shim.forget(
+                "semanticly", f"{urllib.parse.urlsplit(holder['mount'].url).netloc}:{REPO}"
+            )
             self.stop_path().unlink(missing_ok=True)
 
             def scope_refused(body):
@@ -1704,8 +2028,9 @@ class StartRunExpiryTests(ResolveRepoTestCase):
             holder["mount"] = mount = self.expired_start(first=scope_refused)
             line, err = self.start("g-u-stop-scope")
             self.assertEqual(line["provision"]["status"], "unanswered")
-            self.assertEqual(self.said(err),
-                             [f"{SCOPE_REFUSED.format(repo=REPO)} {plan().LOGIN_REMEDY}"], err)
+            self.assertEqual(
+                self.said(err), [f"{SCOPE_REFUSED.format(repo=REPO)} {plan().LOGIN_REMEDY}"], err
+            )
             self.assertNotIn("/-/tokens", err)
             self.assertEqual(self.mints(mount), [])
             self.assertEqual(self.shim.deletes(), [])
@@ -1722,8 +2047,10 @@ class TokenHeldTests(ResolveRepoTestCase):
         return f"{urllib.parse.urlsplit(mount.url).netloc}:{REPO}"
 
     def plant_stop(self, mount: fakes.FakeMount) -> None:
-        (self.home / "mint-stop.json").write_text(json.dumps({"stops": {
-            self.account_key(mount): {"written_at": time.time()}}}), encoding="utf-8")
+        (self.home / "mint-stop.json").write_text(
+            json.dumps({"stops": {self.account_key(mount): {"written_at": time.time()}}}),
+            encoding="utf-8",
+        )
 
     def run_case(self, name: str, session: str) -> tuple[dict, str]:
         """The start run for `name`, a way a run can end, as its line and its stderr."""
@@ -1736,8 +2063,9 @@ class TokenHeldTests(ResolveRepoTestCase):
         def stale(script: dict | None = None, **kwargs) -> fakes.FakeMount:
             """A held old token, whose `{}` call is refused `token_expired` first."""
 
-            mount = self.start_mount({provision: [expired, bound_answer()], **(script or {})},
-                                     **kwargs)
+            mount = self.start_mount(
+                {provision: [expired, bound_answer()], **(script or {})}, **kwargs
+            )
             self.announce(mount)
             cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
             return mount
@@ -1752,8 +2080,9 @@ class TokenHeldTests(ResolveRepoTestCase):
         if name == "a `{}` call answered 200":
             self.announce(self.start_mount())
         elif name == "a `{}` call answered 202":
-            self.announce(self.start_mount({provision: fakes.http_answer(
-                202, {"retry_after_seconds": 5})}))
+            self.announce(
+                self.start_mount({provision: fakes.http_answer(202, {"retry_after_seconds": 5})})
+            )
         elif name == "a `{}` call with no answer":
             self.cap("2.6")
             self.announce(self.start_mount({provision: fakes.stalled(bound_answer())}))
@@ -1791,8 +2120,10 @@ class TokenHeldTests(ResolveRepoTestCase):
             mount = self.start_mount({provision: expired})
             self.announce(mount)
             cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
-            (self.home / "mint-times.json").write_text(json.dumps({"minted": {
-                self.account_key(mount): time.time() - 60}}), encoding="utf-8")
+            (self.home / "mint-times.json").write_text(
+                json.dumps({"minted": {self.account_key(mount): time.time() - 60}}),
+                encoding="utf-8",
+            )
         elif name == "a second expiry":
             mount = self.start_mount({provision: expired})
             self.announce(mount)
@@ -1815,7 +2146,9 @@ class TokenHeldTests(ResolveRepoTestCase):
             self.start_mount(resolved=None)
         else:
             raise AssertionError(name)
-        keychain_timeout = 0.5 if name == "a keychain read past the deadline" else cli.KEYCHAIN_TIMEOUT
+        keychain_timeout = (
+            0.5 if name == "a keychain read past the deadline" else cli.KEYCHAIN_TIMEOUT
+        )
         try:
             with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", keychain_timeout):
                 return self.start(session)
@@ -1832,15 +2165,25 @@ class TokenHeldTests(ResolveRepoTestCase):
                 line, _ = self.run_case(name, session)
                 self.assertIn("token_held", line, "the line has no `token_held`")
                 self.assertIs(line["token_held"], expected)
-                self.assertIs(self.record(session)["token_held"], expected,
-                              "the record holds another value than the line")
+                self.assertIs(
+                    self.record(session)["token_held"],
+                    expected,
+                    "the record holds another value than the line",
+                )
 
     def test_the_start_run_holds_a_token_after_a_call_that_went_under_one_and_was_not_refused(self):
         """G-v. Drives a `{}` call answered 200, 202, 503 and not at all, and `SEMANTICLY_TOKEN`."""
 
-        self.assert_held(("a `{}` call answered 200", "a `{}` call answered 202",
-                          "a `{}` call with no answer", "a `{}` call answered 503",
-                          "SEMANTICLY_TOKEN"), True)
+        self.assert_held(
+            (
+                "a `{}` call answered 200",
+                "a `{}` call answered 202",
+                "a `{}` call with no answer",
+                "a `{}` call answered 503",
+                "SEMANTICLY_TOKEN",
+            ),
+            True,
+        )
 
     def test_the_start_run_holds_no_token_where_none_was_requested_stored_or_kept_usable(self):
         """G-v. Drives each way a run ends with no usable token.
@@ -1851,12 +2194,23 @@ class TokenHeldTests(ResolveRepoTestCase):
         not take and a stop another run wrote all keep.
         """
 
-        self.assert_held(("a first mint refused 401", "a re-mint refused 401",
-                          "a first mint answered 503", "a re-mint answered 503",
-                          "a store the keychain refused", "a store past the deadline",
-                          "a keychain read past the deadline", "a standing stop", "the floor",
-                          "a second expiry", "a delete that did not take",
-                          "a stop another run wrote during the arm"), False)
+        self.assert_held(
+            (
+                "a first mint refused 401",
+                "a re-mint refused 401",
+                "a first mint answered 503",
+                "a re-mint answered 503",
+                "a store the keychain refused",
+                "a store past the deadline",
+                "a keychain read past the deadline",
+                "a standing stop",
+                "the floor",
+                "a second expiry",
+                "a delete that did not take",
+                "a stop another run wrote during the arm",
+            ),
+            False,
+        )
 
     def test_the_start_run_has_no_token_held_to_report_under_a_file_or_with_no_default(self):
         """G-v. Drives a run that sent nothing for a token, where the key is `null`."""
@@ -1873,8 +2227,20 @@ class TokenHeldTests(ResolveRepoTestCase):
         self.announce(self.start_mount())
         self.start("g-x")
         record = self.record("g-x")
-        self.assertEqual(sorted(record), ["account", "basis", "level", "origin", "provision",
-                                          "reason", "repo", "token_held", "written_at"])
+        self.assertEqual(
+            sorted(record),
+            [
+                "account",
+                "basis",
+                "level",
+                "origin",
+                "provision",
+                "reason",
+                "repo",
+                "token_held",
+                "written_at",
+            ],
+        )
         self.assertIs(record["token_held"], True)
         self.assertTrue(cli.usable_record(record))
         old = self.plant("g-x-old")
@@ -1904,9 +2270,18 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
 
     def plant_open(self, mount: fakes.FakeMount) -> None:
         now = time.time()
-        (self.home / "conditions.json").write_text(json.dumps({"open": {self.netloc(mount): {
-            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}}}}),
-            encoding="utf-8")
+        (self.home / "conditions.json").write_text(
+            json.dumps(
+                {
+                    "open": {
+                        self.netloc(mount): {
+                            "signed_out": {"opened_at": now, "told_at": None, "read_at": now}
+                        }
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
 
     def open_entries(self, mount: fakes.FakeMount) -> list:
         try:
@@ -1927,8 +2302,9 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
     def stale(self, script: dict | None = None) -> fakes.FakeMount:
         """A held old token whose `{}` call is refused `token_expired`."""
 
-        mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(401, EXPIRED),
-                                  **(script or {})})
+        mount = self.start_mount(
+            {f"POST {PROVISION_PATH}": fakes.http_answer(401, EXPIRED), **(script or {})}
+        )
         self.announce(mount)
         cli.keychain_set(REPO, OLD_SECRET, origin=mount.url)
         return mount
@@ -1941,10 +2317,17 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
         `token_held` `false`, and the second sends no mint.
         """
 
-        limited = fakes.http_answer(429, {"error": {"code": "rate_limited", "message": "Slow."},
-                                          "retry_after_seconds": 60}, {"Retry-After": "60"})
+        limited = fakes.http_answer(
+            429,
+            {"error": {"code": "rate_limited", "message": "Slow."}, "retry_after_seconds": 60},
+            {"Retry-After": "60"},
+        )
         failing = fakes.http_answer(503, {"error": {"code": "internal", "message": "Oops."}})
-        for name, answer in (("a 429", limited), ("a 503", failing), ("a dropped connection", fakes.reset())):
+        for name, answer in (
+            ("a 429", limited),
+            ("a 503", failing),
+            ("a dropped connection", fakes.reset()),
+        ):
             with self.subTest(mint=name):
                 mount = self.fresh({"POST /mcp/cli-token": answer})
                 line, err = self.start(f"c264-{name}".replace(" ", "-"))
@@ -1987,12 +2370,20 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
 
         gone = {"error": {"code": "unavailable", "message": "Try again."}}
         cases = {
-            "a 503 with Retry-After 120": (fakes.http_answer(503, gone, {"Retry-After": "120"}), 120),
+            "a 503 with Retry-After 120": (
+                fakes.http_answer(503, gone, {"Retry-After": "120"}),
+                120,
+            ),
             "a 503 with none": (fakes.http_answer(503, gone), 300),
-            "a 503 with Retry-After 7200": (fakes.http_answer(503, gone, {"Retry-After": "7200"}), 3600),
+            "a 503 with Retry-After 7200": (
+                fakes.http_answer(503, gone, {"Retry-After": "7200"}),
+                3600,
+            ),
             "a reset connection": (fakes.reset(), 300),
-            "a 408": (fakes.http_answer(408, {"error": {"code": "request_timeout",
-                                                         "message": "Slow."}}), 300),
+            "a 408": (
+                fakes.http_answer(408, {"error": {"code": "request_timeout", "message": "Slow."}}),
+                300,
+            ),
             "an answer with no token": (fakes.http_answer(201, {"repo": REPO}), 300),
         }
         for name, (answer, seconds) in cases.items():
@@ -2007,8 +2398,14 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
                 mount.requests.clear()
                 _, err = self.start(f"c341-again-{name}".replace(" ", "-"))
                 self.assertEqual(self.mints(mount), [], "the next start run sent a mint")
-                self.assertEqual(self.said(err), [plan().MINT_WAITING_FAILED.format(
-                    repo=REPO, minutes=math.ceil((seconds - 5) / 60))])
+                self.assertEqual(
+                    self.said(err),
+                    [
+                        plan().MINT_WAITING_FAILED.format(
+                            repo=REPO, minutes=math.ceil((seconds - 5) / 60)
+                        )
+                    ],
+                )
 
     def test_a_mint_answered_with_a_refused_redirect_or_an_unusable_answer_writes_the_wait(self):
         """L1, the start run. Drives a mint answered `302` and one whose answer `http.client` cannot read.
@@ -2019,9 +2416,12 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
         """
 
         cases = {
-            "a refused redirect": fakes.http_answer(302, None, {"Location": "http://elsewhere.test/mint"}),
-            "an unusable answer": fakes.http_answer(201, {"repo": REPO},
-                                                    {"Transfer-Encoding": "chunked"}),
+            "a refused redirect": fakes.http_answer(
+                302, None, {"Location": "http://elsewhere.test/mint"}
+            ),
+            "an unusable answer": fakes.http_answer(
+                201, {"repo": REPO}, {"Transfer-Encoding": "chunked"}
+            ),
         }
         for name, answer in cases.items():
             with self.subTest(answer=name):
@@ -2035,8 +2435,9 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
                 mount.requests.clear()
                 _, err = self.start(f"l1-again-{name}".replace(" ", "-"))
                 self.assertEqual(self.mints(mount), [], "the next start run sent a mint")
-                self.assertEqual(self.said(err), [plan().MINT_WAITING_FAILED.format(
-                    repo=REPO, minutes=5)])
+                self.assertEqual(
+                    self.said(err), [plan().MINT_WAITING_FAILED.format(repo=REPO, minutes=5)]
+                )
 
     def test_a_mint_refused_401_opens_signed_out_and_no_hook_road_mints(self):
         """C-342, the start run. A `401` opens the entry, and a lookup refused `401` opens none.
@@ -2080,8 +2481,9 @@ class StartRunMintWaitTests(ResolveRepoTestCase):
         self.assertEqual(self.said(err), [plan().MINT_SIGNED_OUT.format(repo=REPO)])
         self.assertEqual(self.mints(mount), [])
         self.assertEqual(self.shim.deletes(), [])
-        self.assertEqual(self.shim.entries()[("semanticly", f"{self.netloc(mount)}:{REPO}")],
-                         OLD_SECRET)
+        self.assertEqual(
+            self.shim.entries()[("semanticly", f"{self.netloc(mount)}:{REPO}")], OLD_SECRET
+        )
 
 
 class ClosedPortTests(ResolveRepoTestCase):
@@ -2097,8 +2499,9 @@ class ClosedPortTests(ResolveRepoTestCase):
         self.announce(SimpleNamespace(url=front.url))
         line, err = self.start("c27-closed")
         self.assertEqual(self.tool_names(mount), ["list_repos"], "the lookup went through")
-        self.assertEqual(line["provision"], {"branch": None, "message": None,
-                                             "status": "unanswered"})
+        self.assertEqual(
+            line["provision"], {"branch": None, "message": None, "status": "unanswered"}
+        )
         self.assertEqual(self.record("c27-closed")["provision"], "unanswered")
         self.assertEqual(len(self.said(err)), 1, err)
         self.assertEqual(self.provisions(mount), [])
@@ -2142,8 +2545,10 @@ class DripServer:
                     time.sleep(self.pause)
                     client.sendall(bytes([byte]))
                 return
-            client.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                           b"Connection: close\r\nContent-Length: %d\r\n\r\n" % self.length)
+            client.sendall(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                b"Connection: close\r\nContent-Length: %d\r\n\r\n" % self.length
+            )
             for _ in range(self.length):
                 time.sleep(self.pause)
                 client.sendall(b" ")
@@ -2194,17 +2599,24 @@ class StartRunBoundTests(ResolveRepoTestCase):
                     mount.close()
                     origin = mount.url
                 elif name == "a timeout":
-                    mount = self.start_mount({"list_repos": fakes.stalled(
-                        fakes.repos_answer(ROWS, ORG_DEFAULT))})
+                    mount = self.start_mount(
+                        {"list_repos": fakes.stalled(fakes.repos_answer(ROWS, ORG_DEFAULT))}
+                    )
                     origin = mount.url
                     fakes.enter_context(self, mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3))
                 elif name == "a refused redirect":
-                    mount = self.start_mount({"initialize": fakes.http_answer(
-                        302, None, {"Location": "http://elsewhere.invalid/mcp"})})
+                    mount = self.start_mount(
+                        {
+                            "initialize": fakes.http_answer(
+                                302, None, {"Location": "http://elsewhere.invalid/mcp"}
+                            )
+                        }
+                    )
                     origin = mount.url
                 elif name == "a malformed body":
-                    mount = self.start_mount({"initialize": fakes.http_answer(
-                        200, text="<html>not json</html>")})
+                    mount = self.start_mount(
+                        {"initialize": fakes.http_answer(200, text="<html>not json</html>")}
+                    )
                     origin = mount.url
                 else:
                     mount = self.start_mount()
@@ -2245,7 +2657,8 @@ class StartRunBoundTests(ResolveRepoTestCase):
                 "_a = sys.argv[1:]\n"
                 "if ('find-generic-password' in _a or 'lookup' in _a) and any("
                 "x.endswith(':acme/support') for x in _a):\n"
-                "    time.sleep(20)\n")
+                "    time.sleep(20)\n"
+            )
             for tool in fakes.KEYCHAIN_TOOLS:
                 path = self.tools / tool
                 head, _, rest = path.read_text(encoding="utf-8").partition("\n")
@@ -2290,24 +2703,33 @@ class StartRunBoundTests(ResolveRepoTestCase):
             real(self, response)
             self.fired = True
 
-        with self.subTest(answer="a 401 on the empty provision call"), \
-                mock.patch.object(cli.Cutoff, "start", fired_on_arrival):
-            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(
-                401, UNAUTHORIZED)})
+        with (
+            self.subTest(answer="a 401 on the empty provision call"),
+            mock.patch.object(cli.Cutoff, "start", fired_on_arrival),
+        ):
+            mount = self.start_mount(
+                {f"POST {PROVISION_PATH}": fakes.http_answer(401, UNAUTHORIZED)}
+            )
             self.announce(mount)
             line, _ = self.start("d2-401")
             self.assertEqual(line["provision"]["status"], "no_token")
             self.assertTrue((self.home / "mint-stop.json").exists())
-        with self.subTest(answer="a 422 on the empty provision call"), \
-                mock.patch.object(cli.Cutoff, "start", fired_on_arrival):
-            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(
-                422, NO_BRANCH)})
+        with (
+            self.subTest(answer="a 422 on the empty provision call"),
+            mock.patch.object(cli.Cutoff, "start", fired_on_arrival),
+        ):
+            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.http_answer(422, NO_BRANCH)})
             self.announce(mount)
             line, _ = self.start("d2-422")
-            self.assertEqual((line["provision"]["status"], line["provision"]["message"]),
-                             ("failed", NO_BRANCH["error"]["message"]))
-        with self.subTest(answer="an HTTP refusal of the lookup"), self.count_lookups() as spy, \
-                mock.patch.object(cli.Cutoff, "start", fired_on_arrival):
+            self.assertEqual(
+                (line["provision"]["status"], line["provision"]["message"]),
+                ("failed", NO_BRANCH["error"]["message"]),
+            )
+        with (
+            self.subTest(answer="an HTTP refusal of the lookup"),
+            self.count_lookups() as spy,
+            mock.patch.object(cli.Cutoff, "start", fired_on_arrival),
+        ):
             self.start_mount({"initialize": fakes.http_answer(403, MISSING_SCOPE)})
             line, _ = self.start("d2-lookup")
             self.assertEqual(line["reason"], "unavailable")
@@ -2339,8 +2761,10 @@ class StartRunBoundTests(ResolveRepoTestCase):
         self.assertLess(time.monotonic() - started, 3.5)
         self.assertEqual(len(self.mints(mount)), 1, "the run minted")
         stop = self.home / "mint-stop.json"
-        self.assertFalse(stop.exists() and REPO in stop.read_text(encoding="utf-8"),
-                         "a tool that never finished is no failed store")
+        self.assertFalse(
+            stop.exists() and REPO in stop.read_text(encoding="utf-8"),
+            "a tool that never finished is no failed store",
+        )
 
     @unittest.skipIf(sys.platform == "win32", POSIX_STAND_INS)
     def test_a_keychain_read_that_times_out_is_not_an_empty_keychain(self):
@@ -2349,13 +2773,18 @@ class StartRunBoundTests(ResolveRepoTestCase):
         self.cap("8")
         mount = self.start_mount(repo_token=False)
         self.announce(mount)
-        self.hang_keychain("('find-generic-password' in _a or 'lookup' in _a) and any("
-                           "x.endswith(':acme/support') for x in _a)")
+        self.hang_keychain(
+            "('find-generic-password' in _a or 'lookup' in _a) and any("
+            "x.endswith(':acme/support') for x in _a)"
+        )
         with mock.patch.object(cli, "KEYCHAIN_TIMEOUT", 0.5):
             line, _ = self.start("d5")
         self.assertEqual(self.mints(mount), [], "no mint after a read that never answered")
-        self.assertEqual(line["provision"]["status"], "unanswered",
-                         "a transient fault does not send the person to `semanticly login`")
+        self.assertEqual(
+            line["provision"]["status"],
+            "unanswered",
+            "a transient fault does not send the person to `semanticly login`",
+        )
 
     def test_no_request_leaves_after_the_deadline_when_a_connection_completes_late(self):
         """Drives the start run with a slow name lookup that finishes after a 0.6 s deadline."""
@@ -2485,8 +2914,10 @@ class StartRunBoundTests(ResolveRepoTestCase):
             return made[-1]
 
         cutoff = cli.Cutoff(time.monotonic() + 5, "the server")
-        with mock.patch.object(socket, "dup", dup), \
-                mock.patch.object(socket, "socket", side_effect=OSError(22, "refused")):
+        with (
+            mock.patch.object(socket, "dup", dup),
+            mock.patch.object(socket, "socket", side_effect=OSError(22, "refused")),
+        ):
             cutoff.start(SimpleNamespace(fileno=left.fileno))
         self.assertIsNone(cutoff.sock)
         self.assertEqual(len(made), 1)
@@ -2501,8 +2932,9 @@ class StartRunBoundTests(ResolveRepoTestCase):
         """Drives the start run with its lookup stalled past a 0.3 s deadline, then a quick run."""
 
         self.cap("2.3")
-        mount = self.start_mount({"list_repos": fakes.stalled(
-            fakes.repos_answer(ROWS, ORG_DEFAULT))})
+        mount = self.start_mount(
+            {"list_repos": fakes.stalled(fakes.repos_answer(ROWS, ORG_DEFAULT))}
+        )
         self.announce(mount)
         old = 31 * 86400
         self.plant("c144-old", age=old)
@@ -2549,8 +2981,9 @@ class WindowsKeychainBoundTests(ResolveRepoTestCase):
 
     HANG = 6.0
 
-    def credential_manager(self, mount: fakes.FakeMount, *, hang_read: bool = False,
-                           hang_write: bool = False) -> dict[str, str]:
+    def credential_manager(
+        self, mount: fakes.FakeMount, *, hang_read: bool = False, hang_write: bool = False
+    ) -> dict[str, str]:
         """Patch the backend and the two calls over a dict that holds the unscoped token."""
 
         def target(scope: str) -> str:
@@ -2571,8 +3004,11 @@ class WindowsKeychainBoundTests(ResolveRepoTestCase):
             store[name] = secret
             return True
 
-        for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
-                            ("wincred_read", read), ("wincred_write", write)):
+        for name, value in (
+            ("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
+            ("wincred_read", read),
+            ("wincred_write", write),
+        ):
             fakes.enter_context(self, mock.patch.object(cli, name, value))
         return store
 
@@ -2586,8 +3022,11 @@ class WindowsKeychainBoundTests(ResolveRepoTestCase):
         started = time.monotonic()
         line, _ = self.start("w1")
         self.assertLess(time.monotonic() - started, 3.5, "the run waited for the read")
-        self.assertEqual(line["provision"]["status"], "unanswered",
-                         "a read that never answered is not an empty keychain")
+        self.assertEqual(
+            line["provision"]["status"],
+            "unanswered",
+            "a read that never answered is not an empty keychain",
+        )
         self.assertEqual(self.mints(mount), [], "no mint after a read cut at the deadline")
         self.assertFalse((self.home / "mint-stop.json").exists())
 
@@ -2603,8 +3042,10 @@ class WindowsKeychainBoundTests(ResolveRepoTestCase):
         self.assertLess(time.monotonic() - started, 3.5, "the run waited for the store")
         self.assertEqual(len(self.mints(mount)), 1, "the run minted")
         stop = self.home / "mint-stop.json"
-        self.assertFalse(stop.exists() and REPO in stop.read_text(encoding="utf-8"),
-                         "a store that never finished is no failed store")
+        self.assertFalse(
+            stop.exists() and REPO in stop.read_text(encoding="utf-8"),
+            "a store that never finished is no failed store",
+        )
 
 
 class StartRunRefusedReadTests(ResolveRepoTestCase):
@@ -2616,8 +3057,7 @@ class StartRunRefusedReadTests(ResolveRepoTestCase):
     """
 
     REFUSALS = {
-        "security": (51, "security: SecKeychainSearchCopyNext: User interaction is not "
-                         "allowed.\n"),
+        "security": (51, "security: SecKeychainSearchCopyNext: User interaction is not allowed.\n"),
         "secret-tool": (1, "secret-tool: Cannot get secret of a locked object\n"),
     }
 
@@ -2646,12 +3086,16 @@ class StartRunRefusedReadTests(ResolveRepoTestCase):
         self.assertEqual(self.mints(mount), [], "a refused read was taken as no token")
         self.assertEqual(self.provisions(mount), [])
         stop = self.home / "mint-stop.json"
-        self.assertFalse(stop.exists() and self.account(mount) in stop.read_text(encoding="utf-8"),
-                         "a refused read wrote a mint stop")
+        self.assertFalse(
+            stop.exists() and self.account(mount) in stop.read_text(encoding="utf-8"),
+            "a refused read wrote a mint stop",
+        )
         self.assertEqual(json.loads(out)["provision"]["status"], status)
         self.assertLessEqual(len(self.said(err)), 1, err)
 
-    def test_a_start_run_whose_repository_read_is_refused_mints_nothing_writes_no_stop_and_is_unanswered(self):
+    def test_a_start_run_whose_repository_read_is_refused_mints_nothing_writes_no_stop_and_is_unanswered(
+        self,
+    ):
         """Drives `repository_token`'s read before the lock into each keychain's refusal."""
 
         for tool in self.REFUSALS:
@@ -2660,21 +3104,27 @@ class StartRunRefusedReadTests(ResolveRepoTestCase):
                 self.announce(mount)
                 self.refuse(tool, mount)
                 self.assert_refused_start(mount, f"h1-writer-{tool}", "unanswered")
-                self.assertEqual(self.shim.entries()[("semanticly", self.account(mount))],
-                                 REPO_SECRET)
+                self.assertEqual(
+                    self.shim.entries()[("semanticly", self.account(mount))], REPO_SECRET
+                )
 
-    def test_a_readers_start_run_whose_repository_read_is_refused_mints_nothing_and_is_a_reader(self):
+    def test_a_readers_start_run_whose_repository_read_is_refused_mints_nothing_and_is_a_reader(
+        self,
+    ):
         """Drives `repository_token`'s read for a reader, whose run mints a read token."""
 
         for tool in self.REFUSALS:
             with self.subTest(tool=tool):
-                mount = self.start_mount({"list_repos": fakes.repos_answer(rows_at("read"),
-                                                                           ORG_DEFAULT)})
+                mount = self.start_mount(
+                    {"list_repos": fakes.repos_answer(rows_at("read"), ORG_DEFAULT)}
+                )
                 self.announce(mount, variant="read")
                 self.refuse(tool, mount)
                 self.assert_refused_start(mount, f"h1-reader-{tool}", "reader")
 
-    def test_a_start_run_whose_repository_read_under_the_lock_is_refused_mints_nothing_and_is_unanswered(self):
+    def test_a_start_run_whose_repository_read_under_the_lock_is_refused_mints_nothing_and_is_unanswered(
+        self,
+    ):
         """Drives `start_mint`'s read, the second of the run, after a first that found no entry."""
 
         for tool in self.REFUSALS:
@@ -2709,8 +3159,11 @@ class StartRunRefusedReadTests(ResolveRepoTestCase):
             store[name] = secret
             return True
 
-        for name, value in (("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
-                            ("wincred_read", read), ("wincred_write", write)):
+        for name, value in (
+            ("keychain_backend", lambda: cli.WINDOWS_CREDENTIALS),
+            ("wincred_read", read),
+            ("wincred_write", write),
+        ):
             fakes.enter_context(self, mock.patch.object(cli, name, value))
         self.assert_refused_start(mount, "h1-wincred", "unanswered")
         self.assertEqual(store[target(REPO)], REPO_SECRET)
@@ -2729,8 +3182,10 @@ class StartRunKillTests(ResolveRepoTestCase):
         mount = self.start_mount({"list_repos": lookup})
         self.announce(mount)
         self.plant("c20")
-        with mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3), \
-                mock.patch.object(cli, "START_LOOKUP_RETRY_WAIT", 0.01):
+        with (
+            mock.patch.object(cli, "START_LOOKUP_TIMEOUT", 0.3),
+            mock.patch.object(cli, "START_LOOKUP_RETRY_WAIT", 0.01),
+        ):
             line, err = self.start("c20")
         self.assertTrue(seen)
         self.assertEqual(seen[0], [], "no record stood while the lookup was stalled")
@@ -2738,20 +3193,26 @@ class StartRunKillTests(ResolveRepoTestCase):
         self.assertEqual(self.record("c20")["reason"], "unavailable")
 
         self.plant("c20-killed")
-        lookups = lambda: len([r for r in mount.requests
-                               if (r["body"] or {}).get("method") == "tools/call"])
+        lookups = lambda: len(
+            [r for r in mount.requests if (r["body"] or {}).get("method") == "tools/call"]
+        )
         already = lookups()
         process = subprocess.Popen(
             [sys.executable, str(CLI_PATH), "resolve-repo", "--session=c20-killed"],
-            env=dict(os.environ), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            env=dict(os.environ),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
         self.addCleanup(process.kill)
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline and lookups() == already:
             time.sleep(0.05)
         process.kill()
         process.communicate()
-        self.assertFalse(self.record_path("c20-killed").exists(),
-                         "a run killed during the stall leaves no record")
+        self.assertFalse(
+            self.record_path("c20-killed").exists(),
+            "a run killed during the stall leaves no record",
+        )
 
 
 class LookupRetryTests(ResolveRepoTestCase):
@@ -2778,8 +3239,13 @@ class LookupRetryTests(ResolveRepoTestCase):
                     self.assertEqual(mount.requests, [])
 
         with self.subTest(refusal="a status"):
-            mount = self.start_mount({"initialize": fakes.http_answer(503, {"error": {
-                "code": "queue_unavailable", "message": "Try again."}})})
+            mount = self.start_mount(
+                {
+                    "initialize": fakes.http_answer(
+                        503, {"error": {"code": "queue_unavailable", "message": "Try again."}}
+                    )
+                }
+            )
             line, _ = self.start("c129-503")
             self.assertEqual(line["reason"], "unavailable")
             self.assertEqual(mount.rpc_methods().count("initialize"), 1, "not retried")
@@ -2796,16 +3262,20 @@ class LookupRetryTests(ResolveRepoTestCase):
             self.assertEqual((line["basis"], line["reason"]), ("none", "unavailable"))
             self.assertEqual(self.record("c136-a")["reason"], "unavailable")
         with self.subTest(stall="the empty provision call"):
-            mount = self.start_mount({f"POST {PROVISION_PATH}": fakes.stalled(bound_answer())},
-                                     repo_token=False)
+            mount = self.start_mount(
+                {f"POST {PROVISION_PATH}": fakes.stalled(bound_answer())}, repo_token=False
+            )
             self.announce(mount)
             started = time.monotonic()
             line, err = self.start("c136-b")
             self.assertLess(time.monotonic() - started, 2.5)
             self.assertEqual(line["provision"]["status"], "unanswered")
             self.assertEqual(self.record("c136-b")["provision"], "unanswered")
-            self.assertEqual([r["body"] for r in self.provisions(mount)], [{}],
-                             "no request starts after the deadline")
+            self.assertEqual(
+                [r["body"] for r in self.provisions(mount)],
+                [{}],
+                "no request starts after the deadline",
+            )
 
 
 class ResettingFront:

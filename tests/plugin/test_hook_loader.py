@@ -19,7 +19,7 @@ from test_session_start import COWORK_PROJECT_DIR, PLUGIN, SessionStartTestCase
 sys.path.insert(0, str(PLUGIN / "hooks"))
 import hook_inputs
 
-BROKEN_CLI = '#!/usr/bin/env python3\nfrom datetime import NO_SUCH_NAME\n'
+BROKEN_CLI = "#!/usr/bin/env python3\nfrom datetime import NO_SUCH_NAME\n"
 LOADER_LINE = "the bundled CLI did not load (ImportError: "
 
 # Each hook, its log tag, and the environment that reaches its loader.
@@ -49,14 +49,13 @@ class BrokenLoader(SessionStartTestCase):
                 result = self.run_hook(self.plugin_root / "hooks" / script, **env)
                 self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
                 self.assertTrue(
-                    result.stderr.startswith(f"semanticly[{tag}]: {LOADER_LINE}"),
-                    result.stderr)
+                    result.stderr.startswith(f"semanticly[{tag}]: {LOADER_LINE}"), result.stderr
+                )
                 self.assertEqual(result.stdout, "")
         self.assertEqual(self.mount.requests, [])
 
 
 class ExitCodes(unittest.TestCase):
-
     def test_every_hook_reads_the_readers_stop_code(self):
         """Each hook's `INPUTS_STOP` is a copy of `hook_inputs.EXIT_STOP`."""
 

@@ -44,8 +44,13 @@ class FirstCallLine(unittest.TestCase):
 
         for basis, phrases in contract.PHRASES.items():
             for phrase in phrases:
-                yield basis, phrase, contract.FIRST_CALL_SHAPE.format(
-                    org="acme", slug="support", basis=basis, phrase=phrase)
+                yield (
+                    basis,
+                    phrase,
+                    contract.FIRST_CALL_SHAPE.format(
+                        org="acme", slug="support", basis=basis, phrase=phrase
+                    ),
+                )
 
     def test_the_first_call_line_rule_is_the_contracts(self):
         self.assertEqual(cli.FIRST_CALL_LINE.pattern, contract.FIRST_CALL_LINE)
@@ -61,7 +66,8 @@ class FirstCallLine(unittest.TestCase):
 
     def test_the_rule_refuses_a_sixth_basis_and_every_near_miss(self):
         line = contract.FIRST_CALL_SHAPE.format(
-            org="acme", slug="support", basis="named", phrase=contract.PHRASES["named"][0])
+            org="acme", slug="support", basis="named", phrase=contract.PHRASES["named"][0]
+        )
         near = {
             "a sixth basis": line.replace("basis named", "basis sixth"),
             "no phrase": "[semanticly · repository acme/support · basis named]",
@@ -90,8 +96,13 @@ class ContractLists(unittest.TestCase):
 class CaptureMintStrings(unittest.TestCase):
     """C-195. The five strings of plan Task 15.187 and fix round 1, in the code byte for byte."""
 
-    NAMES = ("MINT_NOT_STORED", "MINT_NOT_STORED_REMEMBER", "MINT_LATE", "MINT_LATE_REMEMBER",
-             "TOKEN_EXPIRED_LINE")
+    NAMES = (
+        "MINT_NOT_STORED",
+        "MINT_NOT_STORED_REMEMBER",
+        "MINT_LATE",
+        "MINT_LATE_REMEMBER",
+        "TOKEN_EXPIRED_LINE",
+    )
 
     def test_the_capture_mint_strings_are_the_plans(self):
         for name in self.NAMES:
@@ -150,24 +161,30 @@ class CapturePins(unittest.TestCase):
     def test_the_keys_of_connection_capture_and_the_provision_202_are_pinned(self):
         self.assertEqual(contract.CONNECTION_KEYS, ("scopes", "branch"))
         self.assertEqual(contract.BRANCH_KEYS, ("state", "name", "reason"))
-        self.assertEqual(contract.BRANCH_STATES,
-                         ("bound", "assigned", "pending", "failed", "none"))
+        self.assertEqual(contract.BRANCH_STATES, ("bound", "assigned", "pending", "failed", "none"))
         self.assertEqual(contract.CAPTURE_KEYS, ("as_of", "failed", "more", "last_done_at"))
-        self.assertEqual(contract.CAPTURE_FAILED_KEYS,
-                         ("id", "session_ref", "reason", "decided_at"))
-        self.assertEqual(contract.PROVISION_PENDING_KEYS,
-                         ("status", "repo", "retry_after_seconds", "notice"))
+        self.assertEqual(
+            contract.CAPTURE_FAILED_KEYS, ("id", "session_ref", "reason", "decided_at")
+        )
+        self.assertEqual(
+            contract.PROVISION_PENDING_KEYS, ("status", "repo", "retry_after_seconds", "notice")
+        )
 
     def test_every_capture_pin_has_a_source(self):
-        pinned = {name for name in vars(contract)
-                  if name.isupper() and name in contract.CAPTURE_SOURCES}
+        pinned = {
+            name for name in vars(contract) if name.isupper() and name in contract.CAPTURE_SOURCES
+        }
         self.assertIn("CONNECTION_KEYS", pinned)
         for name, source in contract.CAPTURE_SOURCES.items():
             with self.subTest(source=name):
                 self.assertTrue(hasattr(contract, name))
                 self.assertTrue(source.strip())
-        for name in ("CAPTURE_VERDICTS", "CONNECTION_KEYS", "CAPTURE_KEYS",
-                     "PROVISION_PENDING_KEYS"):
+        for name in (
+            "CAPTURE_VERDICTS",
+            "CONNECTION_KEYS",
+            "CAPTURE_KEYS",
+            "PROVISION_PENDING_KEYS",
+        ):
             with self.subTest(section=name):
                 self.assertIn("contract", contract.CAPTURE_SOURCES[name])
 
@@ -182,7 +199,8 @@ class CaptureFakes(unittest.TestCase):
         for key in contract.CONTEXT_NOT_ANSWERED:
             self.assertNotIn(key, old)
         new = fakes.context_answer(
-            connection=fakes.connection_object(), capture=fakes.capture_object())
+            connection=fakes.connection_object(), capture=fakes.capture_object()
+        )
         self.assertEqual(tuple(new["body"]["connection"]), contract.CONNECTION_KEYS)
         self.assertEqual(tuple(new["body"]["connection"]["branch"]), contract.BRANCH_KEYS)
         self.assertEqual(tuple(new["body"]["capture"]), contract.CAPTURE_KEYS)
@@ -193,9 +211,12 @@ class CaptureFakes(unittest.TestCase):
         entry = fakes.context_no_branch("acme", "support", "https://console.test")
         self.assertEqual(entry["status"], 422)
         self.assertEqual(entry["body"]["error"]["code"], "no_branch")
-        self.assertEqual(entry["body"]["error"]["message"],
-                         contract.REFUSALS["no_branch"]["texts"]["cli"].format(
-                             org="acme", slug="support", url="https://console.test"))
+        self.assertEqual(
+            entry["body"]["error"]["message"],
+            contract.REFUSALS["no_branch"]["texts"]["cli"].format(
+                org="acme", slug="support", url="https://console.test"
+            ),
+        )
         self.assertEqual(set(entry["body"]), {"error"})
 
     def test_a_fake_context_refuses_bad_surface_with_a_422(self):
@@ -208,8 +229,10 @@ class CaptureFakes(unittest.TestCase):
         self.assertTrue(result["isError"])
         error = result["structuredContent"]["error"]
         self.assertEqual(error["code"], "no_such_repo")
-        self.assertEqual(error["message"], contract.REFUSALS["no_such_repo"]["texts"]["mount"]
-                         .format(ref="acme/support"))
+        self.assertEqual(
+            error["message"],
+            contract.REFUSALS["no_such_repo"]["texts"]["mount"].format(ref="acme/support"),
+        )
 
     def test_a_fake_provision_202_carries_a_notice_only_when_given(self):
         plain = fakes.provision_accepted(2)
@@ -227,23 +250,28 @@ class CaptureFakes(unittest.TestCase):
         self.assertEqual((bound["status"], bound["body"]["error"]["code"]), (409, "already_bound"))
         self.assertEqual(bound["body"]["branch"], "agents/other")
         self.assertNotIn("branch", bound["body"]["error"])
-        self.assertEqual(bound["body"]["error"]["message"],
-                         "This connection already writes on agents/other in acme/support, so "
-                         "nothing changed. Send `\"replace\": true` to move it.")
+        self.assertEqual(
+            bound["body"]["error"]["message"],
+            "This connection already writes on agents/other in acme/support, so "
+            'nothing changed. Send `"replace": true` to move it.',
+        )
 
     def test_a_mount_serves_the_rest_route_and_the_binding_put_from_a_script(self):
         context = "POST " + contract.CONTEXT_PATH.format(org="acme", repo="support")
         binding = "PUT " + contract.CLIENT_BINDING_PATH.format(org="acme", repo="support")
-        mount = fakes.FakeMount({
-            context: [fakes.context_no_branch(), fakes.context_answer()],
-            binding: [fakes.client_binding_bad_json(), fakes.client_binding_bound()],
-        })
+        mount = fakes.FakeMount(
+            {
+                context: [fakes.context_no_branch(), fakes.context_answer()],
+                binding: [fakes.client_binding_bad_json(), fakes.client_binding_bound()],
+            }
+        )
         self.addCleanup(mount.close)
 
         def call(method, key, body):
             path = key.split(" ", 1)[1]
-            request = urllib.request.Request(mount.url + path, json.dumps(body).encode(),
-                                             method=method)
+            request = urllib.request.Request(
+                mount.url + path, json.dumps(body).encode(), method=method
+            )
             try:
                 with urllib.request.urlopen(request) as answer:
                     return answer.status
@@ -251,8 +279,10 @@ class CaptureFakes(unittest.TestCase):
                 return refused.code
 
         self.assertEqual([call("POST", context, {}), call("POST", context, {})], [422, 200])
-        self.assertEqual([call("PUT", binding, {"replace": True}),
-                          call("PUT", binding, {"replace": True})], [400, 200])
+        self.assertEqual(
+            [call("PUT", binding, {"replace": True}), call("PUT", binding, {"replace": True})],
+            [400, 200],
+        )
         self.assertEqual([r["method"] for r in mount.requests], ["POST", "POST", "PUT", "PUT"])
 
 

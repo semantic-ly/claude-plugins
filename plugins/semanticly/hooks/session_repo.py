@@ -51,11 +51,13 @@ RECALL_TOOL = re.compile(r"mcp__(?P<server>.+)__recall")
 CONNECTOR = "semanticly"
 FIRST_CALL_LINE = re.compile(
     r"\[semanticly \u00b7 repository ([A-Za-z0-9_-]+/[A-Za-z0-9_-]+) \u00b7 basis "
-    r"(named|chosen|member_default|org_default|only_repo) \u00b7 [^\]]+\]")
+    r"(named|chosen|member_default|org_default|only_repo) \u00b7 [^\]]+\]"
+)
 
 # §6.82 row 21. `verb` is `captured` in the capture hooks and `recalled` in the prompt hook.
-ONLY_REPO_ROW = ("this Cowork task's repository was the server's inference and nobody set it; "
-                 "nothing {verb}")
+ONLY_REPO_ROW = (
+    "this Cowork task's repository was the server's inference and nobody set it; nothing {verb}"
+)
 ONLY_REPO = "only_repo"
 DEFAULT_BASES = ("member_default", "org_default")
 UNGATED = "--ungated"
@@ -96,8 +98,11 @@ def result_text(block: dict) -> str:
         return content
     if isinstance(content, list):
         for part in content:
-            if isinstance(part, dict) and part.get("type") == "text" and isinstance(
-                    part.get("text"), str):
+            if (
+                isinstance(part, dict)
+                and part.get("type") == "text"
+                and isinstance(part.get("text"), str)
+            ):
                 return part["text"]
     return ""
 
@@ -133,15 +138,23 @@ def session_repo(transcript: Path, cli) -> tuple[str, str]:
                 record = json.loads(raw.decode("utf-8"))
                 role, blocks = content_blocks(record)
                 for block in blocks:
-                    if (role == "assistant" and block.get("type") == "tool_use"
-                            and is_recall_tool(block.get("name"))
-                            and isinstance(block.get("id"), str)):
+                    if (
+                        role == "assistant"
+                        and block.get("type") == "tool_use"
+                        and is_recall_tool(block.get("name"))
+                        and isinstance(block.get("id"), str)
+                    ):
                         arguments = block.get("input")
-                        calls[block["id"]] = (arguments.get("repo")
-                                              if isinstance(arguments, dict) else None)
-                    elif (role == "user" and block.get("type") == "tool_result"
-                          and isinstance(block.get("tool_use_id"), str)
-                          and block["tool_use_id"] in calls and not block.get("is_error")):
+                        calls[block["id"]] = (
+                            arguments.get("repo") if isinstance(arguments, dict) else None
+                        )
+                    elif (
+                        role == "user"
+                        and block.get("type") == "tool_result"
+                        and isinstance(block.get("tool_use_id"), str)
+                        and block["tool_use_id"] in calls
+                        and not block.get("is_error")
+                    ):
                         return decide(calls[block["tool_use_id"]], result_text(block), cli)
     except Exception:
         return "", ""
@@ -161,8 +174,9 @@ def main(argv: list[str]) -> int:
         print(ONLY_REPO_ROW.format(verb="captured"), file=sys.stderr)
         return EXIT_STOP
     if not ungated and basis in DEFAULT_BASES and cli.announced_entry(repo, "write") is None:
-        print(LOG_ROWS["unannounced"].replace("nothing recalled", "nothing captured"),
-              file=sys.stderr)
+        print(
+            LOG_ROWS["unannounced"].replace("nothing recalled", "nothing captured"), file=sys.stderr
+        )
         return EXIT_STOP
     if repo:
         print(repo)

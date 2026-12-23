@@ -57,21 +57,32 @@ from test_session_start import (
 INGEST = PLUGIN / "hooks" / "ingest.sh"
 SESSION_REPO = PLUGIN / "hooks" / "session_repo.py"
 FIXTURE = json.loads(
-    (REPO_ROOT / "tests" / "testdata" / "ingest_slice.json").read_text(encoding="utf-8"))
+    (REPO_ROOT / "tests" / "testdata" / "ingest_slice.json").read_text(encoding="utf-8")
+)
 OTHER_REPO = "acme/other"
 NOT_SIGNED_IN = "Not signed in. Run `semanticly login`."
-ACCEPTED = {"id": "ib_1", "repo": REPO, "branch": "agent/claude-code/ci",
-            "accepted_through": "u3", "status": "queued",
-            "note": "extraction is queued; whatever it keeps lands on agent/claude-code/ci"}
-GATE_READ = (f"semanticly[ingest]: this session holds `read` on `{REPO}`, "
-             "so its transcript is not captured.")
+ACCEPTED = {
+    "id": "ib_1",
+    "repo": REPO,
+    "branch": "agent/claude-code/ci",
+    "accepted_through": "u3",
+    "status": "queued",
+    "note": "extraction is queued; whatever it keeps lands on agent/claude-code/ci",
+}
+GATE_READ = (
+    f"semanticly[ingest]: this session holds `read` on `{REPO}`, so its transcript is not captured."
+)
 
 
 def record(uuid: str | None, kind: str, content) -> dict:
     """One Claude Code transcript row, carrying the local fields a real row carries."""
 
-    row = {"type": kind, "sessionId": "x", "cwd": "/Users/someone",
-           "message": {"role": kind, "content": content}}
+    row = {
+        "type": kind,
+        "sessionId": "x",
+        "cwd": "/Users/someone",
+        "message": {"role": kind, "content": content},
+    }
     if uuid is not None:
         row["uuid"] = uuid
     return row
@@ -85,17 +96,23 @@ def wire(uuid: str, role: str, value: str) -> dict:
     return {"uuid": uuid, "role": role, "content": [text(value)]}
 
 
-def recall_call(repo: object, name: str = "mcp__semanticly__recall",
-                tool_id: str = "toolu_1") -> dict:
+def recall_call(
+    repo: object, name: str = "mcp__semanticly__recall", tool_id: str = "toolu_1"
+) -> dict:
     """An assistant row whose tool call names `repo`, as a Cowork task's recall does.
 
     A `repo` of `None` leaves the argument out, as the skill has the model do.
     """
 
     arguments = {"query": "refunds"} if repo is None else {"repo": repo, "query": "refunds"}
-    return record("t" + tool_id[len("toolu_"):], "assistant", [
-        text("Let me recall."),
-        {"type": "tool_use", "id": tool_id, "name": name, "input": arguments}])
+    return record(
+        "t" + tool_id[len("toolu_") :],
+        "assistant",
+        [
+            text("Let me recall."),
+            {"type": "tool_use", "id": tool_id, "name": name, "input": arguments},
+        ],
+    )
 
 
 def first_line(repo: str, basis: str = "named", why: str = "named on this call") -> str:
@@ -104,8 +121,9 @@ def first_line(repo: str, basis: str = "named", why: str = "named on this call")
     return f"[semanticly \u00b7 repository {repo} \u00b7 basis {basis} \u00b7 {why}]"
 
 
-def recall_result(content: object, tool_use_id: str = "toolu_1", is_error: bool = False,
-                  **row_fields) -> dict:
+def recall_result(
+    content: object, tool_use_id: str = "toolu_1", is_error: bool = False, **row_fields
+) -> dict:
     """The user row that answers a `recall_call`, as a Cowork transcript stores it (§6.53).
 
     `content` is a string or a list of blocks. `row_fields` ride on the row
@@ -115,23 +133,32 @@ def recall_result(content: object, tool_use_id: str = "toolu_1", is_error: bool 
     block = {"type": "tool_result", "tool_use_id": tool_use_id, "content": content}
     if is_error:
         block["is_error"] = True
-    return {**record("r" + tool_use_id[len("toolu_"):], "user", [block]), **row_fields}
+    return {**record("r" + tool_use_id[len("toolu_") :], "user", [block]), **row_fields}
 
 
-def answered(repo: object, basis: str = "named", facts: str = "Refunds run 30 days.",
-             line_repo: str | None = None) -> list[dict]:
+def answered(
+    repo: object,
+    basis: str = "named",
+    facts: str = "Refunds run 30 days.",
+    line_repo: str | None = None,
+) -> list[dict]:
     """A recall call and its result with a first-call line for `line_repo`, else `repo`."""
 
-    return [recall_call(repo),
-            recall_result(first_line(line_repo or str(repo), basis) + "\n" + facts)]
+    return [
+        recall_call(repo),
+        recall_result(first_line(line_repo or str(repo), basis) + "\n" + facts),
+    ]
 
 
 def cursor(value: str | None) -> dict:
     return fakes.tool_result("cursor", {"cursor": value})
 
 
-THREE = (record("u1", "user", "one"), record("u2", "assistant", [text("two")]),
-         record("u3", "user", "three"))
+THREE = (
+    record("u1", "user", "one"),
+    record("u2", "assistant", [text("two")]),
+    record("u3", "user", "three"),
+)
 
 
 def announce_under(case: SessionStartTestCase, variant: str | None, repo: str = REPO) -> None:
@@ -143,8 +170,11 @@ def announce_under(case: SessionStartTestCase, variant: str | None, repo: str = 
     entries = {}
     if variant:
         host = urllib.parse.urlsplit(case.origin).netloc
-        entries[f"dana@{host}:{repo}"] = {"at": "2026-11-26T18:04:11Z", "statements": 1,
-                                          "variant": variant}
+        entries[f"dana@{host}:{repo}"] = {
+            "at": "2026-11-26T18:04:11Z",
+            "statements": 1,
+            "variant": variant,
+        }
     (home / "announced.json").write_text(json.dumps({"announced": entries}), encoding="utf-8")
 
 
@@ -158,8 +188,12 @@ class IngestHookTestCase(SessionStartTestCase):
         self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
 
     def payload(self) -> str:
-        body = {"session_id": SESSION, "transcript_path": str(self.transcript),
-                "cwd": str(self.project), "hook_event_name": "SessionEnd"}
+        body = {
+            "session_id": SESSION,
+            "transcript_path": str(self.transcript),
+            "cwd": str(self.project),
+            "hook_event_name": "SessionEnd",
+        }
         body.update(self.payload_extra)
         return json.dumps(body)
 
@@ -170,8 +204,8 @@ class IngestHookTestCase(SessionStartTestCase):
 
     def write_transcript(self, *records: dict) -> None:
         self.transcript.write_text(
-            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
-            encoding="utf-8")
+            "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records), encoding="utf-8"
+        )
 
     def record_level(self, level: str, repo: str = REPO) -> None:
         """A `recall --session` through the bundled CLI that answers `level` for `repo`."""
@@ -179,7 +213,12 @@ class IngestHookTestCase(SessionStartTestCase):
         self.answer(context([], level=level))
         result = subprocess.run(
             [str(CLI_PATH), "recall", "--repo", repo, "--session", SESSION, "--standing"],
-            env=self.env(), cwd=str(self.home), capture_output=True, text=True, timeout=60)
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.mount.requests.clear()
 
@@ -216,10 +255,19 @@ class SharedFixture(IngestHookTestCase):
         self.write_transcript(*FIXTURE["transcript"])
         self.run_ingest()
         read, post = self.ingest_calls()
-        self.assertEqual(read, {"repo": REPO, "session_ref": SESSION,
-                                "source_surface": "claude-code"})
-        self.assertEqual(post, {"repo": REPO, "session_ref": SESSION, "kind": "session",
-                                "source_surface": "claude-code", "slice": FIXTURE["wire"]})
+        self.assertEqual(
+            read, {"repo": REPO, "session_ref": SESSION, "source_surface": "claude-code"}
+        )
+        self.assertEqual(
+            post,
+            {
+                "repo": REPO,
+                "session_ref": SESSION,
+                "kind": "session",
+                "source_surface": "claude-code",
+                "slice": FIXTURE["wire"],
+            },
+        )
 
     def test_the_shared_fixtures_transcript_is_still_adversarial(self):
         """Guards the test above from passing on a transcript already in wire shape."""
@@ -228,10 +276,11 @@ class SharedFixture(IngestHookTestCase):
         contents = [row["message"]["content"] for row in rows]
         block_types = {b.get("type") for c in contents if isinstance(c, list) for b in c}
         self.assertLessEqual({"tool_use", "tool_result"}, block_types)
-        self.assertTrue(block_types - {"text", "tool_use", "tool_result"},
-                        "no row carries a non-text block beside the tool blocks")
-        self.assertTrue(any("uuid" not in row for row in rows),
-                        "every row carries a uuid")
+        self.assertTrue(
+            block_types - {"text", "tool_use", "tool_result"},
+            "no row carries a non-text block beside the tool blocks",
+        )
+        self.assertTrue(any("uuid" not in row for row in rows), "every row carries a uuid")
         self.assertTrue(any(isinstance(c, str) for c in contents))
         carried = set().union(*(set(row) for row in rows))
         self.assertLessEqual({"cwd", "sessionId", "parentUuid", "version"}, carried)
@@ -243,11 +292,15 @@ class Capture(IngestHookTestCase):
         self.write_transcript(*THREE)
         result = self.run_ingest()
         self.assertEqual(result.stdout, "")
-        self.assertEqual(result.stderr,
-                         "semanticly[ingest]: accepted through u3 (batch ib_1)\n")
-        self.assertEqual(self.posted_slice(), [wire("u1", "user", "one"),
-                                               wire("u2", "assistant", "two"),
-                                               wire("u3", "user", "three")])
+        self.assertEqual(result.stderr, "semanticly[ingest]: accepted through u3 (batch ib_1)\n")
+        self.assertEqual(
+            self.posted_slice(),
+            [
+                wire("u1", "user", "one"),
+                wire("u2", "assistant", "two"),
+                wire("u3", "user", "three"),
+            ],
+        )
 
     def test_only_what_follows_the_servers_cursor_is_posted(self):
         """Drives the CLI's cut at the cursor the server answered."""
@@ -273,9 +326,19 @@ class Capture(IngestHookTestCase):
 
         self.ready()
         self.write_transcript(*THREE)
-        self.answers(cursor(None), fakes.tool_result("Refused.", {
-            "id": "ib_1", "status": "refused", "refused_reason": "stranded",
-            "note": "this slice was already accepted", "cursor": None}))
+        self.answers(
+            cursor(None),
+            fakes.tool_result(
+                "Refused.",
+                {
+                    "id": "ib_1",
+                    "status": "refused",
+                    "refused_reason": "stranded",
+                    "note": "this slice was already accepted",
+                    "cursor": None,
+                },
+            ),
+        )
         result = self.run_ingest()
         self.assertEqual(result.stderr, "semanticly[ingest]: refused: stranded\n")
 
@@ -284,9 +347,13 @@ class Capture(IngestHookTestCase):
 
         self.ready()
         self.write_transcript(*THREE)
-        self.answers(fakes.tool_result(
-            CLI_NO_BRANCH, {"error": {"code": "no_branch", "message": CLI_NO_BRANCH}},
-            is_error=True))
+        self.answers(
+            fakes.tool_result(
+                CLI_NO_BRANCH,
+                {"error": {"code": "no_branch", "message": CLI_NO_BRANCH}},
+                is_error=True,
+            )
+        )
         result = self.run_ingest()
         self.assertEqual(result.stderr, f"semanticly[ingest]: no_branch — {CLI_NO_BRANCH}\n")
         self.assertEqual(len(self.ingest_calls()), 1)
@@ -298,10 +365,12 @@ class Capture(IngestHookTestCase):
         self.ready()
         self.write_transcript(*THREE)
         posted = []
-        for extra in ({"hook_event_name": "PreCompact", "trigger": "manual"},
-                      {"hook_event_name": "PreCompact", "trigger": "auto"},
-                      {"hook_event_name": "SessionEnd", "reason": "clear"},
-                      {"hook_event_name": "SessionEnd", "reason": "logout"}):
+        for extra in (
+            {"hook_event_name": "PreCompact", "trigger": "manual"},
+            {"hook_event_name": "PreCompact", "trigger": "auto"},
+            {"hook_event_name": "SessionEnd", "reason": "clear"},
+            {"hook_event_name": "SessionEnd", "reason": "logout"},
+        ):
             self.payload_extra = extra
             self.mount.requests.clear()
             self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
@@ -371,8 +440,9 @@ class Cowork(IngestHookTestCase):
         self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
 
     def run_cowork(self) -> subprocess.CompletedProcess:
-        return self.run_ingest(self.plugin_root / "hooks" / "ingest.sh",
-                               CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
+        return self.run_ingest(
+            self.plugin_root / "hooks" / "ingest.sh", CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR
+        )
 
     def test_cowork_posts_to_the_repository_its_first_result_names(self):
         """H-40. The call leaves `repo` out, so only the result's line names the repository."""
@@ -381,16 +451,21 @@ class Cowork(IngestHookTestCase):
         self.store_token(REPO)
         self.record_level("write", REPO)
         announce_under(self, "write")
-        self.write_transcript(record("c1", "user", "What is the refund window?"),
-                              *answered(None, "org_default", line_repo=REPO),
-                              record("c2", "assistant", "Thirty days."))
+        self.write_transcript(
+            record("c1", "user", "What is the refund window?"),
+            *answered(None, "org_default", line_repo=REPO),
+            record("c2", "assistant", "Thirty days."),
+        )
         self.run_cowork()
         calls = self.ingest_calls()
         self.assertEqual({c["repo"] for c in calls}, {REPO})
         self.assertEqual({c["source_surface"] for c in calls}, {"cowork"})
         self.assertEqual([m["uuid"] for m in self.posted_slice()], ["c1", "t1", "c2"])
-        names = {r["body"]["params"]["clientInfo"]["name"] for r in self.mount.requests
-                 if r["method"] == "POST" and r["body"].get("method") == "initialize"}
+        names = {
+            r["body"]["params"]["clientInfo"]["name"]
+            for r in self.mount.requests
+            if r["method"] == "POST" and r["body"].get("method") == "initialize"
+        }
         self.assertEqual(names, {"cowork"})
 
     def test_a_cowork_task_with_no_successful_recall_posts_nothing(self):
@@ -406,8 +481,9 @@ class Cowork(IngestHookTestCase):
         """H-77. Under `only_repo` the hook logs row 21 and the mount sees nothing."""
 
         self.ready()
-        self.write_transcript(record("c1", "user", "hello"),
-                              *answered(None, "only_repo", line_repo=REPO))
+        self.write_transcript(
+            record("c1", "user", "hello"), *answered(None, "only_repo", line_repo=REPO)
+        )
         result = self.run_cowork()
         self.assertEqual(self.mount.requests, [])
         self.assertEqual(result.stderr, f"semanticly[ingest]: {ROW_21}\n")
@@ -421,9 +497,11 @@ class Cowork(IngestHookTestCase):
                 self.ready()
                 self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
                 announce_under(self, "write")
-                self.write_transcript(record("c1", "user", "hello"),
-                                      *answered(None, basis, line_repo=REPO),
-                                      record("c2", "assistant", "Thirty days."))
+                self.write_transcript(
+                    record("c1", "user", "hello"),
+                    *answered(None, basis, line_repo=REPO),
+                    record("c2", "assistant", "Thirty days."),
+                )
                 self.run_cowork()
                 calls = self.ingest_calls()
                 self.assertEqual({c["repo"] for c in calls}, {REPO})
@@ -440,8 +518,9 @@ class Cowork(IngestHookTestCase):
                     self.ready()
                     self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
                     announce_under(self, entry)
-                    self.write_transcript(record("c1", "user", "hello"),
-                                          *answered(None, basis, line_repo=REPO))
+                    self.write_transcript(
+                        record("c1", "user", "hello"), *answered(None, basis, line_repo=REPO)
+                    )
                     result = self.run_cowork()
                     if posts:
                         self.assertEqual({c["repo"] for c in self.ingest_calls()}, {REPO})
@@ -458,8 +537,9 @@ class Cowork(IngestHookTestCase):
                 self.ready()
                 self.answers(cursor(None), fakes.tool_result("Accepted.", ACCEPTED))
                 announce_under(self, None)
-                self.write_transcript(record("c1", "user", "hello"),
-                                      *answered(None, basis, line_repo=REPO))
+                self.write_transcript(
+                    record("c1", "user", "hello"), *answered(None, basis, line_repo=REPO)
+                )
                 self.run_cowork()
                 self.assertEqual({c["repo"] for c in self.ingest_calls()}, {REPO})
 
@@ -484,8 +564,15 @@ class ExitsZero(IngestHookTestCase):
 
     def test_a_malformed_payload_exits_0_with_one_line(self):
         self.ready()
-        result = subprocess.run([str(INGEST)], input="not json", env=self.env(),
-                                cwd=str(self.home), capture_output=True, text=True, timeout=60)
+        result = subprocess.run(
+            [str(INGEST)],
+            input="not json",
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("session", result.stderr)
@@ -508,8 +595,7 @@ class ExitsZero(IngestHookTestCase):
         """`capture_token` may mint under the file, so the missing unscoped token is what ends it."""
 
         self.ready()
-        self.keychain.store.write_text(json.dumps({"entries": {}, "calls": []}),
-                                       encoding="utf-8")
+        self.keychain.store.write_text(json.dumps({"entries": {}, "calls": []}), encoding="utf-8")
         self.write_transcript(*THREE)
         result = self.run_ingest()
         self.assertEqual(result.stderr, f"semanticly[ingest]: {NOT_SIGNED_IN}\n")
@@ -521,7 +607,8 @@ class ExitsZero(IngestHookTestCase):
         self.ready()
         self.write_transcript(*THREE)
         self.mount.script["initialize"] = fakes.http_answer(
-            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}})
+            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}}
+        )
         result = self.run_ingest()
         self.assertIn("invalid_token", result.stderr)
         self.assertEqual(self.ingest_calls(), [])
@@ -550,8 +637,7 @@ class ExitsZero(IngestHookTestCase):
         shims.mkdir()
         log = self.home / "rm.log"
         (shims / "mktemp").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-        (shims / "rm").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n',
-                                  encoding="utf-8")
+        (shims / "rm").write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\n', encoding="utf-8")
         for name in ("mktemp", "rm"):
             (shims / name).chmod(0o755)
         self.run_ingest(PATH=f"{shims}{os.pathsep}{self.env()['PATH']}")
@@ -567,8 +653,10 @@ class BranchPendingTests(IngestHookTestCase):
 
         self.ready()
         self.write_transcript(*THREE)
-        pending = ("This connection's branch in `acme/support` is still being created, so "
-                   "nothing was written. Send the same call again after `retry_after_seconds`.")
+        pending = (
+            "This connection's branch in `acme/support` is still being created, so "
+            "nothing was written. Send the same call again after `retry_after_seconds`."
+        )
         server = {"cursor": None, "refuse": True, "posts": []}
 
         def ingest(arguments):
@@ -585,8 +673,9 @@ class BranchPendingTests(IngestHookTestCase):
         started = time.monotonic()
         first = self.run_ingest()
         self.assertLess(time.monotonic() - started, 5, "the hook waited")
-        self.assertEqual((first.stdout, first.stderr),
-                         ("", f"semanticly[ingest]: branch_pending — {pending}\n"))
+        self.assertEqual(
+            (first.stdout, first.stderr), ("", f"semanticly[ingest]: branch_pending — {pending}\n")
+        )
         self.assertEqual(len(server["posts"]), 1)
         second = self.run_ingest()
         self.assertEqual(len(server["posts"]), 2)
@@ -609,7 +698,8 @@ class CaptureMintTestCase(IngestHookTestCase):
 
     def held(self) -> str | None:
         return self.keychain.entries().get(
-            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin)))
+            (cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin))
+        )
 
 
 class CaptureMint(CaptureMintTestCase):
@@ -618,19 +708,23 @@ class CaptureMint(CaptureMintTestCase):
 
         self.mint_ready()
         result = self.run_ingest()
-        self.assertEqual((result.stdout, result.stderr),
-                         ("", "semanticly[ingest]: accepted through u3 (batch ib_1)\n"))
+        self.assertEqual(
+            (result.stdout, result.stderr),
+            ("", "semanticly[ingest]: accepted through u3 (batch ib_1)\n"),
+        )
         [mint] = mints(self.mount)
         self.assertEqual(mint["body"], {"repo": REPO})
         self.assertEqual(self.held(), CAPTURE_TOKEN)
         self.assertEqual(bearers(self.mount, "ingest"), [f"Bearer {CAPTURE_TOKEN}"] * 2)
-        self.assertEqual([r for r in self.mount.requests if r["path"].endswith(BRANCH_PATHS)],
-                         [])
+        self.assertEqual([r for r in self.mount.requests if r["path"].endswith(BRANCH_PATHS)], [])
         stop = self.home / "semanticly" / "mint-stop.json"
         stopped = stop.read_text(encoding="utf-8") if stop.exists() else ""
         for secret in (CAPTURE_TOKEN, UNSCOPED_TOKEN):
-            for where, shown in (("stdout", result.stdout), ("the hook log", result.stderr),
-                                 ("mint-stop.json", stopped)):
+            for where, shown in (
+                ("stdout", result.stdout),
+                ("the hook log", result.stderr),
+                ("mint-stop.json", stopped),
+            ):
                 self.assertNotIn(secret, shown, f"a token was shown in {where}")
 
     def test_a_mint_past_its_deadline_ends_the_hook_at_exit_0_with_one_line(self):
@@ -638,16 +732,19 @@ class CaptureMint(CaptureMintTestCase):
 
         probe = "MINT_DEADLINE = 10.0\n"
         if probe not in CLI_PATH.read_text(encoding="utf-8"):
-            self.fail("the CLI holds no `MINT_DEADLINE = 10.0` (Task 15.183), "
-                      "so no mint deadline bounds the hook")
+            self.fail(
+                "the CLI holds no `MINT_DEADLINE = 10.0` (Task 15.183), "
+                "so no mint deadline bounds the hook"
+            )
         self.plugin_root = self.plugin_with({probe: "MINT_DEADLINE = 2.0\n"})
         self.mint_ready()
         self.mount.script[MINT] = fakes.stalled(capture_minted())
         started = time.monotonic()
         result = self.run_ingest(self.plugin_root / "hooks" / "ingest.sh")
         self.assertLess(time.monotonic() - started, 10, "the deadline did not end the hook")
-        self.assertEqual(result.stderr, "semanticly[ingest]: "
-                         + contract.MINT_LATE.format(repo=REPO) + "\n")
+        self.assertEqual(
+            result.stderr, "semanticly[ingest]: " + contract.MINT_LATE.format(repo=REPO) + "\n"
+        )
         self.assertIsNone(self.held())
         self.assertEqual(self.ingest_calls(), [])
 
@@ -658,8 +755,11 @@ class CaptureMintCowork(CaptureMintTestCase):
     def test_a_cowork_task_mints_nothing_and_uploads_under_a_held_token(self):
         self.plugin_root = self.plugin_that_finds_the_binding_anywhere()
         self.mint_ready()
-        self.write_transcript(record("c1", "user", "What is the refund window?"),
-                              *answered(REPO), record("c2", "assistant", "Thirty days."))
+        self.write_transcript(
+            record("c1", "user", "What is the refund window?"),
+            *answered(REPO),
+            record("c2", "assistant", "Thirty days."),
+        )
         hook = self.plugin_root / "hooks" / "ingest.sh"
         with self.subTest(token="none held"):
             result = self.run_ingest(hook, CLAUDE_PROJECT_DIR=COWORK_PROJECT_DIR)
@@ -688,8 +788,7 @@ class DecoyOnPath(ProofTestCase):
                 decoy.mkdir()
                 marker = self.home / "decoy-ran"
                 script = decoy / "semanticly"
-                script.write_text(f"#!/bin/sh\ntouch {str(marker)!r}\nexit 97\n",
-                                  encoding="utf-8")
+                script.write_text(f"#!/bin/sh\ntouch {str(marker)!r}\nexit 97\n", encoding="utf-8")
                 script.chmod(0o755)
                 self.sign_in(repo_token=True)
                 self.serve(ORG_DEFAULT if state != "neither" else None)
@@ -698,7 +797,8 @@ class DecoyOnPath(ProofTestCase):
                 if state == "an announced default":
                     self.announce()
                 path = os.pathsep.join(
-                    [str(decoy), str(self.keychain.bin), os.environ.get("PATH", "/usr/bin:/bin")])
+                    [str(decoy), str(self.keychain.bin), os.environ.get("PATH", "/usr/bin:/bin")]
+                )
                 for hook in ("session-start", "sweep", "prompt", "ingest", "memory"):
                     self.fire(hook, PATH=path)
                 self.assertFalse(marker.exists(), "a hook ran the decoy `semanticly`")

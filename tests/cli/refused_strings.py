@@ -14,9 +14,7 @@ REFUSED_HELD = (
 REFUSED_HELD_REMEMBER = (
     "semanticly: Semantic.ly refused the token this computer holds for `{repo}`, so nothing was saved.",
 )
-REMEMBER_UNSAVED = (
-    "semanticly: nothing was saved to `{repo}`.",
-)
+REMEMBER_UNSAVED = ("semanticly: nothing was saved to `{repo}`.",)
 REFUSED_UNRECORDED = (
     "semanticly: Semantic.ly refused the token for `{repo}`, and the plugin could not record that, so it was deleted from the keychain.",
 )

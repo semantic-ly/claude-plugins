@@ -48,17 +48,31 @@ HOOKS = {
 }
 USERNAME = "dana"
 ROWS = [
-    {"repo": "acme/support", "org": "acme", "slug": "support", "level": "write",
-     "description": ""},
+    {"repo": "acme/support", "org": "acme", "slug": "support", "level": "write", "description": ""},
     {"repo": "acme/docs", "org": "acme", "slug": "docs", "level": "read", "description": ""},
 ]
 ORG_DEFAULT = {"repo": REPO, "repo_basis": "org_default"}
-ACCEPTED = {"id": "ib_1", "repo": REPO, "branch": "agents/dana", "accepted_through": "u2",
-            "status": "queued", "note": "queued"}
+ACCEPTED = {
+    "id": "ib_1",
+    "repo": REPO,
+    "branch": "agents/dana",
+    "accepted_through": "u2",
+    "status": "queued",
+    "note": "queued",
+}
 # The keys a request to the mount may carry. The mount sets none of its own.
-ALLOWED_HEADERS = {"authorization", "accept", "content-type", "content-length", "host",
-                   "user-agent", "accept-encoding", "connection", "mcp-session-id",
-                   "mcp-protocol-version"}
+ALLOWED_HEADERS = {
+    "authorization",
+    "accept",
+    "content-type",
+    "content-length",
+    "host",
+    "user-agent",
+    "accept-encoding",
+    "connection",
+    "mcp-session-id",
+    "mcp-protocol-version",
+}
 CONTENT_KEYS = {"query", "slice", "facts", "text", "terms"}
 UNBOUND = REMINDER
 
@@ -71,22 +85,35 @@ BRANCH_PATHS = ("/provision", "/binding", "/client-binding")
 def capture_minted() -> dict:
     """`POST /mcp/cli-token`'s answer to a capture mint for `acme/support`."""
 
-    return fakes.http_answer(201, {
-        "token": CAPTURE_TOKEN, "token_id": "tok-c1", "repo": REPO,
-        "scopes": ["read", "write"], "level": "write", "expires_at": "2027-02-05T12:00:00Z",
-        "console_url": "http://console.test", "username": USERNAME})
+    return fakes.http_answer(
+        201,
+        {
+            "token": CAPTURE_TOKEN,
+            "token_id": "tok-c1",
+            "repo": REPO,
+            "scopes": ["read", "write"],
+            "level": "write",
+            "expires_at": "2027-02-05T12:00:00Z",
+            "console_url": "http://console.test",
+            "username": USERNAME,
+        },
+    )
 
 
 def bearers(mount: fakes.FakeMount, tool: str) -> list[str]:
     """The bearer of each `tools/call` of `tool` the mount received."""
 
-    return [r["headers"]["authorization"] for r in mount.requests
-            if (r["body"] or {}).get("method") == "tools/call"
-            and r["body"]["params"]["name"] == tool]
+    return [
+        r["headers"]["authorization"]
+        for r in mount.requests
+        if (r["body"] or {}).get("method") == "tools/call" and r["body"]["params"]["name"] == tool
+    ]
 
 
 def mints(mount: fakes.FakeMount) -> list[dict]:
     return [r for r in mount.requests if r["path"] == "/mcp/cli-token"]
+
+
 ROW_12B = SENTENCE_12B
 ROW_12C = SENTENCE_12C
 
@@ -120,37 +147,52 @@ class ProofTestCase(SessionStartTestCase):
         self.project.mkdir(parents=True)
         self.keychain = fakes.keychain_shim(self.home / "keychain-bin")
         self.plugin_root = PLUGIN
-        self.mount = fakes.FakeMount({
-            "recall": fakes.tool_result("", context([])),
-            "ingest": lambda arguments: (fakes.tool_result("cursor", {"cursor": None})
-                                         if "slice" not in arguments
-                                         else fakes.tool_result("Accepted.", ACCEPTED)),
-        })
+        self.mount = fakes.FakeMount(
+            {
+                "recall": fakes.tool_result("", context([])),
+                "ingest": lambda arguments: (
+                    fakes.tool_result("cursor", {"cursor": None})
+                    if "slice" not in arguments
+                    else fakes.tool_result("Accepted.", ACCEPTED)
+                ),
+            }
+        )
         self.addCleanup(self.mount.close)
         self.origin = self.mount.url
         self.sem = self.home / "semanticly"
         self.sem.mkdir()
-        (self.sem / "config.json").write_text(json.dumps({"username": USERNAME}),
-                                              encoding="utf-8")
+        (self.sem / "config.json").write_text(json.dumps({"username": USERNAME}), encoding="utf-8")
         self.store = self.home / ".claude" / "projects" / f"-Users-someone-{PROJECT_MARK}"
         (self.store / "memory").mkdir(parents=True)
         self.transcript = self.store / f"{SESSION_MARK}.jsonl"
         self.write_transcript(self.transcript, "u1")
         self.write_transcript(self.store / "earlier.jsonl", "e1")
         (self.store / "memory" / "note.md").write_text(
-            f"---\nname: note\ntype: project\n---\n\nThe plan is {MEMORY_MARK}.\n",
-            encoding="utf-8")
+            f"---\nname: note\ntype: project\n---\n\nThe plan is {MEMORY_MARK}.\n", encoding="utf-8"
+        )
         self._payload = ""
         self.__dict__.pop("payload_for", None)
 
     @staticmethod
     def write_transcript(path: Path, first: str) -> None:
         rows = [
-            {"uuid": first, "type": "user", "sessionId": "x", "cwd": "/Users/someone",
-             "message": {"role": "user", "content": f"Question {TRANSCRIPT_MARK}"}},
-            {"uuid": first + "a", "type": "assistant", "sessionId": "x", "cwd": "/Users/someone",
-             "message": {"role": "assistant",
-                         "content": [{"type": "text", "text": f"Answer {TRANSCRIPT_MARK}"}]}},
+            {
+                "uuid": first,
+                "type": "user",
+                "sessionId": "x",
+                "cwd": "/Users/someone",
+                "message": {"role": "user", "content": f"Question {TRANSCRIPT_MARK}"},
+            },
+            {
+                "uuid": first + "a",
+                "type": "assistant",
+                "sessionId": "x",
+                "cwd": "/Users/someone",
+                "message": {
+                    "role": "assistant",
+                    "content": [{"type": "text", "text": f"Answer {TRANSCRIPT_MARK}"}],
+                },
+            },
         ]
         path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
 
@@ -162,7 +204,8 @@ class ProofTestCase(SessionStartTestCase):
         self.mount.script["list_repos"] = fakes.repos_answer(rows or ROWS, resolved)
         # A start run under an announced default provisions, so the fake binds the branch.
         self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
-            200, {"repo": REPO, "branch": "agents/dana"})
+            200, {"repo": REPO, "branch": "agents/dana"}
+        )
 
     def host(self) -> str:
         return urllib.parse.urlsplit(self.origin).netloc
@@ -172,8 +215,8 @@ class ProofTestCase(SessionStartTestCase):
 
         entry = {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": variant}
         (self.sem / "announced.json").write_text(
-            json.dumps({"announced": {f"{USERNAME}@{self.host()}:{repo}": entry}}),
-            encoding="utf-8")
+            json.dumps({"announced": {f"{USERNAME}@{self.host()}:{repo}": entry}}), encoding="utf-8"
+        )
 
     def record_path(self, kind: str = "repo.json") -> Path:
         name = urllib.parse.quote(SESSION_MARK, safe="")
@@ -182,9 +225,17 @@ class ProofTestCase(SessionStartTestCase):
     def plant_record(self, **fields) -> dict:
         """A session record, as a start run leaves it."""
 
-        record = {"account": f"{USERNAME}@{self.host()}", "basis": "org_default",
-                  "level": "write", "origin": REPO, "provision": "bound", "reason": None,
-                  "repo": REPO, "written_at": time.time(), **fields}
+        record = {
+            "account": f"{USERNAME}@{self.host()}",
+            "basis": "org_default",
+            "level": "write",
+            "origin": REPO,
+            "provision": "bound",
+            "reason": None,
+            "repo": REPO,
+            "written_at": time.time(),
+            **fields,
+        }
         path = self.record_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(record), encoding="utf-8")
@@ -193,8 +244,9 @@ class ProofTestCase(SessionStartTestCase):
     def sign_in_repo_only(self) -> None:
         """A repository token and no unscoped token, which is no sign-in."""
 
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin),
-                          "slt_repo_only")
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin), "slt_repo_only"
+        )
 
     # --- running the hooks --------------------------------------------------------
 
@@ -202,14 +254,19 @@ class ProofTestCase(SessionStartTestCase):
         return self._payload
 
     def payload_for(self, name: str, source: str = "startup", event: str = "SessionEnd") -> str:
-        body = {"session_id": SESSION_MARK, "transcript_path": str(self.transcript),
-                "cwd": str(self.project)}
+        body = {
+            "session_id": SESSION_MARK,
+            "transcript_path": str(self.transcript),
+            "cwd": str(self.project),
+        }
         if name in ("session-start", "sweep"):
             body.update(hook_event_name="SessionStart", source=source)
         elif name == "prompt":
-            body.update(hook_event_name="UserPromptSubmit",
-                        prompt=getattr(self, "prompt_override", None)
-                        or f"What is the refund rule? {PROMPT_MARK}")
+            body.update(
+                hook_event_name="UserPromptSubmit",
+                prompt=getattr(self, "prompt_override", None)
+                or f"What is the refund rule? {PROMPT_MARK}",
+            )
         else:
             body.update(hook_event_name=event, reason="exit")
         return json.dumps(body)
@@ -218,13 +275,15 @@ class ProofTestCase(SessionStartTestCase):
         base = {"SEMANTICLY_SWEEP_WAIT": "2", "CLAUDE_PROJECT_DIR": str(self.project)}
         return self.env(**{**base, **overrides})
 
-    def fire(self, name: str, source: str = "startup", event: str = "SessionEnd",
-            **env) -> subprocess.CompletedProcess:
+    def fire(
+        self, name: str, source: str = "startup", event: str = "SessionEnd", **env
+    ) -> subprocess.CompletedProcess:
         """One hook with its own payload, exit 0 and at most one stderr line asserted."""
 
         self._payload = self.payload_for(name, source, event)
-        return self.run_hook(self.plugin_root / "hooks" / HOOKS[name].name, **{
-            "SEMANTICLY_SWEEP_WAIT": "2", **env})
+        return self.run_hook(
+            self.plugin_root / "hooks" / HOOKS[name].name, **{"SEMANTICLY_SWEEP_WAIT": "2", **env}
+        )
 
     def run_together(self, *names: str, source: str = "startup") -> dict[str, tuple]:
         """Hooks that start at the same moment, as session start and the sweep do."""
@@ -232,9 +291,14 @@ class ProofTestCase(SessionStartTestCase):
         children = {}
         for name in names:
             children[name] = subprocess.Popen(
-                [str(self.plugin_root / "hooks" / HOOKS[name].name)], stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                env=self.hook_env(), cwd=str(self.home))
+                [str(self.plugin_root / "hooks" / HOOKS[name].name)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=self.hook_env(),
+                cwd=str(self.home),
+            )
         out = {}
         for name, child in children.items():
             stdout, stderr = child.communicate(self.payload_for(name, source), timeout=90)
@@ -250,9 +314,14 @@ class ProofTestCase(SessionStartTestCase):
         started = self.run_together("session-start", "sweep", source=source)
         runs["session-start"] = [started["session-start"]]
         runs["sweep"] = [started["sweep"]]
-        for step in (("prompt", "UserPromptSubmit"), ("prompt", "UserPromptSubmit"),
-                     ("ingest", "PreCompact"), ("memory", "PreCompact"),
-                     ("ingest", "SessionEnd"), ("memory", "SessionEnd")):
+        for step in (
+            ("prompt", "UserPromptSubmit"),
+            ("prompt", "UserPromptSubmit"),
+            ("ingest", "PreCompact"),
+            ("memory", "PreCompact"),
+            ("ingest", "SessionEnd"),
+            ("memory", "SessionEnd"),
+        ):
             result = self.fire(step[0], event=step[1])
             runs.setdefault(step[0], []).append((result.stdout, result.stderr))
         return runs
@@ -270,7 +339,7 @@ class ProofTestCase(SessionStartTestCase):
         log = self.home / "wrapper.log"
         bodies = {
             "killed": "    code = _real(args)\n    sys.stdout.flush()\n    time.sleep(30)\n"
-                      "    return code\n",
+            "    return code\n",
             "no_json": "    print('not json')\n    return 0\n",
             "exit2": "    _real(args)\n    sys.stdout.flush()\n    return 2\n",
         }
@@ -278,7 +347,9 @@ class ProofTestCase(SessionStartTestCase):
         override = (
             "\n\n_real = cmd_resolve_repo\n\n\ndef cmd_resolve_repo(args):\n"
             f"    open({str(log)!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n"
-            + bodies[kind] + tail)
+            + bodies[kind]
+            + tail
+        )
         self.plugin_root = self.plugin_with({tail: override})
         return self.plugin_root
 
@@ -323,12 +394,15 @@ class ProofTestCase(SessionStartTestCase):
                 for form in self.forms(mark):
                     self.assertNotIn(form, sent.blob(), f"{mark} left the machine")
         for request in self.mount.requests:
-            self.assertNotIn("content-encoding", request["headers"],
-                             "a compressed body would hide a mark")
-        where = {f"stdout {n}": text.encode("utf-8", "replace")
-                 for n, text in enumerate(outputs or [])}
-        where.update({path: text.encode("utf-8", "replace")
-                      for path, text in self.files_under_sem().items()})
+            self.assertNotIn(
+                "content-encoding", request["headers"], "a compressed body would hide a mark"
+            )
+        where = {
+            f"stdout {n}": text.encode("utf-8", "replace") for n, text in enumerate(outputs or [])
+        }
+        where.update(
+            {path: text.encode("utf-8", "replace") for path, text in self.files_under_sem().items()}
+        )
         for mark in marks:
             if mark not in CONTENT_MARKS:
                 continue
@@ -346,13 +420,18 @@ class ProofTestCase(SessionStartTestCase):
             self.assertFalse(CONTENT_KEYS & set(walk_keys(request["body"])), request["body"])
 
     def assert_one_mcp_session(self) -> None:
-        self.assertEqual(self.methods(), ["initialize", "notifications/initialized",
-                                          "tools/call", "DELETE"],
-                         "waits for session start's lookup (Task 7)")
+        self.assertEqual(
+            self.methods(),
+            ["initialize", "notifications/initialized", "tools/call", "DELETE"],
+            "waits for session start's lookup (Task 7)",
+        )
 
     def files_under_sem(self) -> dict[str, str]:
-        return {str(p): p.read_text(encoding="utf-8", errors="replace")
-                for p in self.sem.rglob("*") if p.is_file()}
+        return {
+            str(p): p.read_text(encoding="utf-8", errors="replace")
+            for p in self.sem.rglob("*")
+            if p.is_file()
+        }
 
     def stores(self) -> list[dict]:
         return [c for c in self.keychain.calls() if c["argv"][:1] in (["-i"], ["store"])]
@@ -371,7 +450,8 @@ class ProofTestCase(SessionStartTestCase):
             "    _argv = list(sys.argv[1:] if argv is None else argv)\n"
             "    _in = _s.stdin.read() if _argv[:1] == ['resolve-repo'] else None\n"
             f"    open({str(log)!r}, 'a').write(_j.dumps({{'argv': _argv, 'stdin': _in}}) + '\\n')\n"
-            "    use_utf8_streams()\n")
+            "    use_utf8_streams()\n"
+        )
         self.plugin_root = self.plugin_with({probe: recorder})
         return log, self.plugin_root
 

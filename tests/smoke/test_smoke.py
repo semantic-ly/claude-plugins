@@ -39,7 +39,8 @@ SECRET = "slt_0123456789abcdef0123456789abcdef"
 UNBOUND = (
     "Semantic.ly isn't bound to this project; run `/semanticly:init`. A repository you chose in "
     "Cowork or on Claude.ai does not apply to the plugin's hooks and commands here, and "
-    "`semanticly init` in your own terminal writes the .semanticly file that does.")
+    "`semanticly init` in your own terminal writes the .semanticly file that does."
+)
 
 
 def find_bash() -> str | None:
@@ -83,8 +84,14 @@ class Listener:
                 length = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(length) if length else b""
                 outer.requests.append(f"{self.command} {self.path}")
-                outer.records.append({"method": self.command, "target": self.path,
-                                      "headers": dict(self.headers.items()), "body": body})
+                outer.records.append(
+                    {
+                        "method": self.command,
+                        "target": self.path,
+                        "headers": dict(self.headers.items()),
+                        "body": body,
+                    }
+                )
                 self.send_response(503)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -127,17 +134,23 @@ class SmokeTestCase(unittest.TestCase):
         self.scratch = Path(self._scratch.name)
         self.project = self.scratch / "project"
         self.project.mkdir()
-        self.env = {**os.environ,
-                    "SEMANTICLY_HOME": (self.scratch / "home").as_posix(),
-                    "CLAUDE_PROJECT_DIR": self.project.as_posix(),
-                    "CLAUDE_PLUGIN_ROOT": PLUGIN.as_posix(),
-                    "PYTHONDONTWRITEBYTECODE": "1"}
+        self.env = {
+            **os.environ,
+            "SEMANTICLY_HOME": (self.scratch / "home").as_posix(),
+            "CLAUDE_PROJECT_DIR": self.project.as_posix(),
+            "CLAUDE_PLUGIN_ROOT": PLUGIN.as_posix(),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
         for name in [n for n in self.env if n.lower().endswith("_proxy")]:
             del self.env[name]
         # A run inside Claude Code would otherwise read no terminal and change what a
         # command does, so neither marker reaches a child.
-        for name in ("SEMANTICLY_TOKEN", "CLAUDE_PLUGIN_OPTION_API_URL", "CLAUDECODE",
-                     "CLAUDE_CODE_CHILD_SESSION"):
+        for name in (
+            "SEMANTICLY_TOKEN",
+            "CLAUDE_PLUGIN_OPTION_API_URL",
+            "CLAUDECODE",
+            "CLAUDE_CODE_CHILD_SESSION",
+        ):
             self.env.pop(name, None)
         self.env["SEMANTICLY_API_URL"] = self.listener.url
         # `*` also stops the macOS system-proxy lookup.
@@ -150,28 +163,49 @@ class SmokeTestCase(unittest.TestCase):
         origin = urlsplit(env.get("SEMANTICLY_API_URL", ""))
         problems = []
         if origin.scheme != "http" or origin.hostname not in ("127.0.0.1", "localhost", "::1"):
-            problems.append(f"SEMANTICLY_API_URL is {env.get('SEMANTICLY_API_URL')!r}, "
-                            "not a loopback origin")
-        problems += [f"{name} is set" for name in env
-                     if name.lower().endswith("_proxy") and name.lower() != "no_proxy"]
-        problems += [f"{name} is {env.get(name)!r}, not '*'" for name in ("no_proxy", "NO_PROXY")
-                     if env.get(name) != "*"]
+            problems.append(
+                f"SEMANTICLY_API_URL is {env.get('SEMANTICLY_API_URL')!r}, not a loopback origin"
+            )
+        problems += [
+            f"{name} is set"
+            for name in env
+            if name.lower().endswith("_proxy") and name.lower() != "no_proxy"
+        ]
+        problems += [
+            f"{name} is {env.get(name)!r}, not '*'"
+            for name in ("no_proxy", "NO_PROXY")
+            if env.get(name) != "*"
+        ]
         if env.get("CLAUDE_PLUGIN_OPTION_API_URL"):
             problems.append("CLAUDE_PLUGIN_OPTION_API_URL is set")
         if problems:
             self.fail("the smoke suite could reach beyond loopback: " + "; ".join(problems))
 
-    def run_command(self, argv: list[str], stdin: str = "", *,
-                    binary: bool = False) -> subprocess.CompletedProcess:
+    def run_command(
+        self, argv: list[str], stdin: str = "", *, binary: bool = False
+    ) -> subprocess.CompletedProcess:
         """Every smoke subprocess starts here, after `check_isolation`."""
 
         self.check_isolation()
         if binary:
-            return subprocess.run(argv, input=stdin.encode("utf-8"), capture_output=True,
-                                  timeout=120, env=self.env, cwd=str(self.project))
-        return subprocess.run(argv, input=stdin, capture_output=True, text=True,
-                              encoding="utf-8", timeout=120, env=self.env,
-                              cwd=str(self.project))
+            return subprocess.run(
+                argv,
+                input=stdin.encode("utf-8"),
+                capture_output=True,
+                timeout=120,
+                env=self.env,
+                cwd=str(self.project),
+            )
+        return subprocess.run(
+            argv,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+            env=self.env,
+            cwd=str(self.project),
+        )
 
 
 class Origin(SmokeTestCase):
@@ -186,9 +220,11 @@ class Origin(SmokeTestCase):
         Windows upper-cases environment names, so its child sees one `NO_PROXY`.
         """
 
-        probe = ("import json, os; print(json.dumps({k: v for k, v in os.environ.items() "
-                 "if k in ('SEMANTICLY_API_URL', 'CLAUDE_PLUGIN_OPTION_API_URL', "
-                 "'SEMANTICLY_TOKEN') or k.lower().endswith('_proxy')}))")
+        probe = (
+            "import json, os; print(json.dumps({k: v for k, v in os.environ.items() "
+            "if k in ('SEMANTICLY_API_URL', 'CLAUDE_PLUGIN_OPTION_API_URL', "
+            "'SEMANTICLY_TOKEN') or k.lower().endswith('_proxy')}))"
+        )
         done = self.run_command([sys.executable, "-c", probe])
         received = json.loads(done.stdout)
         no_proxy = {"NO_PROXY": "*"} if WINDOWS else {"no_proxy": "*", "NO_PROXY": "*"}
@@ -243,24 +279,32 @@ class Cli(SmokeTestCase):
     def test_a_non_ascii_fact_survives_the_cli_s_streams(self):
         """Drives `use_utf8_streams` through `remember`'s stdin and its refusal on stderr."""
 
-        done = self.run_command([sys.executable, str(CLI_PATH), "remember", "--repo",
-                                 "acme/suppørt—x"], stdin="Die Frist beträgt 30 Tage — 見本\n")
+        done = self.run_command(
+            [sys.executable, str(CLI_PATH), "remember", "--repo", "acme/suppørt—x"],
+            stdin="Die Frist beträgt 30 Tage — 見本\n",
+        )
         self.assertEqual(done.returncode, 2, done.stderr)
         self.assertIn("acme/suppørt—x", done.stderr)
 
 
 @unittest.skipIf(BASH is None, "the hooks are bash scripts")
 class Hooks(SmokeTestCase):
-    PAYLOAD = json.dumps({"session_id": "smoke-1", "prompt": "what do we know? — 見本",
-                          "transcript_path": "/nonexistent/smoke-1.jsonl"})
+    PAYLOAD = json.dumps(
+        {
+            "session_id": "smoke-1",
+            "prompt": "what do we know? — 見本",
+            "transcript_path": "/nonexistent/smoke-1.jsonl",
+        }
+    )
 
     def run_hook(self, name: str) -> subprocess.CompletedProcess:
         return self.run_command([BASH, (PLUGIN / "hooks" / name).as_posix()], self.PAYLOAD)
 
     def test_the_finder_names_a_python_that_runs(self):
         script = '. "$0"; [ -n "$py" ] && "$py" -c "print(1)"'
-        done = self.run_command([BASH, "-c", script,
-                                 (PLUGIN / "hooks" / "find-python.sh").as_posix()])
+        done = self.run_command(
+            [BASH, "-c", script, (PLUGIN / "hooks" / "find-python.sh").as_posix()]
+        )
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "1"), done.stderr)
 
     def test_no_hook_opens_a_connection_on_a_signed_out_machine(self):
@@ -291,27 +335,34 @@ class Hooks(SmokeTestCase):
             with self.subTest(script=script):
                 done = self.run_command(
                     [sys.executable, str(PLUGIN / "hooks" / script), *argv],
-                    self.PAYLOAD, binary=True)
+                    self.PAYLOAD,
+                    binary=True,
+                )
                 self.assertNotIn(b"\r", done.stdout + done.stderr)
 
-        done = self.run_command([sys.executable, str(CLI_PATH), "recall", "refunds"],
-                                binary=True)
+        done = self.run_command([sys.executable, str(CLI_PATH), "recall", "refunds"], binary=True)
         self.assertNotIn(b"\r", done.stdout + done.stderr)
 
     def test_session_start_reminds_an_unbound_project_to_bind(self):
         done = self.run_hook("session-start.sh")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(json.loads(done.stdout), {
-            "systemMessage": UNBOUND,
-            "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
-                "additionalContext": (
-                    "This project has no Semantic.ly repository the plugin can use. No "
-                    ".semanticly file names one, and the plugin could not learn whether an "
-                    "organization default applies. A repository the person chose in Cowork or "
-                    "on Claude.ai does not apply to the plugin's hooks and commands here. Once "
-                    "`semanticly login` works in their own terminal, outside Claude Code, the "
-                    "person can write a .semanticly file there by running `semanticly init`.")}})
+        self.assertEqual(
+            json.loads(done.stdout),
+            {
+                "systemMessage": UNBOUND,
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": (
+                        "This project has no Semantic.ly repository the plugin can use. No "
+                        ".semanticly file names one, and the plugin could not learn whether an "
+                        "organization default applies. A repository the person chose in Cowork or "
+                        "on Claude.ai does not apply to the plugin's hooks and commands here. Once "
+                        "`semanticly login` works in their own terminal, outside Claude Code, the "
+                        "person can write a .semanticly file there by running `semanticly init`."
+                    ),
+                },
+            },
+        )
 
     def test_a_bound_project_reaches_the_cli_and_stops_at_the_missing_token(self):
         """The hook reads `.semanticly`, runs the CLI, and logs its refusal in one line."""

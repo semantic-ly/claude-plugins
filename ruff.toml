@@ -1,0 +1,8 @@
+# Ruff settings. The pinned version is in scripts/lint-requirements.txt.
+target-version = "py39"
+line-length = 100
+# The CLI has no .py extension.
+extend-include = ["plugins/semanticly/scripts/semanticly"]
+# Ruff formats Python blocks inside Markdown. The shipped skill and commands,
+# and the pinned contract plan, are prose and must not change.
+extend-exclude = ["*.md"]

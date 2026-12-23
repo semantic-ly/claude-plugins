@@ -27,14 +27,23 @@ CLI_PATH = REPO_ROOT / "plugins" / "semanticly" / "scripts" / "semanticly"
 MCP_CONFIG = REPO_ROOT / "plugins" / "semanticly" / ".mcp.json"
 
 # §5.48 and §5.49, the two client-owned lines `login` prints after the statements at `write`.
-MEMORY_LINE = ("- The project and feedback entries in Claude Code's own memory directory are "
-               "uploaded to {org}/{slug} too, from every project in which a session runs.")
-CAPTURE_LINE = ('- Set "capture": false in ~/.semanticly/config.json to stop these uploads. '
-                "Recall keeps running.")
+MEMORY_LINE = (
+    "- The project and feedback entries in Claude Code's own memory directory are "
+    "uploaded to {org}/{slug} too, from every project in which a session runs."
+)
+CAPTURE_LINE = (
+    '- Set "capture": false in ~/.semanticly/config.json to stop these uploads. '
+    "Recall keeps running."
+)
 
 # The README renders the block once, for `dana` on `acme/support` under `org_default`.
-FIELDS = {"username": "dana", "org": "acme", "slug": "support",
-          "basis phrase": contract.CLIENT_PHRASES["org_default"], "branch": "agents/dana"}
+FIELDS = {
+    "username": "dana",
+    "org": "acme",
+    "slug": "support",
+    "basis phrase": contract.CLIENT_PHRASES["org_default"],
+    "branch": "agents/dana",
+}
 
 CAPTURE_JSON = '{\n  "capture": false\n}'
 
@@ -42,14 +51,17 @@ CAPTURE_JSON = '{\n  "capture": false\n}'
 README_REMINDER_SENTENCE = (
     " A repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and "
     "commands here, and `semanticly init` in your own terminal writes the .semanticly file that "
-    "does.")
+    "does."
+)
 README_REMINDER_BEFORE = (
-    "   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`.`` |")
+    "   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`.`` |"
+)
 README_REMINDER_AFTER = (
     "   | Neither | ``Semantic.ly isn't bound to this project; run `/semanticly:init`. A "
     "repository you chose in Cowork or on Claude.ai does not apply to the plugin's hooks and "
     "commands here, and `semanticly init` in your own terminal writes the .semanticly file that "
-    "does.`` |")
+    "does.`` |"
+)
 
 
 # Task 22.4's 22-readme-change-row-after with the fix round's P3, and no menu path (R-05).
@@ -57,14 +69,14 @@ README_PICKER_ROW = (
     "| Another repository for every conversation, from a task or a chat | Run `/semanticly:init`. "
     "Where Claude shows a picker, pick the repository there. It is stored for the connection, as "
     "a choice made in the console is, and Claude uses it once it checks the list again. If no "
-    "picker shows, select \"Refresh tools list\" in the Semantic.ly connector's menu, then run "
-    "`/semanticly:init` again. If none shows after that, use the row above. |")
+    'picker shows, select "Refresh tools list" in the Semantic.ly connector\'s menu, then run '
+    "`/semanticly:init` again. If none shows after that, use the row above. |"
+)
 
 
 def load_cli():
     loader = SourceFileLoader("semanticly_readme_cli", str(CLI_PATH))
-    module = importlib.util.module_from_spec(
-        importlib.util.spec_from_loader(loader.name, loader))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
     loader.exec_module(module)
     return module
 
@@ -92,7 +104,7 @@ def section(text: str, heading: str) -> str:
     level = len(heading) - len(heading.lstrip("#"))
     start = text.index(heading + "\n") + len(heading) + 1
     stop = re.compile(r"^#{1,%d} " % level, re.MULTILINE).search(text, start)
-    return text[start:stop.start() if stop else len(text)]
+    return text[start : stop.start() if stop else len(text)]
 
 
 def numbered_steps(body: str) -> list[tuple[str, str]]:
@@ -102,7 +114,7 @@ def numbered_steps(body: str) -> list[tuple[str, str]]:
     for line in body.splitlines():
         match = re.match(r"^(\d+)\. ", line)
         if match:
-            current = [match.group(1), [line[match.end():]]]
+            current = [match.group(1), [line[match.end() :]]]
             steps.append(current)
         elif current is not None and (not line or line.startswith(" ")):
             current[1].append(line)
@@ -123,8 +135,11 @@ class ReadmeStatementsTest(unittest.TestCase):
 
     def test_login_block_holds_the_statements_in_order(self):
         expected = [line.format(**FIELDS) for line in contract.STATEMENTS_WRITE]
-        expected += [MEMORY_LINE.format(**FIELDS), CAPTURE_LINE,
-                     contract.BRANCH_LINES["bound"].format(**FIELDS)]
+        expected += [
+            MEMORY_LINE.format(**FIELDS),
+            CAPTURE_LINE,
+            contract.BRANCH_LINES["bound"].format(**FIELDS),
+        ]
         self.assertIn(expected, fenced_blocks(self.text))
 
     def test_privacy_section_comes_first(self):
@@ -148,8 +163,11 @@ class ReadmeStatementsTest(unittest.TestCase):
 
     def test_reader_omission_is_stated(self):
         body = " ".join(self.text.split())
-        self.assertIn('the line that starts "Every session", the line about memory entries '
-                      'and the line about `"capture"` are left out', body)
+        self.assertIn(
+            'the line that starts "Every session", the line about memory entries '
+            'and the line about `"capture"` are left out',
+            body,
+        )
 
 
 class ReadmeCaptureKeyTest(unittest.TestCase):
@@ -166,7 +184,6 @@ class ReadmeCaptureKeyTest(unittest.TestCase):
         self.assertEqual(self.cli.capture_from({"capture": False})[0], False)
         self.assertEqual(self.cli.capture_from({})[0], True)
         self.assertEqual(self.cli.prompt_recall_from({"prompt_recall": False})[0], False)
-
 
 
 class ReadmeCoworkTest(unittest.TestCase):
@@ -189,15 +206,21 @@ class ReadmeCoworkTest(unittest.TestCase):
         self.assertIn("Add marketplace", add)
         self.assertIn("`semantic-ly/claude-plugins`", add)
         self.assertIn("Install the `semanticly` plugin", install)
-        for phrase in ("Customize > Plugins > Semanticly > Connectors", "sign in",
-                       "start a new task"):
+        for phrase in (
+            "Customize > Plugins > Semanticly > Connectors",
+            "sign in",
+            "start a new task",
+        ):
             self.assertIn(phrase, connect)
         said = flat(body)
         self.assertIn("name it as `org/name` in that project's instructions", said)
         self.assertIn("A repository you name in a task applies to that task", said)
-        self.assertIn("On Windows the plugin's hooks may still find one, tell Claude to use it "
-                      'for its calls, and send to it, as "What the plugin sends to Semantic.ly" '
-                      "says.", said)
+        self.assertIn(
+            "On Windows the plugin's hooks may still find one, tell Claude to use it "
+            'for its calls, and send to it, as "What the plugin sends to Semantic.ly" '
+            "says.",
+            said,
+        )
         self.assertIn("In Cowork they call the Semantic.ly tools instead", said)
         self.assertNotIn("the one Semantic.ly picks", said)
 
@@ -208,8 +231,11 @@ class ReadmeCoworkTest(unittest.TestCase):
         self.assertIn("Adding it for a whole organization is refused", said)
         self.assertIn("Only private and internal repositories can be used for marketplaces", said)
         readme = flat(self.text)
-        for banned in ('Use the "Claude.ai and Claude Desktop" steps above',
-                       "Organization settings > Plugins", "Installed by default"):
+        for banned in (
+            'Use the "Claude.ai and Claude Desktop" steps above',
+            "Organization settings > Plugins",
+            "Installed by default",
+        ):
             self.assertNotIn(banned, readme)
 
     def test_the_readme_says_where_the_connector_sends(self):
@@ -219,8 +245,7 @@ class ReadmeCoworkTest(unittest.TestCase):
         said = flat(section(self.text, "## What the plugin sends to Semantic.ly"))
         self.assertIn(sentence, said)
         servers = json.loads(MCP_CONFIG.read_text(encoding="utf-8"))["mcpServers"]
-        self.assertEqual(re.search(r"`([^`]+)`", sentence).group(1),
-                         servers["semanticly"]["url"])
+        self.assertEqual(re.search(r"`([^`]+)`", sentence).group(1), servers["semanticly"]["url"])
         number, step = numbered_steps(section(self.text, "## Claude Code"))[0]
         self.assertEqual(number, "1")
         self.assertIn("The plugin's connector stays on `https://api.semantic.ly/mcp`", flat(step))
@@ -273,15 +298,24 @@ class ReadmeCoworkTest(unittest.TestCase):
         """R-05. The skill zip and the custom connector are retired (D80 as overridden, D84)."""
 
         readme = flat(self.text)
-        for banned in ("semanticly-skill.zip", "Add custom connector", "Customize > Connectors",
-                       "Customize > Skills", "Upload a skill", "scripts/package.sh",
-                       "tests/package"):
+        for banned in (
+            "semanticly-skill.zip",
+            "Add custom connector",
+            "Customize > Connectors",
+            "Customize > Skills",
+            "Upload a skill",
+            "scripts/package.sh",
+            "tests/package",
+        ):
             with self.subTest(banned=banned):
                 self.assertNotIn(banned, readme)
-        self.assertIn('as steps 1 to 3 of "Cowork" below say',
-                      flat(section(self.text, "## Claude.ai and Claude Desktop")))
-        self.assertIn("publishes `semanticly` and `SHA256SUMS`",
-                      flat(section(self.text, "## Development")))
+        self.assertIn(
+            'as steps 1 to 3 of "Cowork" below say',
+            flat(section(self.text, "## Claude.ai and Claude Desktop")),
+        )
+        self.assertIn(
+            "publishes `semanticly` and `SHA256SUMS`", flat(section(self.text, "## Development"))
+        )
 
     def test_the_readme_says_windows_cowork_hooks_may_follow_the_claude_code_order(self):
         """R-07. The hooks' Cowork test is a macOS path, so Windows may not match it (D87)."""
@@ -332,10 +366,14 @@ class ReadmeModelInvokedCommandsTest(unittest.TestCase):
         with self.subTest("P1a"):
             sends = section(self.text, "## What the plugin sends to Semantic.ly")
             top = flat(sends.split("\n### ")[0])
-            self.assertIn("Claude's own tool calls go through a Semantic.ly connector, which has "
-                          "its own sign-in.", top)
-            self.assertIn(f"{recall}, which sends through the CLI and needs `semanticly login`.",
-                          top)
+            self.assertIn(
+                "Claude's own tool calls go through a Semantic.ly connector, which has "
+                "its own sign-in.",
+                top,
+            )
+            self.assertIn(
+                f"{recall}, which sends through the CLI and needs `semanticly login`.", top
+            )
 
         # P1b. Appended to the "What is sent" cell of the row for Claude's own calls.
         with self.subTest("P1b"):
@@ -344,12 +382,17 @@ class ReadmeModelInvokedCommandsTest(unittest.TestCase):
             cell = row.split(" | ")[1]
             self.assertIn(
                 f"{recall}, which sends its search text or fact through the CLI, as "
-                '"Commands" below says, and needs `semanticly login`.', cell)
+                '"Commands" below says, and needs `semanticly login`.',
+                cell,
+            )
             # ac-readme-own-run extends the cell with the one condition under which Claude runs it.
             self.assertTrue(
-                cell.endswith("It runs `/semanticly:remember` by itself only where the session "
-                              "shows it the Semantic.ly `remember` tool."),
-                row)
+                cell.endswith(
+                    "It runs `/semanticly:remember` by itself only where the session "
+                    "shows it the Semantic.ly `remember` tool."
+                ),
+                row,
+            )
 
         # P2. The heading, its lead and the `/semanticly:recall` row.
         with self.subTest("P2"):
@@ -358,40 +401,57 @@ class ReadmeModelInvokedCommandsTest(unittest.TestCase):
             lead = flat(section(self.text, "#### Commands").split("\n| ")[0])
             said = "later in this section, says."
             self.assertIn(said, lead)
-            self.assertIn("Claude can also run one of these commands itself, without your asking, "
-                          "and it then sends what the command sends when you run it.",
-                          lead[lead.index(said):])
-            self.assertIn("| `/semanticly:recall` | The text given to the command, by you or by "
-                          "Claude when it runs the command itself, as a search query.", readme)
+            self.assertIn(
+                "Claude can also run one of these commands itself, without your asking, "
+                "and it then sends what the command sends when you run it.",
+                lead[lead.index(said) :],
+            )
+            self.assertIn(
+                "| `/semanticly:recall` | The text given to the command, by you or by "
+                "Claude when it runs the command itself, as a search query.",
+                readme,
+            )
             self.assertNotIn("The text you gave the command, as a search query.", readme)
 
         # P3, P4. Each "itself through the connector" names the command too.
         for old, new, count in (
-            ("does not stop a search Claude makes itself through the connector",
-             " or with `/semanticly:recall`", 3),
-            ("a `remember` or an `ingest` call that Claude makes itself through the connector",
-             " or with `/semanticly:remember`", 1),
-            ("a write Claude makes itself through the connector",
-             " or with `/semanticly:remember`", 1),
+            (
+                "does not stop a search Claude makes itself through the connector",
+                " or with `/semanticly:recall`",
+                3,
+            ),
+            (
+                "a `remember` or an `ingest` call that Claude makes itself through the connector",
+                " or with `/semanticly:remember`",
+                1,
+            ),
+            (
+                "a write Claude makes itself through the connector",
+                " or with `/semanticly:remember`",
+                1,
+            ),
         ):
             with self.subTest(phrase=old[:40]):
                 self.assertEqual(readme.count(old + new), count)
-                self.assertIsNone(re.search(re.escape(old) + "(?!" + re.escape(new) + ")",
-                                            readme))
+                self.assertIsNone(re.search(re.escape(old) + "(?!" + re.escape(new) + ")", readme))
 
         # P6. "In Claude Code" of "Which repository Claude uses".
         with self.subTest("P6"):
-            which = flat(section(section(self.text, "## Which repository Claude uses"),
-                                 "### In Claude Code"))
+            which = flat(
+                section(section(self.text, "## Which repository Claude uses"), "### In Claude Code")
+            )
             self.assertIn("Claude's own tool calls go through the connector.", which)
             self.assertNotIn("The calls Claude makes itself go through the connector.", readme)
 
         # P7.
         with self.subTest("P7"):
-            self.assertIn("A `/semanticly:` command, run by you or by Claude, in Cowork or a "
-                          "Claude.ai chat", readme)
-            self.assertNotIn("A `/semanticly:` command you run in Cowork or a Claude.ai chat",
-                             readme)
+            self.assertIn(
+                "A `/semanticly:` command, run by you or by Claude, in Cowork or a Claude.ai chat",
+                readme,
+            )
+            self.assertNotIn(
+                "A `/semanticly:` command you run in Cowork or a Claude.ai chat", readme
+            )
 
 
 def bullet(text: str, start: str) -> str:
@@ -422,8 +482,9 @@ class ReadmeTask15Test(unittest.TestCase):
         """R-09. Task 15.2, the wording nit of Task 20's fix round."""
 
         said = flat(section(self.text, "## Claude.ai and Claude Desktop"))
-        self.assertIn("Where step 3 says to start a new task, start a new conversation instead.",
-                      said)
+        self.assertIn(
+            "Where step 3 says to start a new task, start a new conversation instead.", said
+        )
         self.assertNotIn("In a chat, start a new conversation where step 3 says", said)
 
     def test_the_readme_says_which_connector_claude_code_keeps(self):
@@ -434,14 +495,19 @@ class ReadmeTask15Test(unittest.TestCase):
 
         sends = section(self.text, "## What the plugin sends to Semantic.ly")
         top = flat(sends.split("\n### ")[0])
-        for phrase in ("Claude's own tool calls go through a Semantic.ly connector, which has its "
-                       "own sign-in.", "In the terminal that is the plugin's connector.",
-                       "When you also connected Semantic.ly in Claude.ai, Claude Code uses that "
-                       "connector instead in VS Code, in `claude -p` and in the Agent SDK"):
+        for phrase in (
+            "Claude's own tool calls go through a Semantic.ly connector, which has its "
+            "own sign-in.",
+            "In the terminal that is the plugin's connector.",
+            "When you also connected Semantic.ly in Claude.ai, Claude Code uses that "
+            "connector instead in VS Code, in `claude -p` and in the Agent SDK",
+        ):
             with self.subTest(top=phrase[:40]):
                 self.assertIn(phrase, top)
-        for banned in ("go through the plugin's connector, which has its own sign-in",
-                       "VS Code, `claude -p` and the Agent SDK use that connector instead"):
+        for banned in (
+            "go through the plugin's connector, which has its own sign-in",
+            "VS Code, `claude -p` and the Agent SDK use that connector instead",
+        ):
             with self.subTest(banned=banned[:40]):
                 self.assertNotIn(banned, self.readme)
 
@@ -451,50 +517,67 @@ class ReadmeTask15Test(unittest.TestCase):
         with self.subTest("top link"):
             self.assertIn('as "When you also use Semantic.ly in Claude.ai" says', top)
         synced = flat(section(self.text, heading))
-        for phrase in ("`semanticly@synced`", "restart Claude Code",
-                       "Keep one copy of the plugin on",
-                       "In the terminal, Claude Code keeps the plugin's connector.",
-                       "In VS Code, in `claude -p` and in the Claude Agent SDK, it keeps "
-                       "`claude.ai semanticly`."):
+        for phrase in (
+            "`semanticly@synced`",
+            "restart Claude Code",
+            "Keep one copy of the plugin on",
+            "In the terminal, Claude Code keeps the plugin's connector.",
+            "In VS Code, in `claude -p` and in the Claude Agent SDK, it keeps "
+            "`claude.ai semanticly`.",
+        ):
             with self.subTest(synced=phrase[:40]):
                 self.assertIn(phrase, synced)
 
-        which = flat(section(section(self.text, "## Which repository Claude uses"),
-                             "### In Claude Code"))
-        for phrase in ("take their repository from two separate settings",
-                       "give it a `.semanticly` file that names the repository",
-                       "From your next prompt the hooks and the commands use that repository, "
-                       "and from the next session start Claude passes it as `repo` on its own "
-                       "calls",
-                       "`semanticly login` and `semanticly init` set up your branch for the "
-                       "plugin's connector",
-                       "Claude's calls through that connector are refused until it has a branch "
-                       "there"):
+        which = flat(
+            section(section(self.text, "## Which repository Claude uses"), "### In Claude Code")
+        )
+        for phrase in (
+            "take their repository from two separate settings",
+            "give it a `.semanticly` file that names the repository",
+            "From your next prompt the hooks and the commands use that repository, "
+            "and from the next session start Claude passes it as `repo` on its own "
+            "calls",
+            "`semanticly login` and `semanticly init` set up your branch for the "
+            "plugin's connector",
+            "Claude's calls through that connector are refused until it has a branch there",
+        ):
             with self.subTest(which=phrase[:40]):
                 self.assertIn(phrase, which)
-        for banned in ("set the connection's repository to the one `whoami` shows",
-                       "all use that repository", "Claude names it on its own calls"):
+        for banned in (
+            "set the connection's repository to the one `whoami` shows",
+            "all use that repository",
+            "Claude names it on its own calls",
+        ):
             with self.subTest(banned=banned[:40]):
                 self.assertNotIn(banned, self.readme)
 
         with self.subTest("step 6"):
             steps = dict(numbered_steps(section(self.text, "## Claude Code")))
-            self.assertIn('read "When you also use Semantic.ly in Claude.ai" below',
-                          flat(steps["6"]))
+            self.assertIn(
+                'read "When you also use Semantic.ly in Claude.ai" below', flat(steps["6"])
+            )
 
         with self.subTest("row"):
             when = "| Whenever Claude decides to, in a Claude Code conversation |"
             row = next(line for line in self.text.splitlines() if line.startswith(when))
-            self.assertTrue(row.split(" | ")[1].startswith(
-                "Claude's own tool calls through a Semantic.ly connector, the plugin's or the "
-                "one you connected in Claude.ai."), row)
+            self.assertTrue(
+                row.split(" | ")[1].startswith(
+                    "Claude's own tool calls through a Semantic.ly connector, the plugin's or the "
+                    "one you connected in Claude.ai."
+                ),
+                row,
+            )
 
         for opening, phrase in (
-            ("A `.semanticly` file sends a project's uploads to another repository",
-             "appears in Claude Code as `semanticly@synced`. If that copy is on, turn it off "
-             "too, with `claude plugin disable semanticly@synced`."),
-            ("Turning the plugin off",
-             "turns off its synced copy too, with `claude plugin disable semanticly@synced`."),
+            (
+                "A `.semanticly` file sends a project's uploads to another repository",
+                "appears in Claude Code as `semanticly@synced`. If that copy is on, turn it off "
+                "too, with `claude plugin disable semanticly@synced`.",
+            ),
+            (
+                "Turning the plugin off",
+                "turns off its synced copy too, with `claude plugin disable semanticly@synced`.",
+            ),
         ):
             with self.subTest(stop=opening[:40]):
                 found = [p for p in self.text.split("\n\n") if p.startswith(opening)]
@@ -513,14 +596,18 @@ class ReadmeTask15Test(unittest.TestCase):
 
         steps = dict(numbered_steps(section(self.text, "## Claude Code")))
         step5 = flat(steps["5"])
-        for phrase in ("the message says instead that the hooks send nothing to that repository",
-                       "the hooks send nothing until the next session start, unless a "
-                       "`.semanticly` file is added to the project. A compaction or a resume "
-                       "counts as a session start."):
+        for phrase in (
+            "the message says instead that the hooks send nothing to that repository",
+            "the hooks send nothing until the next session start, unless a "
+            "`.semanticly` file is added to the project. A compaction or a resume "
+            "counts as a session start.",
+        ):
             with self.subTest(step5=phrase[:40]):
                 self.assertIn(phrase, step5)
-        for before in ("says instead that the hooks send nothing from the session",
-                       "the hooks send nothing from the session."):
+        for before in (
+            "says instead that the hooks send nothing from the session",
+            "the hooks send nothing from the session.",
+        ):
             with self.subTest(before=before[:40]):
                 self.assertNotIn(before, step5)
         self.assertNotIn("send nothing from the session unless", self.readme)
@@ -536,14 +623,19 @@ class ReadmeTask15Test(unittest.TestCase):
         The fix round's D1 names both rows the upload leaves out.
         """
 
-        found = [p for p in self.text.split("\n\n")
-                 if p.startswith("A slash command you type goes as your message")]
+        found = [
+            p
+            for p in self.text.split("\n\n")
+            if p.startswith("A slash command you type goes as your message")
+        ]
         self.assertEqual(len(found), 1)
         self.assertNotIn("is a tool call, so it is left out", flat(found[0]))
-        for phrase in ("A `/semanticly:` command that Claude runs itself is left out of the "
-                       "upload, both Claude's call and the command text Claude Code adds.",
-                       "When a reply of Claude's repeats the text Claude gave the command, that "
-                       "text goes with the reply."):
+        for phrase in (
+            "A `/semanticly:` command that Claude runs itself is left out of the "
+            "upload, both Claude's call and the command text Claude Code adds.",
+            "When a reply of Claude's repeats the text Claude gave the command, that "
+            "text goes with the reply.",
+        ):
             with self.subTest(phrase=phrase[:40]):
                 self.assertIn(phrase, flat(found[0]))
 
@@ -565,7 +657,8 @@ README_MIDSESSION_AFTER = (
     "hooks' recall shows you can write to it. That recall is the one at session start or with "
     "each prompt, and `/semanticly:recall` and Claude's own calls do not count. The first "
     "upload holds the whole session, including what you wrote before the file was added, "
-    "unless the session already uploaded there.")
+    "unless the session already uploaded there."
+)
 
 
 class ReadmeReauditTest(unittest.TestCase):
@@ -593,29 +686,42 @@ class ReadmeReauditTest(unittest.TestCase):
     def test_the_readme_says_a_new_file_moves_the_hooks_at_the_next_prompt(self):
         """R-16. D7, privacy 1.4. The hooks move at the next prompt, and Claude's `repo` at the next start."""
 
-        self.assertIn("From your next prompt the hooks and the commands use that repository, and "
-                      "from the next session start Claude passes it as `repo` on its own calls.",
-                      self.readme)
-        self.assertNotIn("From the next session start, the hooks and the commands use that "
-                         "repository", self.readme)
+        self.assertIn(
+            "From your next prompt the hooks and the commands use that repository, and "
+            "from the next session start Claude passes it as `repo` on its own calls.",
+            self.readme,
+        )
+        self.assertNotIn(
+            "From the next session start, the hooks and the commands use that repository",
+            self.readme,
+        )
 
     def test_the_readme_says_a_choose_repository_call_carries_nothing(self):
         """R-17. D8, scope gap 7. The sentence follows the `list_repos` one in the sends section."""
 
-        sends = flat(section(section(self.text, "## What the plugin sends to Semantic.ly"),
-                             "### In Claude.ai, Claude Desktop and Cowork"))
-        self.assertIn("A `list_repos` call carries nothing. A `choose_repository` call carries "
-                      "nothing too.", sends)
-
+        sends = flat(
+            section(
+                section(self.text, "## What the plugin sends to Semantic.ly"),
+                "### In Claude.ai, Claude Desktop and Cowork",
+            )
+        )
+        self.assertIn(
+            "A `list_repos` call carries nothing. A `choose_repository` call carries nothing too.",
+            sends,
+        )
 
     def test_the_readme_says_each_upload_runs_from_the_last_one_to_the_same_repository(self):
         """R-18. Fix round 2's D10. A file added mid-session uploads the whole session to its repository."""
 
-        rows = [line for line in self.text.splitlines()
-                if line.startswith("| Before compaction and at session end |")]
+        rows = [
+            line
+            for line in self.text.splitlines()
+            if line.startswith("| Before compaction and at session end |")
+        ]
         self.assertEqual(len(rows), 1)
-        self.assertIn("| The session transcript since its last upload to the same repository, ",
-                      rows[0])
+        self.assertIn(
+            "| The session transcript since its last upload to the same repository, ", rows[0]
+        )
         self.assertNotIn("since the last upload,", rows[0])
 
 
@@ -628,22 +734,30 @@ class ReadmeTask22Test(unittest.TestCase):
     def test_the_readme_names_choose_repository_and_the_picker_row(self):
         """R-13. The sends paragraph names the call, and the change table gains the picker row."""
 
-        sends = section(section(self.text, "## What the plugin sends to Semantic.ly"),
-                        "### In Claude.ai, Claude Desktop and Cowork")
+        sends = section(
+            section(self.text, "## What the plugin sends to Semantic.ly"),
+            "### In Claude.ai, Claude Desktop and Cowork",
+        )
         said = flat(sends)
-        for phrase in ("`/semanticly:init` calls `choose_repository` in place of `list_repos`",
-                       "That call carries nothing and shows you the picker"):
+        for phrase in (
+            "`/semanticly:init` calls `choose_repository` in place of `list_repos`",
+            "That call carries nothing and shows you the picker",
+        ):
             with self.subTest(phrase=phrase[:40]):
                 self.assertIn(phrase, said)
 
-        which = section(section(self.text, "## Which repository Claude uses"),
-                        "### In Claude.ai, Claude Desktop and Cowork")
+        which = section(
+            section(self.text, "## Which repository Claude uses"),
+            "### In Claude.ai, Claude Desktop and Cowork",
+        )
         opening = "| Another repository for every conversation, from a task or a chat |"
         rows = [line for line in which.splitlines() if line.startswith(opening)]
         self.assertEqual(rows, [README_PICKER_ROW])
         said = flat(rows[0])
-        retry = ("select \"Refresh tools list\" in the Semantic.ly connector's menu, then run "
-                 "`/semanticly:init` again. If none shows after that, use the row above.")
+        retry = (
+            'select "Refresh tools list" in the Semantic.ly connector\'s menu, then run '
+            "`/semanticly:init` again. If none shows after that, use the row above."
+        )
         self.assertIn(retry, said)
         self.assertNotIn("Customize >", said)
 
@@ -665,7 +779,6 @@ class ReadmePrivacyLinkTest(unittest.TestCase):
         self.assertIn(PRIVACY_URL, targets)
 
 
-
 class ReadmeSignInRulingsTest(unittest.TestCase):
     """The owner's rulings of 2026-12-05. Bare `init` picks a repository, and Cowork hooks need a sign-in."""
 
@@ -675,8 +788,11 @@ class ReadmeSignInRulingsTest(unittest.TestCase):
     def test_the_claude_code_init_step_shows_a_bare_init(self):
         """R-20. Ruling A. `cmd_init` in a terminal lists the writable repositories to pick from."""
 
-        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
-                 if number == "4"]
+        steps = [
+            step
+            for number, step in numbered_steps(section(self.text, "## Claude Code"))
+            if number == "4"
+        ]
         self.assertTrue(steps, "the Claude Code section has no step 4")
         lines = [line for block in fenced_blocks(steps[0]) for line in block]
         self.assertIn("semanticly init", lines)
@@ -700,16 +816,22 @@ class ReadmeInitWritesOnceSettledTest(unittest.TestCase):
 
     def setUp(self):
         self.text = README.read_text(encoding="utf-8")
-        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
-                 if number == "4"]
+        steps = [
+            step
+            for number, step in numbered_steps(section(self.text, "## Claude Code"))
+            if number == "4"
+        ]
         self.assertTrue(steps, "the Claude Code section has no step 4")
         self.step = flat(steps[0])
 
     def test_the_init_step_no_longer_says_init_writes_the_file_before_the_branch(self):
         """`init_interactive` asks for the branch before it writes `.semanticly`."""
 
-        self.assertNotIn("Either way, `init` writes a `.semanticly` file naming the repository "
-                         "and asks you to pick a branch.", self.step)
+        self.assertNotIn(
+            "Either way, `init` writes a `.semanticly` file naming the repository "
+            "and asks you to pick a branch.",
+            self.step,
+        )
 
     def test_the_init_step_says_no_file_is_written_when_no_valid_choice_is_typed(self):
         """`init_interactive` returns before writing when the branch choice is invalid."""
@@ -728,7 +850,6 @@ class ReadmeInitWritesOnceSettledTest(unittest.TestCase):
         lines = [line.strip() for line in windows.splitlines()]
         spans = re.findall(r"`([^`]+)`", flat(windows))
         self.assertIn("python semanticly init", lines + spans)
-
 
 
 # Task 15.188's 15-readme-mint-row. Question S8's expiry sentence is not in it
@@ -750,14 +871,19 @@ README_MINT_ROW_CLAIMS = (
 # removed that request from the code, so the README no longer says it.
 README_MINT_ROW_REMOVED = (
     "Before it goes, the list request, to check that the repository is not the default that "
-    "applies to you.")
+    "applies to you."
+)
 README_MINT_ROW_OPENING = (
-    "| Before an upload from a project whose `.semanticly` file names the repository,")
+    "| Before an upload from a project whose `.semanticly` file names the repository,"
+)
 README_NO_BRANCH_SENTENCE = (
     "A token requested this way may have no branch at first, and Semantic.ly then refuses its "
     "uploads and facts for want of a branch until you run `semanticly init` in that project or "
-    "bind a branch in the console.")
-README_DEFAULT_ROW_OPENING = "| The same moments, under a default that `semanticly login` showed you |"
+    "bind a branch in the console."
+)
+README_DEFAULT_ROW_OPENING = (
+    "| The same moments, under a default that `semanticly login` showed you |"
+)
 
 
 class ReadmeCaptureMintTest(unittest.TestCase):
@@ -765,7 +891,9 @@ class ReadmeCaptureMintTest(unittest.TestCase):
 
     def setUp(self):
         self.text = README.read_text(encoding="utf-8")
-        self.lines = section(self.text, "#### Requests with no prompt and no transcript").splitlines()
+        self.lines = section(
+            self.text, "#### Requests with no prompt and no transcript"
+        ).splitlines()
 
     def mint_rows(self) -> list[str]:
         return [line for line in self.lines if line.startswith(README_MINT_ROW_OPENING)]
@@ -780,8 +908,9 @@ class ReadmeCaptureMintTest(unittest.TestCase):
         for claim in README_MINT_ROW_CLAIMS:
             with self.subTest(claim=claim[:50]):
                 self.assertIn(claim, rows[0])
-        defaults = [n for n, line in enumerate(self.lines)
-                    if line.startswith(README_DEFAULT_ROW_OPENING)]
+        defaults = [
+            n for n, line in enumerate(self.lines) if line.startswith(README_DEFAULT_ROW_OPENING)
+        ]
         self.assertEqual(len(defaults), 1)
         self.assertEqual(self.lines[defaults[0] + 1], rows[0])
 
@@ -804,19 +933,20 @@ README_CLONE_SENDS_PARAGRAPH = (
     "repository, the project's sessions, its earlier transcripts and the project\n"
     "and feedback entries of Claude Code's memory for it are uploaded there. This\n"
     "holds when the file names your organization's default too, before\n"
-    "`semanticly login` has shown you that default's statements.")
+    "`semanticly login` has shown you that default's statements."
+)
 README_REMEMBER_ROW_CLAIMS = (
     "| `/semanticly:remember` | The fact, as Claude rewrote it, and its topic. In a project with "
     "no `.semanticly` file, the list request goes first, once. When the project's `.semanticly` "
     "file names a repository this computer holds no token for, a request for a token goes "
-    "first, once, as \"Requests with no prompt and no transcript\" says. While your branch is "
+    'first, once, as "Requests with no prompt and no transcript" says. While your branch is '
     "still being created, the same write is sent again for up to about 20 seconds.",
 )
 README_HAND_RUN_ROW_CLAIMS = (
     "With no `--repo` and no `.semanticly` file, the list request goes first for `recall`, "
     "`remember` and `ingest`. When the nearest `.semanticly` file names the repository and this "
     "computer holds no token for it, `remember` and `ingest` first send a request for a token, "
-    "as \"Requests with no prompt and no transcript\" says.",
+    'as "Requests with no prompt and no transcript" says.',
     "`whoami` first asks for your sign-in's own details, and then sends the list request when "
     "no `.semanticly` file applies.",
 )
@@ -824,27 +954,30 @@ README_READER_BULLET = (
     "- Under a `.semanticly` file, a session start can send one request that asks\n"
     "  how far one earlier session was uploaded. It names that session's id and\n"
     "  carries no transcript text. When this computer holds no token for the\n"
-    "  repository, a request for a token goes first, once, as \"Requests with no\n"
-    "  prompt and no transcript\" says. The same request also follows when\n"
+    '  repository, a request for a token goes first, once, as "Requests with no\n'
+    '  prompt and no transcript" says. The same request also follows when\n'
     "  Semantic.ly refuses the token this computer holds for the repository, on\n"
     "  that request or on a recall, as that section's row for a `.semanticly` file\n"
     "  says. The server refuses the request about the earlier session, and\n"
     "  nothing follows. Once a recall has answered that you only read the\n"
-    "  repository, this computer sends no such request there, as \"If you only read\n"
-    "  a repository\" says.")
+    '  repository, this computer sends no such request there, as "If you only read\n'
+    '  a repository" says.'
+)
 # What the README said while the code still sent the list request ahead of a token request.
 OLD_LIST_AND_TOKEN = "the list request and a request for a token"
 README_NO_DEFAULT_SENTENCE = (
     "With no default, a\n"
     "   project with no `.semanticly` file needs this step before anything is\n"
-    "   recalled or uploaded.")
+    "   recalled or uploaded."
+)
 README_CLONE_STEP_PARAGRAPH = (
     "   A project you clone can come with its own `.semanticly` file. Run this\n"
     "   step in that project too, so that its uploads and facts land. The token\n"
     "   that the plugin requests for the file's repository may have no branch,\n"
     "   and Semantic.ly then refuses its uploads and facts until you run `init`\n"
     "   in the project or bind a branch in the console. Pick the repository the\n"
-    "   file names, or name it with `--repo`.")
+    "   file names, or name it with `--repo`."
+)
 
 
 def paragraphs(text: str) -> list[str]:
@@ -859,8 +992,11 @@ class ReadmeClonedProjectTest(unittest.TestCase):
     def setUp(self):
         self.text = README.read_text(encoding="utf-8")
         self.sends = section(self.text, "## What the plugin sends to Semantic.ly")
-        steps = [step for number, step in numbered_steps(section(self.text, "## Claude Code"))
-                 if number == "4"]
+        steps = [
+            step
+            for number, step in numbered_steps(section(self.text, "## Claude Code"))
+            if number == "4"
+        ]
         self.assertTrue(steps, "the Claude Code section has no step 4")
         self.step = steps[0]
 
@@ -935,7 +1071,11 @@ class ReadmePromptRowTest(unittest.TestCase):
     def test_the_readme_says_what_is_removed_from_a_prompt(self):
         """R-56. Leading blocks go, a typed one too, a prompt of blocks sends nothing, the cut is last."""
 
-        rows = [line for line in self.text.splitlines() if line.startswith("| Every prompt you submit |")]
+        rows = [
+            line
+            for line in self.text.splitlines()
+            if line.startswith("| Every prompt you submit |")
+        ]
         self.assertEqual(len(rows), 1)
         row = rows[0]
         for claim in README_PROMPT_ROW_CLAIMS:
@@ -957,24 +1097,40 @@ class ReadmeUploadFailureTest(unittest.TestCase):
         """Nothing tells the person in the session, a later upload or the sweep sends again, and no promise to tell."""
 
         with self.subTest("nothing tells you in the session"):
-            self.assertIn("nothing tells you in the session that a background upload failed. "
-                          "Claude does not mention it.", self.body)
+            self.assertIn(
+                "nothing tells you in the session that a background upload failed. "
+                "Claude does not mention it.",
+                self.body,
+            )
         with self.subTest("a later upload or the sweep sends again"):
-            self.assertIn("The next upload of that session sends again what Semantic.ly does not "
-                          "yet hold. That is the upload at the next compaction, the upload at "
-                          "session end, or the background upload at a later session start in "
-                          "the same project", self.body)
+            self.assertIn(
+                "The next upload of that session sends again what Semantic.ly does not "
+                "yet hold. That is the upload at the next compaction, the upload at "
+                "session end, or the background upload at a later session start in "
+                "the same project",
+                self.body,
+            )
         with self.subTest("the one in-run resend is stated, with missing scope"):
-            self.assertIn("Apart from one resend, a hook does not try again in the run that "
-                          "failed. That resend goes only under a `.semanticly` file, after "
-                          "Semantic.ly refuses the token as expired or for a missing scope",
-                          self.body)
+            self.assertIn(
+                "Apart from one resend, a hook does not try again in the run that "
+                "failed. That resend goes only under a `.semanticly` file, after "
+                "Semantic.ly refuses the token as expired or for a missing scope",
+                self.body,
+            )
             self.assertNotIn("Apart from one resend after an expired token", self.body)
         with self.subTest("the sweep stops only once that resend is refused too"):
-            self.assertIn("that happens only once the one resend under a new token is refused "
-                          "too, or when no new token is requested", self.body)
-        for phrase in ("you are told", "you are notified", "tells you when capture",
-                       "Claude says the upload failed", "Claude tells you"):
+            self.assertIn(
+                "that happens only once the one resend under a new token is refused "
+                "too, or when no new token is requested",
+                self.body,
+            )
+        for phrase in (
+            "you are told",
+            "you are notified",
+            "tells you when capture",
+            "Claude says the upload failed",
+            "Claude tells you",
+        ):
             with self.subTest(never_says=phrase):
                 self.assertNotIn(phrase, self.body)
 

@@ -19,7 +19,8 @@ class EncoderFailureTests(ProofTestCase):
     def broken_encoder(self) -> None:
         self.plugin_root = self.plugin_with({})
         (self.plugin_root / "hooks" / "session_message.py").write_text(
-            "raise SystemExit(1)\n", encoding="utf-8")
+            "raise SystemExit(1)\n", encoding="utf-8"
+        )
 
     def test_a_default_record_is_cleared_and_the_later_hooks_send_nothing(self):
         self.broken_encoder()
@@ -27,14 +28,18 @@ class EncoderFailureTests(ProofTestCase):
         self.announce()
         self.serve(ORG_DEFAULT, ROWS)
         self.mount.script["POST /v1/repos/acme/support/provision"] = fakes.http_answer(
-            200, {"repo": REPO, "branch": "agents/dana"})
+            200, {"repo": REPO, "branch": "agents/dana"}
+        )
         result = self.fire("session-start")
         self.assertEqual(result.stdout, "")
         self.assertTrue(self.tool_names(), "the start run never ran")
         self.assertFalse(self.record_path().exists(), "a record stands after the encoder failed")
         before = self.connections()
-        for hook, event in (("prompt", "UserPromptSubmit"), ("ingest", "PreCompact"),
-                            ("memory", "PreCompact")):
+        for hook, event in (
+            ("prompt", "UserPromptSubmit"),
+            ("ingest", "PreCompact"),
+            ("memory", "PreCompact"),
+        ):
             self.fire(hook, event=event)
         self.assertEqual(self.connections(), before, "a later hook sent")
         self.assert_absent(TRANSCRIPT_MARK)

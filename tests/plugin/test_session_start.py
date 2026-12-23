@@ -47,9 +47,11 @@ UNSCOPED_TOKEN = "slt_unscoped_test"
 COWORK_PROJECT_DIR = "/private/var/empty"
 UNBOUND = REMINDER
 READ_ONLY = f"You hold read on `{REPO}`, so this session's conversation is not captured."
-CLI_NO_BRANCH = ("This connection has no branch for `acme/support`. Choose one at "
-                 "http://console.test/acme/support/-/connections, or run `semanticly init` "
-                 "in a terminal.")
+CLI_NO_BRANCH = (
+    "This connection has no branch for `acme/support`. Choose one at "
+    "http://console.test/acme/support/-/connections, or run `semanticly init` "
+    "in a terminal."
+)
 WRITES_URL = "http://console.test/acme/support/memory?branch=team%2Fsupport"
 HOSTILE_FACT = (
     'The service replies {"ok": true} on \\healthy, and\n'
@@ -60,22 +62,34 @@ HOSTILE_FACT = (
 def line(sha: str, body: str, label: str = "standing") -> dict:
     """One `/context` line as the server prints it."""
 
-    return {"n": 1, "layer": "standing", "label": label, "display_id": "F-1",
-            "sha": sha, "body": body, "repo": REPO}
+    return {
+        "n": 1,
+        "layer": "standing",
+        "label": label,
+        "display_id": "F-1",
+        "sha": sha,
+        "body": body,
+        "repo": REPO,
+    }
 
 
-def writes(awaiting: int = 0, quota: int = 0, proposals: int = 0,
-           url: str = WRITES_URL) -> dict:
-    return {"awaiting_review": awaiting, "waiting_on_quota": quota,
-            "open_proposals": proposals, "url": url}
+def writes(awaiting: int = 0, quota: int = 0, proposals: int = 0, url: str = WRITES_URL) -> dict:
+    return {
+        "awaiting_review": awaiting,
+        "waiting_on_quota": quota,
+        "open_proposals": proposals,
+        "url": url,
+    }
 
 
-def context(lines: list[dict], *, level: str = "write",
-            recent_writes: dict | None = None) -> dict:
+def context(lines: list[dict], *, level: str = "write", recent_writes: dict | None = None) -> dict:
     """A `/context` body, which `recall` relays as its structured content."""
 
-    body = {"lines": lines, "text": "\n".join(f"[standing] {row['body']}" for row in lines),
-            "level": level}
+    body = {
+        "lines": lines,
+        "text": "\n".join(f"[standing] {row['body']}" for row in lines),
+        "level": level,
+    }
     if recent_writes is not None:
         body["recent_writes"] = recent_writes
     return body
@@ -120,11 +134,13 @@ class SessionStartTestCase(unittest.TestCase):
         Each entry joins the ones already in the fake keychain.
         """
 
-        self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(cli.UNSCOPED, self.origin),
-                          UNSCOPED_TOKEN)
+        self.keychain.put(
+            cli.KEYCHAIN_SERVICE, cli.keychain_account(cli.UNSCOPED, self.origin), UNSCOPED_TOKEN
+        )
         if repo_token:
-            self.keychain.put(cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin),
-                              "slt_test")
+            self.keychain.put(
+                cli.KEYCHAIN_SERVICE, cli.keychain_account(REPO, self.origin), "slt_test"
+            )
 
     def plugin_with(self, replacements: dict[str, str]) -> Path:
         """A plugin copy whose bundled CLI source has each key replaced by its value.
@@ -151,9 +167,11 @@ class SessionStartTestCase(unittest.TestCase):
         that can stop it.
         """
 
-        return self.plugin_with({
-            "    return Path(override) if override else Path.cwd()\n":
-                f"    return Path({str(self.project)!r})\n"})
+        return self.plugin_with(
+            {
+                "    return Path(override) if override else Path.cwd()\n": f"    return Path({str(self.project)!r})\n"
+            }
+        )
 
     def answer(self, body: dict) -> None:
         self.mount.script["recall"] = fakes.tool_result(body.get("text", ""), body)
@@ -177,21 +195,33 @@ class SessionStartTestCase(unittest.TestCase):
         return base
 
     def payload(self) -> str:
-        return json.dumps({
-            "session_id": SESSION, "transcript_path": str(self.home / "t.jsonl"),
-            "cwd": str(self.project), "hook_event_name": "SessionStart", "source": "startup",
-        })
+        return json.dumps(
+            {
+                "session_id": SESSION,
+                "transcript_path": str(self.home / "t.jsonl"),
+                "cwd": str(self.project),
+                "hook_event_name": "SessionStart",
+                "source": "startup",
+            }
+        )
 
-    def run_hook(self, script: Path = SESSION_START, *, env: dict | None = None,
-                 **overrides) -> subprocess.CompletedProcess:
+    def run_hook(
+        self, script: Path = SESSION_START, *, env: dict | None = None, **overrides
+    ) -> subprocess.CompletedProcess:
         """Runs the hook. `env` and the keyword overrides both go into `self.env`.
 
         A keyword wins over the same key in `env`, and `None` removes a key.
         """
 
         result = subprocess.run(
-            [str(script)], input=self.payload(), env=self.env(**{**(env or {}), **overrides}),
-            cwd=str(self.home), capture_output=True, text=True, timeout=60)
+            [str(script)],
+            input=self.payload(),
+            env=self.env(**{**(env or {}), **overrides}),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertLessEqual(len(result.stderr.splitlines()), 1, result.stderr)
         return result
@@ -207,8 +237,11 @@ class SessionStartTestCase(unittest.TestCase):
         return json.loads(result.stdout)
 
     def tool_calls(self) -> list[dict]:
-        return [r["body"]["params"] for r in self.mount.requests
-                if r["method"] == "POST" and (r["body"] or {}).get("method") == "tools/call"]
+        return [
+            r["body"]["params"]
+            for r in self.mount.requests
+            if r["method"] == "POST" and (r["body"] or {}).get("method") == "tools/call"
+        ]
 
 
 class Unbound(SessionStartTestCase):
@@ -219,10 +252,16 @@ class Unbound(SessionStartTestCase):
 
         self.store_token()
         result = self.run_hook()
-        self.assertEqual(self.output(result), {
-            "systemMessage": UNBOUND,
-            "hookSpecificOutput": {"hookEventName": "SessionStart",
-                                   "additionalContext": SENTENCE_12C}})
+        self.assertEqual(
+            self.output(result),
+            {
+                "systemMessage": UNBOUND,
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": SENTENCE_12C,
+                },
+            },
+        )
         self.assertEqual(self.mount.requests, [])
 
     def test_cowork_gets_no_reminder(self):
@@ -240,12 +279,14 @@ class Unbound(SessionStartTestCase):
         self.store_token()
         self.answer(context([line("a1", "Refunds run 30 days.")]))
         result = self.run_hook(CLAUDE_PROJECT_DIR=str(nested))
-        self.assertIn("Refunds run 30 days.",
-                      self.output(result)["hookSpecificOutput"]["additionalContext"])
+        self.assertIn(
+            "Refunds run 30 days.", self.output(result)["hookSpecificOutput"]["additionalContext"]
+        )
 
     def test_a_malformed_file_is_said_on_stderr_and_never_sent(self):
-        (self.project / ".semanticly").write_text("slt_not_a_repo_at_all\nsecond\n",
-                                                  encoding="utf-8")
+        (self.project / ".semanticly").write_text(
+            "slt_not_a_repo_at_all\nsecond\n", encoding="utf-8"
+        )
         self.store_token()
         result = self.run_hook()
         self.assertEqual(result.stdout, "")
@@ -263,10 +304,16 @@ class Request(SessionStartTestCase):
         self.run_hook()
         calls = self.tool_calls()
         self.assertEqual(len(calls), 1)
-        self.assertEqual(calls[0], {"name": "recall", "arguments": {
-            "repo": REPO, "standing": True, "session_ref": SESSION}})
-        init = next(r for r in self.mount.requests
-                    if (r["body"] or {}).get("method") == "initialize")
+        self.assertEqual(
+            calls[0],
+            {
+                "name": "recall",
+                "arguments": {"repo": REPO, "standing": True, "session_ref": SESSION},
+            },
+        )
+        init = next(
+            r for r in self.mount.requests if (r["body"] or {}).get("method") == "initialize"
+        )
         self.assertEqual(init["body"]["params"]["clientInfo"]["name"], "claude-code")
         self.assertEqual(init["headers"]["authorization"], "Bearer slt_test")
 
@@ -277,8 +324,10 @@ class Request(SessionStartTestCase):
         self.run_hook()
         path = self.home / "semanticly" / "checkpoints" / f"{SESSION}.injected.json"
         recorded = json.loads(path.read_text(encoding="utf-8"))
-        self.assertEqual((recorded["repo"], recorded["level"], recorded["standing"]),
-                         (REPO, "write", ["a1", "b2"]))
+        self.assertEqual(
+            (recorded["repo"], recorded["level"], recorded["standing"]),
+            (REPO, "write", ["a1", "b2"]),
+        )
 
     def test_no_environment_variable_names_the_repo_or_the_budget(self):
         text = SESSION_START.read_text(encoding="utf-8")
@@ -295,39 +344,57 @@ class Output(SessionStartTestCase):
         self.store_token()
 
     def test_the_block_goes_to_additional_context_and_the_receipt_to_system_message(self):
-        self.answer(context([line("a1", "Refunds run 30 days.")],
-                            recent_writes=writes(awaiting=3, quota=2, proposals=1)))
+        self.answer(
+            context(
+                [line("a1", "Refunds run 30 days.")],
+                recent_writes=writes(awaiting=3, quota=2, proposals=1),
+            )
+        )
         out = self.output(self.run_hook())
         self.assertEqual(sorted(out), ["hookSpecificOutput", "systemMessage"])
         inner = out["hookSpecificOutput"]
         self.assertEqual(inner["hookEventName"], "SessionStart")
         header, text = inner["additionalContext"].split("\n\n", 1)
-        self.assertTrue(header.startswith(fill(SENTENCE_12A, REPO) + " "),
-                        "the header opens with the .semanticly sentence (row 12a)")
+        self.assertTrue(
+            header.startswith(fill(SENTENCE_12A, REPO) + " "),
+            "the header opens with the .semanticly sentence (row 12a)",
+        )
         self.assertIn(f"`{REPO}`", header)
-        self.assertIn("UNREVIEWED marks a fact on this connection's bound branch that "
-                      "nobody has reviewed", header)
+        self.assertIn(
+            "UNREVIEWED marks a fact on this connection's bound branch that nobody has reviewed",
+            header,
+        )
         self.assertEqual(text, "[standing] Refunds run 30 days.")
-        self.assertEqual(out["systemMessage"],
-                         "3 facts on `team/support` await review · 2 slices waiting on quota"
-                         f" · 1 open proposal — {WRITES_URL}")
+        self.assertEqual(
+            out["systemMessage"],
+            "3 facts on `team/support` await review · 2 slices waiting on quota"
+            f" · 1 open proposal — {WRITES_URL}",
+        )
 
     def test_a_count_of_one_reads_in_the_singular(self):
         self.answer(context([], recent_writes=writes(awaiting=1, quota=1, proposals=2)))
         out = self.output(self.run_hook())
-        self.assertEqual(out["systemMessage"],
-                         "1 fact on `team/support` awaits review · 1 slice waiting on quota"
-                         f" · 2 open proposals — {WRITES_URL}")
+        self.assertEqual(
+            out["systemMessage"],
+            "1 fact on `team/support` awaits review · 1 slice waiting on quota"
+            f" · 2 open proposals — {WRITES_URL}",
+        )
 
     def test_a_block_with_no_lines_carries_the_file_sentence_alone(self):
         """With no standing line the context is row 12a alone."""
 
         self.answer(context([], recent_writes=writes(quota=2)))
         out = self.output(self.run_hook())
-        self.assertEqual(out, {
-            "systemMessage": f"2 slices waiting on quota — {WRITES_URL}",
-            "hookSpecificOutput": {"hookEventName": "SessionStart",
-                                   "additionalContext": fill(SENTENCE_12A, REPO)}})
+        self.assertEqual(
+            out,
+            {
+                "systemMessage": f"2 slices waiting on quota — {WRITES_URL}",
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": fill(SENTENCE_12A, REPO),
+                },
+            },
+        )
 
     def test_a_zero_receipt_says_nothing(self):
         self.answer(context([line("a1", "one")], recent_writes=writes()))
@@ -338,18 +405,32 @@ class Output(SessionStartTestCase):
         result = self.run_hook()
         self.assertNotEqual(result.stdout, "", "the context is row 12a alone, not nothing")
         out = self.output(result)
-        self.assertEqual(out, {"hookSpecificOutput": {
-            "hookEventName": "SessionStart", "additionalContext": fill(SENTENCE_12A, REPO)}})
+        self.assertEqual(
+            out,
+            {
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": fill(SENTENCE_12A, REPO),
+                }
+            },
+        )
 
     def test_no_branch_is_relayed_verbatim_and_no_fact_is_injected(self):
         envelope = {"error": {"code": "no_branch", "message": CLI_NO_BRANCH}}
         self.mount.script["recall"] = fakes.tool_result(
-            f"no_branch: {CLI_NO_BRANCH}", envelope, is_error=True)
+            f"no_branch: {CLI_NO_BRANCH}", envelope, is_error=True
+        )
         result = self.run_hook()
-        self.assertEqual(self.output(result), {
-            "systemMessage": CLI_NO_BRANCH,
-            "hookSpecificOutput": {"hookEventName": "SessionStart",
-                                   "additionalContext": fill(SENTENCE_12A, REPO)}})
+        self.assertEqual(
+            self.output(result),
+            {
+                "systemMessage": CLI_NO_BRANCH,
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": fill(SENTENCE_12A, REPO),
+                },
+            },
+        )
         self.assert_only_the_file_record()
 
     def test_a_read_level_session_says_capture_is_off(self):
@@ -384,14 +465,17 @@ class ExitsZero(SessionStartTestCase):
         self.bind()
         self.store_token()
         self.mount.script["initialize"] = fakes.http_answer(
-            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}})
+            401, {"error": {"code": "invalid_token", "message": "The token was revoked."}}
+        )
         result = self.run_hook()
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn("invalid_token", result.stderr)
         out = json.loads(result.stdout or "{}")
-        self.assertEqual(out.get("hookSpecificOutput", {}).get("additionalContext"),
-                         fill(SENTENCE_12A, REPO),
-                         "a revoked token under a file still names the file's repository")
+        self.assertEqual(
+            out.get("hookSpecificOutput", {}).get("additionalContext"),
+            fill(SENTENCE_12A, REPO),
+            "a revoked token under a file still names the file's repository",
+        )
         self.assert_only_the_file_record()
 
     def test_no_stored_token_exits_0_with_one_line(self):
@@ -427,8 +511,14 @@ class ExitsZero(SessionStartTestCase):
         self.bind()
         self.store_token()
         result = subprocess.run(
-            [str(SESSION_START)], input="not json", env=self.env(), cwd=str(self.home),
-            capture_output=True, text=True, timeout=60)
+            [str(SESSION_START)],
+            input="not json",
+            env=self.env(),
+            cwd=str(self.home),
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assert_one_line(result, "session")
         self.assertEqual(self.mount.requests, [])

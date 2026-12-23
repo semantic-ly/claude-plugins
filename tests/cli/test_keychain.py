@@ -90,13 +90,20 @@ class KeychainTestCase(CliTestCase):
     def run_process(self, argv) -> subprocess.CompletedProcess:
         """The real file in a child, so a tool's output would reach its streams."""
 
-        return subprocess.run([sys.executable, str(CLI_PATH), *argv],
-                              env=dict(os.environ), capture_output=True,
-                              text=True, timeout=30)
+        return subprocess.run(
+            [sys.executable, str(CLI_PATH), *argv],
+            env=dict(os.environ),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
 
     def everything_under_home(self) -> str:
-        return "".join(p.read_text(encoding="utf-8", errors="replace")
-                       for p in self.home.rglob("*") if p.is_file())
+        return "".join(
+            p.read_text(encoding="utf-8", errors="replace")
+            for p in self.home.rglob("*")
+            if p.is_file()
+        )
 
 
 # --- the token for each call -----------------------------------------------
@@ -113,15 +120,18 @@ class TokenOrderTests(KeychainTestCase):
         seeded_calls = len(shim.calls())
         os.environ["SEMANTICLY_TOKEN"] = "slt_ci"
 
-        for argv in (["recall", "--repo", "acme/support", "q"],
-                     ["remember", "--repo", "acme/support", "a fact"],
-                     ["whoami"]):
+        for argv in (
+            ["recall", "--repo", "acme/support", "q"],
+            ["remember", "--repo", "acme/support", "a fact"],
+            ["whoami"],
+        ):
             with self.subTest(argv=argv):
                 code, _, err = self.run_cli(argv)
                 self.assertEqual(code, 0, err)
                 self.assertEqual(api.requests[-1]["headers"]["authorization"], "Bearer slt_ci")
-        self.assertEqual(len(shim.calls()), seeded_calls,
-                         "SEMANTICLY_TOKEN set means the keychain is never read")
+        self.assertEqual(
+            len(shim.calls()), seeded_calls, "SEMANTICLY_TOKEN set means the keychain is never read"
+        )
 
     def test_a_malformed_semanticly_token_is_refused_without_echoing_it(self):
         """Drives `token_for`'s first arm against TOKEN_RULE, in a child process.
@@ -137,8 +147,9 @@ class TokenOrderTests(KeychainTestCase):
                 os.environ["SEMANTICLY_TOKEN"] = value
                 done = self.run_process(["whoami"])
                 self.assertEqual(done.returncode, cli.EXIT_USAGE, done.stderr)
-                self.assertEqual(done.stderr.strip(),
-                                 "semanticly: SEMANTICLY_TOKEN is not a token.")
+                self.assertEqual(
+                    done.stderr.strip(), "semanticly: SEMANTICLY_TOKEN is not a token."
+                )
                 self.assertNotIn("slt_sec", done.stderr + done.stdout)
         self.assertEqual(api.requests, [])
 
@@ -149,10 +160,13 @@ class TokenOrderTests(KeychainTestCase):
         shim = self.install_keychain()
         self.seed("acme/support", REPO_SECRET)
         self.seed("*", UNSCOPED_SECRET)
-        self.assertEqual(shim.entries(), {
-            ("semanticly", f"{self.host()}:acme/support"): REPO_SECRET,
-            ("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET,
-        })
+        self.assertEqual(
+            shim.entries(),
+            {
+                ("semanticly", f"{self.host()}:acme/support"): REPO_SECRET,
+                ("semanticly", f"{self.host()}:*"): UNSCOPED_SECRET,
+            },
+        )
 
         code, _, err = self.run_cli(["recall", "--repo", "acme/support", "q"])
         self.assertEqual(code, 0, err)
@@ -160,8 +174,11 @@ class TokenOrderTests(KeychainTestCase):
 
         code, _, err = self.run_cli(["recall", "--repo", "acme/other", "q"])
         self.assertEqual(code, 0, err)
-        self.assertEqual(api.requests[-1]["headers"]["authorization"], f"Bearer {UNSCOPED_SECRET}",
-                         "a read with no repository token falls back to the unscoped one")
+        self.assertEqual(
+            api.requests[-1]["headers"]["authorization"],
+            f"Bearer {UNSCOPED_SECRET}",
+            "a read with no repository token falls back to the unscoped one",
+        )
 
         code, _, err = self.run_cli(["whoami"])
         self.assertEqual(code, 0, err)
@@ -192,9 +209,10 @@ class TokenOrderTests(KeychainTestCase):
 
         prepared = self.home / "slice.json"
         prepared.write_text('[{"uuid": "u1", "role": "user", "content": []}]', encoding="utf-8")
-        for argv in (["remember", "--repo", "acme/support", "a fact"],
-                     ["ingest", "--repo", "acme/support", "--session-id", "s",
-                      "--file", str(prepared)]):
+        for argv in (
+            ["remember", "--repo", "acme/support", "a fact"],
+            ["ingest", "--repo", "acme/support", "--session-id", "s", "--file", str(prepared)],
+        ):
             with self.subTest(command=argv[0]):
                 code, _, err = self.run_cli(argv)
                 self.assertEqual(code, cli.EXIT_USAGE)
@@ -211,8 +229,10 @@ class DefaultWriteTokenTests(DefaultTestCase):
         prepared.write_text('[{"uuid": "u1", "role": "user", "content": []}]', encoding="utf-8")
         mount = self.start_mount(repo_token=False)
         self.announce(mount)
-        for argv in (["remember", "a fact"],
-                     ["ingest", "--session-id", "s", "--file", str(prepared)]):
+        for argv in (
+            ["remember", "a fact"],
+            ["ingest", "--session-id", "s", "--file", str(prepared)],
+        ):
             with self.subTest(command=argv[0]):
                 mount.requests.clear()
                 code, out, err = self.run_cli(argv)
@@ -253,8 +273,10 @@ class KeychainBackendTests(KeychainTestCase):
         self.assertIn(SECRET, store["stdin"])
         for call in calls:
             self.assertNotIn(SECRET, " ".join(call["argv"]), "the secret reached argv")
-        self.assertIn(["find-generic-password", "-s", "semanticly", "-a", account, "-w"],
-                      [c["argv"] for c in calls])
+        self.assertIn(
+            ["find-generic-password", "-s", "semanticly", "-a", account, "-w"],
+            [c["argv"] for c in calls],
+        )
 
         for stream in (out, err, rout, rerr):
             self.assertNotIn(SECRET, stream)
@@ -282,8 +304,12 @@ class KeychainBackendTests(KeychainTestCase):
         self.mount_without_token()
         shim = self.install_keychain()
         with unittest.mock.patch.object(cli.sys, "platform", "darwin"):
-            for secret in ("slt_a\nadd-generic-password -s x -a y -w z", 'slt_"quoted"',
-                           "slt_ space", ""):
+            for secret in (
+                "slt_a\nadd-generic-password -s x -a y -w z",
+                'slt_"quoted"',
+                "slt_ space",
+                "",
+            ):
                 with self.subTest(secret=secret):
                     with self.assertRaises(cli.CliError) as caught:
                         cli.keychain_set("acme/support", secret)
@@ -305,9 +331,11 @@ class KeychainBackendTests(KeychainTestCase):
             store[target] = secret
             return True
 
-        with unittest.mock.patch.object(cli.sys, "platform", "win32"), \
-                unittest.mock.patch.object(cli, "wincred_write", write), \
-                unittest.mock.patch.object(cli, "wincred_read", store.get):
+        with (
+            unittest.mock.patch.object(cli.sys, "platform", "win32"),
+            unittest.mock.patch.object(cli, "wincred_write", write),
+            unittest.mock.patch.object(cli, "wincred_read", store.get),
+        ):
             self.assertEqual(cli.keychain_backend(), cli.WINDOWS_CREDENTIALS)
             cli.keychain_set("acme/support", SECRET)
             self.assertEqual(cli.keychain_get("acme/support"), SECRET)
@@ -322,9 +350,11 @@ class KeychainBackendTests(KeychainTestCase):
 
     def test_a_refused_windows_write_is_said_and_stores_nothing(self):
         self.mount_without_token()
-        with unittest.mock.patch.object(cli.sys, "platform", "win32"), \
-                unittest.mock.patch.object(cli, "wincred_write", lambda *a: False), \
-                unittest.mock.patch.object(cli, "wincred_read", lambda target: None):
+        with (
+            unittest.mock.patch.object(cli.sys, "platform", "win32"),
+            unittest.mock.patch.object(cli, "wincred_write", lambda *a: False),
+            unittest.mock.patch.object(cli, "wincred_read", lambda target: None),
+        ):
             with self.assertRaises(cli.CliError) as caught:
                 cli.keychain_set("acme/support", SECRET)
         self.assertIn("Windows Credential Manager", str(caught.exception))
@@ -342,8 +372,11 @@ class KeychainBackendTests(KeychainTestCase):
         self.mount_without_token()
         shim = self.install_keychain()
         with unittest.mock.patch.object(cli.sys, "platform", "linux"):
-            self.assertEqual(cli.keychain_backend(), str(self.tools / "secret-tool"),
-                             "`security` is not used off macOS")
+            self.assertEqual(
+                cli.keychain_backend(),
+                str(self.tools / "secret-tool"),
+                "`security` is not used off macOS",
+            )
             _, out, err = self.run_cli_calling(cli.keychain_set, "*", SECRET)
             self.assertEqual(cli.keychain_get("*"), SECRET)
             self.assertIsNone(cli.keychain_get("acme/support"))
@@ -382,7 +415,6 @@ class KeychainBackendTests(KeychainTestCase):
         cli.keychain_get("*")
         self.assertNotIn("hunter2", repr(shim.calls()))
         self.assertNotIn("bob", repr(shim.calls()))
-
 
 
 # --- deleting an entry (Task 15.184) -----------------------------------------
@@ -448,11 +480,15 @@ class KeychainDeleteTests(KeychainTestCase):
                 self.assertTrue(self.deleted("acme/support"))
                 self.assertNotIn(("semanticly", self.account()), shim.entries())
                 calls = shim.calls()[before:]
-                self.assertEqual(calls[0]["argv"], ["delete-generic-password", "-s", "semanticly",
-                                                    "-a", self.account()])
-                self.assertIn(["find-generic-password", "-s", "semanticly", "-a",
-                               self.account(), "-w"], [c["argv"] for c in calls[1:]],
-                              "no read-back followed the delete")
+                self.assertEqual(
+                    calls[0]["argv"],
+                    ["delete-generic-password", "-s", "semanticly", "-a", self.account()],
+                )
+                self.assertIn(
+                    ["find-generic-password", "-s", "semanticly", "-a", self.account(), "-w"],
+                    [c["argv"] for c in calls[1:]],
+                    "no read-back followed the delete",
+                )
             with self.subTest(exit="44, nothing found"):
                 self.assertTrue(self.deleted("acme/missing"))
             with self.subTest(exit="51, any other"):
@@ -475,10 +511,14 @@ class KeychainDeleteTests(KeychainTestCase):
                 self.assertTrue(self.deleted("acme/support"))
                 self.assertNotIn(("semanticly", self.account()), shim.entries())
                 calls = shim.calls()[before:]
-                self.assertEqual(calls[0]["argv"],
-                                 ["clear", "service", "semanticly", "account", self.account()])
-                self.assertIn(["lookup", "service", "semanticly", "account", self.account()],
-                              [c["argv"] for c in calls[1:]], "no read-back followed the delete")
+                self.assertEqual(
+                    calls[0]["argv"], ["clear", "service", "semanticly", "account", self.account()]
+                )
+                self.assertIn(
+                    ["lookup", "service", "semanticly", "account", self.account()],
+                    [c["argv"] for c in calls[1:]],
+                    "no read-back followed the delete",
+                )
             with self.subTest(exit="1, nothing matched"):
                 self.assertTrue(self.deleted("acme/missing"))
             with self.subTest(exit="1, a locked collection kept the item"):
@@ -499,22 +539,26 @@ class KeychainDeleteTests(KeychainTestCase):
         self.mount_without_token()
         shim = self.install_keychain()
         target = f"semanticly:{self.account()}"
-        cases = (("TRUE, deleted", True, 0, None, True),
-                 ("FALSE with 1168, not found", False, 1168, None, True),
-                 ("FALSE with 5, access denied", False, 5, None, False))
+        cases = (
+            ("TRUE, deleted", True, 0, None, True),
+            ("FALSE with 1168, not found", False, 1168, None, True),
+            ("FALSE with 5, access denied", False, 5, None, False),
+        )
         for name, answer, error, left, expected in cases:
             with self.subTest(call=name):
                 advapi32 = FakeAdvapi32(answer)
-                with unittest.mock.patch.object(cli.sys, "platform", "win32"), \
-                        unittest.mock.patch("ctypes.WinDLL", lambda *a, **k: advapi32,
-                                            create=True), \
-                        unittest.mock.patch("ctypes.get_last_error", lambda: error,
-                                            create=True), \
-                        unittest.mock.patch.object(cli, "wincred_read", lambda t: left):
+                with (
+                    unittest.mock.patch.object(cli.sys, "platform", "win32"),
+                    unittest.mock.patch("ctypes.WinDLL", lambda *a, **k: advapi32, create=True),
+                    unittest.mock.patch("ctypes.get_last_error", lambda: error, create=True),
+                    unittest.mock.patch.object(cli, "wincred_read", lambda t: left),
+                ):
                     self.assertEqual(self.deleted("acme/support"), expected)
                 self.assertEqual(advapi32.CredDeleteW.calls, [(target, 1, 0)])
-                self.assertEqual(advapi32.CredDeleteW.argtypes,
-                                 [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD])
+                self.assertEqual(
+                    advapi32.CredDeleteW.argtypes,
+                    [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD],
+                )
                 self.assertEqual(advapi32.CredDeleteW.restype, wintypes.BOOL)
         self.assertEqual(shim.calls(), [], "no keychain tool runs on Windows")
 
@@ -524,18 +568,22 @@ class KeychainDeleteTests(KeychainTestCase):
         self.mount_without_token()
         shim = self.install_keychain()
         for platform in ("darwin", "linux"):
-            with self.subTest(platform=platform), \
-                    unittest.mock.patch.object(cli.sys, "platform", platform):
+            with (
+                self.subTest(platform=platform),
+                unittest.mock.patch.object(cli.sys, "platform", platform),
+            ):
                 self.seed("acme/support", SECRET)
                 shim.answer_delete(0, keep=True)
                 self.assertFalse(self.deleted("acme/support"))
                 shim.answer_delete(None)
         with self.subTest(platform="win32"):
             advapi32 = FakeAdvapi32(True)
-            with unittest.mock.patch.object(cli.sys, "platform", "win32"), \
-                    unittest.mock.patch("ctypes.WinDLL", lambda *a, **k: advapi32, create=True), \
-                    unittest.mock.patch("ctypes.get_last_error", lambda: 0, create=True), \
-                    unittest.mock.patch.object(cli, "wincred_read", lambda t: SECRET):
+            with (
+                unittest.mock.patch.object(cli.sys, "platform", "win32"),
+                unittest.mock.patch("ctypes.WinDLL", lambda *a, **k: advapi32, create=True),
+                unittest.mock.patch("ctypes.get_last_error", lambda: 0, create=True),
+                unittest.mock.patch.object(cli, "wincred_read", lambda t: SECRET),
+            ):
                 self.assertFalse(self.deleted("acme/support"))
 
 
@@ -544,8 +592,14 @@ class KeychainDeleteTests(KeychainTestCase):
 MINT_TIMES = "mint-times.json"
 OLD_SECRET = "slt_repo_old_00112233445566778899aabbcc"
 SESSION = "s-mint-times"
-ACCEPTED = {"id": "ib_1", "repo": "acme/support", "branch": "agents/tester",
-            "accepted_through": "u1", "status": "queued", "note": "queued"}
+ACCEPTED = {
+    "id": "ib_1",
+    "repo": "acme/support",
+    "branch": "agents/tester",
+    "accepted_through": "u1",
+    "status": "queued",
+    "note": "queued",
+}
 EXPIRED = {"error": {"code": contract.TOKEN_EXPIRED, "message": "The token has expired."}}
 
 
@@ -571,14 +625,26 @@ class MintTimeTests(LoginDefaultTestCase):
 
     def prepared_slice(self):
         path = self.home / "slice.json"
-        path.write_text(json.dumps([{"uuid": "u1", "role": "user",
-                                     "content": [{"type": "text", "text": "one"}]}]),
-                        encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                [{"uuid": "u1", "role": "user", "content": [{"type": "text", "text": "one"}]}]
+            ),
+            encoding="utf-8",
+        )
         return path
 
     def upload(self) -> tuple[int, str, str]:
-        return self.run_cli(["ingest", "--repo", "acme/support", "--session-id", SESSION,
-                             "--file", str(self.prepared_slice())])
+        return self.run_cli(
+            [
+                "ingest",
+                "--repo",
+                "acme/support",
+                "--session-id",
+                SESSION,
+                "--file",
+                str(self.prepared_slice()),
+            ]
+        )
 
     def login_under_a_default(self):
         mount = self.default_mount()
@@ -601,12 +667,17 @@ class MintTimeTests(LoginDefaultTestCase):
         return mount, self.upload()
 
     def expiry_arm(self):
-        mount = self.new_server(ingest=[fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED),
-                                        fakes.tool_result("Accepted.", ACCEPTED)])
+        mount = self.new_server(
+            ingest=[
+                fakes.http_answer(contract.TOKEN_EXPIRED_STATUS, EXPIRED),
+                fakes.tool_result("Accepted.", ACCEPTED),
+            ]
+        )
         self.sign_in(repo_token=False)
         cli.keychain_set("acme/support", OLD_SECRET)
         (self.home / MINT_TIMES).write_text(
-            json.dumps({"minted": {self.account(mount): time.time() - 7200}}), encoding="utf-8")
+            json.dumps({"minted": {self.account(mount): time.time() - 7200}}), encoding="utf-8"
+        )
         self.marker().write_text("acme/support\n", encoding="utf-8")
         with unittest.mock.patch.object(cli, "EXPIRED_TOKEN_CODES", (contract.TOKEN_EXPIRED,)):
             return mount, self.upload()
@@ -615,9 +686,16 @@ class MintTimeTests(LoginDefaultTestCase):
         mount = self.new_server(list_repos=fakes.repos_answer(default_rows(), ORG_DEFAULT))
         self.sign_in(repo_token=False)
         key = f"tester@{urllib.parse.urlsplit(mount.url).netloc}:acme/support"
-        (self.home / "announced.json").write_text(json.dumps({"announced": {key: {
-            "at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}}}),
-            encoding="utf-8")
+        (self.home / "announced.json").write_text(
+            json.dumps(
+                {
+                    "announced": {
+                        key: {"at": "2026-11-26T18:04:11Z", "statements": 1, "variant": "write"}
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
         return mount, self.run_cli(["resolve-repo", f"--session={SESSION}"])
 
     def test_every_stored_mint_records_its_time(self):
@@ -645,8 +723,9 @@ class MintTimeTests(LoginDefaultTestCase):
                 self.assertIn(self.account(mount), minted, "the store recorded no time")
                 self.assertGreaterEqual(minted[self.account(mount)], before - 1)
                 self.assertLessEqual(minted[self.account(mount)], time.time() + 1)
-                self.assertEqual(self.shim.entries()[("semanticly", self.account(mount))],
-                                 MINTED_SECRET)
+                self.assertEqual(
+                    self.shim.entries()[("semanticly", self.account(mount))], MINTED_SECRET
+                )
                 text = (self.home / MINT_TIMES).read_text(encoding="utf-8")
                 for secret in (MINTED_SECRET, SIGNED_IN_SECRET, OLD_SECRET, JWT):
                     self.assertNotIn(secret, text, "the file holds a token")
@@ -658,5 +737,6 @@ class MintTimeTests(LoginDefaultTestCase):
             self.assertNotEqual(code, 0, err)
             self.assertNotIn(self.account(mount), self.times().get("minted", {}))
             path = self.home / MINT_TIMES
-            self.assertNotIn(MINTED_SECRET, path.read_text(encoding="utf-8") if path.exists()
-                             else "")
+            self.assertNotIn(
+                MINTED_SECRET, path.read_text(encoding="utf-8") if path.exists() else ""
+            )

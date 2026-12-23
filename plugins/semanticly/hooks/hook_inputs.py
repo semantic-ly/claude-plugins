@@ -84,8 +84,7 @@ RUN_FALLBACK_SECONDS = 1.0
 # before it, which leaves the recall its floor and covers the helper's start.
 HOOK_DEADLINE = 25.0
 SCAN_MARGIN = 2.0
-SCAN_LATE = ("the scan of earlier sessions ran past the hook's deadline; their sentence is "
-             "left out")
+SCAN_LATE = "the scan of earlier sessions ran past the hook's deadline; their sentence is left out"
 
 # What the run's `reason` becomes. The wrapper never sees the run's word.
 WHY = {
@@ -105,30 +104,49 @@ LOG_ROWS = {
     "no_default": NEITHER,
     "not_default": NEITHER,
     "old_server": NEITHER,
-    "signed_out": ("no .semanticly at or above the project, and no sign-in to look up a default; "
-                   "nothing recalled"),
+    "signed_out": (
+        "no .semanticly at or above the project, and no sign-in to look up a default; "
+        "nothing recalled"
+    ),
     "unusable": LOOKUP,
     "lookup_failed": LOOKUP,
     "lookup_killed": LOOKUP,
-    "unannounced": ("the organization default waits for `semanticly login` in a terminal on this "
-                    "machine; nothing recalled"),
+    "unannounced": (
+        "the organization default waits for `semanticly login` in a terminal on this "
+        "machine; nothing recalled"
+    ),
     "failed": "no branch could be confirmed for this connection on `{repo}`; nothing recalled",
     "no_session": "the hook payload named no session; nothing recalled",
     "read": "this session holds `read` on `{repo}`; nothing captured",
     "foreign": "this session started under another repository than `{repo}`; nothing captured",
     "no_token": "this machine holds no token for `{repo}`; nothing captured",
-    "no_token_held": ("session start found no usable token for `{repo}` on this machine; "
-                      "nothing captured"),
-    "no_fresh_record": ("session start left no fresh record for this session within {seconds} "
-                        "seconds; nothing swept"),
-    "aged": ("this session's record is more than 7 days old, so nothing is sent until its next "
-             "session start; nothing recalled"),
+    "no_token_held": (
+        "session start found no usable token for `{repo}` on this machine; nothing captured"
+    ),
+    "no_fresh_record": (
+        "session start left no fresh record for this session within {seconds} "
+        "seconds; nothing swept"
+    ),
+    "aged": (
+        "this session's record is more than 7 days old, so nothing is sent until its next "
+        "session start; nothing recalled"
+    ),
 }
 
 # Rows that end `nothing recalled` in the prompt hook and `nothing captured`
 # in a capture hook (§6.82).
-BY_HOOK_ROWS = ("no_default", "not_default", "old_server", "signed_out", "unusable",
-                "lookup_failed", "lookup_killed", "failed", "unannounced", "aged")
+BY_HOOK_ROWS = (
+    "no_default",
+    "not_default",
+    "old_server",
+    "signed_out",
+    "unusable",
+    "lookup_failed",
+    "lookup_killed",
+    "failed",
+    "unannounced",
+    "aged",
+)
 LOOKUP_DETAIL = {
     "unusable": "the default it named cannot be used",
     "lookup_failed": "the lookup got no answer",
@@ -154,8 +172,9 @@ def load_cli():
         loader.exec_module(module)
     except Exception as exc:
         detail = (str(exc).splitlines() or [""])[0]
-        raise Stop(f"the bundled CLI did not load ({type(exc).__name__}: {detail}); "
-                   "the hook did nothing") from exc
+        raise Stop(
+            f"the bundled CLI did not load ({type(exc).__name__}: {detail}); the hook did nothing"
+        ) from exc
     return module
 
 
@@ -201,7 +220,7 @@ def last_line(text: str) -> str:
 
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     line = lines[-1] if lines else ""
-    return line[len("semanticly: "):] if line.startswith("semanticly: ") else line
+    return line[len("semanticly: ") :] if line.startswith("semanticly: ") else line
 
 
 def run_cli(args: list[str], seconds: float):
@@ -213,9 +232,12 @@ def run_cli(args: list[str], seconds: float):
     """
 
     try:
-        child = subprocess.Popen([sys.executable, str(CLI_PATH), *args],
-                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                 stderr=subprocess.PIPE)
+        child = subprocess.Popen(
+            [sys.executable, str(CLI_PATH), *args],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
     except OSError:
         return None, b"", b""
     try:
@@ -241,8 +263,19 @@ def json_line(data: bytes):
 def answer_for(row: str = "", **fields) -> dict:
     """An answer that sends nothing. `row` names its log row, and the fields override the rest."""
 
-    return {"repo": "", "send": False, "basis": "none", "level": "", "foreign": False,
-            "why": row, "provision": None, "row": row, "note": "", "token_held": None, **fields}
+    return {
+        "repo": "",
+        "send": False,
+        "basis": "none",
+        "level": "",
+        "foreign": False,
+        "why": row,
+        "provision": None,
+        "row": row,
+        "note": "",
+        "token_held": None,
+        **fields,
+    }
 
 
 def start_answer(cli, found: dict) -> dict | None:
@@ -256,21 +289,31 @@ def start_answer(cli, found: dict) -> dict | None:
     basis, repo = found.get("basis"), found.get("repo")
     if basis == "none":
         return answer_for(WHY.get(found.get("reason"), "lookup_failed"))
-    if (basis not in ("file", *cli.DEFAULT_BASES) or not isinstance(repo, str)
-            or not cli.REPO_RULE.fullmatch(repo)):
+    if (
+        basis not in ("file", *cli.DEFAULT_BASES)
+        or not isinstance(repo, str)
+        or not cli.REPO_RULE.fullmatch(repo)
+    ):
         return None
     provision = found.get("provision") if isinstance(found.get("provision"), dict) else None
     origin = found.get("origin")
     answer = answer_for(
-        repo=repo, send=True, basis=basis, provision=provision,
+        repo=repo,
+        send=True,
+        basis=basis,
+        provision=provision,
         level=found.get("level") if found.get("level") in cli.LEVELS else "",
         foreign=basis != "file" and isinstance(origin, str) and origin != repo,
-        token_held=found.get("token_held") if isinstance(found.get("token_held"), bool) else None)
+        token_held=found.get("token_held") if isinstance(found.get("token_held"), bool) else None,
+    )
     if basis == "file":
         return answer
     if found.get("announced") is not True or (provision or {}).get("status") == "unannounced":
-        answer.update(send=False, row="unannounced",
-                      provision={"branch": None, "message": None, "status": "unannounced"})
+        answer.update(
+            send=False,
+            row="unannounced",
+            provision={"branch": None, "message": None, "status": "unannounced"},
+        )
     elif (provision or {}).get("status") == "failed":
         answer.update(send=False, row="failed")
     return answer
@@ -323,8 +366,9 @@ def locate(cli, session: str, mode: str, began: float = 0.0) -> dict:
         if repo:
             if session:
                 cli.record_file_session(session, repo)
-            answer = answer_for("" if session else "no_session", repo=repo, send=True,
-                                basis="file", why="")
+            answer = answer_for(
+                "" if session else "no_session", repo=repo, send=True, basis="file", why=""
+            )
         elif session:
             answer = start_lookup(cli, session)
         else:
@@ -365,8 +409,11 @@ def locate_record(cli, session: str, mode: str) -> dict:
     record = cli.read_session_repo(session) if session else None
     if record is None:
         stored = cli.stored_session_repo(session) if session else None
-        if (stored and stored.get("basis") in cli.DEFAULT_BASES
-                and time.time() - stored["written_at"] > cli.SESSION_RECORD_MAX_AGE):
+        if (
+            stored
+            and stored.get("basis") in cli.DEFAULT_BASES
+            and time.time() - stored["written_at"] > cli.SESSION_RECORD_MAX_AGE
+        ):
             return answer_for("aged")
         return neither(mode, None)
     return decide(cli, record, mode)
@@ -383,15 +430,22 @@ def decide(cli, record: dict, mode: str) -> dict:
     """
 
     repo = record.get("repo")
-    if (record.get("basis") not in cli.DEFAULT_BASES or not isinstance(repo, str)
-            or not cli.REPO_RULE.fullmatch(repo)):
+    if (
+        record.get("basis") not in cli.DEFAULT_BASES
+        or not isinstance(repo, str)
+        or not cli.REPO_RULE.fullmatch(repo)
+    ):
         return neither(mode, record)
     level, provision = record.get("level"), record.get("provision")
-    answer = answer_for(repo=repo, send=False, basis=record["basis"],
-                        level=level if level in cli.LEVELS else "",
-                        foreign=record.get("origin") != repo,
-                        token_held=record.get("token_held"),
-                        provision={"branch": None, "message": None, "status": provision})
+    answer = answer_for(
+        repo=repo,
+        send=False,
+        basis=record["basis"],
+        level=level if level in cli.LEVELS else "",
+        foreign=record.get("origin") != repo,
+        token_held=record.get("token_held"),
+        provision={"branch": None, "message": None, "status": provision},
+    )
     if provision == "unannounced" or cli.announced_entry(repo, level) is None:
         answer["row"] = "unannounced"
     elif provision == "failed":
@@ -472,13 +526,17 @@ def log_line(answer: dict, mode: str = "start") -> str:
     """The one stderr line of a mode, the helper's row joined with the child's line."""
 
     row = answer["row"]
-    text = LOG_ROWS.get(row, "").format(detail=LOOKUP_DETAIL.get(row, ""), repo=answer["repo"],
-                                        seconds=format(answer.get("wait", 0), "g"))
+    text = LOG_ROWS.get(row, "").format(
+        detail=LOOKUP_DETAIL.get(row, ""),
+        repo=answer["repo"],
+        seconds=format(answer.get("wait", 0), "g"),
+    )
     if mode == "capture" and row in BY_HOOK_ROWS:
         text = text.replace("nothing recalled", "nothing captured")
     if mode == "sweep":
-        text = text.replace("nothing recalled", "nothing swept").replace("nothing captured",
-                                                                          "nothing swept")
+        text = text.replace("nothing recalled", "nothing swept").replace(
+            "nothing captured", "nothing swept"
+        )
     return "; ".join(part for part in (text, answer["note"]) if part)
 
 
@@ -514,8 +572,12 @@ def first_session(cli, others: list[Path], repo: str, until: float = float("inf"
         if time.monotonic() > until:
             return None
         record = cli.stored_session_repo(path.stem)
-        if (record and record.get("basis") in cli.DEFAULT_BASES and record.get("repo") == repo
-                and record.get("provision") != "unannounced"):
+        if (
+            record
+            and record.get("basis") in cli.DEFAULT_BASES
+            and record.get("repo") == repo
+            and record.get("provision") != "unannounced"
+        ):
             return False
     return True
 
@@ -535,20 +597,23 @@ def context_line(cli, answer: dict, transcript: str, until: float = float("inf")
     if others is None or first is None:
         print(SCAN_LATE, file=sys.stderr)
         others, first = [], False
-    return json.dumps({
-        "basis": basis,
-        "capture": cli.capture_setting()[0],
-        "earlier": len(others),
-        "first_session": first,
-        "foreign": answer["foreign"],
-        "level": answer["level"],
-        "phrase": cli.default_phrase(basis, repo),
-        "prompt_recall": cli.prompt_recall_setting()[0],
-        "provision": answer["provision"],
-        "repo": repo,
-        "token_held": answer.get("token_held"),
-        "why": answer["why"],
-    }, sort_keys=True)
+    return json.dumps(
+        {
+            "basis": basis,
+            "capture": cli.capture_setting()[0],
+            "earlier": len(others),
+            "first_session": first,
+            "foreign": answer["foreign"],
+            "level": answer["level"],
+            "phrase": cli.default_phrase(basis, repo),
+            "prompt_recall": cli.prompt_recall_setting()[0],
+            "provision": answer["provision"],
+            "repo": repo,
+            "token_held": answer.get("token_held"),
+            "why": answer["why"],
+        },
+        sort_keys=True,
+    )
 
 
 def session_start(raw: str, cowork: bool, used: float = 0.0) -> list[str]:
@@ -561,8 +626,7 @@ def session_start(raw: str, cowork: bool, used: float = 0.0) -> list[str]:
     began = time.monotonic()
     payload = read_payload(raw, ("session_id", "transcript_path"))
     cli = load_cli()
-    until = (began + cap_seconds("SEMANTICLY_HOOK_DEADLINE", HOOK_DEADLINE, cli)
-             - SCAN_MARGIN - used)
+    until = began + cap_seconds("SEMANTICLY_HOOK_DEADLINE", HOOK_DEADLINE, cli) - SCAN_MARGIN - used
     answer = locate(cli, payload["session_id"], "start")
     caught = io.StringIO()
     try:
@@ -595,8 +659,12 @@ def sweep(raw: str, cowork: bool) -> list[str]:
         if line:
             raise Stop(line)
     under = "under-default" if answer["send"] and answer["basis"] != "file" else ""
-    return [answer["repo"] if answer["send"] else "", os.path.dirname(transcript) if transcript else "",
-            under, payload["session_id"]]
+    return [
+        answer["repo"] if answer["send"] else "",
+        os.path.dirname(transcript) if transcript else "",
+        under,
+        payload["session_id"],
+    ]
 
 
 def capture_cli():
