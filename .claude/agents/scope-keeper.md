@@ -2,9 +2,13 @@
 name: scope-keeper
 description: Read-only product check of a plan or a diff against the documents that govern the work, such as a DECISIONS rulings file, a client contract and a kickoff brief. Use before a plan is approved, before a branch is merged, and whenever it is unclear whether a behaviour was ruled on. Give it the paths of the governing documents and of the plan or the branch to check. It reports what is covered, what is missing, what was added without a ruling, and the open questions with a default answer for each. It never edits files.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 effort: high
 ---
+
+## When to run
+
+- Any change.
 
 > **Superseded in part:** this file split the two ("the contract wins on bytes and the rulings win on intent") and ranked the PRD first nowhere. The PRD in `semantic-ly/platform` `docs/prd/` decides on behaviour, then platform `DECISIONS.md` §32 (§32.16), then the pinned client contract. Only that ranking sentence is corrected; the rest predates §32 and is kept for history. See this repository's `CLAUDE.md`.
 
