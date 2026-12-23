@@ -1,0 +1,18 @@
+# Workflow actions are pinned to commit SHAs with a `# vX.Y.Z` comment; Dependabot
+# bumps the SHA and the comment together. The plugin has no package manifests,
+# so github-actions is the only ecosystem.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "07:00"
+      timezone: Etc/UTC
+    commit-message:
+      prefix: ci
+    groups:
+      github-actions:
+        patterns:
+          - "*"
