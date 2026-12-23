@@ -1,3 +1,5 @@
+> **Superseded in part:** the account of the default repository as a destination, and the `member_default` and `org_default` bases, predate platform `DECISIONS.md` §32 (§32.3, §32.31). The PRD in `semantic-ly/platform` `docs/prd/` and DECISIONS §32 decide; a later release rewrites it. Kept for history until then.
+
 # Semantic.ly for Claude
 
 > **Version 0.2.0 is not for testers.** It is for the owner's own use. Before

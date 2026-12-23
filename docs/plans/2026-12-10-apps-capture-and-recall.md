@@ -1,3 +1,5 @@
+> **Superseded:** this file predates platform `DECISIONS.md` §32. Its account of the default repository as a destination for recall and capture, and of a branch requested at session start, is reversed (§32.3, §32.31, §32.33). The PRD in `semantic-ly/platform` `docs/prd/` and DECISIONS §32 decide; AW27 replaces this work and does not rebase it. Kept for history.
+
 # The apps' capture road and recall in the Claude plugin, Phase A plan
 
 ## 1 Header
