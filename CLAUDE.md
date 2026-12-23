@@ -18,7 +18,7 @@ Where a file in this repository disagrees with those, this repository's file los
 - `hook-reviewer`: anything under `plugins/semanticly/hooks/`, and the CLI commands a hook runs.
 - `privacy-auditor`: anything that sends data off the machine, or any string a model or a person reads.
 - `scope-keeper`: any change.
-- `release-engineer`: "Will this merge publish, and is a publish allowed?" Run on `.github/workflows/**`, `plugins/semanticly/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and the `VERSION` constant in `scripts/semanticly`.
+- `release-engineer`: "Will this merge publish, and is a publish allowed?" Run on any pull request whose base is `main`, `.github/workflows/**`, `.gitattributes`, `plugins/semanticly/.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and the `VERSION` constant in `scripts/semanticly`.
 
 Their rules about ranking documents are corrected to put the PRD first. The rules the other agent files held (CLI, hooks, skill, tests, README, Claude platform facts) are in "Rules for each part" below; those files are gone (AB28). The `agent-maintainer` role is retired, which reverses D72 on the owner's ruling of 2026-12-23: the coordinator's tuning commits own agent files now.
 

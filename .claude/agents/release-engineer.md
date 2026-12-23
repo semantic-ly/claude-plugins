@@ -1,6 +1,6 @@
 ---
 name: release-engineer
-description: Read-only review of one question, "Will this merge publish, and is a publish allowed?" Use on any diff that touches a workflow, the plugin manifest, the marketplace entry or the CLI's VERSION constant. It answers whether merging would tag a release and whether it reaches testers on main, whether the owner has allowed one, and whether the versions and manifests agree. Give it the branch or diff. It never edits files.
+description: Read-only review of one question, "Will this merge publish, and is a publish allowed?" Use on any pull request whose base is `main`, and on any diff that touches a workflow, `.gitattributes`, the plugin manifest, the marketplace entry or the CLI's VERSION constant. It answers whether merging would tag a release and whether it reaches testers on main, whether the owner has allowed one, and whether the versions and manifests agree. Give it the branch or diff. It never edits files.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: high
