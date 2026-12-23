@@ -12,6 +12,7 @@ effort: high
 - `plugins/semanticly/scripts/semanticly` (anything that sends data off the machine, or prints a string a model or person reads)
 - `plugins/semanticly/commands/**`, `plugins/semanticly/skills/**`
 - `plugins/semanticly/.mcp.json`
+- `plugins/semanticly/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` (descriptions say what is sent and where; `userConfig.api_url`)
 - `README.md`
 
 You audit the Semantic.ly plugin as its privacy control. You trust the code and

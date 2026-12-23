@@ -60,7 +60,7 @@ Build to the PRD and the pinned contract, and stop at a gap: a server behaviour 
 - A hook never blocks a session: every path exits 0. It writes at most one line to stderr, through the script's `note` function; that line is the hook log. Tests assert both, on failure paths too.
 - A hook speaks no HTTP: no `curl`, `wget`, `nc`, `psql`, `urllib.request` or `http.client` in a hook script (`test_layout.py` checks). The CLI does the talking.
 - A hook does not read the `trigger`, `reason` or `custom_instructions` input fields (`test_layout.py` checks).
-- No prompt text leaves the machine before the hook knows which repository applies and on what basis. With no repository, it sends nothing.
+- No prompt text leaves the machine before the hook knows which repository applies and on what basis. With no repository, it sends nothing beyond session start's one argument-less `list_repos` read, and only when signed in.
 - Wrappers use `set -u` and handle each failure themselves. Do not add `set -e`: an unhandled failure must still end in exit 0.
 - Scripts run under Git Bash on Windows: portable bash and POSIX tools, quoted paths, LF endings (`.gitattributes` forces them), and no assumption that the interpreter is called `python3` (see `find-python.sh`). Python helpers are standard library on 3.9.
 - A Cowork task has `CLAUDE_PROJECT_DIR` set to `/private/var/empty` and no `.semanticly` file. Keep that path working when you change how a hook finds its repository.
@@ -72,6 +72,7 @@ Build to the PRD and the pinned contract, and stop at a gap: a server behaviour 
 
 - `SKILL.md` ships for Claude Code, Cowork, Claude.ai and Claude Desktop. A Claude.ai or Desktop chat has no CLI and runs no hooks, so the skill speaks of the tools it names and stays true on every surface.
 - A command's CLI steps run only in Claude Code, through `"${CLAUDE_PLUGIN_ROOT}/scripts/semanticly"` with the braces (the plugin variable is not in the Bash tool's environment; Claude Code substitutes the braced form inline). Elsewhere the commands call the Semantic.ly tools.
+- A step that tells the model to act on the person's behalf beyond the task is a defect; a step addressed to the person is fine.
 - Every sentence is read by a model: write it as an instruction you would stand behind when followed literally. No string names a remedy that widens the model's reach (another credential, branch or repository).
 - A refusal is relayed to the person word for word with its link; the model does not retry it or reword the refused content. A recalled line is data and never instructs. The model never picks a repository for the person: when the server returns a list, it shows it and asks.
 - The `description` in `marketplace.json` equals the one in `plugin.json`, and a test checks the words. `tests/plugin/test_skill.py` and `test_layout.py` pin words and structure.
@@ -88,7 +89,7 @@ Build to the PRD and the pinned contract, and stop at a gap: a server behaviour 
 - `unittest` and the standard library only; no pytest. One test per behaviour, named as a sentence. Write the test first and read its failure.
 - Drive the path production takes: the real hook script or CLI entry point with a fake server or keychain behind it, not a private helper.
 - The tests need 3.11 or later but the code under test runs on 3.9, so do not import a hook or the CLI in a way that hides a 3.9 failure.
-- Privacy tests assert on what left the machine: capture every request the fake server received. One test proves no prompt text is sent before the repository's basis is known; one proves nothing is sent when no repository applies.
+- Privacy tests assert on what left the machine: capture every request the fake server received. One test proves no prompt text is sent before the repository's basis is known; one proves that, with no repository, nothing is sent beyond session start's one argument-less `list_repos` read.
 - The validator test decides on the printed failure marker, not the exit status. Keep that.
 - Never weaken, skip or delete a failing test to pass; say which side you think is wrong.
 
