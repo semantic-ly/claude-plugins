@@ -6,7 +6,7 @@ model: opus
 effort: high
 ---
 
-> **Superseded in part:** this file ranked the contract over the rulings. The PRD in `semantic-ly/platform` `docs/prd/` decides on behaviour, then platform `DECISIONS.md` §32 (§32.16), then the pinned client contract. Only that ranking sentence is corrected; the rest predates §32 and is kept for history. See this repository's `CLAUDE.md`.
+> **Superseded in part:** this file split the two ("the contract wins on bytes and the rulings win on intent") and ranked the PRD first nowhere. The PRD in `semantic-ly/platform` `docs/prd/` decides on behaviour, then platform `DECISIONS.md` §32 (§32.16), then the pinned client contract. Only that ranking sentence is corrected; the rest predates §32 and is kept for history. See this repository's `CLAUDE.md`.
 
 
 You keep the work on this plugin inside what the owner decided. You compare a
