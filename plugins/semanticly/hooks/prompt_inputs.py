@@ -25,7 +25,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import (
+from hook_inputs import (  # noqa: E402 -- the hooks directory joins sys.path above
     EXIT_OFF,
     EXIT_STOP,
     LOG_ROWS,
@@ -35,8 +35,8 @@ from hook_inputs import (
     locate,
     log_line,
     read_payload,
-)  # noqa: E402
-from session_repo import DEFAULT_BASES, ONLY_REPO, ONLY_REPO_ROW, session_repo  # noqa: E402
+)
+from session_repo import DEFAULT_BASES, ONLY_REPO, ONLY_REPO_ROW, session_repo  # noqa: E402 -- as above
 
 # `utterance_too_long`'s ceiling, in code points. A longer prompt is queried
 # as its head, so a long paste is never refused.

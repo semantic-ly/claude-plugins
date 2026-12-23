@@ -150,6 +150,22 @@ jobs:
       - name: Lint
         run: scripts/lint.sh
 
+      # The baseline may only shrink. Comparing the code with the baseline is
+      # not enough, since a pull request could edit the baseline, so compare
+      # it with the base branch's copy. A base without one (this check's own
+      # first pull request) has nothing to compare with.
+      - name: Baseline does not grow
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --depth=1 origin "$BASE_REF"
+          if git show FETCH_HEAD:lint-baseline.json > "$RUNNER_TEMP/base-baseline.json"; then
+            python3 scripts/lint_ratchet.py --against "$RUNNER_TEMP/base-baseline.json"
+          else
+            echo "The base branch has no lint-baseline.json; nothing to compare."
+          fi
+
   build:
     name: Build release assets
     runs-on: ubuntu-latest

@@ -14,7 +14,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-from hook_inputs import EXIT_STOP, Stop, load_cli  # noqa: E402
+from hook_inputs import EXIT_STOP, Stop, load_cli  # noqa: E402 -- the hooks directory joins sys.path above
 
 
 def main() -> int:

@@ -134,7 +134,7 @@ python3 -m unittest discover -s tests/smoke -t tests/smoke
 - Windows: CI runs the smoke suite (`tests/smoke`, job "Windows smoke tests") and, in the `windows-cli` job ("Windows CLI tests"), a few CLI tests in `test_resolve.py` (Credential Manager and the start deadline). The rest of the CLI and plugin suites use POSIX stand-ins for the keychain that Windows cannot run, so keep the smoke suite free of them.
 - Release assets: CI's build job copies the CLI to `dist/semanticly` and writes `SHA256SUMS`. `dist/` is ignored.
 - CodeQL (GitHub default setup) also runs on pull requests as "Analyze (actions)" and "Analyze (python)", and both are required. "Windows CLI tests" runs but is not required.
-- Lint: `scripts/lint.sh` runs ruff, the ratchet against `lint-baseline.json`, and shellcheck, as CI's "Lint" job does. A violation count may not rise.
+- Lint: `scripts/lint.sh` runs ruff, the ratchet against `lint-baseline.json`, a check that every suppression carries a reason, and shellcheck, as CI's "Lint" job does. A violation count may not rise, and CI compares the baseline with the base branch's copy. Analysis does not run on `tests/`; `ruff format` does.
 - No type checker is configured beyond CodeQL.
 
 Branch protection on `main` requires one approval, code-owner review (`.github/CODEOWNERS`) and seven checks (Tests on ubuntu and macos, Windows smoke tests, Python 3.9 floor, Build release assets, and the two CodeQL analyses), with the branch up to date.

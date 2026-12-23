@@ -9,6 +9,9 @@ a baseline that has grown.
 
     python3 scripts/lint_ratchet.py            # check
     python3 scripts/lint_ratchet.py --update   # lower the baseline
+    python3 scripts/lint_ratchet.py --against OLD.json
+        # fail when lint-baseline.json holds more than OLD.json (CI passes the
+        # base branch's copy, so editing the baseline cannot beat the check)
 
 Needs `ruff` on PATH (CI pins the version) and nothing else.
 """
@@ -70,7 +73,23 @@ def run_ruff() -> list[dict]:
     return json.loads(done.stdout)
 
 
+def against(argv: list[str]) -> int:
+    """Compare the checked-in baseline with the base branch's copy."""
+    old = json.loads(Path(argv[argv.index("--against") + 1]).read_text(encoding="utf-8"))
+    new = json.loads(BASELINE.read_text(encoding="utf-8"))
+    worse = grown(old, new)
+    if worse:
+        print("lint-baseline.json holds more than the base branch's copy:")
+        print("\n".join(f"  {line}" for line in worse))
+        print("The baseline may only shrink. Fix the violations instead.")
+        return 1
+    print("lint-baseline.json does not exceed the base branch's copy.")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if "--against" in argv:
+        return against(argv)
     update = "--update" in argv
     first_run = not BASELINE.exists()
     baseline = {} if first_run else json.loads(BASELINE.read_text(encoding="utf-8"))

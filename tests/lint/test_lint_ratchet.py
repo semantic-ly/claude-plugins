@@ -5,7 +5,11 @@ Production path: none. This is the repository's own tooling.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -54,6 +58,35 @@ class Compare(unittest.TestCase):
 
     def test_a_fixed_file_is_reported_as_shrunk(self):
         self.assertEqual(ratchet.shrunk(self.baseline, {}), ["a.py: F401 2 -> 0"])
+
+
+class AgainstTheBaseBranch(unittest.TestCase):
+    """The guard that a pull request cannot beat by editing the baseline."""
+
+    def run_against(self, old: dict, new: dict) -> int:
+        with tempfile.TemporaryDirectory() as tmp:
+            old_path = Path(tmp) / "old.json"
+            new_path = Path(tmp) / "new.json"
+            old_path.write_text(json.dumps(old), encoding="utf-8")
+            new_path.write_text(json.dumps(new), encoding="utf-8")
+            ratchet.BASELINE, saved = new_path, ratchet.BASELINE
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    return ratchet.against(["--against", str(old_path)])
+            finally:
+                ratchet.BASELINE = saved
+
+    def test_an_edited_baseline_with_a_higher_count_fails(self):
+        self.assertEqual(self.run_against({"a.py": {"F401": 1}}, {"a.py": {"F401": 5}}), 1)
+
+    def test_an_edited_baseline_with_a_new_pair_fails(self):
+        self.assertEqual(
+            self.run_against({"a.py": {"F401": 1}}, {"a.py": {"F401": 1, "B007": 1}}), 1
+        )
+
+    def test_a_smaller_or_equal_baseline_passes(self):
+        self.assertEqual(self.run_against({"a.py": {"F401": 2}}, {"a.py": {"F401": 1}}), 0)
+        self.assertEqual(self.run_against({"a.py": {"F401": 2}}, {"a.py": {"F401": 2}}), 0)
 
 
 if __name__ == "__main__":

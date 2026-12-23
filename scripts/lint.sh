@@ -27,7 +27,10 @@ python3 scripts/lint_ratchet.py
 echo "== ruff format --check"
 ruff format --check .
 
-echo "== ratchet unit tests"
+echo "== suppressions carry a reason"
+python3 scripts/lint_suppressions.py
+
+echo "== lint tool unit tests"
 python3 -m unittest discover -s tests/lint -t tests/lint
 
 echo "== shellcheck"

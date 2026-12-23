@@ -1,4 +1,6 @@
-# Ruff settings. The pinned version is in scripts/lint-requirements.txt.
+# Ruff settings. The pinned version is in scripts/lint-requirements.txt, which
+# CI's "Lint" job and scripts/lint.sh both read. Existing violations are counted
+# in lint-baseline.json and may only shrink (see scripts/lint_ratchet.py).
 target-version = "py39"
 line-length = 100
 # The CLI has no .py extension.
@@ -6,3 +8,10 @@ extend-include = ["plugins/semanticly/scripts/semanticly"]
 # Ruff formats Python blocks inside Markdown. The shipped skill and commands,
 # and the pinned contract plan, are prose and must not change.
 extend-exclude = ["*.md"]
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "N", "RUF", "PGH004"]
+# Analysis does not run on tests (owner's ruling, 2026-12-23), nor on the
+# probe scripts under docs/testing, which are test harnesses. `ruff format`
+# still covers all of them: that is formatting, not analysis.
+exclude = ["tests/**", "**/test_*.py", "docs/testing/**"]

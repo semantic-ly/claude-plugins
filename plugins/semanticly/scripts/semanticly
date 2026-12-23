@@ -83,7 +83,7 @@ MAX_SESSION_EXCLUSIONS = 400
 
 # Stock macOS ships Python 3.9, so the CLI and the hooks stay on 3.9 syntax and
 # names. `datetime.UTC` is 3.11.
-UTC = timezone.utc  # noqa: UP017
+UTC = timezone.utc
 
 # The layers whose lines are new to a session. A per-turn block holding none
 # of them prints nothing.
@@ -6171,7 +6171,7 @@ def memory_file_entries(path: Path) -> list[tuple[str, str]]:
         return []
     # `bounds` is built from `starts`, so the two always have one length.
     bounds = [start for start, _ in starts[1:]] + [len(lines)]
-    return [(kind, "".join(lines[start:end]).strip()) for (start, kind), end in zip(starts, bounds)]  # noqa: B905
+    return [(kind, "".join(lines[start:end]).strip()) for (start, kind), end in zip(starts, bounds)]
 
 
 def frontmatter_at(lines: list[str], index: int) -> tuple[str, int] | None:
