@@ -1,0 +1,6 @@
+# Every hook sources hooks/find-python.sh through a path built at run time from
+# the plugin root, which shellcheck cannot resolve. Reason for each exclusion
+# is on the line above it.
+
+# SC1091: "Not following" a sourced file whose path is computed at run time.
+disable=SC1091

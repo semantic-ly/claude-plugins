@@ -4,6 +4,8 @@
 # candidate has to run before it counts. The `py` launcher would act on the
 # CLI's `#!/bin/sh` line, so it is asked for its interpreter's path.
 
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # `py` is read by the hook that sources this file
 py=""
 for candidate in python3 python py; do
   command -v "$candidate" >/dev/null 2>&1 || continue
