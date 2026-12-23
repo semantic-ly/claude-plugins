@@ -1,0 +1,4 @@
+# The ruff format pass (CQ1). Merge that pull request with a merge commit, not
+# a squash or a rebase, so this SHA stays in main's history.
+# Use: git config blame.ignoreRevsFile .git-blame-ignore-revs
+aa753e0f8c9bd99c84153b413966e8d7df152b16
