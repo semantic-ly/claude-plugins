@@ -25,7 +25,7 @@ jobs:
       tag: ${{ steps.read.outputs.tag }}
       release: ${{ steps.read.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Read the manifest and look for its tag
         id: read
@@ -58,12 +58,12 @@ jobs:
     steps:
       # Only the release notes are read from the commit, so the checkout is
       # sparse and keeps no credentials.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: docs/releases
           persist-credentials: false
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-assets
           path: dist
